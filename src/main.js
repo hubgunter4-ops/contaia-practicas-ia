@@ -1955,6 +1955,30 @@ function render() {
   }
 }
 
+function enhancePublicNavigation() {
+  const header = app.querySelector(".public-header");
+  const nav = header?.querySelector(".public-nav");
+  if (!header || !nav || header.querySelector("[data-action='public-nav-toggle']")) return;
+  nav.id = "public-navigation";
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "public-nav-toggle";
+  toggle.dataset.action = "public-nav-toggle";
+  toggle.setAttribute("aria-label", "Abrir menú de navegación");
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.setAttribute("aria-controls", nav.id);
+  toggle.innerHTML = '<span class="public-nav-toggle-label">Menú</span><span class="public-nav-toggle-icon" aria-hidden="true">☰</span>';
+  nav.before(toggle);
+}
+
+function setPublicNavigationOpen(header, expanded) {
+  const toggle = header?.querySelector("[data-action='public-nav-toggle']");
+  if (!toggle) return;
+  header.classList.toggle("public-header-menu-open", expanded);
+  toggle.setAttribute("aria-expanded", String(expanded));
+  toggle.setAttribute("aria-label", expanded ? "Cerrar menú de navegación" : "Abrir menú de navegación");
+}
+
 function renderView() {
   const keepAnamVideo = ["course", "advisor"].includes(state.section) && ["live", "connecting"].includes(state.anam.status);
   const persistentVideo = keepAnamVideo ? app.querySelector("[data-anam-video]") : null;
@@ -1963,6 +1987,7 @@ function renderView() {
   const publicInfoRoute = location.pathname.replace(/^\/+|\/+$/g, "");
   if (Object.prototype.hasOwnProperty.call(PUBLIC_INFO_PAGES, publicInfoRoute)) {
     app.innerHTML = renderPublicInfoPage(publicInfoRoute);
+    enhancePublicNavigation();
     return;
   }
   if (publicInfoRoute === "confirmar-correo") {
@@ -1979,6 +2004,7 @@ function renderView() {
     const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso)\/?$/);
     const featureId = featureRoute?.[1] === "anam" ? "asistente" : featureRoute?.[1];
     app.innerHTML = location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding();
+    enhancePublicNavigation();
     return;
   }
   if (!state.publicDestinationApplied) {
@@ -2344,7 +2370,27 @@ function handleLearningEvent(type, event) {
   else if (type === "change") handleLearningChange(event);
 }
 
+app.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  const header = app.querySelector(".public-header-menu-open");
+  if (!header) return;
+  const toggle = header.querySelector("[data-action='public-nav-toggle']");
+  setPublicNavigationOpen(header, false);
+  toggle?.focus({ preventScroll: true });
+});
+
 app.addEventListener("click", (event) => {
+  const navToggle = event.target.closest?.("[data-action='public-nav-toggle']");
+  if (navToggle) {
+    const header = navToggle.closest(".public-header");
+    setPublicNavigationOpen(header, navToggle.getAttribute("aria-expanded") !== "true");
+    return;
+  }
+  const publicNavLink = event.target.closest?.(".public-nav a");
+  if (publicNavLink) {
+    const header = publicNavLink.closest(".public-header");
+    if (header?.classList.contains("public-header-menu-open")) setPublicNavigationOpen(header, false);
+  }
   if (event.target.closest?.("[data-learning-island]")) return;
   if (event.target.closest("[data-action='auth-close']") && !event.target.closest("[data-auth-panel]")) {
     authState.open = false;

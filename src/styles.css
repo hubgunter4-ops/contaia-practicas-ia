@@ -1962,6 +1962,8 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-brand img { display: block; width: 38px; height: 38px; object-fit: contain; }
 .public-brand > span > span { color: #16866f; }
 .public-nav { display: flex; align-items: center; gap: clamp(18px, 3vw, 40px); }
+.public-nav-toggle { display: none; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 14px; border: 1px solid rgba(21,29,45,.19); border-radius: 999px; background: rgba(255,255,255,.72); color: #123b43; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.public-nav-toggle-icon { font-size: 17px; line-height: 1; }
 .public-nav a, .public-login { color: #4d5562; font-size: 14px; font-weight: 600; text-decoration: none; transition: color .2s ease; }
 .public-nav a:hover, .public-login:hover { color: #16866f; }
 .public-login { min-height: 42px; padding: 0 19px; border: 1px solid rgba(21,29,45,.19); border-radius: 999px; background: rgba(255,255,255,.54); cursor: pointer; }
@@ -2020,10 +2022,16 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 }
 @media (max-width: 600px) {
   .public-header, .public-main, .public-footer { width: calc(100% - 36px); }
-  .public-header { min-height: 68px; gap: 12px; }
+  .public-header { min-height: 68px; gap: 12px; flex-wrap: wrap; padding-block: 8px; }
   .public-brand { gap: 7px; font-size: 18px; }
   .public-brand img { width: 32px; height: 32px; }
-  .public-nav { display: none; }
+  .public-brand { order: 0; }
+  .public-nav-toggle { display: inline-flex; order: 1; min-height: 44px; }
+  .public-login { order: 2; margin-left: auto; }
+  .public-nav { display: none; flex: 0 0 100%; order: 3; flex-direction: column; align-items: stretch; gap: 3px; padding-top: 8px; border-top: 1px solid rgba(21,29,45,.1); }
+  .public-header-menu-open .public-nav { display: flex; }
+  .public-nav a { display: flex; min-height: 44px; align-items: center; padding: 0 12px; border-radius: 10px; }
+  .public-nav a:hover { background: rgba(22,134,111,.08); }
   .public-login { min-height: 39px; padding-inline: 13px; font-size: 12px; }
   .public-main { padding-top: 52px; }
   .public-kicker { margin-bottom: 19px; font-size: 8px; letter-spacing: .08em; }
@@ -2727,6 +2735,12 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
   .public-brand-wordmark { width: 132px; height: 48px; }
   .hero-brand-art { right: -4px; width: 50%; opacity: .9; }
   .hero-logo-card { width: 160px; height: 143px; }
+}
+@media (max-width: 360px) {
+  .public-header { gap: 8px; }
+  .public-brand-wordmark { width: 106px; height: 40px; }
+  .public-nav-toggle { gap: 5px; padding-inline: 9px; }
+  .public-login { padding-inline: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-logo-card { transform: none; }

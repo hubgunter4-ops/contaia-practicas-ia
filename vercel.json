@@ -10,7 +10,9 @@
     { "source": "/descripcion/cfdi", "destination": "/" },
     { "source": "/descripcion/asistente", "destination": "/" },
     { "source": "/descripcion/anam", "destination": "/" },
-    { "source": "/descripcion/curso", "destination": "/" }
+    { "source": "/descripcion/curso", "destination": "/" },
+    { "source": "/privacidad", "destination": "/" },
+    { "source": "/ayuda", "destination": "/" }
   ],
   "functions": {
     "api/tutor/stream.js": {

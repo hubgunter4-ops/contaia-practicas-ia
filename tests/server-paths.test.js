@@ -75,6 +75,8 @@ test("static /src and /data routes remain inside their allowed roots", async (t)
   const cases = [
     { name: "serves a source module", path: "/src/auth/client.js", status: 200 },
     { name: "serves the fictional sample CSV", path: "/data/transacciones-ficticias.csv", status: 200 },
+    { name: "serves the public privacy route", path: "/privacidad", status: 200 },
+    { name: "serves the public help route", path: "/ayuda", status: 200 },
     { name: "blocks encoded traversal from src to package.json", path: "/src/%2e%2e%2fpackage.json", status: 404 },
     { name: "blocks encoded traversal from data to package.json", path: "/data/%2e%2e%2fpackage.json", status: 404 },
     { name: "blocks traversal from src into data", path: "/src/%2e%2e%2fdata/transacciones-ficticias.csv", status: 404 },

@@ -34,6 +34,48 @@ test.describe("Experiencia pública de ContaIA", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
+  test("la navegación móvil se abre, se cierra con Escape y sigue enlaces", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+
+    const toggle = page.locator(".public-nav-toggle");
+    const nav = page.locator(".public-nav");
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAccessibleName("Abrir menú de navegación");
+    await expect(nav).toBeHidden();
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toHaveAccessibleName("Cerrar menú de navegación");
+    await expect(nav).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toBeFocused();
+
+    await toggle.click();
+    await nav.getByRole("link", { name: "Aprende" }).click();
+    await expect(page).toHaveURL(/#aprende$/);
+    await expect(nav).toBeHidden();
+
+    await page.setViewportSize({ width: 320, height: 740 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+
+  test("Privacidad y Ayuda abren sus páginas informativas desde una ruta directa", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const routes = [
+      { path: "/privacidad", heading: "Aprende con claridad sobre tus datos." },
+      { path: "/ayuda", heading: "Una ruta clara cuando algo no sale como esperabas." },
+    ];
+
+    for (const route of routes) {
+      const response = await page.goto(route.path);
+      expect(response?.status()).toBe(200);
+      await expect(page.getByRole("heading", { level: 1, name: route.heading })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Abrir menú de navegación" })).toBeVisible();
+    }
+  });
+
   test("las preguntas frecuentes describen el alcance actual de CFDI, Anam y el curso", async ({ page }) => {
     await page.goto("/");
 
