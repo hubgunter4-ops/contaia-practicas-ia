@@ -170,3 +170,91 @@ test("una sitekey hCaptcha heredada no habilita el widget sin proveedor explíci
   await expect(page.locator("[data-captcha-widget]")).toHaveCount(0);
   expect(await page.evaluate(() => window.__testTurnstileScriptUrl)).toBe("");
 });
+
+test("registro funciona sin widget ni token cuando CAPTCHA no está configurado", async ({ page }) => {
+  await prepareCaptchaPage(page, "/registro", {
+    expectWidget: false,
+    configOverrides: { captchaProvider: "", captchaSitekey: "" },
+  });
+  await expect(page.locator("[data-captcha-widget], .auth-captcha-missing")).toHaveCount(0);
+  await page.evaluate(async () => {
+    const { setAuthClient } = await import("/src/auth/client.js");
+    window.__testSignUpOptions = null;
+    setAuthClient({ auth: {
+      signUp: async (options) => {
+        window.__testSignUpOptions = options;
+        return { data: { session: null }, error: null };
+      },
+    } }, null);
+  });
+  await page.getByLabel("Correo electrónico").fill("signup-no-captcha@test.local");
+  await page.getByLabel("Contraseña", { exact: true }).fill("ContaIA-test-123");
+  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Cuenta creada" })).toBeVisible();
+  const options = await page.evaluate(() => window.__testSignUpOptions.options);
+  expect(options).not.toHaveProperty("captchaToken");
+});
+
+test("inicio de sesión omite el token vacío cuando CAPTCHA no está configurado", async ({ page }) => {
+  let requestBody;
+  await page.route("**/api/auth", async (route) => {
+    requestBody = route.request().postDataJSON();
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ session: { access_token: "access", refresh_token: "refresh" } }) });
+  });
+  await prepareCaptchaPage(page, "/", {
+    expectWidget: false,
+    configOverrides: { captchaProvider: "", captchaSitekey: "" },
+  });
+  await page.evaluate(async () => {
+    const { setAuthClient, authState } = await import("/src/auth/client.js");
+    setAuthClient({ auth: { setSession: async () => ({ error: null }) } }, null);
+    authState.open = true;
+    document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: null } }));
+  });
+  await expect(page.locator("[data-auth-panel] [data-captcha-widget], [data-auth-panel] .auth-captcha-missing")).toHaveCount(0);
+  await page.locator("[data-auth-panel] #auth-identifier").fill("signin-no-captcha@test.local");
+  await page.locator("[data-auth-panel] #auth-password").fill("ContaIA-test-123");
+  await page.locator("[data-auth-panel] [data-auth-form] button[type=submit]").click();
+  await expect.poll(() => requestBody).toBeTruthy();
+  expect(requestBody).not.toHaveProperty("captchaToken");
+});
+
+test("recuperación funciona sin widget ni token cuando CAPTCHA no está configurado", async ({ page }) => {
+  await prepareCaptchaPage(page, "/recuperar-contrasena", {
+    expectWidget: false,
+    configOverrides: { captchaProvider: "", captchaSitekey: "" },
+  });
+  await expect(page.locator("[data-captcha-widget], .auth-captcha-missing")).toHaveCount(0);
+  await page.evaluate(async () => {
+    const { setAuthClient } = await import("/src/auth/client.js");
+    window.__testRecoveryRequest = null;
+    setAuthClient({ auth: {
+      resetPasswordForEmail: async (email, options) => {
+        window.__testRecoveryRequest = { email, options };
+        return { error: null };
+      },
+    } }, null);
+  });
+  await page.getByLabel("Correo electrónico").fill("recovery-no-captcha@test.local");
+  await page.getByRole("button", { name: "Enviar enlace" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Si existe una cuenta" })).toBeVisible();
+  const request = await page.evaluate(() => window.__testRecoveryRequest);
+  expect(request.options).not.toHaveProperty("captchaToken");
+});
+
+test("explica el desajuste si Supabase aún requiere CAPTCHA pero falta la sitekey", async ({ page }) => {
+  await prepareCaptchaPage(page, "/registro", {
+    expectWidget: false,
+    configOverrides: { captchaProvider: "", captchaSitekey: "" },
+  });
+  await page.evaluate(async () => {
+    const { setAuthClient } = await import("/src/auth/client.js");
+    setAuthClient({ auth: {
+      signUp: async () => ({ data: { session: null }, error: new Error("captcha verification failed") }),
+    } }, null);
+  });
+  await page.getByLabel("Correo electrónico").fill("captcha-config-mismatch@test.local");
+  await page.getByLabel("Contraseña", { exact: true }).fill("ContaIA-test-123");
+  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  await expect(page.locator(".auth-message.is-error")).toContainText("este entorno no tiene una clave configurada");
+});

@@ -184,6 +184,14 @@ export function renderAuthPanel() {
 
 function notify() { document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: currentUser() } })); }
 
+function authErrorMessage(error, fallback) {
+  const message = String(error?.message || "");
+  if (!authState.captchaSitekey && /captcha|hcaptcha|turnstile|verification|verificación/i.test(message)) {
+    return "El proveedor de acceso todavía requiere una verificación CAPTCHA, pero este entorno no tiene una clave configurada. Contacta soporte para restablecer la configuración.";
+  }
+  return message || fallback;
+}
+
 export function setAuthClient(client, user) {
   window.__contaiaAuth = { client, user };
   authState.ready = true;
@@ -219,7 +227,7 @@ export async function signIn() {
   authState.error = false;
   notify();
   try {
-    const response = await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ identifier: authState.identifier, password: authState.password, captchaToken }) });
+    const response = await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ identifier: authState.identifier, password: authState.password, ...(captchaToken ? { captchaToken } : {}) }) });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.session) {
       const message = response.status === 401
@@ -237,7 +245,7 @@ export async function signIn() {
     authState.password = "";
     authState.status = "error";
     authState.error = true;
-    authState.message = error instanceof Error ? error.message : "No se pudo iniciar sesión. Revisa los datos e inténtalo de nuevo.";
+    authState.message = authErrorMessage(error, "No se pudo iniciar sesión. Revisa los datos e inténtalo de nuevo.");
   } finally {
     authState.captchaToken = "";
     resetCaptchaWidgets();
@@ -267,7 +275,7 @@ export async function signUp() {
     authState.message = data.session ? "Cuenta creada. Ya puedes continuar." : "Cuenta creada. Revisa tu correo y confirma tu dirección para activar el acceso.";
   } catch (error) {
     authState.password = ""; authState.status = "error"; authState.error = true;
-    authState.message = error instanceof Error ? error.message : "No se pudo crear la cuenta.";
+    authState.message = authErrorMessage(error, "No se pudo crear la cuenta.");
   } finally {
     authState.captchaToken = "";
     resetCaptchaWidgets();
@@ -309,7 +317,7 @@ export async function resetPassword() {
     authState.status = "success";
   } catch (error) {
     authState.error = true; authState.status = "error";
-    authState.message = error instanceof Error ? error.message : "No se pudo enviar el enlace. Revisa el correo e inténtalo de nuevo.";
+    authState.message = authErrorMessage(error, "No se pudo enviar el enlace. Revisa el correo e inténtalo de nuevo.");
   } finally {
     authState.captchaToken = "";
     resetCaptchaWidgets();

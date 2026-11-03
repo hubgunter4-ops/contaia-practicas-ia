@@ -93,8 +93,7 @@ export function resetCaptchaWidgets() {
 }
 
 export function captchaMarkup() {
-  const label = provider ? PROVIDERS[provider].label : "verificación de seguridad";
-  return provider && sitekey
-    ? `<div class="auth-captcha"><div data-captcha-widget aria-label="Verificación de seguridad ${label}"></div><small>Completa la verificación de seguridad para continuar.</small></div>`
-    : '<p class="auth-captcha-missing" role="status">La verificación de seguridad está conectando…</p>';
+  if (!provider || !sitekey) return "";
+  const label = PROVIDERS[provider].label;
+  return `<div class="auth-captcha"><div data-captcha-widget aria-label="Verificación de seguridad ${label}"></div><small>Completa la verificación de seguridad para continuar.</small></div>`;
 }
