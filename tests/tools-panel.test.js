@@ -3,24 +3,25 @@ import assert from "node:assert/strict";
 import { renderToolsPanel, TOOL_DEFINITIONS } from "../src/tools/panel.js";
 
 test("el panel ofrece las herramientas fiscales con estados explícitos", () => {
-  assert.equal(TOOL_DEFINITIONS.length, 8);
+  assert.equal(TOOL_DEFINITIONS.length, 9);
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "cfdi")?.availability, "ready");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "cfdi-ai")?.availability, "ready");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "workpapers")?.availability, "demo");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "accounting")?.availability, "local-review");
+  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "ledger")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "reconciliation")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "diot")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "payroll")?.availability, "preparation");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "monitor")?.availability, "preparation");
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 3);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 4);
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 2);
   assert.ok(TOOL_DEFINITIONS.every((tool) => tool.description && tool.actionLabel && tool.detail));
 });
 
 test("la revisión local cuenta aparte y el botón de nómina y monitor no promete un pendiente", () => {
   const html = renderToolsPanel();
-  assert.match(html, /2 operativa · 3 revisión local · 1 demo · 2 en preparación/);
-  assert.match(html, /2 lista · 3 revisión local · 1 demo · 2 en preparación/);
+  assert.match(html, /2 operativa · 4 revisión local · 1 demo · 2 en preparación/);
+  assert.match(html, /2 lista · 4 revisión local · 1 demo · 2 en preparación/);
   assert.match(html, /Revisión local/);
   assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias\. Falta: confirmar, exportar y guardar\./);
   assert.match(html, /Ya puedes: preparar en 5 pasos y descargar el archivo de revisión\. Falta: formato oficial y presentación ante el SAT\./);
@@ -106,9 +107,9 @@ test("cada herramienta muestra un SVG propio con nombre accesible", () => {
   const html = renderToolsPanel();
   const cards = [...html.matchAll(/<article class="tools-card[\s\S]*?<\/article>/g)].map(([card]) => card);
   const iconIds = cards.map((card) => card.match(/class="tools-ui-icon tools-ui-icon--([a-z-]+)"/)?.[1]);
-  assert.deepEqual(iconIds, ["cfdi", "cfdi-ai", "reconciliation", "accounting", "diot", "workpapers", "payroll", "monitor"]);
-  assert.equal(new Set(iconIds).size, 8);
-  assert.equal((html.match(/class="tools-card-icon" role="img" aria-label=/g) || []).length, 8);
+  assert.deepEqual(iconIds, ["cfdi", "cfdi-ai", "reconciliation", "accounting", "ledger", "diot", "workpapers", "payroll", "monitor"]);
+  assert.equal(new Set(iconIds).size, 9);
+  assert.equal((html.match(/class="tools-card-icon" role="img" aria-label=/g) || []).length, 9);
   assert.match(html, /tools-ui-icon--folder/);
 });
 
@@ -154,7 +155,7 @@ test("cada herramienta distingue los cinco estados de conexión por ambiente", (
     assert.match(card, /data-environment="sandbox"/);
     assert.match(card, /data-environment="production"/);
   }
-  assert.equal((html.match(/class="tools-connection-row" data-tool-key=/g) || []).length, 8);
+  assert.equal((html.match(/class="tools-connection-row" data-tool-key=/g) || []).length, 10);
 });
 
 test("el resumen cuenta estados guardados sin exponer títulos de alertas o vencimientos", () => {

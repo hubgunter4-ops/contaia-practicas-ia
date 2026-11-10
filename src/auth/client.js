@@ -18,7 +18,7 @@ export const authState = {
 };
 
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]));
-const AUTH_DESTINATIONS = new Set(["cfdi", "asistente", "curso", "conciliacion", "polizas", "diot", "papeles-trabajo", "nomina", "monitor"]);
+const AUTH_DESTINATIONS = new Set(["cfdi", "asistente", "curso", "conciliacion", "polizas", "libro-diario", "diot", "papeles-trabajo", "nomina", "monitor"]);
 
 export function getAuthDestination() {
   if (typeof location === "undefined") return "";

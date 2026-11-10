@@ -11,7 +11,7 @@ const tokens = readFileSync(new URL("../src/design-tokens.css", import.meta.url)
 const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 
-const FLOW_IDS = ["cfdi", "cfdi-ai", "reconciliation", "accounting", "diot", "workpapers", "payroll", "monitor"];
+const FLOW_IDS = ["cfdi", "cfdi-ai", "reconciliation", "accounting", "ledger", "diot", "workpapers", "payroll", "monitor"];
 
 // --- Iconos animados por herramienta ("videoframes") ---
 
@@ -38,6 +38,8 @@ test("Bloque 8: Nómina y Monitor usan la variante en preparación, sin prometer
   // Las operativas sí animan su flujo: escaneo, balanza, filas, apilado.
   assert.match(toolAnimatedIconHTML("cfdi"), /tool-anim-scan/);
   assert.match(toolAnimatedIconHTML("accounting"), /tool-anim-balance/);
+  assert.match(toolAnimatedIconHTML("ledger"), /tool-anim-book/);
+  assert.match(toolAnimatedIconHTML("ledger"), /tool-anim-balance-ledger/);
   assert.match(toolAnimatedIconHTML("diot"), /tool-anim-fill/);
   assert.match(toolAnimatedIconHTML("workpapers"), /tool-anim-stack/);
 });

@@ -20,6 +20,8 @@ const ICONS = Object.freeze({
   reconciliation: `<path class="tool-anim-swap tool-anim-swap--left" d="M6 22h26l-6-6"/><path class="tool-anim-swap tool-anim-swap--right" d="M58 42H32l6 6"/><circle class="tool-anim-swap-dot" cx="32" cy="32" r="3.4"/>`,
   // Pólizas: balanza que oscila hasta equilibrarse.
   accounting: `<path d="M32 10v44M20 54h24"/><g class="tool-anim-balance"><path d="M14 18h36"/><path d="M14 18l-5 12a5.5 5.5 0 0 0 10 0zM50 18l-5 12a5.5 5.5 0 0 0 10 0z"/></g>`,
+  // Libro diario (Bloque 9): el libro se abre y la balanza se equilibra.
+  ledger: `<g class="tool-anim-balance-ledger"><path d="M32 6v8M20 14h24"/><path d="M20 14l-4.5 9a5 5 0 0 0 9 0zM44 14l-4.5 9a5 5 0 0 0 9 0z"/></g><g class="tool-anim-book"><path d="M12 28c6-3.4 13-3.4 20 0 7-3.4 14-3.4 20 0v24c-6-3.4-13-3.4-20 0-7-3.4-14-3.4-20 0z"/><path d="M32 28v24M19 35h8M19 41h8M37 35h8M37 41h8"/></g>`,
   // DIOT: tabla cuyas filas se rellenan una tras otra.
   diot: `<rect x="10" y="12" width="44" height="40" rx="4"/><path d="M10 22h44M10 32h44M10 42h44"/><rect class="tool-anim-fill" x="14" y="25" width="14" height="4" rx="2"/><rect class="tool-anim-fill tool-anim-fill--late" x="14" y="35" width="20" height="4" rx="2"/><rect class="tool-anim-fill tool-anim-fill--later" x="14" y="45" width="10" height="4" rx="2"/>`,
   // Papeles: hojas que se apilan y se abren en abanico.

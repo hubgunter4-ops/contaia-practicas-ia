@@ -47,6 +47,10 @@ const journalIslandRegistry = createIslandRegistry({ journal: () => import("./jo
 let journalIslandManager = null;
 let journalIslandHost = null;
 let journalIslandSyncId = 0;
+const ledgerIslandRegistry = createIslandRegistry({ ledger: () => import("./ledger/island.js") });
+let ledgerIslandManager = null;
+let ledgerIslandHost = null;
+let ledgerIslandSyncId = 0;
 const diotIslandRegistry = createIslandRegistry({ diot: () => import("./diot/island.js") });
 let diotIslandManager = null;
 let diotIslandHost = null;
@@ -66,6 +70,7 @@ let learningIslandSyncId = 0;
 let pendingJournalHandoff = null;
 let pendingJournalBankHandoff = null;
 let pendingDiotHandoff = null;
+let pendingLedgerHandoff = null;
 
 async function syncReconciliationIsland() {
   const syncId = ++reconciliationIslandSyncId;
@@ -146,15 +151,18 @@ async function requestAuthenticatedCfdiPlanner(request, context) {
 }
 
 function handleCfdiSourceHandoff(target) {
-  if (!["diot", "journal"].includes(target)) return;
+  if (!["diot", "journal", "ledger"].includes(target)) return;
   try {
     sourceCapabilityBroker.clear();
     pendingJournalHandoff = null;
     pendingJournalBankHandoff = null;
     pendingDiotHandoff = null;
+    pendingLedgerHandoff = null;
     const lease = sourceCapabilityBroker.request({ owner: "cfdi", target, explicitUserAction: true, selection: "current-analysis" });
     if (target === "journal") {
       pendingJournalHandoff = lease;
+    } else if (target === "ledger") {
+      pendingLedgerHandoff = lease;
     } else {
       pendingDiotHandoff = lease;
     }
@@ -300,6 +308,59 @@ async function syncJournalIsland() {
       journalIslandManager = null;
       journalIslandHost = null;
       host.innerHTML = `<p class="journal-inline-error" role="alert">No se pudo montar la isla de Pólizas: ${escapeHtml(error?.message || "error de montaje")}</p>`;
+      manager.dispose();
+    }
+  }
+}
+
+async function syncLedgerIsland() {
+  const syncId = ++ledgerIslandSyncId;
+  const host = app.querySelector("[data-ledger-island-host]");
+  if (!host) {
+    const previousManager = ledgerIslandManager;
+    ledgerIslandManager = null;
+    ledgerIslandHost = null;
+    if (pendingLedgerHandoff) {
+      sourceCapabilityBroker.clear();
+      pendingLedgerHandoff = null;
+    }
+    if (previousManager) {
+      await previousManager.clearSession("route-change");
+      previousManager.dispose();
+    }
+    return;
+  }
+  if (ledgerIslandManager && ledgerIslandHost === host) return;
+  const previousManager = ledgerIslandManager;
+  ledgerIslandManager = null;
+  ledgerIslandHost = null;
+  if (previousManager) {
+    await previousManager.clearSession("host-replaced");
+    previousManager.dispose();
+  }
+  if (syncId !== ledgerIslandSyncId || !app.contains(host)) return;
+  const manager = createIslandManager({
+    host,
+    registry: ledgerIslandRegistry,
+    initialSessionEpoch: 0,
+    capabilitiesFor: () => ({
+      consumeSourceHandoff: () => {
+        const lease = pendingLedgerHandoff;
+        pendingLedgerHandoff = null;
+        if (!lease) return null;
+        return sourceCapabilityBroker.consume(lease.token, { target: "ledger", sessionEpoch: lease.sessionEpoch });
+      },
+    }),
+  });
+  ledgerIslandManager = manager;
+  ledgerIslandHost = host;
+  try {
+    await manager.navigate("ledger", { reason: "navigation" });
+  } catch (error) {
+    if (ledgerIslandManager === manager) {
+      ledgerIslandManager = null;
+      ledgerIslandHost = null;
+      host.innerHTML = `<p class="journal-inline-error" role="alert">No se pudo montar la isla de Libro diario: ${escapeHtml(error?.message || "error de montaje")}</p>`;
       manager.dispose();
     }
   }
@@ -516,10 +577,10 @@ let progressStorage = null;
 try { progressStorage = window.localStorage; } catch { /* El navegador puede bloquear el almacenamiento local. */ }
 let activeStorageScope = "anonymous";
 const VIEW_STATE_KEY = "active-view.v1";
-const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "diot", "workpapers", "tools"]);
+const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "tools"]);
 const VIEW_HASHES = new Map([
   ["course", "clases"], ["lab", "practicas"], ["study", "estudio"], ["advisor", "nora"],
-  ["cfdi", "cfdi"], ["reconciliation", "conciliacion"], ["journal", "polizas"],
+  ["cfdi", "cfdi"], ["reconciliation", "conciliacion"], ["journal", "polizas"], ["ledger", "libro-diario"],
   ["diot", "diot"], ["workpapers", "papeles-trabajo"], ["tools", "herramientas"],
 ]);
 const SECTION_BY_VIEW_HASH = new Map([...VIEW_HASHES].map(([section, hash]) => [hash, section]));
@@ -1561,16 +1622,17 @@ function topbar() {
     const actionLabel = isActive ? isComplete ? "Revisar clase" : "Continuar clase" : "Abrir";
     return `<button type="button" class="class-menu-item ${isActive ? "is-active" : ""} ${isComplete ? "is-complete" : ""} ${index === nextClassIndex ? "is-next" : ""}" data-class-module="${escapeHtml(module.id)}" aria-current="${isActive ? "step" : "false"}"><span>${String(index + 1).padStart(2, "0")}</span><b>${escapeHtml(module.title)}</b><small class="class-menu-status">${status}</small><small class="class-menu-action">${actionLabel}</small><i aria-hidden="true">${isComplete ? "✓" : index === nextClassIndex ? "→" : ""}</i></button>`;
   }).join("");
-  const toolsActive = ["tools", "advisor", "cfdi", "reconciliation", "journal", "diot", "workpapers", "lab", "study"].includes(state.section);
-  const isToolsProduct = ["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers"].includes(state.section);
+  const toolsActive = ["tools", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "lab", "study"].includes(state.section);
+  const isToolsProduct = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers"].includes(state.section);
   // Desplegable de Herramientas en orden de flujo (Bloque 5):
-  // CFDI → Pregunta a Nora → Conciliación → Pólizas → DIOT → Papeles.
+  // CFDI → Pregunta a Nora → Conciliación → Pólizas → Libro diario → DIOT → Papeles.
   const tools = [
     ["tools", "ContaIA Herramientas", "grid"],
     ["cfdi", "Analizador CFDI", "file"],
     ["advisor", "Pregunta a Nora", "nora"],
     ["reconciliation", "Conciliación bancaria", "grid"],
     ["journal", "Pólizas sugeridas", "check"],
+    ["ledger", "Libro diario", "book"],
     ["diot", "DIOT asistida", "file"],
     ["workpapers", "Papeles de trabajo IA", "file"],
     ["lab", "Laboratorio práctico", "check"],
@@ -1683,7 +1745,7 @@ function renderPublicToolFlow() {
   return `<section class="public-flow" aria-labelledby="public-flow-title" data-reveal>
     <p class="public-lead-eyebrow">RECORRIDO RECOMENDADO</p>
     <h2 id="public-flow-title">Siete pasos, en orden</h2>
-    <p class="public-flow-copy">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y DIOT, y cierra con papeles de trabajo. Nómina y Monitor fiscal quedan al final porque aún no existen como módulo.</p>
+    <p class="public-flow-copy">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo. Nómina y Monitor fiscal quedan al final porque aún no existen como módulo.</p>
     <div class="public-flow-steps">${sections}</div>
   </section>`;
 }
@@ -1745,7 +1807,7 @@ function renderPublicLanding() {
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
           <p class="public-card-copy">Analiza CFDI XML y ZIP en tu navegador, revisa relaciones de pagos y consulta hallazgos para decidir qué verificar.</p>
-          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están disponibles después del análisis; Contabilidad requiere conexión y Nómina y Monitor fiscal siguen en preparación. Pólizas, Conciliación y DIOT son revisión local.</p>
+          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están disponibles después del análisis; Contabilidad requiere conexión y Nómina y Monitor fiscal siguen en preparación. Pólizas, Conciliación, Libro diario y DIOT son revisión local.</p>
           <a class="public-card-cta" href="/descripcion/cfdi">Explorar ContaIA Herramientas <span aria-hidden="true">→</span></a>
         </article>
         <article id="aprende" class="public-card public-card-course public-product-card">
@@ -1801,7 +1863,7 @@ function renderPublicLanding() {
           <details class="public-faq-item"><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. No es una validación ante el SAT ni un dictamen profesional.</p></div></details>
           <details class="public-faq-item"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
           <details class="public-faq-item"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
-          <details class="public-faq-item"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI está disponible para análisis local. Contabilidad requiere una conexión; Pólizas, Conciliación y DIOT son revisión local; Nómina y Monitor fiscal están en preparación. El Centro de herramientas indica la disponibilidad funcional y el estado de conexión por separado.</p></div></details>
+          <details class="public-faq-item"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI está disponible para análisis local. Contabilidad requiere una conexión; Pólizas, Conciliación, Libro diario y DIOT son revisión local; Nómina y Monitor fiscal están en preparación. El Centro de herramientas indica la disponibilidad funcional y el estado de conexión por separado.</p></div></details>
           <details class="public-faq-item"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente abierto para preguntas fuera de una clase. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
         </div>
       </section>
@@ -1857,6 +1919,15 @@ const PUBLIC_FEATURES = Object.freeze({
     bullets: ["Genera borradores desde CFDI y movimientos de la sesión.", "Audita el ciclo CFDI y que cargos = abonos en centavos.", "La aprobación es local: nada se contabiliza automáticamente."],
     note: "No contabiliza, no exporta pólizas ni guarda. Requiere aprobación humana.",
     cta: "Crear cuenta y abrir las pólizas",
+  },
+  "libro-diario": {
+    eyebrow: "CONTAIA HERRAMIENTAS · CONTABILIDAD",
+    title: "Crea asientos de diario a mano, con la balanza en vivo.",
+    summary: "Elige el origen, agrega líneas de debe y haber con cuentas del catálogo, revisa la balanza Debe = Haber y las cuentas T, y guarda el borrador en esta sesión.",
+    icon: "file",
+    bullets: ["Asistente en 4 pasos: origen, líneas, revisión y confirmación.", "La barra Debe/Haber se mueve en vivo y solo deja confirmar cuando cuadra al centavo.", "La página de diario y las cuentas T muestran el mismo asiento."],
+    note: "Revisión local: el borrador solo vive en esta sesión. No contabiliza, no exporta asientos ni guarda fuera del navegador.",
+    cta: "Crear cuenta y abrir el libro diario",
   },
   diot: {
     eyebrow: "CONTAIA HERRAMIENTAS · IVA",
@@ -1948,6 +2019,7 @@ const FEATURE_TOOL = Object.freeze({
   anam: "asistente",
   conciliacion: "conciliacion",
   polizas: "polizas",
+  "libro-diario": "libro-diario",
   diot: "diot",
   "papeles-trabajo": "papeles-trabajo",
   nomina: "nomina",
@@ -2218,6 +2290,7 @@ function render() {
   queueMicrotask(syncAuthCaptchaWidgets);
   void syncLearningIsland();
   void syncJournalIsland();
+  void syncLedgerIsland();
   void syncDiotIsland();
   void syncCfdiIsland();
   void syncReconciliationIsland();
@@ -2282,14 +2355,14 @@ function renderView() {
         sessionStorage.removeItem("contaia.signup.prefill-email");
       } catch { /* El formulario seguirá disponible si el almacenamiento está bloqueado. */ }
     }
-    const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|diot|papeles-trabajo|nomina|monitor)\/?$/);
+    const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor)\/?$/);
     const featureId = featureRoute?.[1] === "anam" ? "asistente" : featureRoute?.[1];
     app.innerHTML = location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding();
     enhancePublicNavigation();
     return;
   }
   if (!state.publicDestinationApplied) {
-    const routeSlug = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|diot|papeles-trabajo|nomina|monitor)\/?$/)?.[1];
+    const routeSlug = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor)\/?$/)?.[1];
     const requestedDestination = new URLSearchParams(location.search).get("destino");
     const routeDestination = routeSlug === "anam" ? "asistente" : routeSlug;
     const queryDestination = requestedDestination === "anam" ? "asistente" : requestedDestination;
@@ -2305,14 +2378,15 @@ function renderView() {
       : state.section === "cfdi" ? `<div data-cfdi-island-host aria-live="polite">${skeletonCfdiResults()}</div>`
       : state.section === "reconciliation" ? `<div data-reconciliation-island-host aria-live="polite">${skeletonTable()}</div>`
       : state.section === "journal" ? `<div data-journal-island-host aria-live="polite">${skeletonTable()}</div>`
+      : state.section === "ledger" ? `<div data-ledger-island-host aria-live="polite">${skeletonTable()}</div>`
       : state.section === "diot" ? `<div data-diot-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "workpapers" ? `<div data-workpapers-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "tools" ? renderToolsPanel({ notice: state.toolsNotice, workspace: toolsWorkspace })
       : state.section === "study" ? renderStudy()
         : exercise ? renderExercise(exercise) : renderHome();
   const showSidebar = ["lab", "study"].includes(state.section);
-  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "diot", "workpapers", "tools"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
-  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers"].includes(state.section) ? "app-shell--fiscal" : "";
+  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "tools"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
+  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers"].includes(state.section) ? "app-shell--fiscal" : "";
   app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>`;
   if (persistentVideo) {
     const placeholder = app.querySelector("[data-anam-video]");
@@ -2699,7 +2773,7 @@ app.addEventListener("click", (event) => {
   }
   const section = event.target.closest("[data-section]");
   if (section) {
-    state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "diot", "workpapers", "tools"].includes(section.dataset.section) ? section.dataset.section : "course";
+    state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "tools"].includes(section.dataset.section) ? section.dataset.section : "course";
     resetTutor(state.section === "lab" ? "home" : null);
     if (state.section === "lab") state.current = "home";
     if (state.section !== "tools") state.toolsNotice = "";
@@ -2739,6 +2813,9 @@ app.addEventListener("click", (event) => {
       state.toolsNotice = "";
     } else if (tool === "accounting") {
       state.section = "journal";
+      state.toolsNotice = "";
+    } else if (tool === "ledger") {
+      state.section = "ledger";
       state.toolsNotice = "";
     } else if (tool === "diot") {
       state.section = "diot";

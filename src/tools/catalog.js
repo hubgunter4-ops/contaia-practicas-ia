@@ -1,6 +1,10 @@
 // Orden de presentación = flujo de trabajo recomendado (Bloque 5).
 // Paso 1..6: recorrido disponible. Paso 7: Nómina y Monitor fiscal, al final
 // y claramente no disponibles (no existen como módulo).
+// El paso 4 agrupa Pólizas sugeridas y Libro diario (Bloque 9): el creador
+// manual de asientos es la continuación del paso contable, con el mismo
+// motor de validación y el mismo catálogo; por eso comparte paso en vez de
+// renumerar el flujo 1..7.
 export const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({
     id: "cfdi", icon: "XML", group: "documents", flowStep: 1, descriptionSlug: "cfdi", section: "cfdi", appHash: "cfdi", eyebrow: "PASO 1 · COMPROBANTES", title: "CFDI 4.0",
@@ -41,6 +45,16 @@ export const TOOL_DEFINITIONS = Object.freeze([
     steps: Object.freeze(["Selecciona CFDI y movimientos", "Genera el borrador y revisa las cuentas", "Audita cargos = abonos antes de aprobar"]),
     verifies: "Que cargos = abonos en centavos y el ciclo CFDI.",
     notDoes: "No contabiliza, no exporta pólizas ni guarda.",
+  }),
+  Object.freeze({
+    id: "ledger", icon: "▤", group: "operations", flowStep: 4, descriptionSlug: "libro-diario", section: "ledger", appHash: "libro-diario", eyebrow: "PASO 4 · CONTABILIDAD", title: "Libro diario",
+    description: "Crea asientos de diario a mano, línea por línea, con la balanza Debe = Haber en vivo y cuentas T antes de guardar el borrador.",
+    availability: "local-review", actionLabel: "Abrir creador local", detail: "Ya puedes: crear asientos manuales o desde CFDI y guardar borradores en sesión. Falta: persistencia, exportación y contabilización real.",
+    legalBasis: "Partida doble, NIF A-2; cargos = abonos en centavos",
+    needs: "Cuentas del catálogo y, si es desde CFDI, un lote analizado en esta sesión.",
+    steps: Object.freeze(["Elige origen manual o un CFDI analizado", "Agrega líneas de debe y haber con cuentas del catálogo", "Revisa la balanza y las cuentas T", "Confirma y guarda el borrador en sesión"]),
+    verifies: "Que cargos = abonos en centavos, cuentas del catálogo y periodo.",
+    notDoes: "No contabiliza, no exporta asientos ni guarda fuera de la sesión.",
   }),
   Object.freeze({
     id: "diot", icon: "IVA", group: "compliance", flowStep: 5, descriptionSlug: "diot", section: "diot", appHash: "diot", eyebrow: "PASO 5 · IVA", title: "DIOT",
@@ -104,7 +118,8 @@ export const TOOL_AVAILABILITY = Object.freeze({
 });
 
 // Pasos del flujo en orden, con los títulos de las herramientas de cada paso.
-// El paso 7 agrupa Nómina y Monitor fiscal, ambas en preparación.
+// El paso 4 agrupa Pólizas sugeridas y Libro diario; el paso 7 agrupa
+// Nómina y Monitor fiscal, ambas en preparación.
 export const TOOL_FLOW_STEPS = Object.freeze(
   [...new Set(TOOL_DEFINITIONS.map((tool) => tool.flowStep))].sort((a, b) => a - b).map((flowStep) => {
     const tools = TOOL_DEFINITIONS.filter((tool) => tool.flowStep === flowStep);

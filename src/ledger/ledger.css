@@ -1,0 +1,87 @@
+/* ContaIA · Libro diario (Bloque 9). Sistema visual Confianza fiscal. */
+
+.ledger-wizard { display: grid; gap: 16px; margin-top: 16px; }
+
+.ledger-stepper { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ledger-stepper li button { display: grid; justify-items: center; gap: 4px; width: 100%; padding: 9px 4px; border: 1px solid #dce3da; border-radius: 8px; background: #f8faf5; color: #647572; font: 700 10px var(--mono); letter-spacing: .04em; cursor: pointer; }
+.ledger-stepper li button span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #e3e9e2; color: #395253; font-size: 11px; }
+.ledger-stepper li.is-current button { border-color: var(--fiscal-jade); background: #edf7f1; color: var(--fiscal-petroleum); }
+.ledger-stepper li.is-current button span { background: var(--fiscal-jade); color: #fff; }
+.ledger-stepper li.is-done button span { background: var(--fiscal-jade); color: #fff; }
+.ledger-stepper li button:disabled { opacity: .55; cursor: not-allowed; }
+
+.ledger-step-panel { padding: 16px; border: 1px solid #e2d7c7; border-radius: 10px; background: #fffdf8; }
+.ledger-step-nav { display: flex; justify-content: space-between; gap: 10px; }
+
+.ledger-origin-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ledger-origin-card { display: grid; gap: 3px; padding: 12px; border: 1px solid #dce3da; border-radius: 8px; background: #fff; color: #395253; font-size: 12px; cursor: pointer; }
+.ledger-origin-card b { color: var(--fiscal-petroleum); font-size: 13px; }
+.ledger-origin-card.is-selected { border-color: var(--fiscal-jade); background: #edf7f1; }
+.ledger-origin-card input { accent-color: var(--fiscal-jade); }
+
+.ledger-source-grid { display: grid; gap: 8px; margin-top: 12px; }
+.ledger-source-card { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid #dce3da; border-radius: 8px; background: #fff; cursor: pointer; }
+.ledger-source-card.is-selected { border-color: var(--fiscal-jade); background: #edf7f1; }
+.ledger-source-card input { accent-color: var(--fiscal-jade); margin-top: 3px; }
+.ledger-source-card span:last-child { display: grid; gap: 2px; }
+.ledger-source-card b { color: var(--fiscal-petroleum); font-size: 12px; }
+.ledger-source-card small { color: #647572; font-size: 10px; }
+.ledger-source-check { color: var(--fiscal-jade); font-weight: 700; }
+.ledger-empty-source { padding: 16px; border: 1px dashed #cbd7cd; border-radius: 8px; background: #f8faf5; color: #60716e; font-size: 12px; line-height: 1.5; }
+
+.ledger-lines { display: grid; gap: 10px; margin-top: 6px; }
+.ledger-line { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 10px; align-items: end; padding: 12px; border: 1px solid #e2d7c7; border-radius: 8px; background: #fff; }
+.ledger-line-remove { margin-bottom: 2px; }
+
+.ledger-balance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; padding: 12px; border: 1px solid #dce3da; border-radius: 8px; background: #f8faf5; }
+.ledger-balance > div { display: grid; gap: 3px; }
+.ledger-balance span { color: #647572; font-size: 9px; }
+.ledger-balance b { color: var(--fiscal-petroleum); font: 700 14px var(--mono); }
+.ledger-balance-bar { grid-column: 1 / -1; display: flex; height: 10px; overflow: hidden; border-radius: 99px; background: #e3e9e2; }
+.ledger-balance-debit { display: block; height: 100%; background: var(--fiscal-jade); transition: width .25s ease; }
+.ledger-balance-credit { display: block; height: 100%; background: #d9b84c; transition: width .25s ease; }
+.ledger-balance.is-balanced { border-color: #a9d0bf; background: #edf7f1; }
+.ledger-balance.is-unbalanced { border-color: #e8c9a8; background: #fdf6ec; }
+.ledger-balance p { grid-column: 1 / -1; margin: 0; color: #647572; font-size: 11px; line-height: 1.45; }
+
+.ledger-subheading { margin: 18px 0 8px; color: var(--fiscal-petroleum); font-size: 14px; }
+
+.ledger-taccounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ledger-taccount { padding: 12px; border: 1px solid #dce3da; border-radius: 8px; background: #fff; }
+.ledger-taccount h4 { margin: 0 0 8px; color: var(--fiscal-petroleum); font-size: 12px; }
+.ledger-taccount-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ledger-taccount-sides div { display: grid; gap: 2px; padding: 8px; border-radius: 6px; background: #f8faf5; }
+.ledger-taccount-sides div:first-child { border-top: 2px solid var(--fiscal-jade); }
+.ledger-taccount-sides div:last-child { border-top: 2px solid #d9b84c; }
+.ledger-taccount span { color: #647572; font-size: 9px; }
+.ledger-taccount b { color: var(--fiscal-petroleum); font: 700 12px var(--mono); }
+.ledger-taccount p { margin: 8px 0 0; color: #647572; font-size: 11px; }
+
+.ledger-journal-page { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ledger-journal-page caption { padding: 8px; color: var(--fiscal-petroleum); font-weight: 700; text-align: left; }
+.ledger-journal-page th, .ledger-journal-page td { padding: 8px; border: 1px solid #e2d7c7; text-align: left; }
+.ledger-journal-page thead th { background: #f5ecda; color: var(--fiscal-petroleum); font-size: 10px; }
+.ledger-journal-page td:nth-child(4), .ledger-journal-page td:nth-child(5) { font-family: var(--mono); text-align: right; }
+.ledger-journal-page tfoot td { background: #f8faf5; font-weight: 700; }
+.ledger-journal-page tfoot td:nth-child(2) { font-family: var(--mono); text-align: right; }
+
+.ledger-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+.ledger-summary > div { display: grid; gap: 2px; padding: 9px; border: 1px solid #dce3da; border-radius: 6px; background: #f8faf5; }
+.ledger-summary dt { color: #647572; font-size: 9px; }
+.ledger-summary dd { margin: 0; color: var(--fiscal-petroleum); font-size: 12px; font-weight: 700; }
+.ledger-confirm-actions { display: flex; gap: 10px; margin-top: 12px; }
+
+.ledger-saved { margin-top: 18px; }
+.ledger-saved-list { display: grid; gap: 8px; }
+.ledger-saved-item { display: flex; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid #dce3da; border-radius: 8px; background: #fff; }
+.ledger-saved-item > div:first-child { display: grid; gap: 2px; }
+.ledger-saved-item b { color: var(--fiscal-petroleum); }
+.ledger-saved-item span, .ledger-saved-item small { color: #647572; font-size: 11px; }
+.ledger-saved-totals { display: grid; justify-items: end; gap: 3px; font-size: 11px; }
+.ledger-saved-totals span { font-family: var(--mono); }
+
+@media (max-width: 720px) {
+  .ledger-line { grid-template-columns: 1fr 1fr; }
+  .ledger-taccounts, .ledger-summary, .ledger-origin-choice { grid-template-columns: 1fr; }
+  .ledger-balance { grid-template-columns: 1fr 1fr; }
+}

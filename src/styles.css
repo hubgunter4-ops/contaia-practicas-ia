@@ -3007,6 +3007,9 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .tool-anim-stack--back { animation-name: tool-stack-back; }
 .tool-anim-stack--front { animation-name: tool-stack-front; }
 .tool-anim-ring { stroke-dasharray: 3 6; opacity: .7; animation: tool-pulse-ring 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+/* Libro diario (Bloque 9): el libro se abre y la balanza se equilibra. */
+.tool-anim-book { transform-box: fill-box; transform-origin: center; animation: tool-ledger-open 3.2s ease-in-out infinite; }
+.tool-anim-balance-ledger { transform-box: fill-box; transform-origin: 50% 0; animation: tool-ledger-balance 3.2s ease-in-out infinite; }
 @keyframes tool-scan { 0%, 100% { transform: translateY(-4px); opacity: .4; } 50% { transform: translateY(30px); opacity: 1; } }
 @keyframes tool-draw { 0%, 55% { stroke-dashoffset: 22; } 85%, 100% { stroke-dashoffset: 0; } }
 @keyframes tool-spark { 0%, 100% { transform: scale(.7); opacity: .5; } 50% { transform: scale(1.15); opacity: 1; } }
@@ -3020,6 +3023,8 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 @keyframes tool-stack-back { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 50% { transform: translate(-4px, 2px) rotate(-5deg); } }
 @keyframes tool-stack-front { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 50% { transform: translate(4px, -2px) rotate(5deg); } }
 @keyframes tool-pulse-ring { 0%, 100% { transform: scale(1); opacity: .45; } 50% { transform: scale(1.06); opacity: .9; } }
+@keyframes tool-ledger-open { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(.93); } }
+@keyframes tool-ledger-balance { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(0deg); } }
 @media (max-width: 760px) {
   .public-landing--dark .public-trust-grid { grid-template-columns: minmax(0, 1fr); }
   .public-landing--dark .public-flow-section { padding: 44px 0; }
