@@ -78,7 +78,7 @@ function toolImageIconHTML(toolId) {
   // La <img> no lleva src inicial: lo pone initToolImageIcons() cuando
   // entra en viewport. Sin src no se descarga nada; antes de cargar se
   // ve el SVG original como fallback, y también si la imagen falla.
-  return `<span class="tool-anim-image" data-tool-image-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><img class="tool-anim-image-el" data-tool-image data-src="${url}" alt="" loading="lazy" decoding="async"/>${ICON_WRAPPER(toolId, ICONS[toolId], "tool-anim-image-fallback")}</span>`;
+  return `<span class="tool-anim-image" data-tool-image-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><img class="tool-anim-image-el" data-tool-image data-src="${url}" alt="" decoding="async"/>${ICON_WRAPPER(toolId, ICONS[toolId], "tool-anim-image-fallback")}</span>`;
 }
 
 function cfdiVideoIconHTML() {

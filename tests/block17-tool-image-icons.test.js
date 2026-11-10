@@ -185,3 +185,17 @@ test("los estilos del icono de imagen existen", () => {
   const toolsCss = readFileSync(`${projectRoot}src/tools/tools.css`, "utf8");
   assert.match(toolsCss, /\.tools-card-icon \.tool-anim-image/);
 });
+
+test("la imagen del icono NO lleva loading=lazy: con display:none el navegador nunca la descargaria", () => {
+  // Regresion del fallo en vivo del Bloque 17: la <img> nace con
+  // display:none (hasta .is-ready) y con loading="lazy" Chrome nunca la
+  // descarga, asi que el evento load no llega, is-ready nunca se pone y
+  // el SVG de respaldo queda visible para siempre. La carga diferida ya
+  // la hace initToolImageIcons() con IntersectionObserver, asi que la
+  // <img> no debe llevar loading="lazy".
+  for (const toolId of TOOL_IMAGE_ICON_IDS) {
+    const html = toolAnimatedIconHTML(toolId);
+    assert.ok(html.includes('data-tool-image'), toolId);
+    assert.ok(!html.includes('loading="lazy"'), toolId);
+  }
+});
