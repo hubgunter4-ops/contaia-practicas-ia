@@ -27,6 +27,7 @@ import { createIslandManager } from "./app/island-manager.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
 import { createIslandRegistry } from "./app/island-registry.js";
 import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTable, skeletonTutorPanel } from "./skeleton.js";
+import { initNoraMascots, noraMascotHTML, shouldAnimateMascot } from "./mascot/nora-mascot.js";
 import { CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
 
 const app = document.querySelector("#app");
@@ -872,7 +873,9 @@ function refreshTutorPanel() {
   if (panel) {
     const template = document.createElement("template");
     template.innerHTML = renderTutorPanel(getTutorContext()).trim();
-    panel.replaceWith(template.content.firstElementChild);
+    const nextPanel = template.content.firstElementChild;
+    panel.replaceWith(nextPanel);
+    initNoraMascots(nextPanel);
   }
   refreshOpenAssistant();
   refreshClassroomVisual();
@@ -907,6 +910,18 @@ function refreshClassroomVisual() {
   }
   const video = character.querySelector("[data-anam-video]");
   if (video) video.hidden = !live;
+  // Mascota rediseñada (Bloque 7): el bucle solo se ve en reposo/pensando
+  // y nunca con el avatar Anam en vivo; la imagen fija cubre el resto.
+  const mascot = character.querySelector("[data-nora-mascot]");
+  if (mascot) {
+    mascot.hidden = live;
+    const mascotVideo = mascot.querySelector("[data-nora-mascot-video]");
+    if (mascotVideo) {
+      const animated = !live && shouldAnimateMascot(state.tutor.avatarState, { reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false });
+      mascotVideo.hidden = !animated;
+      if (animated) initNoraMascots(character);
+    }
+  }
   character.classList.toggle("is-live", live);
   character.setAttribute("aria-label", label);
   character.classList.toggle("is-speaking", state.tutor.avatarState === "explaining" && state.tutor.voiceEnabled);
@@ -956,7 +971,7 @@ function renderTutorPanel(context) {
     : "";
   return `<section class="tutor-panel ${collapsed ? "is-collapsed" : "is-open"}" ${panelStyle} data-testid="nora-panel" aria-labelledby="tutor-heading" data-tutor-context="${escapeHtml(context.section)}">
     <header class="tutor-header">
-      <div class="tutor-identity"><div class="tutor-avatar tutor-avatar-${escapeHtml(state.tutor.avatarState)}" role="img" aria-label="${escapeHtml(tutorAvatarLabel())}"><img src="${escapeHtml(assetPath(`nora-${state.tutor.avatarState}.webp`))}" alt="" width="600" height="800" fetchpriority="low"/></div><div><p class="tutor-kicker">TUTORA DEL RECORRIDO</p><h2 id="tutor-heading">Nora</h2><span class="tutor-status" data-testid="nora-status"><i aria-hidden="true"></i>${escapeHtml(status)}</span>${localBadge}</div></div>
+      <div class="tutor-identity"><div class="tutor-avatar tutor-avatar-${escapeHtml(state.tutor.avatarState)}" role="img" aria-label="${escapeHtml(tutorAvatarLabel())}">${noraMascotHTML({ state: state.tutor.avatarState })}</div><div><p class="tutor-kicker">TUTORA DEL RECORRIDO</p><h2 id="tutor-heading">Nora</h2><span class="tutor-status" data-testid="nora-status"><i aria-hidden="true"></i>${escapeHtml(status)}</span>${localBadge}</div></div>
       <div class="tutor-controls">${providerPicker}<button class="tutor-control tutor-voice" data-testid="nora-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${state.tutor.voiceEnabled ? "Voz activa" : "Voz"}</button>${collapsed ? "" : `<button class="tutor-control tutor-resize-control" type="button" data-action="tutor-resize" data-size="smaller" aria-label="Reducir tamaño del panel">−</button><button class="tutor-control tutor-resize-control" type="button" data-action="tutor-resize" data-size="larger" aria-label="Ampliar tamaño del panel">＋</button>`}<button class="tutor-control tutor-toggle" data-testid="nora-toggle" type="button" data-action="tutor-toggle" aria-label="${collapsed ? "Abrir asesoría de Nora" : "Cerrar asesoría de Nora"}" aria-expanded="${!collapsed}" aria-controls="${bodyId}">${collapsed ? "Asesoría" : "Cerrar"}</button></div>
     </header>
     <div id="${bodyId}" class="tutor-body" ${collapsed ? "hidden" : ""}>
@@ -2118,6 +2133,7 @@ function render() {
   persistViewInUrl();
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   renderView();
+  initNoraMascots(app);
   queueMicrotask(syncAuthCaptchaWidgets);
   void syncLearningIsland();
   void syncJournalIsland();

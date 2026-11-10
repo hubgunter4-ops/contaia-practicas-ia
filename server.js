@@ -51,7 +51,7 @@ function resolvePublicPath(pathname) {
   let relative;
   if (decoded === "/" || decoded === "/registro" || decoded === "/confirmar-correo" || decoded === "/recuperar-contrasena" || decoded === "/privacidad" || decoded === "/terminos" || decoded === "/cookies" || decoded === "/contacto" || decoded === "/ayuda" || /^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|diot|papeles-trabajo|nomina|monitor)\/?$/.test(decoded)) relative = "public/index.html";
   else if (decoded === "/favicon.svg" || decoded === "/manus-routes.json" || decoded === "/robots.txt" || decoded === "/sitemap.xml") relative = `public${decoded}`;
-  else if (/^\/brand\/contaia-logo(?:-(?:64|192))?\.png$/.test(decoded) || decoded === "/brand/contaia-logo-home.jpg") relative = `public${decoded}`;
+  else if (/^\/brand\/(contaia-logo(?:-(?:64|192))?\.png|nora-redesign\.webp|nora-idle-3s\.mp4)$/.test(decoded) || decoded === "/brand/contaia-logo-home.jpg") relative = `public${decoded}`;
   else if (decoded === "/vendor/anam-sdk.js") relative = "dist/vendor/anam-sdk.js";
   else if (decoded === "/vendor/document-reader.js") relative = "dist/vendor/document-reader.js";
   else if (decoded === "/vendor/cfdi-parser.js") relative = "dist/vendor/cfdi-parser.js";

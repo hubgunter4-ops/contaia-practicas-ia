@@ -748,6 +748,24 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 @keyframes nora-thinking { from { transform: translateY(1px) rotate(-3deg); } to { transform: translateY(-2px) rotate(3deg); } }
 @keyframes nora-explaining { from { transform: translateY(0) rotate(-1deg); } to { transform: translateY(-2px) rotate(1deg); } }
 @keyframes nora-celebrate { 0% { transform: scale(.92) rotate(-5deg); } 55% { transform: scale(1.12) rotate(5deg); } 100% { transform: scale(1) rotate(0); } }
+
+/* Mascota de Nora (Bloque 7) · rediseño Confianza fiscal.
+   El vídeo en bucle (3 s, sin audio) se superpone a la imagen fija: el
+   póster se ve mientras carga y queda como fallback si el vídeo falla o
+   si se prefiere movimiento reducido. Fondo jade suave del sistema. */
+.nora-mascot { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; background: var(--color-jade-soft); }
+.nora-mascot-video, .nora-mascot-poster { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; }
+.nora-mascot.is-ready .nora-mascot-poster { display: none; }
+.nora-mascot.has-error .nora-mascot-video, .nora-mascot.is-still .nora-mascot-video { display: none; }
+.classroom-character .nora-mascot { z-index: 1; width: min(100%, 360px); height: auto; aspect-ratio: 576 / 860; overflow: visible; background: transparent; }
+.classroom-character .nora-mascot-video, .classroom-character .nora-mascot-poster { object-fit: contain; filter: drop-shadow(0 10px 12px rgba(48,35,36,.12)); }
+.classroom-character .nora-mascot-poster { animation: nora-classroom-float 3.4s ease-in-out infinite; }
+.classroom-character .nora-mascot-video { animation: nora-classroom-float 3.4s ease-in-out infinite; }
+.classroom-character.is-speaking .nora-mascot-poster, .classroom-character.is-speaking .nora-mascot-video { animation: nora-classroom-present 1.15s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .nora-mascot-video { display: none !important; }
+  .nora-mascot-poster { animation: none !important; }
+}
 .tutor-panel .tutor-status { max-width: 235px; line-height: 1.3; }
 .tutor-panel.is-open .tutor-header { border-bottom: 1px solid #e4d9ca; }
 .tutor-panel.is-collapsed .tutor-header { border-bottom: 0; }
