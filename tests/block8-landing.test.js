@@ -5,6 +5,7 @@ import { TOOL_DEFINITIONS } from "../src/tools/catalog.js";
 import { toolAnimatedIconHTML, TOOL_ANIMATED_ICON_IDS, TOOL_ANIMATED_ICON_PREPARATION_IDS } from "../src/landing/tool-icons.js";
 import { initPublicReveal } from "../src/landing/reveal.js";
 import { runCfdiDemo, cfdiDemoResultHTML, SAMPLE_CFDI_XML } from "../src/landing/cfdi-demo.js";
+import { cfdiParserBundleUrl } from "./cfdi-demo-bundle-helper.js";
 
 const tokens = readFileSync(new URL("../src/design-tokens.css", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
@@ -99,7 +100,7 @@ test("Bloque 8: con movimiento reducido o sin observador, todo queda visible", (
 test("Bloque 8: la demo ejecuta el analizador real sobre el ejemplo ficticio", async () => {
   assert.match(SAMPLE_CFDI_XML, /Version="4\.0"/);
   assert.match(SAMPLE_CFDI_XML, /AAA010101AAA/);
-  const analysis = await runCfdiDemo();
+  const analysis = await runCfdiDemo({ parserUrl: await cfdiParserBundleUrl() });
   assert.equal(analysis.summary.invoiceCount, 1);
   assert.equal(analysis.summary.totalsByCurrency[0].invoiced, 1160);
   assert.equal(analysis.facturas[0].iva16, 160);

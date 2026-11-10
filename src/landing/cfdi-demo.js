@@ -25,14 +25,24 @@ const money = (value) =>
 
 // Ejecuta el analizador real sobre el ejemplo ficticio y devuelve
 // el análisis completo (facturas, totales por moneda y alertas).
-export async function runCfdiDemo() {
-  const { parseFiles } = await import("../cfdi/parser.js");
+//
+// El parser se carga desde el bundle del vendor (/vendor/cfdi-parser.js,
+// generado por scripts/build-site.js con esbuild): el fuente crudo
+// src/cfdi/parser.js NO se puede importar en el navegador porque tiene
+// imports desnudos ("jszip" y, vía xml-dom.js, "fast-xml-parser") que el
+// navegador no resuelve sin import map (la app no tiene ninguno); ese
+// import fallaba en producción aunque en Node funcionaba por
+// node_modules. El análisis (../cfdi/analysis.js) sí se importa por
+// ruta relativa: su cadena (relations.js) no tiene imports desnudos.
+// parserUrl es inyectable solo para los tests en Node, donde la ruta
+// absoluta /vendor no existe como archivo.
+const CFDI_PARSER_VENDOR_URL = "/vendor/cfdi-parser.js";
+
+export async function runCfdiDemo({ parserUrl = CFDI_PARSER_VENDOR_URL } = {}) {
+  const { parseFiles } = await import(parserUrl);
   const { buildCfdiAnalysis } = await import("../cfdi/analysis.js");
-  const parsed = await parseFiles([{
-    name: SAMPLE_CFDI_FILE_NAME,
-    size: SAMPLE_CFDI_XML.length,
-    async text() { return SAMPLE_CFDI_XML; },
-  }]);
+  const file = new File([SAMPLE_CFDI_XML], SAMPLE_CFDI_FILE_NAME, { type: "text/xml" });
+  const parsed = await parseFiles([file]);
   return buildCfdiAnalysis(parsed);
 }
 
