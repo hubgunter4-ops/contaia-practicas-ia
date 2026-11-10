@@ -1,8 +1,14 @@
-// ContaIA · Reveal al hacer scroll (Bloque 8, estilo Resend).
+// ContaIA · Reveal al hacer scroll (Bloque 8, estilo Resend; Bloque 14:
+// difuminado real al aparecer).
 // Las secciones de la landing oscura aparecen al entrar en el viewport
-// (IntersectionObserver, margen inferior para adelantar la entrada).
+// (IntersectionObserver, margen inferior para adelantar la entrada) con
+// un fundido que se va aclarando: opacidad + desenfoque que se disipan
+// (el blur vive en CSS; aquí solo se añade la clase .is-visible).
 // Con prefers-reduced-motion, sin IntersectionObserver o sin soporte,
 // todo queda visible de inmediato: nunca se oculta contenido.
+// data-reveal-delay="ms" (0–400) escalona la aparición de un elemento
+// dentro de su sección (ficha, acciones) para que texto y opciones no
+// aparezcan todos a la vez.
 // El módulo es puro en la importación (sin acceso al DOM al cargar)
 // para poder probarlo en Node, igual que src/mascot/nora-mascot.js.
 
@@ -30,7 +36,15 @@ export function initPublicReveal(root = globalThis.document, { matchMedia: match
   scope.classList?.add("js-reveal");
   const reducedMotion = prefersReducedMotion(matchMediaImpl);
   const pending = Array.from(root.querySelectorAll("[data-reveal]:not([data-reveal-init])"));
-  for (const element of pending) element.dataset.revealInit = "true";
+  for (const element of pending) {
+    element.dataset.revealInit = "true";
+    // Escalona la aparición (Bloque 14): solo si el elemento trae
+    // data-reveal-delay; valores fuera de 0–400 ms se recortan.
+    const delay = Number.parseInt(element.dataset?.revealDelay ?? "", 10);
+    if (Number.isFinite(delay) && element.style) {
+      element.style.transitionDelay = `${Math.min(400, Math.max(0, delay))}ms`;
+    }
+  }
   if (reducedMotion || !pending.length) {
     revealAll(root);
     return;

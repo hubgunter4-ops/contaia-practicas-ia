@@ -1730,7 +1730,7 @@ function renderPublicToolFlow() {
       ? `<a class="public-flow-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
       : `<p class="public-flow-end">Es el último paso del flujo: Nómina y Monitor fiscal siguen en preparación.</p>`;
     return `<section class="public-flow-section" data-reveal data-testid="public-flow-${escapeHtml(tool.id)}" aria-labelledby="public-flow-title-${escapeHtml(tool.id)}">
-      <div class="public-flow-step-head">
+      <div class="public-flow-step-head" data-reveal>
         <span class="public-flow-icon" aria-hidden="true">${toolAnimatedIconHTML(tool.id)}</span>
         <p class="public-flow-eyebrow">${escapeHtml(tool.eyebrow)}</p>
         <h3 id="public-flow-title-${escapeHtml(tool.id)}">${escapeHtml(tool.title)}</h3>
@@ -1738,8 +1738,8 @@ function renderPublicToolFlow() {
         <p class="public-flow-copy">${escapeHtml(tool.description)}</p>
         <small class="public-flow-detail">${escapeHtml(tool.detail)}</small>
       </div>
-      ${renderToolTechSheet(tool)}
-      <div class="public-flow-actions">
+      <div data-reveal data-reveal-delay="120">${renderToolTechSheet(tool)}</div>
+      <div class="public-flow-actions" data-reveal data-reveal-delay="200">
         <a class="public-card-cta" href="/descripcion/${escapeHtml(tool.descriptionSlug)}">Ver ficha completa <span aria-hidden="true">→</span></a>
         ${nextLink}
       </div>

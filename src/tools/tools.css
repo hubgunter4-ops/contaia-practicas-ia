@@ -31,7 +31,9 @@
 .tools-card.is-connection { border-top: 3px solid var(--gold); }
 .tools-card.is-preparation { border-top: 3px solid #C9CFC0; }
 .tools-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.tools-card-icon { width: 39px; height: 39px; display: grid; place-items: center; border: 1px solid #D8DED5; color: var(--wine); font: 10px var(--mono); }
+/* Bloque 14: el logo de cada herramienta se agranda en el panel
+   (recuadro de 64 px, icono de 36 px), coherente con la landing. */
+.tools-card-icon { width: 64px; height: 64px; display: grid; place-items: center; border: 1px solid #D8DED5; color: var(--wine); font: 10px var(--mono); }
 .tools-card-status { padding: 5px 7px; border: 1px solid #D8DED5; color: #587075; font: 9px var(--mono); letter-spacing: .03em; }
 .tools-card-status.is-available { border-color: #B7D9CE; background: var(--green-pale); color: var(--green); }
 .tools-card-status.is-connection { border-color: #E7D79B; background: #FBF6DF; color: #695516; }
@@ -293,7 +295,7 @@
 .app-shell--fiscal .tools-card.is-demo { border-top-color: var(--fiscal-coral); }
 .app-shell--fiscal .tools-card:hover { transform: translateY(-2px); border-color: #b9ccc5; box-shadow: 0 12px 26px rgba(18,59,67,.09); }
 .app-shell--fiscal .tools-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.app-shell--fiscal .tools-card-icon { width: 40px; height: 40px; display: grid; place-items: center; border-color: #d2e2dc; border-radius: 9px; background: #eff5f1; color: var(--fiscal-jade); }
+.app-shell--fiscal .tools-card-icon { width: 64px; height: 64px; display: grid; place-items: center; border-color: #d2e2dc; border-radius: 9px; background: #eff5f1; color: var(--fiscal-jade); }
 .app-shell--fiscal .tools-card[data-tool-card="accounting"] .tools-card-icon, .app-shell--fiscal .tools-card[data-tool-card="payroll"] .tools-card-icon { background: #f3f4ec; color: var(--fiscal-petroleum); }
 .app-shell--fiscal .tools-card[data-tool-card="diot"] .tools-card-icon { background: #fbf6df; color: #76601d; }
 .app-shell--fiscal .tools-card[data-tool-card="monitor"] .tools-card-icon { background: #fbede8; color: #8a4838; }
@@ -322,8 +324,8 @@
 .app-shell--fiscal .tools-card-action.button-quiet { border-color: #d7ded5; background: #fff; color: #476367; }
 .app-shell--fiscal .tools-card-action.button-quiet:hover:not(:disabled) { border-color: #a9c4bc; background: #f2f7f3; color: var(--fiscal-petroleum); }
 .app-shell--fiscal .tools-card-action.button-primary { border-color: var(--fiscal-jade); background: var(--fiscal-jade); color: #fff; }
-.tools-card[data-tool-card="cfdi"] .tools-ui-icon { width: 22px; height: 22px; }
-.tools-card[data-tool-card="accounting"] .tools-ui-icon, .tools-card[data-tool-card="payroll"] .tools-ui-icon, .tools-card[data-tool-card="diot"] .tools-ui-icon, .tools-card[data-tool-card="monitor"] .tools-ui-icon { width: 22px; height: 22px; }
+.tools-card[data-tool-card="cfdi"] .tools-ui-icon { width: 36px; height: 36px; }
+.tools-card[data-tool-card="accounting"] .tools-ui-icon, .tools-card[data-tool-card="payroll"] .tools-ui-icon, .tools-card[data-tool-card="diot"] .tools-ui-icon, .tools-card[data-tool-card="monitor"] .tools-ui-icon { width: 36px; height: 36px; }
 .app-shell--fiscal .tools-card:hover .tools-card-icon { border-color: currentColor; }
 
 .app-shell--fiscal .tools-inline-panel { margin: 14px 0; padding: 16px; border-color: var(--fiscal-line); border-radius: 9px; background: #fff; color: var(--fiscal-petroleum); }
@@ -484,6 +486,10 @@
 .tools-card-next:focus-visible { outline: 3px solid var(--fiscal-jade); outline-offset: 2px; }
 @media (max-width: 760px) {
   .tools-card-tech-list > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  /* Bloque 14: en móvil el icono del panel baja a 48 px para no
+     empujar las insignias de paso y estado fuera de la tarjeta. */
+  .tools-card-icon, .app-shell--fiscal .tools-card-icon { width: 48px; height: 48px; }
+  .tools-card[data-tool-card="cfdi"] .tools-ui-icon, .tools-card[data-tool-card="accounting"] .tools-ui-icon, .tools-card[data-tool-card="payroll"] .tools-ui-icon, .tools-card[data-tool-card="diot"] .tools-ui-icon, .tools-card[data-tool-card="monitor"] .tools-ui-icon { width: 28px; height: 28px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tools-card-next { transition: none !important; }

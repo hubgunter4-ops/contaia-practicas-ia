@@ -152,7 +152,7 @@ test("Bloque 8: el flujo 1..7 son secciones grandes con ficha, icono y siguiente
 });
 
 test("Bloque 8: reveal e iconos se apagan con movimiento reducido", () => {
-  assert.match(styles, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.js-reveal \.public-landing--dark \[data-reveal\] \{ opacity: 1; transform: none; transition: none; \}/);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.js-reveal \.public-landing--dark \[data-reveal\] \{ opacity: 1; transform: none; filter: none; transition: none; \}/);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.tool-anim-icon \* \{ animation: none !important; \}/);
   assert.match(styles, /@keyframes tool-scan/);
   assert.match(styles, /@keyframes tool-balance/);

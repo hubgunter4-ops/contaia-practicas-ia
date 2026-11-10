@@ -3002,20 +3002,25 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-landing--dark .public-flow { max-width: 1040px; margin: 72px auto 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
 .public-landing--dark .public-flow h2 { color: #f5f4ec; font-family: var(--font-serif); font-size: clamp(40px, 5vw, 64px); font-weight: 500; letter-spacing: -.02em; line-height: 1.05; }
 .public-landing--dark .public-flow-copy { color: var(--landing-muted); }
-.public-landing--dark .public-flow-section { padding: 56px 0; border-top: 1px solid var(--landing-dark-line); }
+.public-landing--dark .public-flow-section { padding: 56px 0; border-top: 1px solid var(--landing-dark-line); text-align: center; }
 .public-landing--dark .public-flow-section:first-child { border-top: 0; }
-.public-landing--dark .public-flow-step-head { max-width: 720px; }
-.public-landing--dark .public-flow-icon { display: grid; width: 72px; height: 72px; place-items: center; margin-bottom: 20px; border: 1px solid var(--landing-dark-line); border-radius: 20px; background: var(--landing-dark-surface); color: var(--landing-dark-jade); }
+/* Bloque 14: los pasos quedan centrados — cabecera, icono, textos y
+   acciones — sin tocar la cadena "Siguiente herramienta" ni las fichas.
+   La ficha técnica sigue con el texto a la izquierda (es una tabla de
+   datos), pero su bloque queda centrado. */
+.public-landing--dark .public-flow-step-head { max-width: 720px; margin: 0 auto; text-align: center; }
+.public-landing--dark .public-flow-icon { display: grid; width: 120px; height: 120px; place-items: center; margin: 0 auto 24px; border: 1px solid var(--landing-dark-line); border-radius: 28px; background: var(--landing-dark-surface); color: var(--landing-dark-jade); }
+.public-landing--dark .public-flow-icon .tool-anim-icon { width: 84px; height: 84px; }
 .public-landing--dark .public-flow-eyebrow { margin: 0 0 10px; color: var(--landing-dark-jade); font: 10px/1.3 var(--font-mono); letter-spacing: .12em; }
 .public-landing--dark .public-flow-section h3 { margin: 0 0 12px; color: #f5f4ec; font-family: var(--font-serif); font-size: clamp(30px, 4vw, 44px); font-weight: 500; letter-spacing: -.02em; line-height: 1.08; }
-.public-landing--dark .public-flow-section .public-flow-copy { margin: 12px 0 0; color: #c7d2cc; font-size: 16px; text-align: left; }
+.public-landing--dark .public-flow-section .public-flow-copy { margin: 12px auto 0; color: #c7d2cc; font-size: 16px; text-align: center; }
 .public-landing--dark .public-flow-detail { display: block; margin-top: 8px; color: #8fa39b; font-size: 13px; line-height: 1.5; }
 .public-landing--dark .public-flow-section .tools-card-step { border-color: var(--landing-dark-line); background: transparent; color: #f5f4ec; }
-.public-landing--dark .public-flow-section .tools-card-tech { margin-top: 20px; border-color: var(--landing-dark-line); background: var(--landing-dark-surface); }
+.public-landing--dark .public-flow-section .tools-card-tech { margin-top: 20px; border-color: var(--landing-dark-line); background: var(--landing-dark-surface); max-width: 720px; margin-left: auto; margin-right: auto; text-align: left; }
 .public-landing--dark .public-flow-section .tools-card-tech-title { color: var(--landing-dark-jade); }
 .public-landing--dark .public-flow-section .tools-card-tech-list dt { color: var(--landing-dark-jade); }
 .public-landing--dark .public-flow-section .tools-card-tech-list dd { color: #d8e2dc; }
-.public-landing--dark .public-flow-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; margin-top: 20px; }
+.public-landing--dark .public-flow-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 20px; margin-top: 20px; }
 .public-landing--dark .public-flow-next { color: #f5f4ec; font-size: 14px; font-weight: 700; text-decoration: none; }
 .public-landing--dark .public-flow-next:hover { color: var(--landing-dark-jade); }
 .public-landing--dark .public-flow-end { margin: 0; color: #8fa39b; font-size: 14px; }
@@ -3056,9 +3061,11 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-landing--dark :focus-visible { outline-color: var(--landing-dark-jade); }
 
 /* Reveal al hacer scroll: solo activo cuando JS añadió .js-reveal
-   (sin JS, la landing se ve completa). */
-.js-reveal .public-landing--dark [data-reveal] { opacity: 0; transform: translateY(20px); transition: opacity .7s ease, transform .7s cubic-bezier(.2, .72, .25, 1); }
-.js-reveal .public-landing--dark [data-reveal].is-visible { opacity: 1; transform: none; }
+   (sin JS, la landing se ve completa). Bloque 14: el fundido es un
+   difuminado real — opacidad, desplazamiento y desenfoque que se
+   disipan juntos al entrar en el viewport. */
+.js-reveal .public-landing--dark [data-reveal] { opacity: 0; transform: translateY(24px); filter: blur(10px); transition: opacity .8s ease, transform .8s cubic-bezier(.2, .72, .25, 1), filter .8s ease; }
+.js-reveal .public-landing--dark [data-reveal].is-visible { opacity: 1; transform: none; filter: blur(0); }
 
 /* Iconos animados de herramientas ("videoframes", Bloque 8). */
 .tool-anim-icon { width: 40px; height: 40px; }
@@ -3112,10 +3119,14 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 @media (max-width: 760px) {
   .public-landing--dark .public-trust-grid { grid-template-columns: minmax(0, 1fr); }
   .public-landing--dark .public-flow-section { padding: 44px 0; }
+  /* Bloque 14: icono grande también en móvil, sin desbordar: el
+     recuadro baja a 96 px y el SVG a 64 px. */
+  .public-landing--dark .public-flow-icon { width: 96px; height: 96px; border-radius: 24px; }
+  .public-landing--dark .public-flow-icon .tool-anim-icon { width: 64px; height: 64px; }
   .public-landing--dark .public-hero-art { width: min(100%, 260px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .js-reveal .public-landing--dark [data-reveal] { opacity: 1; transform: none; transition: none; }
+  .js-reveal .public-landing--dark [data-reveal] { opacity: 1; transform: none; filter: none; transition: none; }
   .public-landing--dark .public-hero-art .nora-mascot-poster { animation: none !important; }
   .tool-anim-icon * { animation: none !important; }
   .hero-title-neon::before, .hero-title-neon::after { animation: none !important; }
