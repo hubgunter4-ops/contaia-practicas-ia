@@ -21,7 +21,7 @@ import { renderToolFeatureSheet, renderToolTechSheet, renderToolsPanel } from ".
 import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, openToolConnectionForm, resetToolsWorkspace, saveFiscalProfile, saveToolConnection, toolsWorkspace } from "./tools/workspace.js";
 import { downloadDocumentArtifact, processDocumentFile } from "./documents/client.js";
-import { authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
+import { authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
 import { captchaMarkup } from "./auth/captcha.js";
 import { createIslandManager } from "./app/island-manager.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
@@ -2729,8 +2729,20 @@ function handleLearningEvent(type, event) {
   else if (type === "change") handleLearningChange(event);
 }
 
+// Bloque 16: cierra el diálogo de inicio de sesión y devuelve el foco
+// al botón "Iniciar sesión" (el que lo abrió).
+function closeAuthDialog() {
+  authState.open = false;
+  render();
+  document.querySelector("[data-action='auth-toggle']")?.focus({ preventScroll: true });
+}
+
 app.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
+  if (authState.open) {
+    closeAuthDialog();
+    return;
+  }
   const header = app.querySelector(".public-header-menu-open");
   if (!header) return;
   const toggle = header.querySelector("[data-action='public-nav-toggle']");
@@ -2762,9 +2774,8 @@ app.addEventListener("click", (event) => {
     if (header?.classList.contains("public-header-menu-open")) setPublicNavigationOpen(header, false);
   }
   if (event.target.closest?.("[data-learning-island]")) return;
-  if (event.target.closest("[data-action='auth-close']") && !event.target.closest("[data-auth-panel]")) {
-    authState.open = false;
-    render();
+  if (isAuthCloseClick(event.target)) {
+    closeAuthDialog();
     return;
   }
   const section = event.target.closest("[data-section]");
