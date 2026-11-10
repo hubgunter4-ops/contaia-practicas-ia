@@ -29,6 +29,7 @@ import { createIslandRegistry } from "./app/island-registry.js";
 import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTable, skeletonTutorPanel } from "./skeleton.js";
 import { initNoraMascots, noraMascotHTML, shouldAnimateMascot } from "./mascot/nora-mascot.js";
 import { toolAnimatedIconHTML } from "./landing/tool-icons.js";
+import { renderInterestForm } from "./landing/signup-form.js";
 import { initPublicReveal } from "./landing/reveal.js";
 import { CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
 
@@ -1802,6 +1803,10 @@ function renderPublicLanding() {
         </div>
         <div class="public-hero-art">${noraMascotHTML({ state: "idle" })}</div>
       </section>
+      <section class="public-signup-card" id="crear-cuenta" aria-labelledby="public-signup-title" data-reveal>
+        <div class="public-signup-copy"><p class="public-lead-eyebrow">EMPIEZA GRATIS</p><h2 id="public-signup-title">Crea tu cuenta gratis</h2><p>Déjanos tu correo y elige por dónde empezar. Te llevamos al registro con esa ruta seleccionada.</p></div>
+        ${renderInterestForm()}
+      </section>
       <section id="productos" class="public-card-grid public-product-grid" aria-label="Los dos productos de ContaIA" data-reveal>
         <article id="herramientas" class="public-card public-card-cfdi public-product-card">
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
@@ -1839,23 +1844,9 @@ function renderPublicLanding() {
       <p class="public-product-support" id="nora">Nora acompaña el aprendizaje y también puede responder preguntas abiertas. <a href="/descripcion/asistente">Conoce el Asistente abierto <span aria-hidden="true">↗</span></a></p>
       <p class="public-privacy-note">Aprende y prueba con responsabilidad. Usa ejemplos ficticios y revisa los resultados antes de aplicarlos a tu trabajo.</p>
       <aside class="public-disclaimer" role="note" aria-label="Aviso importante"><strong>ContaIA es un proyecto educativo.</strong> Su contenido, cálculos y respuestas de Nora <strong>no son asesoría fiscal, contable ni legal</strong>: son orientación para practicar con casos ficticios. Verifica siempre en las fuentes oficiales, como el SAT, antes de aplicar algo a una situación real. <a href="/terminos">Lee los Términos de uso</a></aside>
-      <section class="public-lead-section" aria-labelledby="public-lead-title" data-reveal>
-        <div class="public-lead-copy"><p class="public-lead-eyebrow">TU SIGUIENTE PASO</p><h2 id="public-lead-title">¿Qué ruta te interesa?</h2><p>Déjanos tu correo y elige por dónde empezar. Te llevamos al registro con esa ruta seleccionada.</p></div>
-        <form class="public-lead-form" data-interest-form>
-          <label class="public-lead-email-label" for="public-lead-email">Tu correo electrónico</label>
-          <input id="public-lead-email" name="email" type="email" autocomplete="email" placeholder="tu@correo.com" required />
-          <fieldset><legend>Me interesa:</legend>
-            <label class="public-interest-option"><input type="radio" name="destino" value="cfdi" required /><span>ContaIA Herramientas</span></label>
-            <label class="public-interest-option"><input type="radio" name="destino" value="asistente" /><span>Nora · Asistente abierto</span></label>
-            <label class="public-interest-option"><input type="radio" name="destino" value="curso" /><span>ContaIA Aprende</span></label>
-          </fieldset>
-          <button class="public-lead-submit" type="submit">Continuar con mi correo <span aria-hidden="true">→</span></button>
-          <p class="public-lead-disclosure">El correo se usa para prellenar el registro; no se agrega a una lista de marketing.</p>
-          <div class="public-lead-toast" data-lead-toast role="status" aria-live="polite" hidden>
-            <span class="public-lead-toast-check" aria-hidden="true">✓</span>
-            <span class="public-lead-toast-copy"><b>Ruta seleccionada</b><small data-lead-toast-message>Abriendo el registro…</small></span>
-          </div>
-        </form>
+      <section class="public-lead-reminder" aria-label="Crear una cuenta" data-reveal>
+        <p><b>¿Ya sabes por dónde empezar?</b> Crea tu cuenta gratis y elige tu ruta.</p>
+        <a class="public-primary-cta" href="#crear-cuenta">Crear tu cuenta gratis <span aria-hidden="true">→</span></a>
       </section>
       <section class="public-faq" aria-labelledby="public-faq-title" data-reveal>
         <div class="public-faq-heading"><p class="public-lead-eyebrow">CONOCE CONTAIA</p><h2 id="public-faq-title">Preguntas frecuentes</h2><p>Qué puedes hacer y cómo empezar.</p></div>
