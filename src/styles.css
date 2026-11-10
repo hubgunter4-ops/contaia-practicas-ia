@@ -2095,6 +2095,20 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-description-bottom { margin: 26px 0 0; text-align: center; }
 .public-description-bottom a { color: #16866f; font-size: 13px; font-weight: 600; text-decoration: none; }
 .public-description-bottom a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Ficha técnica pública de una herramienta (Bloque 6): misma fuente de verdad
+   que la tarjeta del panel; reutiliza .tools-card-tech y .tools-card-status. */
+.public-tool-feature { max-width: 940px; margin: 48px auto 0; padding: 29px; border: 1px solid rgba(18,59,67,.12); border-radius: 19px; background: rgba(255,255,255,.75); }
+.public-tool-feature-head p { margin: 0 0 10px; }
+.public-tool-feature-count { color: #737986; font: 10px/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.public-tool-feature-head h2 { margin: 0 0 10px; font-size: 28px; letter-spacing: -.03em; }
+.public-tool-feature-head .tools-card-description { color: #525b67; font-size: 15px; line-height: 1.5; }
+.public-tool-feature-head small { color: #737986; font-size: 12px; }
+.public-tool-feature .tools-card-tech { margin-top: 18px; }
+.public-tool-feature-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 20px; }
+.public-tool-feature-next { display: inline-block; margin-top: 16px; color: #16866f; font-size: 14px; font-weight: 700; text-decoration: none; }
+.public-tool-feature-next:hover { text-decoration: underline; text-underline-offset: 3px; }
+.public-tool-feature-end { margin-top: 16px; color: #737986; font-size: 13px; }
 @media (max-width: 760px) {
   .public-description-grid { grid-template-columns: 1fr; gap: 14px; margin-top: 43px; }
   .public-description-list, .public-description-note { padding: 23px; }

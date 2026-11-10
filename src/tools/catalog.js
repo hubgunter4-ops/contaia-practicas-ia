@@ -3,7 +3,7 @@
 // y claramente no disponibles (no existen como módulo).
 export const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({
-    id: "cfdi", icon: "XML", group: "documents", flowStep: 1, eyebrow: "PASO 1 · COMPROBANTES", title: "CFDI 4.0",
+    id: "cfdi", icon: "XML", group: "documents", flowStep: 1, descriptionSlug: "cfdi", section: "cfdi", appHash: "cfdi", eyebrow: "PASO 1 · COMPROBANTES", title: "CFDI 4.0",
     description: "Importa XML o ZIP, revisa el lote y analiza comprobantes localmente antes de decidir qué hacer.",
     availability: "ready", actionLabel: "Abrir analizador", detail: "XML y ZIP · análisis local · revisión humana",
     legalBasis: "CFF Arts. 29 y 29-A",
@@ -13,7 +13,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
     notDoes: "No valida ante el SAT ni emite dictámenes.",
   }),
   Object.freeze({
-    id: "cfdi-ai", icon: "AI", group: "documents", flowStep: 2, eyebrow: "PASO 2 · ASISTENCIA", title: "Asistente IA CFDI",
+    id: "cfdi-ai", icon: "AI", group: "documents", flowStep: 2, descriptionSlug: "asistente", section: "advisor", appHash: "nora", eyebrow: "PASO 2 · ASISTENCIA", title: "Asistente IA CFDI",
     description: "Consulta alertas, pagos y siguientes pasos después de un análisis local; las herramientas calculan el resultado en tu navegador.",
     availability: "ready", actionLabel: "Abrir asistente", detail: "Router local · planner seguro opcional · revisión humana",
     legalBasis: "CFF Arts. 29 y 29-A; respuestas locales, revisión humana",
@@ -23,7 +23,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
     notDoes: "No sustituye la revisión humana ni valida ante el SAT.",
   }),
   Object.freeze({
-    id: "reconciliation", icon: "↔", group: "operations", flowStep: 3, eyebrow: "PASO 3 · BANCOS", title: "Conciliación bancaria",
+    id: "reconciliation", icon: "↔", group: "operations", flowStep: 3, descriptionSlug: "conciliacion", section: "reconciliation", appHash: "conciliacion", eyebrow: "PASO 3 · BANCOS", title: "Conciliación bancaria",
     description: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI de esta sesión.",
     availability: "local-review", actionLabel: "Abrir carga local", detail: "Ya puedes: cargar, mapear y revisar sugerencias. Falta: confirmar, exportar y guardar.",
     legalBasis: "Compara importe, fecha (±3 días) y referencia; compara el signo cargo/abono; no conecta al banco",
@@ -33,7 +33,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
     notDoes: "No conecta al banco, no confirma ni guarda conciliaciones.",
   }),
   Object.freeze({
-    id: "accounting", icon: "P", group: "operations", flowStep: 4, eyebrow: "PASO 4 · CONTABILIDAD", title: "Pólizas sugeridas",
+    id: "accounting", icon: "P", group: "operations", flowStep: 4, descriptionSlug: "polizas", section: "journal", appHash: "polizas", eyebrow: "PASO 4 · CONTABILIDAD", title: "Pólizas sugeridas",
     description: "Genera borradores locales desde CFDI y movimientos seleccionados, configura cuentas y revisa cargos = abonos antes de aprobar.",
     availability: "local-review", actionLabel: "Abrir borradores locales", detail: "Ya puedes: generar borradores y auditar el ciclo CFDI en esta sesión. Falta: contabilizar, exportar pólizas y guardar.",
     legalBasis: "Partida doble, NIF A-2; cargos = abonos en centavos",
@@ -43,7 +43,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
     notDoes: "No contabiliza, no exporta pólizas ni guarda.",
   }),
   Object.freeze({
-    id: "diot", icon: "IVA", group: "compliance", flowStep: 5, eyebrow: "PASO 5 · IVA", title: "DIOT",
+    id: "diot", icon: "IVA", group: "compliance", flowStep: 5, descriptionSlug: "diot", section: "diot", appHash: "diot", eyebrow: "PASO 5 · IVA", title: "DIOT",
     description: "Prepara localmente operaciones con terceros e IVA desde CFDI seleccionados, señala faltantes y descarga un archivo de revisión.",
     availability: "local-review", actionLabel: "Abrir preparación local", detail: "Ya puedes: preparar en 5 pasos y descargar el archivo de revisión. Falta: formato oficial y presentación ante el SAT.",
     legalBasis: "LIVA Art. 32, fracción VIII",
@@ -53,7 +53,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
     notDoes: "No genera el formato oficial ni presenta declaraciones.",
   }),
   Object.freeze({
-    id: "workpapers", icon: "▤", group: "reports", flowStep: 6, eyebrow: "PASO 6 · REPORTES", title: "Papeles de trabajo IA",
+    id: "workpapers", icon: "▤", group: "reports", flowStep: 6, descriptionSlug: "papeles-trabajo", section: "workpapers", appHash: "papeles-trabajo", eyebrow: "PASO 6 · REPORTES", title: "Papeles de trabajo IA",
     description: "Explora una demostración de hojas con fórmulas, totales y procedencia sin modificar la contabilidad.",
     availability: "demo", actionLabel: "Abrir demo", detail: "Datos ficticios · sin fuentes reales · sin archivo generado",
     legalBasis: "Demo con datos ficticios, fórmulas solo visuales",
@@ -63,7 +63,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
     notDoes: "No usa tu contabilidad ni genera archivos.",
   }),
   Object.freeze({
-    id: "payroll", icon: "N", group: "operations", flowStep: 7, eyebrow: "PASO 7 · EN PREPARACIÓN", title: "Nómina",
+    id: "payroll", icon: "N", group: "operations", flowStep: 7, descriptionSlug: "nomina", section: "tools", appHash: "herramientas", eyebrow: "PASO 7 · EN PREPARACIÓN", title: "Nómina",
     description: "El flujo guiado, el cálculo de incidencias y la revisión de nómina siguen en preparación.",
     availability: "preparation", actionLabel: "Registrar conexión pendiente", detail: "No se calculan ni timbran recibos.",
     legalBasis: "No existe módulo: no se calculan ni timbran recibos",
@@ -73,7 +73,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
     notDoes: "No calcula incidencias ni timbra recibos.",
   }),
   Object.freeze({
-    id: "monitor", icon: "!", group: "compliance", flowStep: 7, eyebrow: "PASO 7 · EN PREPARACIÓN", title: "Monitor fiscal",
+    id: "monitor", icon: "!", group: "compliance", flowStep: 7, descriptionSlug: "monitor", section: "tools", appHash: "herramientas", eyebrow: "PASO 7 · EN PREPARACIÓN", title: "Monitor fiscal",
     description: "La vista operativa de alertas, vencimientos y responsables todavía no está disponible.",
     availability: "preparation", actionLabel: "Registrar conexión pendiente", detail: "No hay alertas ni vencimientos mostrados aquí.",
     legalBasis: "No existe vista ni alertas",
@@ -123,4 +123,16 @@ export function nextToolInFlow(toolId) {
   const current = TOOL_DEFINITIONS[index];
   if (current.flowStep >= 7) return null;
   return TOOL_DEFINITIONS[index + 1] ?? null;
+}
+
+// Página pública /descripcion/<slug> de cada herramienta y sección in-app
+// a la que lleva el destino tras el registro (destino = descriptionSlug).
+export const TOOL_DESCRIPTION_SLUGS = Object.freeze(TOOL_DEFINITIONS.map((tool) => tool.descriptionSlug));
+
+export function toolById(toolId) {
+  return TOOL_DEFINITIONS.find((tool) => tool.id === toolId) ?? null;
+}
+
+export function toolByDescriptionSlug(slug) {
+  return TOOL_DEFINITIONS.find((tool) => tool.descriptionSlug === slug) ?? null;
 }

@@ -17,8 +17,8 @@ import { resetReconciliationWorkspace } from "./reconciliation/workspace.js";
 import { journalState, resetJournalWorkspace } from "./journal/workspace.js";
 import { diotState, resetDiotWorkspace } from "./diot/workspace.js";
 import { resetWorkpapersWorkspace } from "./workpapers/workspace.js";
-import { renderToolsPanel } from "./tools/panel.js";
-import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS } from "./tools/catalog.js";
+import { renderToolFeatureSheet, renderToolsPanel } from "./tools/panel.js";
+import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, toolByDescriptionSlug } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, openToolConnectionForm, resetToolsWorkspace, saveFiscalProfile, saveToolConnection, toolsWorkspace } from "./tools/workspace.js";
 import { downloadDocumentArtifact, processDocumentFile } from "./documents/client.js";
 import { authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
@@ -1745,11 +1745,75 @@ const PUBLIC_FEATURES = Object.freeze({
     note: "Es un curso educativo, no asesoría profesional, contable, fiscal, laboral ni legal. Anam es opcional y requiere que concedas los permisos de audio o video que decidas usar.",
     cta: "Crear cuenta y empezar Aprende",
   },
+  conciliacion: {
+    eyebrow: "CONTAIA HERRAMIENTAS · BANCOS",
+    title: "Concilia el banco sin conectar tu cuenta.",
+    summary: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI de esta sesión.",
+    icon: "file",
+    bullets: ["Carga un extracto CSV o Excel y mapea sus columnas.", "Revisa sugerencias contra CFDI por importe, fecha y signo.", "El archivo no se envía ni conecta una cuenta bancaria."],
+    note: "Es revisión local: no confirma ni guarda conciliaciones. No solicita credenciales bancarias.",
+    cta: "Crear cuenta y abrir la conciliación",
+  },
+  polizas: {
+    eyebrow: "CONTAIA HERRAMIENTAS · CONTABILIDAD",
+    title: "Borradores de pólizas para revisar, no para contabilizar.",
+    summary: "Genera borradores locales desde CFDI y movimientos seleccionados, configura cuentas y revisa cargos = abonos antes de aprobar.",
+    icon: "file",
+    bullets: ["Genera borradores desde CFDI y movimientos de la sesión.", "Audita el ciclo CFDI y que cargos = abonos en centavos.", "La aprobación es local: nada se contabiliza automáticamente."],
+    note: "No contabiliza, no exporta pólizas ni guarda. Requiere aprobación humana.",
+    cta: "Crear cuenta y abrir las pólizas",
+  },
+  diot: {
+    eyebrow: "CONTAIA HERRAMIENTAS · IVA",
+    title: "Prepara tu DIOT en 5 pasos, en local.",
+    summary: "Prepara localmente operaciones con terceros e IVA desde CFDI seleccionados, señala faltantes y descarga un archivo de revisión.",
+    icon: "file",
+    bullets: ["Selecciona CFDI con IVA de operaciones con terceros.", "Clasifica y revisa faltantes en 5 pasos.", "Descarga un archivo de revisión CSV o JSON."],
+    note: "No genera el formato oficial ni presenta declaraciones ante el SAT.",
+    cta: "Crear cuenta y preparar la DIOT",
+  },
+  "papeles-trabajo": {
+    eyebrow: "CONTAIA HERRAMIENTAS · REPORTES",
+    title: "Papeles de trabajo: una demo para explorar.",
+    summary: "Explora una demostración de hojas con fórmulas, totales y procedencia sin modificar la contabilidad.",
+    icon: "file",
+    bullets: ["Explora hojas, fórmulas y totales de ejemplo.", "Revisa la procedencia de cada cifra.", "No toca tu contabilidad ni usa IA remota."],
+    note: "Demo local con datos ficticios: no consulta fuentes reales ni genera archivos.",
+    cta: "Crear cuenta y abrir la demo",
+  },
+  nomina: {
+    eyebrow: "CONTAIA HERRAMIENTAS · EN PREPARACIÓN",
+    title: "Nómina: aún en preparación.",
+    summary: "El flujo guiado, el cálculo de incidencias y la revisión de nómina siguen en preparación. No se calculan ni timbran recibos.",
+    icon: "file",
+    bullets: ["El módulo no existe todavía.", "No se calculan incidencias ni se timbran recibos.", "Puedes registrar la conexión pendiente desde Herramientas."],
+    note: "No hay cálculo ni revisión de nómina. La calculadora educativa de ISR de sueldos vive en el tutor local de Nora.",
+    cta: "Crear cuenta y ver Herramientas",
+  },
+  monitor: {
+    eyebrow: "CONTAIA HERRAMIENTAS · EN PREPARACIÓN",
+    title: "Monitor fiscal: aún en preparación.",
+    summary: "La vista operativa de alertas, vencimientos y responsables todavía no está disponible.",
+    icon: "file",
+    bullets: ["La vista no existe todavía.", "No hay alertas ni vencimientos mostrados.", "Puedes registrar la conexión pendiente desde Herramientas."],
+    note: "Nada genera alertas hoy: no hay vista, ni avisos, ni vencimientos.",
+    cta: "Crear cuenta y ver Herramientas",
+  },
 });
 
 function renderPublicFeaturePage(featureId) {
   const feature = PUBLIC_FEATURES[featureId];
   if (!feature) return "";
+  // Bloque 6: cada página /descripcion/<herramienta> muestra la ficha técnica
+  // completa del catálogo (misma fuente de verdad que el panel de Herramientas),
+  // no solo la versión corta. Las de curso no son herramientas: enlazan a su
+  // sección real en la página principal.
+  const toolSlug = FEATURE_TOOL[featureId];
+  const tool = toolSlug ? toolByDescriptionSlug(toolSlug) : null;
+  const featureSheet = tool ? renderToolFeatureSheet(tool) : "";
+  const courseLink = featureId === "curso"
+    ? `<p class="public-description-bottom"><a href="/#aprende">Ver la ruta de Aprende en la página principal</a></p>`
+    : "";
   const bullets = feature.bullets.map((item) => `<li><span aria-hidden="true">✓</span>${escapeHtml(item)}</li>`).join("");
   const destination = encodeURIComponent(featureId);
   return `<div class="public-landing public-feature-page">
@@ -1771,6 +1835,8 @@ function renderPublicFeaturePage(featureId) {
         <div class="public-description-list"><p class="public-description-label">QUÉ ENCONTRARÁS</p><h2>Una ruta clara para empezar.</h2><ul>${bullets}</ul></div>
         <aside class="public-description-note"><span class="public-note-shield" aria-hidden="true">◈</span><b>Privacidad y alcance</b><p>${escapeHtml(feature.note)}</p></aside>
       </section>
+      ${featureSheet}
+      ${courseLink}
       <p class="public-description-bottom"><a href="/">Explora ambos productos de ContaIA</a></p>
     </main>
     <footer class="public-footer"><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/registro?destino=${destination}">Crear una cuenta</a></footer>
@@ -1778,6 +1844,20 @@ function renderPublicFeaturePage(featureId) {
     ${renderAuthPanel()}
   </div>`;
 }
+
+// Página pública /descripcion/<slug> → ficha del catálogo (Bloque 6).
+// "anam" comparte la ficha del Asistente; "curso" no es una herramienta.
+const FEATURE_TOOL = Object.freeze({
+  cfdi: "cfdi",
+  asistente: "asistente",
+  anam: "asistente",
+  conciliacion: "conciliacion",
+  polizas: "polizas",
+  diot: "diot",
+  "papeles-trabajo": "papeles-trabajo",
+  nomina: "nomina",
+  monitor: "monitor",
+});
 
 const PUBLIC_INFO_PAGES = Object.freeze({
   privacidad: {
@@ -2105,19 +2185,20 @@ function renderView() {
         sessionStorage.removeItem("contaia.signup.prefill-email");
       } catch { /* El formulario seguirá disponible si el almacenamiento está bloqueado. */ }
     }
-    const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso)\/?$/);
+    const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|diot|papeles-trabajo|nomina|monitor)\/?$/);
     const featureId = featureRoute?.[1] === "anam" ? "asistente" : featureRoute?.[1];
     app.innerHTML = location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding();
     enhancePublicNavigation();
     return;
   }
   if (!state.publicDestinationApplied) {
-    const routeSlug = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso)\/?$/)?.[1];
+    const routeSlug = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|diot|papeles-trabajo|nomina|monitor)\/?$/)?.[1];
     const requestedDestination = new URLSearchParams(location.search).get("destino");
     const routeDestination = routeSlug === "anam" ? "asistente" : routeSlug;
     const queryDestination = requestedDestination === "anam" ? "asistente" : requestedDestination;
     const destination = routeDestination || (Object.prototype.hasOwnProperty.call(PUBLIC_FEATURES, queryDestination) ? queryDestination : "");
-    if (destination) state.section = destination === "cfdi" ? "cfdi" : destination === "asistente" ? "advisor" : "course";
+    // Destino (slug de descripción) → sección in-app, desde el catálogo.
+    if (destination) state.section = toolByDescriptionSlug(destination)?.section ?? (destination === "curso" ? "course" : "tools");
     if (destination) window.history.replaceState(null, "", "/");
     state.publicDestinationApplied = destination || true;
   }

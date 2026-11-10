@@ -84,7 +84,7 @@ function renderToolConnectionSummary(tool, workspace = {}) {
   return `<div class="tools-card-connection"><span class="tools-card-connection-label">ESTADO DE INTEGRACIÓN · SOLO REGISTRO</span><div class="tools-card-connection-list">${badges}</div></div>`;
 }
 
-function renderToolTechSheet(tool) {
+export function renderToolTechSheet(tool) {
   const steps = Array.isArray(tool.steps) ? tool.steps : [];
   return `<div class="tools-card-tech" data-testid="tool-tech-${escapeHtml(tool.id)}">
     <p class="tools-card-tech-title">Ficha técnica</p>
@@ -96,6 +96,41 @@ function renderToolTechSheet(tool) {
       <div><dt>Qué NO hace</dt><dd>${escapeHtml(tool.notDoes)}</dd></div>
     </dl>
   </div>`;
+}
+
+// Ficha pública de una herramienta para /descripcion/<slug> (Bloque 6).
+// Usa la misma fuente de verdad del catálogo que la tarjeta del panel:
+// paso del flujo, estado, ficha técnica y siguiente herramienta. El botón
+// "Abrir en Herramientas" lleva al registro con destino = descriptionSlug;
+// tras crear la sesión, la app aterriza en la sección de la herramienta.
+export function renderToolFeatureSheet(tool) {
+  if (!tool) return "";
+  const availability = TOOL_AVAILABILITY[tool.availability] ?? TOOL_AVAILABILITY.preparation;
+  const counts = {
+    ready: TOOL_DEFINITIONS.filter((item) => item.availability === "ready").length,
+    localReview: TOOL_DEFINITIONS.filter((item) => item.availability === "local-review").length,
+    demo: TOOL_DEFINITIONS.filter((item) => item.availability === "demo").length,
+    preparation: TOOL_DEFINITIONS.filter((item) => item.availability === "preparation").length,
+  };
+  const nextTool = nextToolInFlow(tool.id);
+  const nextLink = nextTool
+    ? `<a class="public-tool-feature-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
+    : `<p class="public-tool-feature-end">Es el último paso del flujo: Nómina y Monitor fiscal siguen en preparación.</p>`;
+  return `<section class="public-tool-feature" data-testid="tool-feature-${escapeHtml(tool.id)}" aria-label="Ficha técnica de ${escapeHtml(tool.title)}">
+    <div class="public-tool-feature-head">
+      <p class="public-tool-feature-count">${counts.ready} operativa · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación</p>
+      <p><span class="tools-card-step">Paso ${escapeHtml(tool.flowStep)} de 7</span> <span class="tools-card-status ${availability.className}">${escapeHtml(availability.label)}</span></p>
+      <h2>${escapeHtml(tool.title)}</h2>
+      <p class="tools-card-description">${escapeHtml(tool.description)}</p>
+      <small>${escapeHtml(tool.detail)}</small>
+    </div>
+    ${renderToolTechSheet(tool)}
+    <div class="public-tool-feature-actions">
+      <a class="public-primary-cta" href="/registro?destino=${escapeHtml(tool.descriptionSlug)}">Abrir en Herramientas <span aria-hidden="true">→</span></a>
+      <a class="public-secondary-cta" href="/#herramientas">Ver el flujo completo</a>
+    </div>
+    ${nextLink}
+  </section>`;
 }
 
 function renderToolCard(tool, workspace = {}) {
