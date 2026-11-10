@@ -3063,6 +3063,18 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 /* Iconos animados de herramientas ("videoframes", Bloque 8). */
 .tool-anim-icon { width: 40px; height: 40px; }
 .tool-anim-icon--preparation { opacity: .75; }
+/* Icono de CFDI como micro vídeo (Bloque 13): llena el recuadro del
+   icono, en bucle continuo y sin ningún control visible (sin pausa ni
+   botones). Antes de cargar, se ve el póster; si el vídeo falla, el SVG
+   de escaneo. */
+.tool-anim-video { display: block; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; }
+.tool-anim-video-el, .tool-anim-video-poster { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tool-anim-video-el { display: none; }
+.tool-anim-video.is-ready .tool-anim-video-el { display: block; }
+.tool-anim-video.is-ready .tool-anim-video-poster { display: none; }
+.tool-anim-video-fallback { display: none; width: 100%; height: 100%; }
+.tool-anim-video.has-error .tool-anim-video-el, .tool-anim-video.has-error .tool-anim-video-poster { display: none; }
+.tool-anim-video.has-error .tool-anim-video-fallback { display: block; }
 .tool-anim-scan { animation: tool-scan 2.6s ease-in-out infinite; }
 .tool-anim-draw { stroke-dasharray: 22; stroke-dashoffset: 22; animation: tool-draw 2.6s ease-in-out infinite; }
 .tool-anim-spark { transform-box: fill-box; transform-origin: center; animation: tool-spark 2.2s ease-in-out infinite; }

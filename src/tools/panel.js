@@ -1,4 +1,5 @@
 import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, nextToolInFlow } from "./catalog.js";
+import { toolAnimatedIconHTML } from "../landing/tool-icons.js";
 import { renderNoraContextCard, renderToolHeader } from "./tool-shell.js";
 import { renderPremiumPlanPanel } from "./premium-ux.js";
 
@@ -24,6 +25,9 @@ const TOOL_ICON_PATHS = Object.freeze({
 });
 
 function toolIcon(id) {
+  // Bloque 13: el icono de CFDI es el micro vídeo del cubo neón (mismo
+  // marcado que en la landing); el resto sigue siendo SVG de línea.
+  if (id === "cfdi") return toolAnimatedIconHTML("cfdi");
   const iconId = TOOL_ICON_PATHS[id] ? id : "monitor";
   return `<svg class="tools-ui-icon tools-ui-icon--${iconId}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TOOL_ICON_PATHS[iconId]}</svg>`;
 }

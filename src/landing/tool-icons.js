@@ -1,11 +1,17 @@
-// ContaIA · Iconos animados de herramientas (Bloque 8).
+// ContaIA · Iconos animados de herramientas (Bloque 8, vídeo CFDI en el Bloque 13).
 // Cada herramienta del flujo 1..7 lleva su icono en bucle corto, como
 // "videoframe": SVG inline con animación CSS ligera, sin vídeos ni
-// librerías nuevas. Nómina y Monitor fiscal usan la variante
-// "en preparación": pulso suave y anillo punteado, sin prometer flujo
-// (no hay check, ni balanza equilibrada, ni filas que se llenan).
+// librerías nuevas — salvo el CFDI, que usa el micro vídeo del cubo de
+// cristal neón que subió el usuario (Bloque 13: public/brand/cfdi-icon.mp4,
+// 480×480, sin audio, con crossfade para que el bucle no tenga un corte
+// brusco; el SVG de escaneo queda como fallback si el vídeo falla).
+// Nómina y Monitor fiscal usan la variante "en preparación": pulso suave
+// y anillo punteado, sin prometer flujo (no hay check, ni balanza
+// equilibrada, ni filas que se llenan).
 // Todos son decorativos (aria-hidden) y se quedan estáticos con
-// prefers-reduced-motion (regla en src/styles.css).
+// prefers-reduced-motion (regla en src/styles.css). El vídeo de CFDI solo
+// se descarga cuando entra en el viewport (initToolVideoIcons, mismo
+// patrón que la mascota de Nora) y nunca con movimiento reducido.
 // El módulo es puro (sin acceso al DOM) para poder probarlo en Node.
 
 const ICON_WRAPPER = (id, inner, extraClass = "") =>
@@ -37,11 +43,78 @@ export const TOOL_ANIMATED_ICON_IDS = Object.freeze(Object.keys(ICONS));
 // En preparación: sin animación de flujo, solo pulso suave.
 export const TOOL_ANIMATED_ICON_PREPARATION_IDS = Object.freeze(["payroll", "monitor"]);
 
+// Icono de CFDI como micro vídeo (Bloque 13): cubo de cristal neón
+// cian/violeta del que salen archivos de código, subido por el usuario.
+// El vídeo no lleva src inicial: lo pone initToolVideoIcons() cuando
+// entra en viewport. La <img> es el póster y el fallback visual; el SVG
+// de escaneo queda como último fallback si el vídeo falla.
+export const CFDI_ICON_VIDEO_URL = "/brand/cfdi-icon.mp4";
+export const CFDI_ICON_POSTER_URL = "/brand/cfdi-icon.webp";
+
+function cfdiVideoIconHTML() {
+  return `<span class="tool-anim-video" data-tool-video-icon data-testid="tool-animated-icon-cfdi" aria-hidden="true"><video class="tool-anim-video-el" data-tool-video data-src="${CFDI_ICON_VIDEO_URL}" poster="${CFDI_ICON_POSTER_URL}" autoplay muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video><img class="tool-anim-video-poster" src="${CFDI_ICON_POSTER_URL}" alt="" loading="lazy" decoding="async" data-tool-video-poster/>${ICON_WRAPPER("cfdi", ICONS.cfdi, "tool-anim-video-fallback")}</span>`;
+}
+
 export function toolAnimatedIconHTML(toolId) {
+  if (toolId === "cfdi") return cfdiVideoIconHTML();
   const inner = ICONS[toolId];
   if (!inner) return "";
   const extraClass = TOOL_ANIMATED_ICON_PREPARATION_IDS.includes(toolId)
     ? "tool-anim-icon--preparation"
     : "";
   return ICON_WRAPPER(toolId, inner, extraClass);
+}
+
+function prefersReducedMotion(matchMediaImpl = globalThis.matchMedia) {
+  try {
+    return typeof matchMediaImpl === "function" && matchMediaImpl("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}
+
+function loadToolVideo(icon) {
+  const video = icon.querySelector?.("[data-tool-video]");
+  if (!video || video.dataset?.toolVideoLoaded) return;
+  const source = video.dataset?.src;
+  if (!source) return;
+  video.dataset.toolVideoLoaded = "true";
+  video.src = source;
+  const play = video.play?.();
+  if (play && typeof play.catch === "function") play.catch(() => {});
+}
+
+// Conecta los iconos de vídeo ya renderizados en `root` (mismo patrón
+// que initNoraMascots): carga diferida por viewport, sin descarga con
+// movimiento reducido (queda el póster) y fallback al SVG si el vídeo
+// falla. Idempotente: cada icono se inicializa una sola vez.
+export function initToolVideoIcons(root = globalThis.document, { matchMedia: matchMediaImpl, IntersectionObserver: ObserverImpl } = {}) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  const reducedMotion = prefersReducedMotion(matchMediaImpl);
+  const icons = Array.from(root.querySelectorAll("[data-tool-video-icon]:not([data-tool-video-icon-init])"));
+  for (const icon of icons) {
+    icon.dataset.toolVideoIconInit = "true";
+    const video = icon.querySelector?.("[data-tool-video]");
+    if (!video) continue;
+    video.addEventListener?.("loadeddata", () => icon.classList?.add("is-ready"));
+    video.addEventListener?.("error", () => icon.classList?.add("has-error"));
+    if (reducedMotion) {
+      // Sin movimiento: solo el póster, el vídeo no se descarga.
+      icon.classList?.add("is-still");
+      continue;
+    }
+    const Observer = ObserverImpl ?? globalThis.IntersectionObserver;
+    if (typeof Observer === "function") {
+      const observer = new Observer((entries, instance) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          loadToolVideo(icon);
+          instance.unobserve?.(entry.target);
+        }
+      }, { rootMargin: "200px" });
+      observer.observe(icon);
+    } else {
+      loadToolVideo(icon);
+    }
+  }
 }
