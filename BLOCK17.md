@@ -67,3 +67,14 @@ icono es de 120 px (96 px en móvil).
 - Sin pasada visual en navegador real: las 5 imágenes dentro de sus
   baldosa, la carga diferida y el fallback conviene revisarlos en vivo
   en el próximo despliegue en producción.
+
+## Corrección 2026-11-10: las dos imágenes del Paso 4 estaban intercambiadas
+
+Revisión en vivo (a65bd46): los nombres de los archivos del usuario eran
+engañosos. El archivo `cfdi_paso4_contabilidad_neon` muestra en realidad un
+libro abierto, y `cfdi_paso4_libro_diario_alt_neon` muestra una hoja
+contable con pluma. El mapeo por nombre dejó Pólizas con el libro y Libro
+diario con la hoja. Se intercambiaron los contenidos de los archivos para
+que cada herramienta muestre su motivo correcto: `polizas-icon.jpg` = hoja
+contable con pluma, `libro-diario-icon.jpg` = libro abierto. El mapeo en
+`TOOL_IMAGE_ICONS` no cambia.
