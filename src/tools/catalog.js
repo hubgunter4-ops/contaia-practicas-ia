@@ -1,46 +1,91 @@
+// Orden de presentación = flujo de trabajo recomendado (Bloque 5).
+// Paso 1..6: recorrido disponible. Paso 7: Nómina y Monitor fiscal, al final
+// y claramente no disponibles (no existen como módulo).
 export const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({
-    id: "cfdi", icon: "XML", group: "documents", eyebrow: "01 · DOCUMENTOS FISCALES", title: "CFDI 4.0",
+    id: "cfdi", icon: "XML", group: "documents", flowStep: 1, eyebrow: "PASO 1 · COMPROBANTES", title: "CFDI 4.0",
     description: "Importa XML o ZIP, revisa el lote y analiza comprobantes localmente antes de decidir qué hacer.",
     availability: "ready", actionLabel: "Abrir analizador", detail: "XML y ZIP · análisis local · revisión humana",
+    legalBasis: "CFF Arts. 29 y 29-A",
+    needs: "Archivos XML o ZIP de CFDI.",
+    steps: Object.freeze(["Sube tus XML o ZIP", "Revisa el lote y sus alertas", "Consulta el resumen y decide qué verificar"]),
+    verifies: "Totales, versión 4.0, IVA y relaciones de pago del lote.",
+    notDoes: "No valida ante el SAT ni emite dictámenes.",
   }),
   Object.freeze({
-    id: "cfdi-ai", icon: "AI", group: "documents", eyebrow: "02 · ASISTENCIA IA", title: "Asistente IA CFDI",
+    id: "cfdi-ai", icon: "AI", group: "documents", flowStep: 2, eyebrow: "PASO 2 · ASISTENCIA", title: "Asistente IA CFDI",
     description: "Consulta alertas, pagos y siguientes pasos después de un análisis local; las herramientas calculan el resultado en tu navegador.",
     availability: "ready", actionLabel: "Abrir asistente", detail: "Router local · planner seguro opcional · revisión humana",
+    legalBasis: "CFF Arts. 29 y 29-A; respuestas locales, revisión humana",
+    needs: "Un lote CFDI ya analizado en esta sesión.",
+    steps: Object.freeze(["Analiza un lote CFDI", "Pregunta sobre alertas o pagos", "Revisa la respuesta y verifica el dato"]),
+    verifies: "Alertas, pagos y siguientes pasos del análisis local.",
+    notDoes: "No sustituye la revisión humana ni valida ante el SAT.",
   }),
   Object.freeze({
-    id: "accounting", icon: "P", group: "operations", eyebrow: "03 · BORRADORES CONTABLES", title: "Pólizas sugeridas",
-    description: "Genera borradores locales desde CFDI y movimientos seleccionados, configura cuentas y revisa cargos = abonos antes de aprobar.",
-    availability: "local-review", actionLabel: "Abrir borradores locales", detail: "Ya puedes: generar borradores y auditar el ciclo CFDI en esta sesión. Falta: contabilizar, exportar pólizas y guardar.",
-  }),
-  Object.freeze({
-    id: "reconciliation", icon: "↔", group: "operations", eyebrow: "04 · MOVIMIENTOS BANCARIOS", title: "Conciliación bancaria",
+    id: "reconciliation", icon: "↔", group: "operations", flowStep: 3, eyebrow: "PASO 3 · BANCOS", title: "Conciliación bancaria",
     description: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI de esta sesión.",
     availability: "local-review", actionLabel: "Abrir carga local", detail: "Ya puedes: cargar, mapear y revisar sugerencias. Falta: confirmar, exportar y guardar.",
+    legalBasis: "Compara importe, fecha (±3 días) y referencia; compara el signo cargo/abono; no conecta al banco",
+    needs: "Archivo CSV o Excel de movimientos y CFDI de la sesión.",
+    steps: Object.freeze(["Carga el archivo de movimientos", "Revisa los candidatos contra CFDI", "Verifica importe, fecha y signo antes de decidir"]),
+    verifies: "Importe, fecha (±3 días), referencia y signo cargo/abono.",
+    notDoes: "No conecta al banco, no confirma ni guarda conciliaciones.",
   }),
   Object.freeze({
-    id: "payroll", icon: "N", group: "operations", eyebrow: "05 · PERSONAS", title: "Nómina",
-    description: "El flujo guiado, el cálculo de incidencias y la revisión de nómina siguen en preparación.",
-    availability: "preparation", actionLabel: "Registrar conexión pendiente", detail: "No se calculan ni timbran recibos.",
+    id: "accounting", icon: "P", group: "operations", flowStep: 4, eyebrow: "PASO 4 · CONTABILIDAD", title: "Pólizas sugeridas",
+    description: "Genera borradores locales desde CFDI y movimientos seleccionados, configura cuentas y revisa cargos = abonos antes de aprobar.",
+    availability: "local-review", actionLabel: "Abrir borradores locales", detail: "Ya puedes: generar borradores y auditar el ciclo CFDI en esta sesión. Falta: contabilizar, exportar pólizas y guardar.",
+    legalBasis: "Partida doble, NIF A-2; cargos = abonos en centavos",
+    needs: "CFDI y movimientos seleccionados en la sesión.",
+    steps: Object.freeze(["Selecciona CFDI y movimientos", "Genera el borrador y revisa las cuentas", "Audita cargos = abonos antes de aprobar"]),
+    verifies: "Que cargos = abonos en centavos y el ciclo CFDI.",
+    notDoes: "No contabiliza, no exporta pólizas ni guarda.",
   }),
   Object.freeze({
-    id: "diot", icon: "IVA", group: "compliance", eyebrow: "06 · IMPUESTO AL VALOR AGREGADO", title: "DIOT",
+    id: "diot", icon: "IVA", group: "compliance", flowStep: 5, eyebrow: "PASO 5 · IVA", title: "DIOT",
     description: "Prepara localmente operaciones con terceros e IVA desde CFDI seleccionados, señala faltantes y descarga un archivo de revisión.",
     availability: "local-review", actionLabel: "Abrir preparación local", detail: "Ya puedes: preparar en 5 pasos y descargar el archivo de revisión. Falta: formato oficial y presentación ante el SAT.",
+    legalBasis: "LIVA Art. 32, fracción VIII",
+    needs: "CFDI seleccionados con IVA de operaciones con terceros.",
+    steps: Object.freeze(["Selecciona los CFDI", "Revisa operaciones con terceros e IVA", "Descarga el archivo de revisión"]),
+    verifies: "Operaciones con terceros, IVA y datos faltantes.",
+    notDoes: "No genera el formato oficial ni presenta declaraciones.",
   }),
   Object.freeze({
-    id: "monitor", icon: "!", group: "compliance", eyebrow: "07 · CONTROL CONTINUO", title: "Monitor fiscal",
-    description: "La vista operativa de alertas, vencimientos y responsables todavía no está disponible.",
-    availability: "preparation", actionLabel: "Registrar conexión pendiente", detail: "No hay alertas ni vencimientos mostrados aquí.",
-  }),
-  Object.freeze({
-    id: "workpapers", icon: "▤", group: "reports", eyebrow: "08 · TRAZABILIDAD Y REPORTES", title: "Papeles de trabajo IA",
+    id: "workpapers", icon: "▤", group: "reports", flowStep: 6, eyebrow: "PASO 6 · REPORTES", title: "Papeles de trabajo IA",
     description: "Explora una demostración de hojas con fórmulas, totales y procedencia sin modificar la contabilidad.",
     availability: "demo", actionLabel: "Abrir demo", detail: "Datos ficticios · sin fuentes reales · sin archivo generado",
+    legalBasis: "Demo con datos ficticios, fórmulas solo visuales",
+    needs: "Nada: la demo usa datos ficticios.",
+    steps: Object.freeze(["Abre la demo", "Explora hojas, fórmulas y totales", "Revisa la procedencia de cada cifra"]),
+    verifies: "Formato de hoja, fórmulas y procedencia (ficticia).",
+    notDoes: "No usa tu contabilidad ni genera archivos.",
+  }),
+  Object.freeze({
+    id: "payroll", icon: "N", group: "operations", flowStep: 7, eyebrow: "PASO 7 · EN PREPARACIÓN", title: "Nómina",
+    description: "El flujo guiado, el cálculo de incidencias y la revisión de nómina siguen en preparación.",
+    availability: "preparation", actionLabel: "Registrar conexión pendiente", detail: "No se calculan ni timbran recibos.",
+    legalBasis: "No existe módulo: no se calculan ni timbran recibos",
+    needs: "Nada por ahora: el módulo está en preparación.",
+    steps: Object.freeze(["Registra la conexión pendiente", "Consulta el estado en Herramientas", "Vuelve cuando el módulo esté listo"]),
+    verifies: "Nada: no hay cálculo ni revisión de nómina.",
+    notDoes: "No calcula incidencias ni timbra recibos.",
+  }),
+  Object.freeze({
+    id: "monitor", icon: "!", group: "compliance", flowStep: 7, eyebrow: "PASO 7 · EN PREPARACIÓN", title: "Monitor fiscal",
+    description: "La vista operativa de alertas, vencimientos y responsables todavía no está disponible.",
+    availability: "preparation", actionLabel: "Registrar conexión pendiente", detail: "No hay alertas ni vencimientos mostrados aquí.",
+    legalBasis: "No existe vista ni alertas",
+    needs: "Nada por ahora: la vista está en preparación.",
+    steps: Object.freeze(["Registra la conexión pendiente", "Consulta el estado en Herramientas", "Vuelve cuando la vista esté lista"]),
+    verifies: "Nada: no hay alertas ni vencimientos.",
+    notDoes: "No muestra alertas, vencimientos ni responsables.",
   }),
 ]);
 
+// Agrupación histórica por objetivo; la página de Herramientas ya no la usa
+// para ordenar (el orden lo da flowStep), se conserva por compatibilidad.
 export const TOOL_GROUPS = Object.freeze([
   Object.freeze({ id: "documents", eyebrow: "DOCUMENTOS Y ANÁLISIS", title: "Empieza por tus comprobantes", description: "Revisa archivos en el navegador y consulta hallazgos antes de continuar." }),
   Object.freeze({ id: "operations", eyebrow: "OPERACIÓN CONTABLE Y PERSONAS", title: "Preparación de operaciones", description: "Estos módulos muestran su alcance y estado; aún no ejecutan procesos contables o de nómina." }),
@@ -57,3 +102,25 @@ export const TOOL_AVAILABILITY = Object.freeze({
   review: Object.freeze({ label: "Requiere revisión", className: "is-review" }),
   error: Object.freeze({ label: "Error", className: "is-error" }),
 });
+
+// Pasos del flujo en orden, con los títulos de las herramientas de cada paso.
+// El paso 7 agrupa Nómina y Monitor fiscal, ambas en preparación.
+export const TOOL_FLOW_STEPS = Object.freeze(
+  [...new Set(TOOL_DEFINITIONS.map((tool) => tool.flowStep))].sort((a, b) => a - b).map((flowStep) => {
+    const tools = TOOL_DEFINITIONS.filter((tool) => tool.flowStep === flowStep);
+    return Object.freeze({
+      step: flowStep,
+      title: tools.map((tool) => tool.title).join(" y "),
+      toolIds: Object.freeze(tools.map((tool) => tool.id)),
+    });
+  }),
+);
+
+// Siguiente herramienta del flujo (null en el paso 7, el último).
+export function nextToolInFlow(toolId) {
+  const index = TOOL_DEFINITIONS.findIndex((tool) => tool.id === toolId);
+  if (index < 0) return null;
+  const current = TOOL_DEFINITIONS[index];
+  if (current.flowStep >= 7) return null;
+  return TOOL_DEFINITIONS[index + 1] ?? null;
+}

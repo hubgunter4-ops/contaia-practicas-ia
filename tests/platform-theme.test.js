@@ -17,9 +17,13 @@ test("el tema de plataforma se carga después de las hojas específicas", () => 
 
 test("Herramientas conserva su paleta y sus vistas fiscales", () => {
   assert.match(theme, /\.app-shell--fiscal:has\(\.tools-page\)/);
-  assert.match(theme, /--tools-navy:\s*#0b2a55/);
-  assert.match(theme, /--tools-blue:\s*#1266c9/);
-  assert.match(theme, /--tools-canvas:\s*#f3f6fb/);
+  // Bloque 5: la paleta de Herramientas es Confianza fiscal; los nombres
+  // --tools-navy/--tools-blue se conservan como alias y ahora resuelven
+  // a petróleo/jade en lugar de azul marino/azul CFDI.
+  assert.match(theme, /--tools-navy:\s*#123B43/);
+  assert.match(theme, /--tools-blue:\s*#16866F/);
+  assert.match(theme, /--tools-canvas:\s*#F5F4EC/);
+  assert.doesNotMatch(theme, /#0b2a55|#1266c9|#145da8|#1a71cf/);
   assert.match(theme, /\.tools-card/);
   assert.match(theme, /\.tools-connection-status\.is-connected/);
   assert.match(theme, /:has\(\.tool-shell-header\):not\(:has\(\.tools-page\)\)/);

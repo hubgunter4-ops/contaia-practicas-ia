@@ -18,6 +18,7 @@ import { journalState, resetJournalWorkspace } from "./journal/workspace.js";
 import { diotState, resetDiotWorkspace } from "./diot/workspace.js";
 import { resetWorkpapersWorkspace } from "./workpapers/workspace.js";
 import { renderToolsPanel } from "./tools/panel.js";
+import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, openToolConnectionForm, resetToolsWorkspace, saveFiscalProfile, saveToolConnection, toolsWorkspace } from "./tools/workspace.js";
 import { downloadDocumentArtifact, processDocumentFile } from "./documents/client.js";
 import { authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
@@ -1545,10 +1546,12 @@ function topbar() {
   }).join("");
   const toolsActive = ["tools", "advisor", "cfdi", "reconciliation", "journal", "diot", "workpapers", "lab", "study"].includes(state.section);
   const isToolsProduct = ["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers"].includes(state.section);
+  // Desplegable de Herramientas en orden de flujo (Bloque 5):
+  // CFDI → Pregunta a Nora → Conciliación → Pólizas → DIOT → Papeles.
   const tools = [
     ["tools", "ContaIA Herramientas", "grid"],
-    ["advisor", "Asistente abierto", "nora"],
     ["cfdi", "Analizador CFDI", "file"],
+    ["advisor", "Pregunta a Nora", "nora"],
     ["reconciliation", "Conciliación bancaria", "grid"],
     ["journal", "Pólizas sugeridas", "check"],
     ["diot", "DIOT asistida", "file"],
@@ -1631,6 +1634,20 @@ function renderCookieBanner() {
   </aside>`;
 }
 
+function renderPublicToolFlow() {
+  const items = TOOL_FLOW_STEPS.map(({ step, title, toolIds }) => {
+    const first = TOOL_DEFINITIONS.find((tool) => tool.id === toolIds[0]);
+    const availability = TOOL_AVAILABILITY[first?.availability] ?? TOOL_AVAILABILITY.preparation;
+    return `<li><span class="public-flow-step">Paso ${step}</span><b>${escapeHtml(title)}</b><small>${escapeHtml(availability.label)}</small></li>`;
+  }).join("");
+  return `<section class="public-flow" aria-labelledby="public-flow-title">
+    <p class="public-lead-eyebrow">RECORRIDO RECOMENDADO</p>
+    <h2 id="public-flow-title">Siete pasos, en orden</h2>
+    <p class="public-flow-copy">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y DIOT, y cierra con papeles de trabajo. Nómina y Monitor fiscal quedan al final porque aún no existen como módulo.</p>
+    <ol class="public-flow-list">${items}</ol>
+  </section>`;
+}
+
 function renderPublicLanding() {
   return `<div class="public-landing">
     <header class="public-header">
@@ -1661,6 +1678,7 @@ function renderPublicLanding() {
           <a class="public-card-cta" href="/descripcion/curso">Explorar ContaIA Aprende <span aria-hidden="true">→</span></a>
         </article>
       </section>
+      ${renderPublicToolFlow()}
       <p class="public-product-support" id="nora">Nora acompaña el aprendizaje y también puede responder preguntas abiertas. <a href="/descripcion/asistente">Conoce el Asistente abierto <span aria-hidden="true">↗</span></a></p>
       <p class="public-privacy-note">Aprende y prueba con responsabilidad. Usa ejemplos ficticios y revisa los resultados antes de aplicarlos a tu trabajo.</p>
       <aside class="public-disclaimer" role="note" aria-label="Aviso importante"><strong>ContaIA es un proyecto educativo.</strong> Su contenido, cálculos y respuestas de Nora <strong>no son asesoría fiscal, contable ni legal</strong>: son orientación para practicar con casos ficticios. Verifica siempre en las fuentes oficiales, como el SAT, antes de aplicar algo a una situación real. <a href="/terminos">Lee los Términos de uso</a></aside>

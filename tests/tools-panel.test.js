@@ -106,7 +106,7 @@ test("cada herramienta muestra un SVG propio con nombre accesible", () => {
   const html = renderToolsPanel();
   const cards = [...html.matchAll(/<article class="tools-card[\s\S]*?<\/article>/g)].map(([card]) => card);
   const iconIds = cards.map((card) => card.match(/class="tools-ui-icon tools-ui-icon--([a-z-]+)"/)?.[1]);
-  assert.deepEqual(iconIds, ["cfdi", "cfdi-ai", "accounting", "reconciliation", "payroll", "diot", "monitor", "workpapers"]);
+  assert.deepEqual(iconIds, ["cfdi", "cfdi-ai", "reconciliation", "accounting", "diot", "workpapers", "payroll", "monitor"]);
   assert.equal(new Set(iconIds).size, 8);
   assert.equal((html.match(/class="tools-card-icon" role="img" aria-label=/g) || []).length, 8);
   assert.match(html, /tools-ui-icon--folder/);
