@@ -740,23 +740,45 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 .tutor-identity { flex: 1 1 150px; }
 .tutor-avatar { position: relative; width: 52px; height: 52px; overflow: hidden; border: 1px solid #b78b55; border-radius: 50%; background: #f2e8d9; }
 .tutor-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 17%; will-change: transform; }
-.tutor-avatar-idle img { animation: nora-float 3.4s ease-in-out infinite; }
-.tutor-avatar-thinking img { animation: nora-thinking .72s ease-in-out infinite alternate; }
-.tutor-avatar-explaining img { animation: nora-explaining .48s ease-in-out infinite alternate; }
+/* Bloque 19: en reposo Nora está quieta (sin flotación en bucle). Los
+   gestos de pensando/explicando/celebrando son de una sola vez, como el
+   saludo del vídeo de referencia. */
+.tutor-avatar-idle img { animation: none; }
+.tutor-avatar-thinking img { animation: nora-thinking .72s ease-in-out 1 alternate; }
+.tutor-avatar-explaining img { animation: nora-explaining .48s ease-in-out 1 alternate; }
 .tutor-avatar-celebrating img { animation: nora-celebrate .72s cubic-bezier(.2,.8,.3,1.3) both; }
-@keyframes nora-float { 0%, 100% { transform: translateY(1px) rotate(0); } 50% { transform: translateY(-3px) rotate(1deg); } }
 @keyframes nora-thinking { from { transform: translateY(1px) rotate(-3deg); } to { transform: translateY(-2px) rotate(3deg); } }
 @keyframes nora-explaining { from { transform: translateY(0) rotate(-1deg); } to { transform: translateY(-2px) rotate(1deg); } }
 @keyframes nora-celebrate { 0% { transform: scale(.92) rotate(-5deg); } 55% { transform: scale(1.12) rotate(5deg); } 100% { transform: scale(1) rotate(0); } }
 
-/* Mascota de Nora (Bloque 7) · rediseño Confianza fiscal.
-   El vídeo en bucle (3 s, sin audio) se superpone a la imagen fija: el
-   póster se ve mientras carga y queda como fallback si el vídeo falla o
-   si se prefiere movimiento reducido. Fondo jade suave del sistema. */
-.nora-mascot { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; background: var(--color-jade-soft); }
+/* Mascota de Nora (Bloques 7 y 19) · rediseño Confianza fiscal.
+   El clip de 3 s (sin audio) se superpone a la imagen fija: el póster se
+   ve mientras carga y queda como fallback si el vídeo falla o si se
+   prefiere movimiento reducido. Bloque 19: el vídeo ya no es un bucle,
+   se reproduce una sola vez por reacción y vuelve a la imagen fija
+   (is-done); en reposo solo se ve la imagen fija. Fondo jade suave. */
+.nora-mascot { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; background: var(--color-jade-soft); cursor: pointer; transition: transform .3s ease; }
 .nora-mascot-video, .nora-mascot-poster { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; }
+.nora-mascot-video { display: none; }
+.nora-mascot.is-ready .nora-mascot-video { display: block; }
 .nora-mascot.is-ready .nora-mascot-poster { visibility: hidden; }
+.nora-mascot.is-done .nora-mascot-video { display: none; }
+.nora-mascot.is-done .nora-mascot-poster { visibility: visible; }
+.nora-mascot.is-ready .nora-mascot-video[hidden] { display: none; }
 .nora-mascot.has-error .nora-mascot-video, .nora-mascot.is-still .nora-mascot-video { display: none; }
+/* Gestos breves de una sola vez (Bloque 19, estilo del vídeo de
+   referencia: saludo único y luego quietud). La escucha es una pose
+   sostenida mientras se escribe; el resto son animaciones de un solo ciclo. */
+.nora-mascot--listening, .nora-mascot.is-listening { transform: rotate(-3deg) translateY(2px); }
+.nora-mascot--celebrating { animation: nora-celebrate .72s cubic-bezier(.2,.8,.3,1.3) both; }
+.nora-mascot--attention { animation: nora-attention .6s ease-in-out 1; }
+.nora-mascot--review { animation: nora-review .6s ease-in-out 1; }
+@keyframes nora-attention { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(3px); } 60% { transform: translateX(-3px); } }
+@keyframes nora-review { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
+/* Gestos de la tarjeta de Nora en el analizador CFDI (misma idea: un solo
+   ciclo al llegar el resultado; la clase solo se pone una vez desde la app). */
+.nora-context-avatar--celebrating { animation: nora-celebrate .72s cubic-bezier(.2,.8,.3,1.3) both; }
+.nora-context-avatar--attention { animation: nora-attention .6s ease-in-out 1; }
 .classroom-character .nora-mascot { z-index: 1; flex: 0 0 auto; align-self: center; width: min(100%, 320px); height: auto; aspect-ratio: 576 / 860; overflow: visible; background: transparent; }
 .classroom-character .nora-mascot-video, .classroom-character .nora-mascot-poster { object-fit: contain; filter: drop-shadow(0 10px 12px rgba(48,35,36,.12)); }
 /* La imagen fija define la caja en flujo (nunca se recorta): el vídeo
@@ -769,9 +791,13 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 @media (prefers-reduced-motion: reduce) {
   .nora-mascot-video { display: none !important; }
   .nora-mascot-poster { animation: none !important; }
+  .nora-mascot--listening, .nora-mascot.is-listening { transform: none !important; }
+  .nora-mascot--celebrating, .nora-mascot--attention, .nora-mascot--review,
+  .nora-context-avatar--celebrating, .nora-context-avatar--attention { animation: none !important; }
 }
 
-/* Micro vídeo demostrativo de Nora (Bloque 11): el bucle de 3 s va
+/* Micro vídeo demostrativo de Nora (Bloque 11): el clip de 3 s (Bloque 19:
+   una sola reproducción por reacción, nunca en bucle) va
    acompañado de una descripción rotativa (texto real, no quemada en el
    vídeo). La versión hero es grande, con la descripción debajo del
    vídeo; la compacta es una sola línea para el panel y las clases. */
@@ -2916,6 +2942,25 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
   background: radial-gradient(ellipse at 85% 0%, rgba(22, 134, 111, .22), transparent 26rem), radial-gradient(ellipse at 5% 30%, rgba(217, 184, 76, .07), transparent 24rem), #0a1f24;
   color: #f5f4ec;
 }
+
+/* Bloque 18 · Fondo de vídeo de la landing oscura: aurora teal/cian
+   del usuario (public/brand/landing-bg.mp4, 1280×720, 5.2 s, sin
+   audio, en bucle con crossfade). El vídeo es fijo y cubre toda la
+   landing; el #0a1f24 de arriba queda como respaldo detrás y es lo
+   que se ve si el vídeo falla, no se carga o hay movimiento reducido.
+   Los gradientes radiales de la raíz quedan tapados por el vídeo
+   mientras se reproduce (el vídeo es hijo de la raíz y pinta por
+   encima de su fondo). El velo oscurece el vídeo un poco solo cuando
+   ya puede reproducirse, para que el texto se siga leyendo igual de
+   bien; sin vídeo no aparece, así que la landing sin movimiento queda
+   exactamente como antes. El contenido (header, main, pie) va por
+   encima del vídeo; el banner de cookies y el panel de autenticación
+   no se tocan (tienen su propio apilado). */
+.landing-bg-video { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.landing-bg-veil { position: fixed; inset: 0; z-index: 0; background: rgba(10, 31, 36, .28); opacity: 0; transition: opacity .8s ease; pointer-events: none; }
+.landing-bg-video.is-ready + .landing-bg-veil { opacity: 1; }
+.public-landing--dark > .public-header, .public-landing--dark > .public-main, .public-landing--dark > .public-footer { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .landing-bg-video, .landing-bg-veil { display: none; } }
 .public-landing--dark .public-header { border-bottom-color: var(--landing-dark-line); }
 .public-landing--dark .public-brand { color: #f5f4ec; }
 .public-landing--dark .public-brand > span > span { color: var(--landing-dark-jade); }
@@ -3085,6 +3130,15 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .tool-anim-video-fallback { display: none; width: 100%; height: 100%; }
 .tool-anim-video.has-error .tool-anim-video-el, .tool-anim-video.has-error .tool-anim-video-poster { display: none; }
 .tool-anim-video.has-error .tool-anim-video-fallback { display: block; }
+/* Bloque 17: iconos neón del usuario (imágenes fijas). Mismo patrón que
+   el vídeo de CFDI: la <img> no lleva src inicial y está oculta; antes
+   de cargar se ve el SVG original, que también es el fallback si la
+   imagen falla o con movimiento reducido (la imagen no se descarga). */
+.tool-anim-image { display: block; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; }
+.tool-anim-image-el { display: none; width: 100%; height: 100%; object-fit: cover; }
+.tool-anim-image.is-ready .tool-anim-image-el { display: block; }
+.tool-anim-image-fallback { display: block; width: 100%; height: 100%; }
+.tool-anim-image.is-ready .tool-anim-image-fallback { display: none; }
 .tool-anim-scan { animation: tool-scan 2.6s ease-in-out infinite; }
 .tool-anim-draw { stroke-dasharray: 22; stroke-dashoffset: 22; animation: tool-draw 2.6s ease-in-out infinite; }
 .tool-anim-spark { transform-box: fill-box; transform-origin: center; animation: tool-spark 2.2s ease-in-out infinite; }

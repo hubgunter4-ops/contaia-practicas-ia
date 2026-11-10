@@ -27,8 +27,10 @@ import { createIslandManager } from "./app/island-manager.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
 import { createIslandRegistry } from "./app/island-registry.js";
 import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTable, skeletonTutorPanel } from "./skeleton.js";
-import { initNoraDemoCaptions, initNoraMascots, noraDemoCaptionHTML, noraMascotHTML, shouldAnimateMascot } from "./mascot/nora-mascot.js";
-import { initToolVideoIcons, toolAnimatedIconHTML } from "./landing/tool-icons.js";
+import { initNoraDemoCaptions, initNoraMascots, noraDemoCaptionHTML, noraMascotHTML, playMascotVideoOnce, shouldAnimateMascot, syncMascotVideo } from "./mascot/nora-mascot.js";
+import { cfdiReactionForAnalysis, isTransientMascotState, NORA_MASCOT_SETTLE_MS, noraReactionFor } from "./tutor/nora-reactions.js";
+import { initToolImageIcons, initToolVideoIcons, toolAnimatedIconHTML } from "./landing/tool-icons.js";
+import { initLandingBackground, landingBackgroundHTML } from "./landing/landing-bg.js";
 import { renderInterestForm } from "./landing/signup-form.js";
 import { initPublicReveal } from "./landing/reveal.js";
 import { CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
@@ -829,6 +831,115 @@ function resetTutor() {
   tutorSpeaker.stop();
   state.tutor.pending = false;
   state.tutor.avatarState = "idle";
+  clearMascotSettleTimer();
+}
+
+// Reacciones de Nora (Bloque 19, modo híbrido). Una reacción transitoria
+// (saludo, explicación, celebración, atención, revisión) vuelve sola a
+// reposo tras el gesto; "thinking" y "listening" no: duran lo que tarde
+// el tutor o lo que dure la escritura/procesado.
+let mascotSettleTimer = null;
+function clearMascotSettleTimer() {
+  if (mascotSettleTimer !== null) { clearTimeout(mascotSettleTimer); mascotSettleTimer = null; }
+}
+function scheduleMascotSettle() {
+  clearMascotSettleTimer();
+  mascotSettleTimer = setTimeout(() => {
+    mascotSettleTimer = null;
+    if (!isTransientMascotState(state.tutor.avatarState)) return;
+    if (state.tutor.pending) return;
+    if (state.anam.status === "live") return;
+    // Con la voz activada, el final de la narración ya devuelve a reposo.
+    if (tutorSpeaker.enabled && state.tutor.avatarState === "explaining") return;
+    state.tutor.avatarState = "idle";
+    refreshTutorPanel();
+  }, NORA_MASCOT_SETTLE_MS);
+}
+
+// Anam en vivo: que el avatar diga una frase corta de plantilla local.
+// No habla si el tutor está respondiendo (el audio en vivo ya es suyo) ni
+// si no está conectado. Devuelve si llegó a hablar.
+async function speakAnamPhrase(text, activity = "") {
+  const client = state.anam.status === "live" ? state.anam.client : null;
+  if (!client || tutorBusy()) return false;
+  try {
+    const stream = client.createTalkMessageStream?.();
+    if (!stream) return false;
+    await stream.streamMessageChunk(text, true);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (state.anam.status === "live" && activity && state.anam.activity === activity) {
+      state.anam.activity = "";
+      refreshTutorPanel();
+    }
+  }
+}
+
+// Gesto único en la tarjeta de Nora del analizador CFDI (la tarjeta solo
+// existe cuando hay un resultado). Se pone una sola vez sobre el DOM ya
+// renderizado; la clase se quita al terminar la animación para que un
+// re-render posterior no la repita.
+function animateCfdiNoraCard(mascotState) {
+  const gesture = mascotState === "celebrating" ? "celebrating" : mascotState === "attention" ? "attention" : "";
+  if (!gesture) return;
+  const avatar = app.querySelector(".cfdi-nora-handoff .nora-context-avatar");
+  if (!avatar) return;
+  const className = `nora-context-avatar--${gesture}`;
+  avatar.classList.add(className);
+  avatar.addEventListener("animationend", () => avatar.classList.remove(className), { once: true });
+}
+
+// Dispara una reacción de Nora (tabla en src/tutor/nora-reactions.js).
+// - Anam en vivo: la mascota está oculta; el avatar habla la frase local
+//   y marca la actividad. La mascota no cambia de estado.
+// - Mascota: cambia el estado del avatar y programa el regreso a reposo
+//   si la reacción es transitoria. En el analizador, el gesto también se
+//   ve en la tarjeta de Nora (una vez, tras el re-render de la isla).
+function triggerNoraReaction(eventId) {
+  const reaction = noraReactionFor(eventId);
+  if (!reaction) return;
+  if (state.anam.status === "live") {
+    if (reaction.anamActivity) {
+      state.anam.activity = reaction.anamActivity;
+      refreshTutorPanel();
+    }
+    if (reaction.anamPhrase) void speakAnamPhrase(reaction.anamPhrase, reaction.anamActivity || "");
+    return;
+  }
+  if (!reaction.mascotState) return;
+  state.tutor.avatarState = reaction.mascotState;
+  clearMascotSettleTimer();
+  refreshTutorPanel();
+  if (isTransientMascotState(reaction.mascotState)) scheduleMascotSettle();
+  if (eventId === "analysis-clean" || eventId === "analysis-alerts") {
+    queueMicrotask(() => animateCfdiNoraCard(reaction.mascotState));
+  }
+}
+
+// Reacciones del analizador CFDI (Bloque 19). El workspace dispara
+// "contaia:cfdi-updated" en cada cambio de estado; aquí solo importan
+// las transiciones: procesando → listo (con o sin alertas) o → error.
+// La isla CFDI se re-renderiza con el mismo evento, así que el gesto de
+// la tarjeta se pone en un microtask, ya sobre el DOM nuevo.
+let lastCfdiStatus = "";
+function handleCfdiStatusChange() {
+  const status = cfdiState.status;
+  const previous = lastCfdiStatus;
+  lastCfdiStatus = status;
+  if (status === previous) return;
+  if (status === "processing" && previous !== "processing") {
+    triggerNoraReaction("file-received");
+    return;
+  }
+  if (status === "ready" && previous === "processing") {
+    triggerNoraReaction(cfdiReactionForAnalysis(cfdiState.analysis));
+    return;
+  }
+  if (status === "error" && previous === "processing") {
+    triggerNoraReaction("analysis-error");
+  }
 }
 
 function narrateClassroomInstruction({ browserFallback = false } = {}) {
@@ -892,7 +1003,15 @@ function handleAnamTranscript(transcript) {
 }
 
 function tutorAvatarLabel() {
-  return { thinking: "Nora está pensando.", explaining: "Nora está explicando.", celebrating: "Nora celebra el avance." }[state.tutor.avatarState] || "Nora está lista para ayudarte.";
+  return {
+    thinking: "Nora está pensando.",
+    explaining: "Nora está explicando.",
+    celebrating: "Nora celebra el avance.",
+    listening: "Nora te está escuchando.",
+    greeting: "Nora te saluda.",
+    attention: "Nora revisa las alertas.",
+    review: "Nora revisa el archivo.",
+  }[state.tutor.avatarState] || "Nora está lista para ayudarte.";
 }
 
 function getTutorContext() {
@@ -970,21 +1089,30 @@ function refreshClassroomVisual() {
   const label = live ? "Nora está impartiendo la clase en vivo." : tutorAvatarLabel();
   const image = character.querySelector("img");
   if (image) {
-    image.src = assetPath(`nora-${state.tutor.avatarState}.webp`);
+    // Solo existen imágenes de estado para idle/thinking/explaining/
+    // celebrating (las cuatro son el mismo rediseño); los estados nuevos
+    // de Bloque 19 (escucha, saludo, atención, revisión) usan la de reposo.
+    const assetState = ["idle", "thinking", "explaining", "celebrating"].includes(state.tutor.avatarState) ? state.tutor.avatarState : "idle";
+    image.src = assetPath(`nora-${assetState}.webp`);
     image.hidden = live;
   }
   const video = character.querySelector("[data-anam-video]");
   if (video) video.hidden = !live;
-  // Mascota rediseñada (Bloque 7): el bucle solo se ve en reposo/pensando
-  // y nunca con el avatar Anam en vivo; la imagen fija cubre el resto.
+  // Mascota rediseñada (Bloques 7 y 19): el clip solo suena una vez por
+  // estado de vídeo y nunca con el avatar Anam en vivo; la imagen fija
+  // cubre el resto. El estado se sincroniza en el elemento para que el
+  // vídeo sepa si debe sonar al cambiar (p. ej. saludo o celebración).
   const mascot = character.querySelector("[data-nora-mascot]");
   if (mascot) {
     mascot.hidden = live;
+    mascot.dataset.mascotState = state.tutor.avatarState;
     const mascotVideo = mascot.querySelector("[data-nora-mascot-video]");
     if (mascotVideo) {
       const animated = !live && shouldAnimateMascot(state.tutor.avatarState, { reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false });
       mascotVideo.hidden = !animated;
-      if (animated) initNoraMascots(character);
+      // Se llama siempre: con un estado de vídeo suena una vez; al salir
+      // de él se olvida, para que un regreso posterior vuelva a sonar.
+      syncMascotVideo(mascot);
     }
   }
   character.classList.toggle("is-live", live);
@@ -1251,6 +1379,9 @@ async function sendTutorMessage(text, { includeDocument = false, openMode = stat
   conversation.pending = true;
   if (!openMode) state.tutor.collapsed = false;
   state.tutor.avatarState = "thinking";
+  clearMascotSettleTimer();
+  // Anam en vivo: la mascota está oculta; el avatar marca que está pensando.
+  if (state.anam.status === "live") state.anam.activity = noraReactionFor("send")?.anamActivity || "Nora está pensando…";
   const requestSection = openMode ? "advisor" : state.section;
   const controller = new AbortController();
   conversation.abortController = controller;
@@ -1286,6 +1417,10 @@ async function sendTutorMessage(text, { includeDocument = false, openMode = stat
     if (talkStream?.isActive()) await talkStream.endMessage();
     assistantMessage.streaming = false;
     state.tutor.avatarState = talkStream || /\b(listo|completaste|correcto|muy bien)\b/i.test(reply) ? (talkStream ? "explaining" : "celebrating") : "explaining";
+    // Bloque 19: la explicación o celebración es un gesto único; Nora
+    // vuelve sola a reposo (salvo con la voz activada, que ya lo hace al
+    // terminar la narración, o con Anam en vivo, donde la mascota no se ve).
+    if (isTransientMascotState(state.tutor.avatarState)) scheduleMascotSettle();
     if (talkStreamFailed) state.anam.error = "La respuesta está en el chat, pero se interrumpió el audio en vivo.";
     if (state.tutor.voiceEnabled && !talkStream) tutorSpeaker.say(reply);
   } catch (error) {
@@ -1296,6 +1431,7 @@ async function sendTutorMessage(text, { includeDocument = false, openMode = stat
     assistantMessage.text = error.name === "AbortError" ? "Respuesta detenida. Puedes continuar cuando quieras." : "No pude obtener respuesta de la tutora. Revisa la conexión o vuelve a intentarlo.";
     state.tutor.configError = error.name === "AbortError" ? "" : error.message;
     state.tutor.avatarState = "idle";
+    clearMascotSettleTimer();
   } finally {
     conversation.pending = false;
     conversation.abortController = null;
@@ -1789,6 +1925,7 @@ function renderPublicLanding() {
   const trustNot = TOOL_DEFINITIONS
     .map((tool) => `<li><b>${escapeHtml(tool.title)}:</b> ${escapeHtml(tool.notDoes)}</li>`).join("");
   return `<div class="public-landing public-landing--dark">
+    ${landingBackgroundHTML()}
     <header class="public-header">
       <a class="public-brand" href="/" aria-label="ContaIA, inicio"><img src="/brand/contaia-logo.png" alt=""/><span>Conta<span>IA</span></span></a>
       <nav class="public-nav" aria-label="Productos de ContaIA"><a href="#aprende">Aprende</a><a href="#herramientas">Herramientas</a><a href="#nora">Nora</a></nav>
@@ -2282,6 +2419,8 @@ function render() {
   initNoraMascots(app);
   initNoraDemoCaptions(app);
   initToolVideoIcons(app);
+  initToolImageIcons(app);
+  initLandingBackground(app);
   initPublicReveal(app);
   queueMicrotask(syncAuthCaptchaWidgets);
   void syncLearningIsland();
@@ -3082,6 +3221,14 @@ app.addEventListener("input", (event) => {
     authState.identifier = event.target.value;
     return;
   }
+  // Bloque 19: al empezar a escribir, Nora escucha (inclinación breve de
+  // la mascota del panel). Es solo una clase sobre el DOM actual: no se
+  // re-renderiza el panel para no robar el foco del campo. Al enviar, el
+  // estado pasa a "thinking" y la clase se pierde con el re-render.
+  if (event.target.matches?.("[data-tutor-input]")) {
+    const mascot = app.querySelector('[data-testid="nora-panel"] [data-nora-mascot]');
+    mascot?.classList?.toggle?.("is-listening", event.target.value.trim().length > 0);
+  }
 });
 
 app.addEventListener("change", (event) => {
@@ -3129,6 +3276,19 @@ if (window.visualViewport) {
 }
 document.addEventListener("contaia:tools-updated", () => {
   if (state.section === "tools") render();
+});
+// Reacciones de Nora (Bloque 19): el analizador CFDI avisa de sus cambios
+// de estado y el toque a la mascota pide el saludo.
+document.addEventListener("contaia:cfdi-updated", handleCfdiStatusChange);
+document.addEventListener("contaia:nora-greet", () => {
+  if (state.anam.status === "live") return;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  // Saludo en la landing: la mascota del hero no se re-renderiza con el
+  // estado de la app, así que su clip se reproduce directamente una vez.
+  const heroMascot = app.querySelector(".public-hero-art [data-nora-mascot]");
+  if (heroMascot) playMascotVideoOnce(heroMascot);
+  if (state.tutor.pending || state.tutor.avatarState !== "idle") return;
+  triggerNoraReaction("greet");
 });
 document.addEventListener("contaia:auth-updated", (event) => {
   const userId = event.detail?.user?.id;

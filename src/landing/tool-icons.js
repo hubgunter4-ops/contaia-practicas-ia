@@ -1,17 +1,22 @@
-// ContaIA · Iconos animados de herramientas (Bloque 8, vídeo CFDI en el Bloque 13).
+// ContaIA · Iconos animados de herramientas (Bloque 8, vídeo CFDI en el Bloque 13,
+// imágenes neón del usuario en el Bloque 17).
 // Cada herramienta del flujo 1..7 lleva su icono en bucle corto, como
 // "videoframe": SVG inline con animación CSS ligera, sin vídeos ni
 // librerías nuevas — salvo el CFDI, que usa el micro vídeo del cubo de
 // cristal neón que subió el usuario (Bloque 13: public/brand/cfdi-icon.mp4,
 // 480×480, sin audio, con crossfade para que el bucle no tenga un corte
-// brusco; el SVG de escaneo queda como fallback si el vídeo falla).
+// brusco; el SVG de escaneo queda como fallback si el vídeo falla), y
+// 5 herramientas que usan las imágenes neón que subió el usuario
+// (Bloque 17: public/brand/*-icon.jpg; el SVG original queda como
+// fallback si la imagen falla).
 // Nómina y Monitor fiscal usan la variante "en preparación": pulso suave
 // y anillo punteado, sin prometer flujo (no hay check, ni balanza
 // equilibrada, ni filas que se llenan).
 // Todos son decorativos (aria-hidden) y se quedan estáticos con
-// prefers-reduced-motion (regla en src/styles.css). El vídeo de CFDI solo
-// se descarga cuando entra en el viewport (initToolVideoIcons, mismo
-// patrón que la mascota de Nora) y nunca con movimiento reducido.
+// prefers-reduced-motion (regla en src/styles.css). El vídeo de CFDI y
+// las imágenes neón solo se descargan cuando entran en el viewport
+// (initToolVideoIcons / initToolImageIcons, mismo patrón que la mascota
+// de Nora) y nunca con movimiento reducido.
 // El módulo es puro (sin acceso al DOM) para poder probarlo en Node.
 
 const ICON_WRAPPER = (id, inner, extraClass = "") =>
@@ -51,12 +56,38 @@ export const TOOL_ANIMATED_ICON_PREPARATION_IDS = Object.freeze(["payroll", "mon
 export const CFDI_ICON_VIDEO_URL = "/brand/cfdi-icon.mp4";
 export const CFDI_ICON_POSTER_URL = "/brand/cfdi-icon.webp";
 
+// Iconos neón del usuario (Bloque 17): imágenes fijas en public/brand/.
+// OJO: los archivos llegaron con extensión .gif, pero los 5 son JPEG
+// de un solo cuadro (verificado con `file` y PIL: JFIF, 1 frame, sin
+// animación). Por eso se guardan como .jpg y el icono es una imagen
+// fija, no un GIF animado; si el usuario sube después GIFs animados
+// reales, basta con sustituir estos archivos por los animados y el
+// marcado (img con data-src) ya los reproduciría en bucle.
+export const TOOL_IMAGE_ICONS = Object.freeze({
+  "cfdi-ai": "/brand/asistente-icon.jpg",
+  reconciliation: "/brand/conciliacion-icon.jpg",
+  accounting: "/brand/polizas-icon.jpg",
+  ledger: "/brand/libro-diario-icon.jpg",
+  diot: "/brand/diot-icon.jpg",
+});
+
+export const TOOL_IMAGE_ICON_IDS = Object.freeze(Object.keys(TOOL_IMAGE_ICONS));
+
+function toolImageIconHTML(toolId) {
+  const url = TOOL_IMAGE_ICONS[toolId];
+  // La <img> no lleva src inicial: lo pone initToolImageIcons() cuando
+  // entra en viewport. Sin src no se descarga nada; antes de cargar se
+  // ve el SVG original como fallback, y también si la imagen falla.
+  return `<span class="tool-anim-image" data-tool-image-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><img class="tool-anim-image-el" data-tool-image data-src="${url}" alt="" decoding="async"/>${ICON_WRAPPER(toolId, ICONS[toolId], "tool-anim-image-fallback")}</span>`;
+}
+
 function cfdiVideoIconHTML() {
   return `<span class="tool-anim-video" data-tool-video-icon data-testid="tool-animated-icon-cfdi" aria-hidden="true"><video class="tool-anim-video-el" data-tool-video data-src="${CFDI_ICON_VIDEO_URL}" poster="${CFDI_ICON_POSTER_URL}" autoplay muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video><img class="tool-anim-video-poster" src="${CFDI_ICON_POSTER_URL}" alt="" loading="lazy" decoding="async" data-tool-video-poster/>${ICON_WRAPPER("cfdi", ICONS.cfdi, "tool-anim-video-fallback")}</span>`;
 }
 
 export function toolAnimatedIconHTML(toolId) {
   if (toolId === "cfdi") return cfdiVideoIconHTML();
+  if (TOOL_IMAGE_ICONS[toolId]) return toolImageIconHTML(toolId);
   const inner = ICONS[toolId];
   if (!inner) return "";
   const extraClass = TOOL_ANIMATED_ICON_PREPARATION_IDS.includes(toolId)
@@ -82,6 +113,50 @@ function loadToolVideo(icon) {
   video.src = source;
   const play = video.play?.();
   if (play && typeof play.catch === "function") play.catch(() => {});
+}
+
+function loadToolImage(icon) {
+  const img = icon.querySelector?.("[data-tool-image]");
+  if (!img || img.dataset?.toolImageLoaded) return;
+  const source = img.dataset?.src;
+  if (!source) return;
+  img.dataset.toolImageLoaded = "true";
+  img.src = source;
+}
+
+// Conecta los iconos de imagen ya renderizados en `root` (mismo patrón
+// que initToolVideoIcons): carga diferida por viewport, sin descarga con
+// movimiento reducido (queda el SVG original) y fallback al SVG si la
+// imagen falla. Idempotente: cada icono se inicializa una sola vez.
+export function initToolImageIcons(root = globalThis.document, { matchMedia: matchMediaImpl, IntersectionObserver: ObserverImpl } = {}) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  const reducedMotion = prefersReducedMotion(matchMediaImpl);
+  const icons = Array.from(root.querySelectorAll("[data-tool-image-icon]:not([data-tool-image-icon-init])"));
+  for (const icon of icons) {
+    icon.dataset.toolImageIconInit = "true";
+    const img = icon.querySelector?.("[data-tool-image]");
+    if (!img) continue;
+    img.addEventListener?.("load", () => icon.classList?.add("is-ready"));
+    img.addEventListener?.("error", () => icon.classList?.add("has-error"));
+    if (reducedMotion) {
+      // Sin movimiento: solo el SVG original, la imagen no se descarga.
+      icon.classList?.add("is-still");
+      continue;
+    }
+    const Observer = ObserverImpl ?? globalThis.IntersectionObserver;
+    if (typeof Observer === "function") {
+      const observer = new Observer((entries, instance) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          loadToolImage(icon);
+          instance.unobserve?.(entry.target);
+        }
+      }, { rootMargin: "200px" });
+      observer.observe(icon);
+    } else {
+      loadToolImage(icon);
+    }
+  }
 }
 
 // Conecta los iconos de vídeo ya renderizados en `root` (mismo patrón
