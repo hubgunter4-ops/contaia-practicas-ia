@@ -2061,8 +2061,8 @@ const PUBLIC_FEATURES = Object.freeze({
     title: "Concilia el banco sin conectar tu cuenta.",
     summary: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI de esta sesión.",
     icon: "file",
-    bullets: ["Carga un extracto CSV o Excel y mapea sus columnas.", "Revisa sugerencias contra CFDI por importe, fecha y signo.", "El archivo no se envía ni conecta una cuenta bancaria."],
-    note: "Es revisión local: no confirma ni guarda conciliaciones. No solicita credenciales bancarias.",
+    bullets: ["Carga un extracto CSV o Excel y mapea sus columnas.", "Revisa sugerencias contra CFDI por importe, fecha y signo.", "Confirma o rechaza cada candidata y descarga las decisiones en CSV.", "El archivo no se envía ni conecta una cuenta bancaria."],
+    note: "Es revisión local: las decisiones se guardan solo en esta pestaña. No solicita credenciales bancarias.",
     cta: "Crear cuenta y abrir la conciliación",
   },
   polizas: {

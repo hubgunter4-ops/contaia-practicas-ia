@@ -81,12 +81,16 @@ export function buildCfdiSourceSnapshot(analysis, target, { sourceIds = null } =
   return snapshot;
 }
 
+export function bankSourceId(item, index) {
+  return `bank-source:${hash([item?.rowNumber, item?.dateIso, item?.amountCents, item?.reference, index].join("|"))}`;
+}
+
 export function buildBankSourceSnapshot(movements, target = "journal", { sourceIds = null } = {}) {
   if (target !== "journal") throw new TypeError(`Destino bancario no permitido: ${target}`);
   const rows = Array.isArray(movements) ? movements : [];
   const available = rows.map((item, index) => ({
     item: pick(item, BANK_FIELDS),
-    sourceId: `bank-source:${hash([item?.rowNumber, item?.dateIso, item?.amountCents, item?.reference, index].join("|"))}`,
+    sourceId: bankSourceId(item, index),
   }));
   const requested = sourceIds == null ? available : available.filter((entry) => sourceIds.includes(entry.sourceId));
   const bankRows = requested.map((entry) => ({ ...entry.item, sourceId: entry.sourceId }));

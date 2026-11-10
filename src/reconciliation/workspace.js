@@ -1,6 +1,11 @@
 import { createWorkerBridge, SessionExpiredError } from "../app/worker-bridge.js";
 import { MAX_BANK_ROWS, MAX_HEADER_SCAN_ROWS } from "./parser.js";
 import { buildReconciliationRows, normalizeBankRows, summarizeReconciliationRows } from "./matching.js";
+import {
+  buildDecisionsCsv, clearDecision, comparisonFingerprint, confirmedBankSourceIds, decisionRowKey,
+  decisionStatusLabel, getDecision, getSessionStorage, isDecidableRow, loadStoredDecisions,
+  saveStoredDecisions, setDecision, summarizeDecisions,
+} from "./decisions.js";
 import { renderNoraContextCard, renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
 
 const DEFAULT_MAPPING = Object.freeze({ date: "", amount: "", reference: "", currency: "", description: "", direction: "" });
@@ -20,7 +25,7 @@ const emptyState = () => ({
   fileName: "", fileSize: 0, fileKind: "", delimiter: ",", csvText: "", sheets: {}, sheetNames: [], sheetName: "", rawRows: [],
   headerRow: 0, headers: [], mapping: { ...DEFAULT_MAPPING }, settings: { ...DEFAULT_SETTINGS },
   loading: false, error: "", notice: "", movements: [], results: [], analyzed: false, filter: "all", visibleRows: PAGE_SIZE,
-  dropActive: false, loadToken: 0,
+  dropActive: false, loadToken: 0, decisions: {}, decisionFingerprint: "", handoffNotice: "",
 });
 export const reconciliationState = emptyState();
 const reconciliationParserBridge = createWorkerBridge({ epochProvider: () => reconciliationState.loadToken });
@@ -79,14 +84,19 @@ function renderColumnMapping() {
   </section>`;
 }
 
-function renderSummary(summary) {
+function renderSummary(summary, decisionSummary) {
   const cards = [
     ["Movimientos leídos", summary.total, "total"],
     ["Candidatas", summary.suggested, "suggested"],
     ["Diferencias", summary.difference, "difference"],
     ["Ambiguas / sin candidato", summary.ambiguous + summary.unmatched + summary.invalid, "review"],
   ];
-  return `<section class="recon-summary" aria-label="Resumen de la revisión">${cards.map(([label, value, kind]) => `<article class="recon-summary-card recon-summary-card--${kind}"><span>${escapeHtml(label)}</span><b>${Number(value).toLocaleString("es-MX")}</b></article>`).join("")}</section>`;
+  const decisionCards = decisionSummary ? [
+    ["Confirmados", decisionSummary.confirmed, "confirmed"],
+    ["Rechazados", decisionSummary.rejected, "rejected"],
+    ["Pendientes de decidir", decisionSummary.pending, "pending"],
+  ] : [];
+  return `<section class="recon-summary" aria-label="Resumen de la revisión">${cards.map(([label, value, kind]) => `<article class="recon-summary-card recon-summary-card--${kind}"><span>${escapeHtml(label)}</span><b>${Number(value).toLocaleString("es-MX")}</b></article>`).join("")}</section>${decisionSummary ? `<section class="recon-summary recon-decision-summary" aria-label="Decisiones de revisión">${decisionCards.map(([label, value, kind]) => `<article class="recon-summary-card recon-summary-card--${kind}"><span>${escapeHtml(label)}</span><b>${Number(value).toLocaleString("es-MX")}</b></article>`).join("")}</section>` : ""}`;
 }
 
 function resultLabel(result) {
@@ -123,6 +133,16 @@ function renderEvidence(row) {
   return `<ul class="recon-evidence">${row.evidence.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
 }
 
+function renderDecisionCell(row) {
+  if (!isDecidableRow(row)) return `<span class="recon-no-decision">Sin candidato para decidir</span>`;
+  const key = decisionRowKey(row);
+  const decision = getDecision(reconciliationState.decisions, key);
+  if (!decision) {
+    return `<div class="recon-decision-actions"><button type="button" class="recon-decide recon-decide--confirm" data-recon-decide="confirmed" data-row="${escapeHtml(key)}">Confirmar</button><button type="button" class="recon-decide recon-decide--reject" data-recon-decide="rejected" data-row="${escapeHtml(key)}">Rechazar</button></div><small class="recon-decision-hint">La decisión queda guardada solo en esta pestaña.</small>`;
+  }
+  return `<div class="recon-decision"><span class="recon-decision-badge recon-decision-badge--${decision.status}">${escapeHtml(decisionStatusLabel(decision.status))}</span><label class="recon-decision-reason"><span>Motivo (opcional)</span><input type="text" data-recon-reason data-row="${escapeHtml(key)}" value="${escapeHtml(decision.reason || "")}" maxlength="200" placeholder="Ej. parcialidad, comisión…" autocomplete="off"></label><button type="button" class="recon-decide recon-decide--clear" data-recon-clear-decision data-row="${escapeHtml(key)}">Quitar decisión</button></div>`;
+}
+
 function renderResultRow(row) {
   const candidate = row.candidates?.[0];
   const alternatives = row.candidates?.length > 1 ? `<details class="recon-alternatives"><summary>${row.candidates.length} candidatos posibles</summary>${row.candidates.map((item) => renderCandidate(item, row)).join("")}</details>` : renderCandidate(candidate, row);
@@ -132,6 +152,7 @@ function renderResultRow(row) {
     <td data-label="Candidato CFDI">${alternatives}</td>
     <td data-label="Evidencia">${renderEvidence(row)}</td>
     <td data-label="Estado"><span class="recon-state ${resultClass(row.result)}">${escapeHtml(resultLabel(row.result))}</span><span class="recon-confidence">Confianza heurística: ${escapeHtml(confidenceLabel(row.confidence))}</span><small class="recon-confidence-note">No es probabilidad. El sentido ya se comparó con el comprobante; la confirmación sigue siendo manual.</small></td>
+    <td data-label="Decisión">${renderDecisionCell(row)}</td>
     <td data-label="Datos originales"><details class="recon-original"><summary>Ver fila</summary><dl><dt>Fecha interpretada</dt><dd>${escapeHtml(row.dateIso || "No válida")}</dd><dt>Importe con signo</dt><dd>${escapeHtml(formatMoney(row.signedAmountCents, row.currency))}</dd><dt>Referencia</dt><dd>${escapeHtml(row.reference || "Sin referencia")}</dd><dt>Descripción</dt><dd>${escapeHtml(row.description || "Sin descripción")}</dd>${row.reasons?.length ? `<dt>Validación</dt><dd>${row.reasons.map(escapeHtml).join(" ")}</dd>` : ""}</dl></details></td>
   </tr>`;
 }
@@ -143,11 +164,13 @@ function renderResults() {
     return `<section class="recon-results-empty" aria-label="Tabla de coincidencias"><div class="recon-empty-mark" aria-hidden="true">↔</div><h2>La tabla se llena con sugerencias revisables</h2><p>${analysis ? "Completa los campos requeridos y genera sugerencias. Los candidatos solo se calculan en este navegador." : "Carga primero un análisis CFDI en esta pestaña y vuelve aquí. Sin fuente válida, no se calcula ni se muestra un cero engañoso."}</p>${analysis ? "" : `<div class="island-empty-actions"><button type="button" class="button button-primary" data-section="cfdi">Abrir Analizador CFDI <span aria-hidden="true">→</span></button></div>`}</section>`;
   }
   const summary = summarizeReconciliationRows(results);
+  const decisionSummary = summarizeDecisions(results, reconciliationState.decisions);
   const filtered = filter === "all" ? results : results.filter((row) => row.result === filter);
   const shown = filtered.slice(0, visibleRows);
-  return `<section class="recon-results" aria-labelledby="recon-results-title">${renderSummary(summary)}<div class="recon-results-heading"><div><p class="eyebrow">03 · REVISIÓN HUMANA</p><h2 id="recon-results-title">Candidatos a coincidencia</h2><p>Una sugerencia no confirma una conciliación ni modifica un CFDI.</p></div><div class="recon-results-actions"><label class="recon-filter" for="recon-filter"><span>Mostrar</span><select id="recon-filter" data-recon-filter>${FILTER_OPTIONS.map(([value, label]) => `<option value="${value}" ${filter === value ? "selected" : ""}>${label}</option>`).join("")}</select></label><button type="button" class="button button-quiet recon-handoff" data-recon-handoff="journal" ${results.length ? "" : "disabled"}>Usar movimientos revisados en Pólizas</button></div></div>
-    <div class="recon-table-wrap"><table class="recon-table"><thead><tr><th scope="col">Movimiento</th><th scope="col">Importe y referencia</th><th scope="col">Candidato CFDI</th><th scope="col">Evidencia</th><th scope="col">Estado y confianza</th><th scope="col">Detalle</th></tr></thead><tbody>${shown.length ? shown.map(renderResultRow).join("") : `<tr><td colspan="6" class="recon-no-results">No hay filas para este filtro.</td></tr>`}</tbody></table></div>${filtered.length > shown.length ? `<button type="button" class="button button-quiet recon-more" data-recon-more>Mostrar ${Math.min(PAGE_SIZE, filtered.length - shown.length)} filas más (${filtered.length - shown.length} restantes)</button>` : ""}
-    <p class="recon-review-note"><b>Revisión pendiente:</b> el signo ya se contrasta con el sentido del comprobante (abono contra importe por cobrar), pero el módulo no distingue factura emitida de recibida por RFC y no confirma enlaces. Verifica manualmente dirección, parcialidades, comisiones y reversas antes de concluir.</p>
+  return `<section class="recon-results" aria-labelledby="recon-results-title">${renderSummary(summary, decisionSummary)}<div class="recon-results-heading"><div><p class="eyebrow">03 · REVISIÓN HUMANA</p><h2 id="recon-results-title">Candidatos a coincidencia</h2><p>Una sugerencia no confirma una conciliación ni modifica un CFDI. Solo los movimientos confirmados viajan a Pólizas.</p></div><div class="recon-results-actions"><label class="recon-filter" for="recon-filter"><span>Mostrar</span><select id="recon-filter" data-recon-filter>${FILTER_OPTIONS.map(([value, label]) => `<option value="${value}" ${filter === value ? "selected" : ""}>${label}</option>`).join("")}</select></label><button type="button" class="button button-quiet recon-export" data-recon-export-csv ${results.length ? "" : "disabled"}>Descargar decisiones (CSV)</button><button type="button" class="button button-quiet recon-handoff" data-recon-handoff="journal" ${results.length ? "" : "disabled"}>Usar movimientos confirmados en Pólizas (${decisionSummary.confirmed})</button></div></div>
+    ${reconciliationState.handoffNotice ? `<p class="recon-notice" role="status">${escapeHtml(reconciliationState.handoffNotice)}</p>` : ""}
+    <div class="recon-table-wrap"><table class="recon-table"><thead><tr><th scope="col">Movimiento</th><th scope="col">Importe y referencia</th><th scope="col">Candidato CFDI</th><th scope="col">Evidencia</th><th scope="col">Estado y confianza</th><th scope="col">Decisión</th><th scope="col">Detalle</th></tr></thead><tbody>${shown.length ? shown.map(renderResultRow).join("") : `<tr><td colspan="7" class="recon-no-results">No hay filas para este filtro.</td></tr>`}</tbody></table></div>${filtered.length > shown.length ? `<button type="button" class="button button-quiet recon-more" data-recon-more>Mostrar ${Math.min(PAGE_SIZE, filtered.length - shown.length)} filas más (${filtered.length - shown.length} restantes)</button>` : ""}
+    <p class="recon-review-note"><b>Revisión pendiente:</b> el signo ya se contrasta con el sentido del comprobante (abono contra importe por cobrar), pero el módulo no distingue factura emitida de recibida por RFC. Verifica manualmente dirección, parcialidades, comisiones y reversas antes de confirmar; la decisión queda guardada solo en esta pestaña.</p>
   </section>`;
 }
 
@@ -222,6 +245,32 @@ function resetComparison() {
   reconciliationState.movements = [];
   reconciliationState.visibleRows = PAGE_SIZE;
   reconciliationState.filter = "all";
+  // Una comparación nueva invalida las decisiones anteriores: los
+  // candidatos pueden cambiar y confirmar con otra sugerencia sería
+  // engañoso. La persistencia en sesión solo restaura la comparación
+  // exacta que originó las decisiones (ver runComparison).
+  reconciliationState.decisions = {};
+  reconciliationState.decisionFingerprint = "";
+  reconciliationState.handoffNotice = "";
+}
+
+function persistDecisions() {
+  saveStoredDecisions(getSessionStorage(), reconciliationState.decisionFingerprint, reconciliationState.decisions);
+}
+
+function downloadTextFile({ content, type, filename }) {
+  if (typeof document === "undefined" || typeof URL === "undefined") return false;
+  const href = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(href), 0);
+  return true;
+}
+
+export function getConfirmedHandoffSourceIds() {
+  return confirmedBankSourceIds(reconciliationState.movements, reconciliationState.decisions);
 }
 
 function updateHeaderRows() {
@@ -351,6 +400,20 @@ function runComparison(analysis, onUpdate) {
   reconciliationState.filter = "all";
   reconciliationState.visibleRows = PAGE_SIZE;
   reconciliationState.error = "";
+  // Restaura las decisiones guardadas en esta pestaña solo si la
+  // comparación es exactamente la misma (archivo, encabezado, mapeo y
+  // ajustes). Tras recargar la pestaña, el archivo se vuelve a cargar y
+  // al regenerar con los mismos datos las decisiones reaparecen.
+  const fingerprint = comparisonFingerprint({
+    fileName: reconciliationState.fileName, fileSize: reconciliationState.fileSize,
+    rawRowsLength: reconciliationState.rawRows.length, headerRow: reconciliationState.headerRow,
+    mapping: reconciliationState.mapping, settings: reconciliationState.settings,
+  });
+  const storedDecisions = loadStoredDecisions(getSessionStorage(), fingerprint);
+  const validKeys = new Set(reconciliationState.results.map((row) => decisionRowKey(row)));
+  reconciliationState.decisions = Object.fromEntries(Object.entries(storedDecisions).filter(([key]) => validKeys.has(key)));
+  reconciliationState.decisionFingerprint = fingerprint;
+  reconciliationState.handoffNotice = "";
   reconciliationState.notice = "Sugerencias preparadas localmente. No se confirmó, guardó ni envió ningún vínculo.";
   onUpdate();
 }
@@ -407,6 +470,14 @@ export function bindReconciliationWorkspace(app, { getAnalysis = () => null, onU
       reconciliationState.visibleRows = PAGE_SIZE;
       onUpdate();
     }
+    if (event.target.matches("[data-recon-reason]")) {
+      const rowKey = String(event.target.dataset.row || "");
+      const decision = getDecision(reconciliationState.decisions, rowKey);
+      if (decision) {
+        reconciliationState.decisions = setDecision(reconciliationState.decisions, rowKey, decision.status, event.target.value);
+        persistDecisions();
+      }
+    }
   }, listenerOptions);
 
   app.addEventListener("click", (event) => {
@@ -418,7 +489,46 @@ export function bindReconciliationWorkspace(app, { getAnalysis = () => null, onU
       return;
     }
     if (event.target.closest("[data-recon-run]")) { runComparison(getAnalysis(), onUpdate); return; }
-    if (event.target.closest("[data-recon-handoff]")) { onHandoffSources(); return; }
+    const decideButton = event.target.closest("[data-recon-decide]");
+    if (decideButton) {
+      const rowKey = String(decideButton.dataset.row || "");
+      const status = decideButton.dataset.reconDecide;
+      if (status === "confirmed" || status === "rejected") {
+        reconciliationState.decisions = setDecision(reconciliationState.decisions, rowKey, status);
+        reconciliationState.handoffNotice = "";
+        persistDecisions();
+        onUpdate();
+      }
+      return;
+    }
+    if (event.target.closest("[data-recon-clear-decision]")) {
+      const rowKey = String(event.target.closest("[data-recon-clear-decision]").dataset.row || "");
+      reconciliationState.decisions = clearDecision(reconciliationState.decisions, rowKey);
+      reconciliationState.handoffNotice = "";
+      persistDecisions();
+      onUpdate();
+      return;
+    }
+    if (event.target.closest("[data-recon-export-csv]")) {
+      const csv = buildDecisionsCsv(reconciliationState.results, reconciliationState.decisions);
+      downloadTextFile({ content: csv, type: "text/csv;charset=utf-8", filename: `conciliacion-decisiones-${new Date().toISOString().slice(0, 10)}.csv` });
+      reconciliationState.notice = "Decisiones descargadas en CSV. El archivo solo contiene lo revisado en esta pestaña.";
+      onUpdate();
+      return;
+    }
+    if (event.target.closest("[data-recon-handoff]")) {
+      // P1-9: solo los movimientos confirmados viajan a Pólizas. Sin
+      // confirmados no se manda nada y se avisa en la interfaz.
+      const confirmedIds = getConfirmedHandoffSourceIds();
+      if (!confirmedIds.length) {
+        reconciliationState.handoffNotice = "Confirma al menos un movimiento para pasarlo a Pólizas.";
+        onUpdate();
+        return;
+      }
+      reconciliationState.handoffNotice = "";
+      onHandoffSources(confirmedIds);
+      return;
+    }
     if (event.target.closest("[data-recon-more]")) {
       reconciliationState.visibleRows += PAGE_SIZE;
       onUpdate();

@@ -117,7 +117,7 @@ test("Bloque 5: cada tarjeta muestra su ficha técnica con fundamento legal", ()
 test("Bloque 5: la ficha técnica no promete lo que los módulos no hacen", () => {
   const html = renderToolsPanel();
   assert.match(html, /No valida ante el SAT/);
-  assert.match(html, /No conecta al banco, no confirma ni guarda conciliaciones/);
+  assert.match(html, /No conecta al banco ni guarda conciliaciones fuera de la sesión/);
   assert.match(html, /No contabiliza, no exporta pólizas ni guarda/);
   assert.match(html, /No contabiliza, no exporta asientos ni guarda fuera de la sesión/);
   assert.match(html, /No genera el formato oficial ni presenta declaraciones/);
@@ -125,7 +125,7 @@ test("Bloque 5: la ficha técnica no promete lo que los módulos no hacen", () =
   assert.match(html, /No calcula incidencias ni timbra recibos/);
   assert.match(html, /No muestra alertas, vencimientos ni responsables/);
   // P0 del Bloque 4 intactos: conciliación compara signo y CFDI sigue en 4.0.
-  assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias\. Falta: confirmar, exportar y guardar\./);
+  assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata y descargar las decisiones en CSV\. Falta: guardar fuera de la sesión\./);
   assert.match(html, /CFDI 4\.0/);
 });
 

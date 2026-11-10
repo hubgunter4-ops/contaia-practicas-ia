@@ -29,12 +29,12 @@ export const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({
     id: "reconciliation", icon: "↔", group: "operations", flowStep: 3, descriptionSlug: "conciliacion", section: "reconciliation", appHash: "conciliacion", eyebrow: "PASO 3 · BANCOS", title: "Conciliación bancaria",
     description: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI de esta sesión.",
-    availability: "local-review", actionLabel: "Abrir carga local", detail: "Ya puedes: cargar, mapear y revisar sugerencias. Falta: confirmar, exportar y guardar.",
+    availability: "local-review", actionLabel: "Abrir carga local", detail: "Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata y descargar las decisiones en CSV. Falta: guardar fuera de la sesión.",
     legalBasis: "Compara importe, fecha (±3 días) y referencia; compara el signo cargo/abono; no conecta al banco",
     needs: "Archivo CSV o Excel de movimientos y CFDI de la sesión.",
     steps: Object.freeze(["Carga el archivo de movimientos", "Revisa los candidatos contra CFDI", "Verifica importe, fecha y signo antes de decidir"]),
     verifies: "Importe, fecha (±3 días), referencia y signo cargo/abono.",
-    notDoes: "No conecta al banco, no confirma ni guarda conciliaciones.",
+    notDoes: "No conecta al banco ni guarda conciliaciones fuera de la sesión.",
   }),
   Object.freeze({
     id: "accounting", icon: "P", group: "operations", flowStep: 4, descriptionSlug: "polizas", section: "journal", appHash: "polizas", eyebrow: "PASO 4 · CONTABILIDAD", title: "Pólizas sugeridas",

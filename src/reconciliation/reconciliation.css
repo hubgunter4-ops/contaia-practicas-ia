@@ -64,6 +64,10 @@
 .recon-summary-card--suggested { border-top: 3px solid var(--fiscal-jade); }
 .recon-summary-card--difference { border-top: 3px solid #d57860; }
 .recon-summary-card--review { border-top: 3px solid #d2b24b; }
+.recon-summary-card--confirmed { border-top: 3px solid var(--fiscal-jade); }
+.recon-summary-card--rejected { border-top: 3px solid #d57860; }
+.recon-summary-card--pending { border-top: 3px solid #d2b24b; }
+.recon-decision-summary { margin-top: -9px; }
 .recon-results-heading { align-items: center; }
 .recon-results-heading h2 { font-size: clamp(20px,2.4vw,27px); }
 .recon-results-heading p:last-child { margin: 4px 0 0; color: #667572; font-size: 11px; }
@@ -71,8 +75,24 @@
 .recon-filter select { min-height: 36px; padding: 6px 9px; border: 1px solid #cbd5cd; border-radius: 6px; background: #fff; color: var(--fiscal-petroleum); font: inherit; }
 .recon-results-actions { display: flex; align-items: flex-end; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .recon-handoff { min-height: 36px; white-space: nowrap; }
+.recon-export { min-height: 36px; white-space: nowrap; }
+.recon-decision-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.recon-decide { padding: 6px 9px; border: 1px solid #cbd5cd; border-radius: 6px; background: #fff; color: var(--fiscal-petroleum); font-size: 10px; font-weight: 700; cursor: pointer; }
+.recon-decide--confirm { border-color: #a9d0bf; color: #21634f; background: #edf7f1; }
+.recon-decide--reject { border-color: #e5b2a4; color: #8e4b3d; background: #fff1ec; }
+.recon-decide--clear { border-color: #d5ddd5; color: #647572; background: #f5f7f1; }
+.recon-decide:hover { filter: brightness(.97); }
+.recon-decide:focus-visible, .recon-decision-reason input:focus-visible, .recon-export:focus-visible { outline: 3px solid rgba(22,134,111,.3); outline-offset: 2px; }
+.recon-decision-hint { display: block; margin-top: 5px; color: #798782; font-size: 8px; line-height: 1.35; }
+.recon-decision { display: grid; gap: 6px; }
+.recon-decision-badge { display: inline-flex; width: fit-content; padding: 4px 8px; border-radius: 999px; font-size: 9px; font-weight: 700; }
+.recon-decision-badge--confirmed { border: 1px solid #a9d0bf; color: #21634f; background: #edf7f1; }
+.recon-decision-badge--rejected { border: 1px solid #e5b2a4; color: #8e4b3d; background: #fff1ec; }
+.recon-decision-reason { display: grid; gap: 3px; color: #647572; font-size: 9px; font-weight: 700; }
+.recon-decision-reason input { width: 100%; min-height: 30px; padding: 5px 8px; border: 1px solid #cbd5cd; border-radius: 6px; background: #fff; color: #263f42; font-size: 10px; }
+.recon-no-decision { color: #687672; font-size: 10px; }
 .recon-table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid #dce3da; border-radius: 9px; background: #fffefa; }
-.recon-table { width: 100%; min-width: 920px; border-collapse: collapse; }
+.recon-table { width: 100%; min-width: 1040px; border-collapse: collapse; }
 .recon-table th { padding: 10px 9px; background: #edf2eb; color: #47615f; font: 700 9px var(--mono); text-align: left; text-transform: uppercase; letter-spacing: .04em; }
 .recon-table td { max-width: 250px; padding: 10px 9px; border-top: 1px solid #e8ece5; color: #33494a; vertical-align: top; font-size: 10px; }
 .recon-table tbody tr:hover { background: #fbfcf7; }
@@ -137,7 +157,7 @@
   .recon-table td { display: grid; grid-template-columns: minmax(74px, .55fr) minmax(0,1fr); gap: 5px; max-width: none; padding: 7px 0; border-top: 1px solid #eef0eb; font-size: 10px; }
   .recon-table td:first-child, .recon-table td:nth-child(2) { border-top: 0; }
   .recon-table td::before { content: attr(data-label); color: #74817d; font-size: 9px; font-weight: 700; }
-  .recon-table td:nth-child(3), .recon-table td:nth-child(4), .recon-table td:nth-child(5), .recon-table td:nth-child(6) { grid-column: 1 / -1; }
+  .recon-table td:nth-child(3), .recon-table td:nth-child(4), .recon-table td:nth-child(5), .recon-table td:nth-child(6), .recon-table td:nth-child(7) { grid-column: 1 / -1; }
   .recon-table td:nth-child(5) { align-items: center; }
   .recon-table td[colspan] { display: block; grid-column: 1 / -1; }
   .recon-table td[colspan]::before { content: none; }
