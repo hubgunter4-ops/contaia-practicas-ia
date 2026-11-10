@@ -25,7 +25,7 @@ import { captchaMarkup } from "./auth/captcha.js";
 import { createIslandManager } from "./app/island-manager.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
 import { createIslandRegistry } from "./app/island-registry.js";
-import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTutorPanel } from "./skeleton.js";
+import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTable, skeletonTutorPanel } from "./skeleton.js";
 import { CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
 
 const app = document.querySelector("#app");
@@ -1650,7 +1650,7 @@ function renderPublicLanding() {
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
           <p class="public-card-copy">Analiza CFDI XML y ZIP en tu navegador, revisa relaciones de pagos y consulta hallazgos para decidir qué verificar.</p>
-          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están disponibles después del análisis; Contabilidad requiere conexión y Nómina, DIOT y Monitor fiscal siguen en preparación.</p>
+          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están disponibles después del análisis; Contabilidad requiere conexión y Nómina y Monitor fiscal siguen en preparación. Pólizas, Conciliación y DIOT son revisión local.</p>
           <a class="public-card-cta" href="/descripcion/cfdi">Explorar ContaIA Herramientas <span aria-hidden="true">→</span></a>
         </article>
         <article id="aprende" class="public-card public-card-course public-product-card">
@@ -1688,7 +1688,7 @@ function renderPublicLanding() {
           <details class="public-faq-item"><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. No es una validación ante el SAT ni un dictamen profesional.</p></div></details>
           <details class="public-faq-item"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
           <details class="public-faq-item"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
-          <details class="public-faq-item"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI está disponible para análisis local. Contabilidad requiere una conexión; Nómina, DIOT y Monitor fiscal están en preparación. El Centro de herramientas indica la disponibilidad funcional y el estado de conexión por separado.</p></div></details>
+          <details class="public-faq-item"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI está disponible para análisis local. Contabilidad requiere una conexión; Pólizas, Conciliación y DIOT son revisión local; Nómina y Monitor fiscal están en preparación. El Centro de herramientas indica la disponibilidad funcional y el estado de conexión por separado.</p></div></details>
           <details class="public-faq-item"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente abierto para preguntas fuera de una clase. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
         </div>
       </section>
@@ -2107,10 +2107,10 @@ function renderView() {
   const content = isLearningSection() ? `<div data-learning-island-host aria-live="polite">${state.section === "study" ? skeletonStudyList() : skeletonModuleList()}</div>`
     : state.section === "advisor" ? renderOpenAssistant()
       : state.section === "cfdi" ? `<div data-cfdi-island-host aria-live="polite">${skeletonCfdiResults()}</div>`
-      : state.section === "reconciliation" ? '<div data-reconciliation-island-host aria-live="polite"></div>'
-      : state.section === "journal" ? '<div data-journal-island-host aria-live="polite"></div>'
-      : state.section === "diot" ? '<div data-diot-island-host aria-live="polite"></div>'
-      : state.section === "workpapers" ? '<div data-workpapers-island-host aria-live="polite"></div>'
+      : state.section === "reconciliation" ? `<div data-reconciliation-island-host aria-live="polite">${skeletonTable()}</div>`
+      : state.section === "journal" ? `<div data-journal-island-host aria-live="polite">${skeletonTable()}</div>`
+      : state.section === "diot" ? `<div data-diot-island-host aria-live="polite">${skeletonModuleList()}</div>`
+      : state.section === "workpapers" ? `<div data-workpapers-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "tools" ? renderToolsPanel({ notice: state.toolsNotice, workspace: toolsWorkspace })
       : state.section === "study" ? renderStudy()
         : exercise ? renderExercise(exercise) : renderHome();

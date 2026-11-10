@@ -298,6 +298,8 @@
 .app-shell--fiscal .tools-card-status { width: fit-content; padding: 5px 8px; border: 1px solid var(--fiscal-line); border-radius: 999px; background: #f5f6f2; color: #5c6e6d; font-size: 9px; font-weight: 700; }
 .app-shell--fiscal .tools-card-status.is-ready { border-color: #b7d9ce; background: #eaf5f0; color: #126a57; }
 .app-shell--fiscal .tools-card-status.is-preparation { border-color: #e7d79b; background: #fbf6df; color: #695516; }
+.app-shell--fiscal .tools-card-status.is-local-review { border-color: #b9cfe0; background: #eef4fa; color: #1d4e6b; }
+.app-shell--fiscal .tools-card.is-local-review { border-top-color: #7fa8c4; }
 .app-shell--fiscal .tools-card-status.is-review { border-color: #e7d79b; background: #fbf6df; color: #695516; }
 .app-shell--fiscal .tools-card-status.is-error { border-color: #edc0b3; background: #fbede8; color: #883f30; }
 .app-shell--fiscal .tools-card-eyebrow { margin: 0 0 5px; color: #687f80; font: 8px var(--mono); letter-spacing: .09em; }

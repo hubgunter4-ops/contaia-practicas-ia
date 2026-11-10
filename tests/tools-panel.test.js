@@ -7,9 +7,25 @@ test("el panel ofrece las herramientas fiscales con estados explícitos", () => 
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "cfdi")?.availability, "ready");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "cfdi-ai")?.availability, "ready");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "workpapers")?.availability, "demo");
-  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "reconciliation")?.availability, "preparation");
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 5);
+  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "accounting")?.availability, "local-review");
+  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "reconciliation")?.availability, "local-review");
+  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "diot")?.availability, "local-review");
+  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "payroll")?.availability, "preparation");
+  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "monitor")?.availability, "preparation");
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 3);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 2);
   assert.ok(TOOL_DEFINITIONS.every((tool) => tool.description && tool.actionLabel && tool.detail));
+});
+
+test("la revisión local cuenta aparte y el botón de nómina y monitor no promete un pendiente", () => {
+  const html = renderToolsPanel();
+  assert.match(html, /2 operativa · 3 revisión local · 1 demo · 2 en preparación/);
+  assert.match(html, /2 lista · 3 revisión local · 1 demo · 2 en preparación/);
+  assert.match(html, /Revisión local/);
+  assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias\. Falta: confirmar, exportar y guardar\./);
+  assert.match(html, /Ya puedes: preparar en 5 pasos y descargar el archivo de revisión\. Falta: formato oficial y presentación ante el SAT\./);
+  assert.match(html, /Registrar conexión pendiente/);
+  assert.doesNotMatch(html, />Registrar pendiente</);
 });
 
 test("el panel renderiza el perfil fiscal, las tarjetas y el aviso de control", () => {

@@ -39,7 +39,7 @@ function pick(item, keys) {
 const INVOICE_FIELDS = [
   "uuid", "tipo", "serieFolio", "fecha", "rfcEmisor", "rfcReceptor", "nombreEmisor", "nombreReceptor", "emisor", "receptor",
   "moneda", "metodoPago", "formaPagoCode", "cancellationStatus", "rawAmounts", "subtotal", "descuento", "total", "taxDetails",
-  "taxObjectCodes", "taxRates", "taxBaseKnown", "baseIva0", "iva0", "baseIva16", "iva16", "ieps", "iepsBreakdown",
+  "taxObjectCodes", "taxRates", "unsupportedTaxRates", "taxBaseKnown", "baseIva0", "iva0", "baseIva8", "iva8", "baseIva16", "iva16", "ieps", "iepsBreakdown",
   "cfdiRelations", "cfdiRelacionado", "tipoRelacion", "objetoImp",
 ];
 const PAYMENT_FIELDS = [

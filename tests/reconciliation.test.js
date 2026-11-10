@@ -68,7 +68,7 @@ test("normaliza filas válidas sin inferir moneda ni convención de signo", () =
   assert.match(missing[0].reasons.join(" "), /Moneda/);
 });
 
-test("sugiere importe/moneda/fecha compatibles sin aprobar ni validar dirección", () => {
+test("sugiere importe/moneda/fecha compatibles y muestra el sentido comparado", () => {
   const movement = normalizeBankRows([["10/03/2025", "1.250,00", "", "MXN", ""]], headers, mapping, {
     dateFormat: "dmy", decimalMark: ",", amountConvention: "signed",
   });
@@ -76,8 +76,33 @@ test("sugiere importe/moneda/fecha compatibles sin aprobar ni validar dirección
   assert.equal(rows[0].result, "suggested");
   assert.equal(rows[0].confidence, "medium");
   assert.equal(rows[0].candidates[0].label, "A-100");
-  assert.ok(rows[0].evidence.some((item) => /Sentido cargo\/abono pendiente/.test(item)));
+  assert.ok(rows[0].candidates[0].signMatches);
+  assert.ok(rows[0].evidence.some((item) => /Sentido coincidente: movimiento abono \(\+\)/.test(item)));
   assert.equal(summarizeReconciliationRows(rows).suggested, 1);
+});
+
+test("un cargo de $1.250 contra una factura de $1.250 no se sugiere: el signo es contrario", () => {
+  const movement = normalizeBankRows([["10/03/2025", "-1.250,00", "A-100", "MXN", ""]], headers, mapping, {
+    dateFormat: "dmy", decimalMark: ",", amountConvention: "signed",
+  });
+  assert.equal(movement[0].amountCents, -125000);
+  const rows = buildReconciliationRows(movement, analysis(), { sourceType: "invoices", dateToleranceDays: 3 });
+  assert.equal(rows[0].result, "difference");
+  assert.equal(rows[0].confidence, "low");
+  assert.equal(rows[0].candidates.length, 1);
+  assert.equal(rows[0].candidates[0].signMatches, false);
+  assert.ok(rows[0].evidence.some((item) => /Sentido contrario: movimiento cargo/.test(item)));
+  assert.ok(rows[0].evidence.some((item) => /no se sugiere como match/.test(item)));
+  assert.equal(summarizeReconciliationRows(rows).difference, 1);
+});
+
+test("un abono de $1.250 contra una factura de $1.250 sí se sugiere", () => {
+  const movement = normalizeBankRows([["10/03/2025", "1.250,00", "A-100", "MXN", ""]], headers, mapping, {
+    dateFormat: "dmy", decimalMark: ",", amountConvention: "signed",
+  });
+  const rows = buildReconciliationRows(movement, analysis(), { sourceType: "invoices", dateToleranceDays: 3 });
+  assert.equal(rows[0].result, "suggested");
+  assert.equal(rows[0].confidence, "high");
 });
 
 test("clasifica como alta solo una sugerencia única con referencia, importe y fecha exactos", () => {

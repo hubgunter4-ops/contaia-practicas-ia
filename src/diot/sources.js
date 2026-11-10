@@ -33,7 +33,7 @@ function sourceFromInvoice(item, index, duplicateUuids) {
   if (duplicate) warnings.push("El UUID aparece más de una vez en las fuentes seleccionables.");
   if (String(item?.tipo || "").toUpperCase() === "E") warnings.push("El CFDI es de egreso; confirma su tratamiento antes de incluirlo en esta preparación.");
   if (!Number.isFinite(baseValue) || baseValue <= 0) warnings.push("La base disponible no es utilizable; confirma o captura el importe antes de revisar.");
-  if (!(Number(item?.iva16) > 0)) warnings.push("El análisis actual no conserva un IVA trasladado positivo verificable; no se asume cero.");
+  if (!(Number(item?.iva16 || 0) + Number(item?.iva8 || 0) > 0)) warnings.push("El análisis actual no conserva un IVA trasladado positivo verificable; no se asume cero.");
   return {
     sourceId: sourceId(item, index),
     kind: "invoice",
@@ -45,7 +45,9 @@ function sourceFromInvoice(item, index, duplicateUuids) {
     quality: "derived_from_number",
     amounts: {
       base: derivedMoney(baseValue, currency),
-      ivaTransferred: derivedMoney(item?.iva16, currency),
+      // IVA trasladado total: 16% + 8% (tasa fronteriza). Sin el 8%, un CFDI
+      // al 8% llegaba a DIOT con IVA trasladado en cero.
+      ivaTransferred: derivedMoney(Number(item?.iva16 || 0) + Number(item?.iva8 || 0), currency),
       ivaWithheld: derivedMoney(item?.ivaRetenido, currency),
     },
     evidence: {

@@ -33,7 +33,7 @@ test("genera un XLSX que conserva hojas, encabezados, filtros y datos fiscales",
   assert.deepEqual(workbook.SheetNames, ["Resumen", "Comprobantes", "Ventas", "Compras", "Impuestos", "Pagos", "Conceptos"]);
   assert.equal(workbook.Sheets.Ventas["A2"].v, "VENTA-1");
   assert.equal(workbook.Sheets.Compras["A2"].v, "COMPRA-1");
-  assert.equal(workbook.Sheets.Ventas["!autofilter"].ref, "A1:T2");
+  assert.equal(workbook.Sheets.Ventas["!autofilter"].ref, "A1:W2");
   assert.equal(workbook.Sheets.Ventas["!cols"][0].wch, 38);
 
   const bytes = buildCfdiWorkbookDownload(XLSX, spec);
@@ -55,7 +55,7 @@ test("mantiene las notas E fuera de ventas/compras y no convierte faltantes en c
   assert.equal(taxReport.unclassifiedCount, 1);
   const spec = buildCfdiWorkbookSpec({ analysis: localAnalysis, taxReport, businessRfc: "AAA010101AAA" });
   const invoiceRow = spec.sheets.find((sheet) => sheet.name === "Comprobantes").rows.find((row) => row[0] === "INCOMPLETE-1");
-  assert.equal(invoiceRow[16], "");
+  assert.equal(invoiceRow[18], "");
   const paymentRow = spec.sheets.find((sheet) => sheet.name === "Pagos").rows.find((row) => row[0] === "PAGO-MISSING");
   assert.deepEqual(paymentRow.slice(4, 7), ["", "", ""]);
   assert.equal(paymentRow[9], "");

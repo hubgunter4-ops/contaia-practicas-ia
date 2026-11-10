@@ -232,8 +232,9 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
   const profiles = Array.isArray(workspace.profiles) ? workspace.profiles : [];
   const selectedProfile = profiles.find((profile) => profile.id === workspace.selectedProfileId) || null;
   const readyCount = TOOL_DEFINITIONS.filter((tool) => tool.availability === "ready").length;
+  const localReviewCount = TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length;
   const demoCount = TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length;
-  const preparationCount = TOOL_DEFINITIONS.length - readyCount - demoCount;
+  const preparationCount = TOOL_DEFINITIONS.length - readyCount - localReviewCount - demoCount;
   const currentNotice = workspace.notice || notice;
   const currentError = workspace.error || "";
   const profileSelect = profiles.length
@@ -248,7 +249,7 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
     eyebrow: "CONTAIA HERRAMIENTAS · CENTRO OPERATIVO",
     title: "Herramientas fiscales con claridad.",
     description: "Configura tu perfil, revisa el estado de cada herramienta y decide el siguiente paso. Las operaciones sensibles requieren aprobación.",
-    statusLabel: `${readyCount} lista · ${demoCount} demo · ${preparationCount} en preparación`,
+    statusLabel: `${readyCount} lista · ${localReviewCount} revisión local · ${demoCount} demo · ${preparationCount} en preparación`,
     statusKind: "info",
     className: "tools-dashboard-header",
     actions: [
@@ -266,7 +267,7 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
     ${forms}
     ${renderPremiumPlanPanel({ snapshot: workspace.planSnapshot, notice: currentNotice })}
     <section class="tools-connections" aria-labelledby="tools-connections-title"><div class="tools-section-heading"><div><p class="eyebrow">ESTADO POR AMBIENTE</p><h2 id="tools-connections-title">Conexiones por perfil</h2></div><button type="button" class="button button-quiet" data-tools-ui="refresh" ${workspace.loading || workspace.saving ? "disabled" : ""}>Actualizar</button></div><p class="tools-connections-note">El estado es un registro administrativo: solo una verificación externa confirma una conexión. «Pendiente» no significa que exista una conexión real.</p><div class="tools-status-legend" aria-label="Leyenda de estados de conexión"><span class="tools-status-legend-label">Estados:</span>${CONNECTION_LEGEND_STATES.map((status) => renderConnectionStatusBadge(status)).join("")}</div>${renderConnections(workspace)}</section>
-    <section class="tools-section-heading tools-modules-heading"><div><p class="eyebrow">HERRAMIENTAS POR OBJETIVO</p><h2>Elige el siguiente paso</h2></div><span class="tools-count">${readyCount} operativa · ${demoCount} demo · ${preparationCount} en preparación</span></section>
+    <section class="tools-section-heading tools-modules-heading"><div><p class="eyebrow">HERRAMIENTAS POR OBJETIVO</p><h2>Elige el siguiente paso</h2></div><span class="tools-count">${readyCount} operativa · ${localReviewCount} revisión local · ${demoCount} demo · ${preparationCount} en preparación</span></section>
     ${renderToolGroups(workspace)}
     <section class="tools-resources" aria-label="Acompañamiento y estudio"><article class="tools-resource-card"><span class="tools-resource-mark" aria-hidden="true">${toolIcon("diot")}</span><div><p class="eyebrow">BASE DE ESTUDIO</p><h2>Repasa antes de actuar</h2><p>Consulta conceptos, procedimientos y materiales educativos disponibles.</p></div><button type="button" class="button button-quiet" data-section="study">Abrir estudio <span aria-hidden="true">→</span></button></article><article class="tools-resource-card"><span class="tools-resource-mark" aria-hidden="true">${toolIcon("folder")}</span><div><p class="eyebrow">DOCUMENTOS CON NORA</p><h2>Leer archivos de apoyo</h2><p>Desde el asistente puedes adjuntar XML, CSV, XLSX, PDF, DOCX o TXT. Evita compartir datos fiscales identificables; el archivo solo se envía a la ruta documental cuando la instrucción solicita una operación.</p></div><button type="button" class="button button-quiet" data-section="advisor">Abrir documentos <span aria-hidden="true">→</span></button></article>${renderNoraContextCard({ title: "Nora te acompaña con contexto", description: "Pregunta sobre el uso de ContaIA o pide orientación educativa. No se comparte el perfil ni los archivos al abrir el asistente.", actionLabel: "Abrir Nora", avatarState: "ready", className: "tools-nora-card" })}</section>
     <footer class="tools-disclaimer"><span aria-hidden="true">!</span><p><b>Control antes de enviar.</b> Las herramientas pueden preparar, validar y explicar información. El timbrado, la cancelación, la nómina y cualquier presentación fiscal requieren conexión autorizada y confirmación humana.</p></footer>
