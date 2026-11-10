@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
   NORA_MASCOT_ALT,
@@ -127,4 +128,20 @@ test("init es idempotente: una mascota no se inicializa dos veces", () => {
   initNoraMascots(root, { matchMedia: noMotion, IntersectionObserver: undefined });
   initNoraMascots(root, { matchMedia: noMotion, IntersectionObserver: undefined });
   assert.equal(mascot.video.playCalls, 1);
+});
+
+test("en clases la imagen fija define la caja en flujo y nunca se recorta", () => {
+  const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  const classroomPosterRules = styles.match(/\.classroom-character \.nora-mascot-poster \{[^}]*\}/g) ?? [];
+  const inFlowRule = classroomPosterRules.find((rule) => /position:\s*relative/.test(rule));
+  assert.ok(inFlowRule, "existe la regla de la imagen fija en flujo en clases");
+  assert.match(inFlowRule, /height:\s*auto/, "la altura sale de la propia imagen");
+  assert.ok(
+    classroomPosterRules.some((rule) => /object-fit:\s*contain/.test(rule)),
+    "la imagen se ve completa, sin recorte",
+  );
+  assert.ok(
+    /\.nora-mascot\.is-ready \.nora-mascot-poster \{[^}]*visibility:\s*hidden/.test(styles),
+    "con vídeo listo la imagen se oculta sin colapsar la caja",
+  );
 });
