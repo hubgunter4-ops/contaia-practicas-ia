@@ -17,8 +17,8 @@ import { resetReconciliationWorkspace } from "./reconciliation/workspace.js";
 import { journalState, resetJournalWorkspace } from "./journal/workspace.js";
 import { diotState, resetDiotWorkspace } from "./diot/workspace.js";
 import { resetWorkpapersWorkspace } from "./workpapers/workspace.js";
-import { renderToolFeatureSheet, renderToolsPanel } from "./tools/panel.js";
-import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, toolByDescriptionSlug } from "./tools/catalog.js";
+import { renderToolFeatureSheet, renderToolTechSheet, renderToolsPanel } from "./tools/panel.js";
+import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, openToolConnectionForm, resetToolsWorkspace, saveFiscalProfile, saveToolConnection, toolsWorkspace } from "./tools/workspace.js";
 import { downloadDocumentArtifact, processDocumentFile } from "./documents/client.js";
 import { authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
@@ -28,6 +28,8 @@ import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMe
 import { createIslandRegistry } from "./app/island-registry.js";
 import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTable, skeletonTutorPanel } from "./skeleton.js";
 import { initNoraMascots, noraMascotHTML, shouldAnimateMascot } from "./mascot/nora-mascot.js";
+import { toolAnimatedIconHTML } from "./landing/tool-icons.js";
+import { initPublicReveal } from "./landing/reveal.js";
 import { CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
 
 const app = document.querySelector("#app");
@@ -1649,35 +1651,96 @@ function renderCookieBanner() {
   </aside>`;
 }
 
+// Bloque 8: el flujo 1..7 como secciones grandes (estilo Resend), una
+// por herramienta, con su icono animado, su ficha técnica del catálogo
+// (misma fuente de verdad que el panel de Herramientas) y su enlace a
+// la siguiente herramienta. El paso 7 agrupa Nómina y Monitor fiscal.
 function renderPublicToolFlow() {
-  const items = TOOL_FLOW_STEPS.map(({ step, title, toolIds }) => {
-    const first = TOOL_DEFINITIONS.find((tool) => tool.id === toolIds[0]);
-    const availability = TOOL_AVAILABILITY[first?.availability] ?? TOOL_AVAILABILITY.preparation;
-    return `<li><span class="public-flow-step">Paso ${step}</span><b>${escapeHtml(title)}</b><small>${escapeHtml(availability.label)}</small></li>`;
+  const sections = TOOL_FLOW_STEPS.map(({ toolIds }) => toolIds
+    .map((toolId) => TOOL_DEFINITIONS.find((tool) => tool.id === toolId))
+    .filter(Boolean)).flat().map((tool) => {
+    const availability = TOOL_AVAILABILITY[tool.availability] ?? TOOL_AVAILABILITY.preparation;
+    const nextTool = nextToolInFlow(tool.id);
+    const nextLink = nextTool
+      ? `<a class="public-flow-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
+      : `<p class="public-flow-end">Es el último paso del flujo: Nómina y Monitor fiscal siguen en preparación.</p>`;
+    return `<section class="public-flow-section" data-reveal data-testid="public-flow-${escapeHtml(tool.id)}" aria-labelledby="public-flow-title-${escapeHtml(tool.id)}">
+      <div class="public-flow-step-head">
+        <span class="public-flow-icon" aria-hidden="true">${toolAnimatedIconHTML(tool.id)}</span>
+        <p class="public-flow-eyebrow">${escapeHtml(tool.eyebrow)}</p>
+        <h3 id="public-flow-title-${escapeHtml(tool.id)}">${escapeHtml(tool.title)}</h3>
+        <p><span class="tools-card-step">Paso ${escapeHtml(tool.flowStep)} de 7</span> <span class="tools-card-status ${availability.className}">${escapeHtml(availability.label)}</span></p>
+        <p class="public-flow-copy">${escapeHtml(tool.description)}</p>
+        <small class="public-flow-detail">${escapeHtml(tool.detail)}</small>
+      </div>
+      ${renderToolTechSheet(tool)}
+      <div class="public-flow-actions">
+        <a class="public-card-cta" href="/descripcion/${escapeHtml(tool.descriptionSlug)}">Ver ficha completa <span aria-hidden="true">→</span></a>
+        ${nextLink}
+      </div>
+    </section>`;
   }).join("");
-  return `<section class="public-flow" aria-labelledby="public-flow-title">
+  return `<section class="public-flow" aria-labelledby="public-flow-title" data-reveal>
     <p class="public-lead-eyebrow">RECORRIDO RECOMENDADO</p>
     <h2 id="public-flow-title">Siete pasos, en orden</h2>
     <p class="public-flow-copy">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y DIOT, y cierra con papeles de trabajo. Nómina y Monitor fiscal quedan al final porque aún no existen como módulo.</p>
-    <ol class="public-flow-list">${items}</ol>
+    <div class="public-flow-steps">${sections}</div>
   </section>`;
 }
 
+// Contador de herramientas por estado, desde el catálogo (misma fuente
+// que el panel de Herramientas y las fichas de /descripcion/*).
+function renderPublicToolCounts() {
+  const counts = {
+    ready: TOOL_DEFINITIONS.filter((tool) => tool.availability === "ready").length,
+    localReview: TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length,
+    demo: TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length,
+    preparation: TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length,
+  };
+  return `${counts.ready} operativa · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación`;
+}
+
+// Demo CFDI en vivo de la landing (Bloque 8): ejecuta el analizador
+// real sobre el ejemplo ficticio, sin re-renderizar toda la página
+// (el resultado vive en el DOM hasta el siguiente render).
+async function runPublicCfdiDemo() {
+  const host = app.querySelector("[data-cfdi-demo-result]");
+  if (!host) return;
+  host.innerHTML = `<p class="public-demo-empty" role="status">Analizando el ejemplo ficticio…</p>`;
+  try {
+    const { runCfdiDemo, cfdiDemoResultHTML } = await import("./landing/cfdi-demo.js");
+    host.innerHTML = cfdiDemoResultHTML(await runCfdiDemo());
+  } catch {
+    host.innerHTML = `<p class="public-demo-empty" role="status">No se pudo analizar el ejemplo en este navegador. Puedes abrir el analizador con tus archivos.</p>`;
+  }
+}
+
 function renderPublicLanding() {
-  return `<div class="public-landing">
+  // Bloque 8: landing oscura estilo Resend (petróleo casi negro, serif
+  // grande, secciones con reveal). Solo la landing cambia: las páginas
+  // /descripcion/* y la app interna mantienen el sistema claro.
+  const trustDoes = TOOL_DEFINITIONS.filter((tool) => ["ready", "local-review"].includes(tool.availability))
+    .map((tool) => `<li><b>${escapeHtml(tool.title)}:</b> ${escapeHtml(tool.verifies)}</li>`).join("");
+  const trustNot = TOOL_DEFINITIONS
+    .map((tool) => `<li><b>${escapeHtml(tool.title)}:</b> ${escapeHtml(tool.notDoes)}</li>`).join("");
+  return `<div class="public-landing public-landing--dark">
     <header class="public-header">
-      <a class="public-brand public-brand-wordmark" href="/" aria-label="ContaIA, inicio"><img src="/brand/contaia-logo-home.jpg" alt="ContaIA Herramientas fiscales" width="622" height="549" fetchpriority="high" decoding="async" /></a>
+      <a class="public-brand" href="/" aria-label="ContaIA, inicio"><img src="/brand/contaia-logo.png" alt=""/><span>Conta<span>IA</span></span></a>
       <nav class="public-nav" aria-label="Productos de ContaIA"><a href="#aprende">Aprende</a><a href="#herramientas">Herramientas</a><a href="#nora">Nora</a></nav>
       <button class="public-login" type="button" data-action="auth-toggle">Iniciar sesión</button>
     </header>
     <main id="contenido" class="public-main" tabindex="-1">
-      <section class="public-hero" aria-labelledby="public-title">
+      <section class="public-hero" aria-labelledby="public-title" data-reveal>
         <p class="public-kicker"><i aria-hidden="true"></i> CONTAIA · APRENDIZAJE Y HERRAMIENTAS FISCALES</p>
         <h1 id="public-title">Dos maneras de avanzar con ContaIA.</h1>
         <p class="public-lede">Aprende con una ruta guiada o entra a herramientas para trabajar con CFDI. Cada producto tiene un propósito claro; Nora acompaña la experiencia donde necesites orientación.</p>
-        <a class="public-primary-cta" href="#productos">Conoce los productos <span aria-hidden="true">↓</span></a>
+        <div class="public-hero-actions">
+          <a class="public-primary-cta" href="#productos">Conoce los productos <span aria-hidden="true">↓</span></a>
+          <a class="public-secondary-cta" href="#demo-cfdi">Probar el analizador <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="public-hero-art">${noraMascotHTML({ state: "idle" })}</div>
       </section>
-      <section id="productos" class="public-card-grid public-product-grid" aria-label="Los dos productos de ContaIA">
+      <section id="productos" class="public-card-grid public-product-grid" aria-label="Los dos productos de ContaIA" data-reveal>
         <article id="herramientas" class="public-card public-card-cfdi public-product-card">
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
@@ -1693,11 +1756,28 @@ function renderPublicLanding() {
           <a class="public-card-cta" href="/descripcion/curso">Explorar ContaIA Aprende <span aria-hidden="true">→</span></a>
         </article>
       </section>
+      <section id="demo-cfdi" class="public-demo" aria-labelledby="public-demo-title" data-reveal>
+        <p class="public-lead-eyebrow">PRUÉBALO SIN REGISTRO</p>
+        <h2 id="public-demo-title">El analizador, en vivo</h2>
+        <p class="public-demo-copy">Un CFDI 4.0 ficticio, analizado aquí mismo con el mismo analizador de Herramientas. Nada se envía al servidor.</p>
+        <button class="public-primary-cta" type="button" data-action="cfdi-demo-run">Analizar ejemplo ficticio <span aria-hidden="true">→</span></button>
+        <div data-cfdi-demo-result aria-live="polite"><p class="public-demo-empty">Pulsa el botón para ver el resultado real del análisis.</p></div>
+        <p class="public-demo-cta"><a href="/descripcion/cfdi">Abrir el analizador con tus archivos <span aria-hidden="true">→</span></a></p>
+      </section>
       ${renderPublicToolFlow()}
+      <section class="public-trust" aria-labelledby="public-trust-title" data-reveal>
+        <p class="public-lead-eyebrow">CONFIANZA FISCAL</p>
+        <h2 id="public-trust-title">Lo que hace, y lo que no hace</h2>
+        <p class="public-trust-count">${renderPublicToolCounts()}</p>
+        <div class="public-trust-grid">
+          <div><h3>Qué hace ContaIA</h3><ul>${trustDoes}</ul></div>
+          <div><h3>Qué NO hace</h3><ul>${trustNot}</ul></div>
+        </div>
+      </section>
       <p class="public-product-support" id="nora">Nora acompaña el aprendizaje y también puede responder preguntas abiertas. <a href="/descripcion/asistente">Conoce el Asistente abierto <span aria-hidden="true">↗</span></a></p>
       <p class="public-privacy-note">Aprende y prueba con responsabilidad. Usa ejemplos ficticios y revisa los resultados antes de aplicarlos a tu trabajo.</p>
       <aside class="public-disclaimer" role="note" aria-label="Aviso importante"><strong>ContaIA es un proyecto educativo.</strong> Su contenido, cálculos y respuestas de Nora <strong>no son asesoría fiscal, contable ni legal</strong>: son orientación para practicar con casos ficticios. Verifica siempre en las fuentes oficiales, como el SAT, antes de aplicar algo a una situación real. <a href="/terminos">Lee los Términos de uso</a></aside>
-      <section class="public-lead-section" aria-labelledby="public-lead-title">
+      <section class="public-lead-section" aria-labelledby="public-lead-title" data-reveal>
         <div class="public-lead-copy"><p class="public-lead-eyebrow">TU SIGUIENTE PASO</p><h2 id="public-lead-title">¿Qué ruta te interesa?</h2><p>Déjanos tu correo y elige por dónde empezar. Te llevamos al registro con esa ruta seleccionada.</p></div>
         <form class="public-lead-form" data-interest-form>
           <label class="public-lead-email-label" for="public-lead-email">Tu correo electrónico</label>
@@ -1715,7 +1795,7 @@ function renderPublicLanding() {
           </div>
         </form>
       </section>
-      <section class="public-faq" aria-labelledby="public-faq-title">
+      <section class="public-faq" aria-labelledby="public-faq-title" data-reveal>
         <div class="public-faq-heading"><p class="public-lead-eyebrow">CONOCE CONTAIA</p><h2 id="public-faq-title">Preguntas frecuentes</h2><p>Qué puedes hacer y cómo empezar.</p></div>
         <div class="public-faq-list">
           <details class="public-faq-item"><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. No es una validación ante el SAT ni un dictamen profesional.</p></div></details>
@@ -2134,6 +2214,7 @@ function render() {
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   renderView();
   initNoraMascots(app);
+  initPublicReveal(app);
   queueMicrotask(syncAuthCaptchaWidgets);
   void syncLearningIsland();
   void syncJournalIsland();
@@ -2707,6 +2788,10 @@ app.addEventListener("click", (event) => {
   }
   const action = event.target.closest("[data-action]");
   if (!action) return;
+  if (action.dataset.action === "cfdi-demo-run") {
+    void runPublicCfdiDemo();
+    return;
+  }
   if (action.dataset.action === "auth-toggle") {
     authState.open = true;
     authState.message = "";

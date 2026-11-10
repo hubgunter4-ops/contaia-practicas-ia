@@ -31,8 +31,11 @@
   --color-surface: #FFFFFF;
 
   /* Tipografía · una sola familia: la que ya carga el proyecto
-     (Alegreya Sans + DM Mono); no se añaden fuentes externas nuevas. */
+     (Alegreya Sans + DM Mono); no se añaden fuentes externas nuevas.
+     --font-serif es una pila serif del sistema, solo para los titulares
+     grandes de la landing oscura (Bloque 8, estilo Resend). */
   --font-sans: "Alegreya Sans", "Segoe UI", Arial, sans-serif;
+  --font-serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
   --font-mono: "DM Mono", "SFMono-Regular", Consolas, monospace;
 
   /* Espaciados */
