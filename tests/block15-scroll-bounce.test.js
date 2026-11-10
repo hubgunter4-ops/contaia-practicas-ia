@@ -123,6 +123,11 @@ test("Bloque 15: confianza, avisos, recordatorio y cada pregunta frecuente se an
   assert.equal(faqItems.length, 5, "las 5 preguntas frecuentes llevan su propio reveal");
   const faqDelays = faqItems.map((m) => (m[2] === undefined ? 0 : Number(m[2])));
   assert.deepEqual(faqDelays, [0, 80, 160, 240, 320], "las preguntas se escalonan de 80 en 80 ms");
-  // Pie de página también se anima.
-  assert.match(main, /<footer class="public-footer" data-reveal>/);
+  // Pie de página: SIN reveal. Es el último elemento de la página y el
+  // observer usa rootMargin inferior de -8%: al llegar al final del
+  // scroll el pie queda entero bajo la zona de intersección y nunca se
+  // revelaría (en vivo quedó invisible tras el Bloque 15). El pie es
+  // cromo de navegación y siempre debe verse.
+  assert.match(main, /<footer class="public-footer">/);
+  assert.doesNotMatch(main, /<footer class="public-footer" data-reveal>/);
 });

@@ -1862,7 +1862,7 @@ function renderPublicLanding() {
         </div>
       </section>
     </main>
-    <footer class="public-footer" data-reveal><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/ayuda">Ayuda</a><a href="/registro">Crear una cuenta</a></footer>
+    <footer class="public-footer"><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/ayuda">Ayuda</a><a href="/registro">Crear una cuenta</a></footer>
     ${renderCookieBanner()}
     ${renderAuthPanel()}
   </div>`;
