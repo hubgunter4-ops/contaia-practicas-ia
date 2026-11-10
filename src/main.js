@@ -17,16 +17,20 @@ import { resetReconciliationWorkspace } from "./reconciliation/workspace.js";
 import { journalState, resetJournalWorkspace } from "./journal/workspace.js";
 import { diotState, resetDiotWorkspace } from "./diot/workspace.js";
 import { resetWorkpapersWorkspace } from "./workpapers/workspace.js";
-import { renderToolFeatureSheet, renderToolsPanel } from "./tools/panel.js";
-import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, toolByDescriptionSlug } from "./tools/catalog.js";
+import { renderToolFeatureSheet, renderToolTechSheet, renderToolsPanel } from "./tools/panel.js";
+import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, openToolConnectionForm, resetToolsWorkspace, saveFiscalProfile, saveToolConnection, toolsWorkspace } from "./tools/workspace.js";
 import { downloadDocumentArtifact, processDocumentFile } from "./documents/client.js";
-import { authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
+import { authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
 import { captchaMarkup } from "./auth/captcha.js";
 import { createIslandManager } from "./app/island-manager.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
 import { createIslandRegistry } from "./app/island-registry.js";
 import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTable, skeletonTutorPanel } from "./skeleton.js";
+import { initNoraDemoCaptions, initNoraMascots, noraDemoCaptionHTML, noraMascotHTML, shouldAnimateMascot } from "./mascot/nora-mascot.js";
+import { initToolVideoIcons, toolAnimatedIconHTML } from "./landing/tool-icons.js";
+import { renderInterestForm } from "./landing/signup-form.js";
+import { initPublicReveal } from "./landing/reveal.js";
 import { CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
 
 const app = document.querySelector("#app");
@@ -44,6 +48,10 @@ const journalIslandRegistry = createIslandRegistry({ journal: () => import("./jo
 let journalIslandManager = null;
 let journalIslandHost = null;
 let journalIslandSyncId = 0;
+const ledgerIslandRegistry = createIslandRegistry({ ledger: () => import("./ledger/island.js") });
+let ledgerIslandManager = null;
+let ledgerIslandHost = null;
+let ledgerIslandSyncId = 0;
 const diotIslandRegistry = createIslandRegistry({ diot: () => import("./diot/island.js") });
 let diotIslandManager = null;
 let diotIslandHost = null;
@@ -63,6 +71,7 @@ let learningIslandSyncId = 0;
 let pendingJournalHandoff = null;
 let pendingJournalBankHandoff = null;
 let pendingDiotHandoff = null;
+let pendingLedgerHandoff = null;
 
 async function syncReconciliationIsland() {
   const syncId = ++reconciliationIslandSyncId;
@@ -143,15 +152,18 @@ async function requestAuthenticatedCfdiPlanner(request, context) {
 }
 
 function handleCfdiSourceHandoff(target) {
-  if (!["diot", "journal"].includes(target)) return;
+  if (!["diot", "journal", "ledger"].includes(target)) return;
   try {
     sourceCapabilityBroker.clear();
     pendingJournalHandoff = null;
     pendingJournalBankHandoff = null;
     pendingDiotHandoff = null;
+    pendingLedgerHandoff = null;
     const lease = sourceCapabilityBroker.request({ owner: "cfdi", target, explicitUserAction: true, selection: "current-analysis" });
     if (target === "journal") {
       pendingJournalHandoff = lease;
+    } else if (target === "ledger") {
+      pendingLedgerHandoff = lease;
     } else {
       pendingDiotHandoff = lease;
     }
@@ -297,6 +309,59 @@ async function syncJournalIsland() {
       journalIslandManager = null;
       journalIslandHost = null;
       host.innerHTML = `<p class="journal-inline-error" role="alert">No se pudo montar la isla de Pólizas: ${escapeHtml(error?.message || "error de montaje")}</p>`;
+      manager.dispose();
+    }
+  }
+}
+
+async function syncLedgerIsland() {
+  const syncId = ++ledgerIslandSyncId;
+  const host = app.querySelector("[data-ledger-island-host]");
+  if (!host) {
+    const previousManager = ledgerIslandManager;
+    ledgerIslandManager = null;
+    ledgerIslandHost = null;
+    if (pendingLedgerHandoff) {
+      sourceCapabilityBroker.clear();
+      pendingLedgerHandoff = null;
+    }
+    if (previousManager) {
+      await previousManager.clearSession("route-change");
+      previousManager.dispose();
+    }
+    return;
+  }
+  if (ledgerIslandManager && ledgerIslandHost === host) return;
+  const previousManager = ledgerIslandManager;
+  ledgerIslandManager = null;
+  ledgerIslandHost = null;
+  if (previousManager) {
+    await previousManager.clearSession("host-replaced");
+    previousManager.dispose();
+  }
+  if (syncId !== ledgerIslandSyncId || !app.contains(host)) return;
+  const manager = createIslandManager({
+    host,
+    registry: ledgerIslandRegistry,
+    initialSessionEpoch: 0,
+    capabilitiesFor: () => ({
+      consumeSourceHandoff: () => {
+        const lease = pendingLedgerHandoff;
+        pendingLedgerHandoff = null;
+        if (!lease) return null;
+        return sourceCapabilityBroker.consume(lease.token, { target: "ledger", sessionEpoch: lease.sessionEpoch });
+      },
+    }),
+  });
+  ledgerIslandManager = manager;
+  ledgerIslandHost = host;
+  try {
+    await manager.navigate("ledger", { reason: "navigation" });
+  } catch (error) {
+    if (ledgerIslandManager === manager) {
+      ledgerIslandManager = null;
+      ledgerIslandHost = null;
+      host.innerHTML = `<p class="journal-inline-error" role="alert">No se pudo montar la isla de Libro diario: ${escapeHtml(error?.message || "error de montaje")}</p>`;
       manager.dispose();
     }
   }
@@ -513,10 +578,10 @@ let progressStorage = null;
 try { progressStorage = window.localStorage; } catch { /* El navegador puede bloquear el almacenamiento local. */ }
 let activeStorageScope = "anonymous";
 const VIEW_STATE_KEY = "active-view.v1";
-const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "diot", "workpapers", "tools"]);
+const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "tools"]);
 const VIEW_HASHES = new Map([
   ["course", "clases"], ["lab", "practicas"], ["study", "estudio"], ["advisor", "nora"],
-  ["cfdi", "cfdi"], ["reconciliation", "conciliacion"], ["journal", "polizas"],
+  ["cfdi", "cfdi"], ["reconciliation", "conciliacion"], ["journal", "polizas"], ["ledger", "libro-diario"],
   ["diot", "diot"], ["workpapers", "papeles-trabajo"], ["tools", "herramientas"],
 ]);
 const SECTION_BY_VIEW_HASH = new Map([...VIEW_HASHES].map(([section, hash]) => [hash, section]));
@@ -872,7 +937,10 @@ function refreshTutorPanel() {
   if (panel) {
     const template = document.createElement("template");
     template.innerHTML = renderTutorPanel(getTutorContext()).trim();
-    panel.replaceWith(template.content.firstElementChild);
+    const nextPanel = template.content.firstElementChild;
+    panel.replaceWith(nextPanel);
+    initNoraMascots(nextPanel);
+    initNoraDemoCaptions(nextPanel);
   }
   refreshOpenAssistant();
   refreshClassroomVisual();
@@ -907,6 +975,18 @@ function refreshClassroomVisual() {
   }
   const video = character.querySelector("[data-anam-video]");
   if (video) video.hidden = !live;
+  // Mascota rediseñada (Bloque 7): el bucle solo se ve en reposo/pensando
+  // y nunca con el avatar Anam en vivo; la imagen fija cubre el resto.
+  const mascot = character.querySelector("[data-nora-mascot]");
+  if (mascot) {
+    mascot.hidden = live;
+    const mascotVideo = mascot.querySelector("[data-nora-mascot-video]");
+    if (mascotVideo) {
+      const animated = !live && shouldAnimateMascot(state.tutor.avatarState, { reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false });
+      mascotVideo.hidden = !animated;
+      if (animated) initNoraMascots(character);
+    }
+  }
   character.classList.toggle("is-live", live);
   character.setAttribute("aria-label", label);
   character.classList.toggle("is-speaking", state.tutor.avatarState === "explaining" && state.tutor.voiceEnabled);
@@ -956,10 +1036,11 @@ function renderTutorPanel(context) {
     : "";
   return `<section class="tutor-panel ${collapsed ? "is-collapsed" : "is-open"}" ${panelStyle} data-testid="nora-panel" aria-labelledby="tutor-heading" data-tutor-context="${escapeHtml(context.section)}">
     <header class="tutor-header">
-      <div class="tutor-identity"><div class="tutor-avatar tutor-avatar-${escapeHtml(state.tutor.avatarState)}" role="img" aria-label="${escapeHtml(tutorAvatarLabel())}"><img src="${escapeHtml(assetPath(`nora-${state.tutor.avatarState}.webp`))}" alt="" width="600" height="800" fetchpriority="low"/></div><div><p class="tutor-kicker">TUTORA DEL RECORRIDO</p><h2 id="tutor-heading">Nora</h2><span class="tutor-status" data-testid="nora-status"><i aria-hidden="true"></i>${escapeHtml(status)}</span>${localBadge}</div></div>
+      <div class="tutor-identity"><div class="tutor-avatar tutor-avatar-${escapeHtml(state.tutor.avatarState)}" role="img" aria-label="${escapeHtml(tutorAvatarLabel())}">${noraMascotHTML({ state: state.tutor.avatarState })}</div><div><p class="tutor-kicker">TUTORA DEL RECORRIDO</p><h2 id="tutor-heading">Nora</h2><span class="tutor-status" data-testid="nora-status"><i aria-hidden="true"></i>${escapeHtml(status)}</span>${localBadge}</div></div>
       <div class="tutor-controls">${providerPicker}<button class="tutor-control tutor-voice" data-testid="nora-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${state.tutor.voiceEnabled ? "Voz activa" : "Voz"}</button>${collapsed ? "" : `<button class="tutor-control tutor-resize-control" type="button" data-action="tutor-resize" data-size="smaller" aria-label="Reducir tamaño del panel">−</button><button class="tutor-control tutor-resize-control" type="button" data-action="tutor-resize" data-size="larger" aria-label="Ampliar tamaño del panel">＋</button>`}<button class="tutor-control tutor-toggle" data-testid="nora-toggle" type="button" data-action="tutor-toggle" aria-label="${collapsed ? "Abrir asesoría de Nora" : "Cerrar asesoría de Nora"}" aria-expanded="${!collapsed}" aria-controls="${bodyId}">${collapsed ? "Asesoría" : "Cerrar"}</button></div>
     </header>
     <div id="${bodyId}" class="tutor-body" ${collapsed ? "hidden" : ""}>
+      ${noraDemoCaptionHTML({ variant: "compact", context: "app", reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false })}
       <div class="tutor-context-note">${escapeHtml(contextNote)}</div>
       <div class="tutor-log" data-testid="nora-log" role="log" aria-live="polite" aria-relevant="additions text">${messages}</div>
       ${state.tutor.configError ? `<p class="tutor-error" role="status">${escapeHtml(state.tutor.configError)}</p>` : ""}
@@ -1544,16 +1625,17 @@ function topbar() {
     const actionLabel = isActive ? isComplete ? "Revisar clase" : "Continuar clase" : "Abrir";
     return `<button type="button" class="class-menu-item ${isActive ? "is-active" : ""} ${isComplete ? "is-complete" : ""} ${index === nextClassIndex ? "is-next" : ""}" data-class-module="${escapeHtml(module.id)}" aria-current="${isActive ? "step" : "false"}"><span>${String(index + 1).padStart(2, "0")}</span><b>${escapeHtml(module.title)}</b><small class="class-menu-status">${status}</small><small class="class-menu-action">${actionLabel}</small><i aria-hidden="true">${isComplete ? "✓" : index === nextClassIndex ? "→" : ""}</i></button>`;
   }).join("");
-  const toolsActive = ["tools", "advisor", "cfdi", "reconciliation", "journal", "diot", "workpapers", "lab", "study"].includes(state.section);
-  const isToolsProduct = ["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers"].includes(state.section);
+  const toolsActive = ["tools", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "lab", "study"].includes(state.section);
+  const isToolsProduct = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers"].includes(state.section);
   // Desplegable de Herramientas en orden de flujo (Bloque 5):
-  // CFDI → Pregunta a Nora → Conciliación → Pólizas → DIOT → Papeles.
+  // CFDI → Pregunta a Nora → Conciliación → Pólizas → Libro diario → DIOT → Papeles.
   const tools = [
     ["tools", "ContaIA Herramientas", "grid"],
     ["cfdi", "Analizador CFDI", "file"],
     ["advisor", "Pregunta a Nora", "nora"],
     ["reconciliation", "Conciliación bancaria", "grid"],
     ["journal", "Pólizas sugeridas", "check"],
+    ["ledger", "Libro diario", "book"],
     ["diot", "DIOT asistida", "file"],
     ["workpapers", "Papeles de trabajo IA", "file"],
     ["lab", "Laboratorio práctico", "check"],
@@ -1634,43 +1716,109 @@ function renderCookieBanner() {
   </aside>`;
 }
 
+// Bloque 8: el flujo 1..7 como secciones grandes (estilo Resend), una
+// por herramienta, con su icono animado, su ficha técnica del catálogo
+// (misma fuente de verdad que el panel de Herramientas) y su enlace a
+// la siguiente herramienta. El paso 7 agrupa Nómina y Monitor fiscal.
 function renderPublicToolFlow() {
-  const items = TOOL_FLOW_STEPS.map(({ step, title, toolIds }) => {
-    const first = TOOL_DEFINITIONS.find((tool) => tool.id === toolIds[0]);
-    const availability = TOOL_AVAILABILITY[first?.availability] ?? TOOL_AVAILABILITY.preparation;
-    return `<li><span class="public-flow-step">Paso ${step}</span><b>${escapeHtml(title)}</b><small>${escapeHtml(availability.label)}</small></li>`;
+  const sections = TOOL_FLOW_STEPS.map(({ toolIds }) => toolIds
+    .map((toolId) => TOOL_DEFINITIONS.find((tool) => tool.id === toolId))
+    .filter(Boolean)).flat().map((tool) => {
+    const availability = TOOL_AVAILABILITY[tool.availability] ?? TOOL_AVAILABILITY.preparation;
+    const nextTool = nextToolInFlow(tool.id);
+    const nextLink = nextTool
+      ? `<a class="public-flow-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
+      : `<p class="public-flow-end">Es el último paso del flujo: Nómina y Monitor fiscal siguen en preparación.</p>`;
+    return `<section class="public-flow-section" data-reveal data-testid="public-flow-${escapeHtml(tool.id)}" aria-labelledby="public-flow-title-${escapeHtml(tool.id)}">
+      <div class="public-flow-step-head">
+        <span class="public-flow-icon" aria-hidden="true" data-reveal>${toolAnimatedIconHTML(tool.id)}</span>
+        <p class="public-flow-eyebrow" data-reveal data-reveal-delay="60">${escapeHtml(tool.eyebrow)}</p>
+        <h3 id="public-flow-title-${escapeHtml(tool.id)}" data-reveal data-reveal-delay="120">${escapeHtml(tool.title)}</h3>
+        <p data-reveal data-reveal-delay="160"><span class="tools-card-step">Paso ${escapeHtml(tool.flowStep)} de 7</span> <span class="tools-card-status ${availability.className}">${escapeHtml(availability.label)}</span></p>
+        <p class="public-flow-copy" data-reveal data-reveal-delay="200">${escapeHtml(tool.description)}</p>
+        <small class="public-flow-detail" data-reveal data-reveal-delay="240">${escapeHtml(tool.detail)}</small>
+      </div>
+      <div data-reveal data-reveal-delay="120">${renderToolTechSheet(tool)}</div>
+      <div class="public-flow-actions" data-reveal data-reveal-delay="200">
+        <a class="public-card-cta" href="/descripcion/${escapeHtml(tool.descriptionSlug)}">Ver ficha completa <span aria-hidden="true">→</span></a>
+        ${nextLink}
+      </div>
+    </section>`;
   }).join("");
-  return `<section class="public-flow" aria-labelledby="public-flow-title">
-    <p class="public-lead-eyebrow">RECORRIDO RECOMENDADO</p>
-    <h2 id="public-flow-title">Siete pasos, en orden</h2>
-    <p class="public-flow-copy">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y DIOT, y cierra con papeles de trabajo. Nómina y Monitor fiscal quedan al final porque aún no existen como módulo.</p>
-    <ol class="public-flow-list">${items}</ol>
+  return `<section class="public-flow" aria-labelledby="public-flow-title" data-reveal>
+    <p class="public-lead-eyebrow" data-reveal>RECORRIDO RECOMENDADO</p>
+    <h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, en orden</h2>
+    <p class="public-flow-copy" data-reveal data-reveal-delay="160">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo. Nómina y Monitor fiscal quedan al final porque aún no existen como módulo.</p>
+    <div class="public-flow-steps">${sections}</div>
   </section>`;
 }
 
+// Contador de herramientas por estado, desde el catálogo (misma fuente
+// que el panel de Herramientas y las fichas de /descripcion/*).
+function renderPublicToolCounts() {
+  const counts = {
+    ready: TOOL_DEFINITIONS.filter((tool) => tool.availability === "ready").length,
+    localReview: TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length,
+    demo: TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length,
+    preparation: TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length,
+  };
+  return `${counts.ready} operativa · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación`;
+}
+
+// Demo CFDI en vivo de la landing (Bloque 8): ejecuta el analizador
+// real sobre el ejemplo ficticio, sin re-renderizar toda la página
+// (el resultado vive en el DOM hasta el siguiente render).
+async function runPublicCfdiDemo() {
+  const host = app.querySelector("[data-cfdi-demo-result]");
+  if (!host) return;
+  host.innerHTML = `<p class="public-demo-empty" role="status">Analizando el ejemplo ficticio…</p>`;
+  try {
+    const { runCfdiDemo, cfdiDemoResultHTML } = await import("./landing/cfdi-demo.js");
+    host.innerHTML = cfdiDemoResultHTML(await runCfdiDemo());
+  } catch {
+    host.innerHTML = `<p class="public-demo-empty" role="status">No se pudo analizar el ejemplo en este navegador. Puedes abrir el analizador con tus archivos.</p>`;
+  }
+}
+
 function renderPublicLanding() {
-  return `<div class="public-landing">
+  // Bloque 8: landing oscura estilo Resend (petróleo casi negro, serif
+  // grande, secciones con reveal). Solo la landing cambia: las páginas
+  // /descripcion/* y la app interna mantienen el sistema claro.
+  const trustDoes = TOOL_DEFINITIONS.filter((tool) => ["ready", "local-review"].includes(tool.availability))
+    .map((tool) => `<li><b>${escapeHtml(tool.title)}:</b> ${escapeHtml(tool.verifies)}</li>`).join("");
+  const trustNot = TOOL_DEFINITIONS
+    .map((tool) => `<li><b>${escapeHtml(tool.title)}:</b> ${escapeHtml(tool.notDoes)}</li>`).join("");
+  return `<div class="public-landing public-landing--dark">
     <header class="public-header">
-      <a class="public-brand public-brand-wordmark" href="/" aria-label="ContaIA, inicio"><img src="/brand/contaia-logo-home.jpg" alt="ContaIA Herramientas fiscales" width="622" height="549" fetchpriority="high" decoding="async" /></a>
+      <a class="public-brand" href="/" aria-label="ContaIA, inicio"><img src="/brand/contaia-logo.png" alt=""/><span>Conta<span>IA</span></span></a>
       <nav class="public-nav" aria-label="Productos de ContaIA"><a href="#aprende">Aprende</a><a href="#herramientas">Herramientas</a><a href="#nora">Nora</a></nav>
       <button class="public-login" type="button" data-action="auth-toggle">Iniciar sesión</button>
     </header>
     <main id="contenido" class="public-main" tabindex="-1">
-      <section class="public-hero" aria-labelledby="public-title">
-        <p class="public-kicker"><i aria-hidden="true"></i> CONTAIA · APRENDIZAJE Y HERRAMIENTAS FISCALES</p>
-        <h1 id="public-title">Dos maneras de avanzar con ContaIA.</h1>
-        <p class="public-lede">Aprende con una ruta guiada o entra a herramientas para trabajar con CFDI. Cada producto tiene un propósito claro; Nora acompaña la experiencia donde necesites orientación.</p>
-        <a class="public-primary-cta" href="#productos">Conoce los productos <span aria-hidden="true">↓</span></a>
+      <section class="public-hero" aria-labelledby="public-title" data-reveal>
+        <p class="public-kicker" data-reveal><i aria-hidden="true"></i> CONTAIA · APRENDIZAJE Y HERRAMIENTAS FISCALES</p>
+        <div class="hero-title-neon" data-testid="hero-title-neon" data-reveal data-reveal-delay="80"><h1 id="public-title"><span class="hero-title-word">Dos maneras</span> de avanzar con <span class="hero-title-word hero-title-word--late">ContaIA</span>.</h1></div>
+        <p class="public-lede" data-reveal data-reveal-delay="160">Aprende con una ruta guiada o entra a herramientas para trabajar con CFDI. Cada producto tiene un propósito claro; Nora acompaña la experiencia donde necesites orientación.</p>
+        <div class="public-hero-actions" data-reveal data-reveal-delay="240">
+          <a class="public-primary-cta" href="#productos">Conoce los productos <span aria-hidden="true">↓</span></a>
+          <a class="public-secondary-cta" href="#demo-cfdi">Probar el analizador <span aria-hidden="true">→</span></a>
+        </div>
+        <button type="button" class="hero-title-neon-toggle" data-action="hero-title-neon-toggle" aria-pressed="false" aria-label="Pausar la animación neón del título">Pausar animación ❚❚</button>
+        <div class="public-hero-art" data-reveal data-reveal-delay="200">${noraMascotHTML({ state: "idle" })}${noraDemoCaptionHTML({ variant: "hero", context: "landing", reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false })}</div>
       </section>
-      <section id="productos" class="public-card-grid public-product-grid" aria-label="Los dos productos de ContaIA">
-        <article id="herramientas" class="public-card public-card-cfdi public-product-card">
+      <section class="public-signup-card" id="crear-cuenta" aria-labelledby="public-signup-title" data-reveal>
+        <div class="public-signup-copy" data-reveal><p class="public-lead-eyebrow">EMPIEZA GRATIS</p><h2 id="public-signup-title">Crea tu cuenta gratis</h2><p>Déjanos tu correo y elige por dónde empezar. Te llevamos al registro con esa ruta seleccionada.</p></div>
+        <div data-reveal data-reveal-delay="120">${renderInterestForm()}</div>
+      </section>
+      <section id="productos" class="public-card-grid public-product-grid" aria-label="Los dos productos de ContaIA" data-reveal>
+        <article id="herramientas" class="public-card public-card-cfdi public-product-card" data-reveal>
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
           <p class="public-card-copy">Analiza CFDI XML y ZIP en tu navegador, revisa relaciones de pagos y consulta hallazgos para decidir qué verificar.</p>
-          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están disponibles después del análisis; Contabilidad requiere conexión y Nómina y Monitor fiscal siguen en preparación. Pólizas, Conciliación y DIOT son revisión local.</p>
+          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están disponibles después del análisis; Contabilidad requiere conexión y Nómina y Monitor fiscal siguen en preparación. Pólizas, Conciliación, Libro diario y DIOT son revisión local.</p>
           <a class="public-card-cta" href="/descripcion/cfdi">Explorar ContaIA Herramientas <span aria-hidden="true">→</span></a>
         </article>
-        <article id="aprende" class="public-card public-card-course public-product-card">
+        <article id="aprende" class="public-card public-card-course public-product-card" data-reveal data-reveal-delay="120">
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("book")}</span><span class="public-card-label">PRODUCTO 02 · FORMACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Aprende</h2>
           <p class="public-card-copy">Desarrolla criterio con diez módulos semanales, práctica guiada con casos ficticios y una ruta de 40 horas acompañada por Nora.</p>
@@ -1678,36 +1826,39 @@ function renderPublicLanding() {
           <a class="public-card-cta" href="/descripcion/curso">Explorar ContaIA Aprende <span aria-hidden="true">→</span></a>
         </article>
       </section>
-      ${renderPublicToolFlow()}
-      <p class="public-product-support" id="nora">Nora acompaña el aprendizaje y también puede responder preguntas abiertas. <a href="/descripcion/asistente">Conoce el Asistente abierto <span aria-hidden="true">↗</span></a></p>
-      <p class="public-privacy-note">Aprende y prueba con responsabilidad. Usa ejemplos ficticios y revisa los resultados antes de aplicarlos a tu trabajo.</p>
-      <aside class="public-disclaimer" role="note" aria-label="Aviso importante"><strong>ContaIA es un proyecto educativo.</strong> Su contenido, cálculos y respuestas de Nora <strong>no son asesoría fiscal, contable ni legal</strong>: son orientación para practicar con casos ficticios. Verifica siempre en las fuentes oficiales, como el SAT, antes de aplicar algo a una situación real. <a href="/terminos">Lee los Términos de uso</a></aside>
-      <section class="public-lead-section" aria-labelledby="public-lead-title">
-        <div class="public-lead-copy"><p class="public-lead-eyebrow">TU SIGUIENTE PASO</p><h2 id="public-lead-title">¿Qué ruta te interesa?</h2><p>Déjanos tu correo y elige por dónde empezar. Te llevamos al registro con esa ruta seleccionada.</p></div>
-        <form class="public-lead-form" data-interest-form>
-          <label class="public-lead-email-label" for="public-lead-email">Tu correo electrónico</label>
-          <input id="public-lead-email" name="email" type="email" autocomplete="email" placeholder="tu@correo.com" required />
-          <fieldset><legend>Me interesa:</legend>
-            <label class="public-interest-option"><input type="radio" name="destino" value="cfdi" required /><span>ContaIA Herramientas</span></label>
-            <label class="public-interest-option"><input type="radio" name="destino" value="asistente" /><span>Nora · Asistente abierto</span></label>
-            <label class="public-interest-option"><input type="radio" name="destino" value="curso" /><span>ContaIA Aprende</span></label>
-          </fieldset>
-          <button class="public-lead-submit" type="submit">Continuar con mi correo <span aria-hidden="true">→</span></button>
-          <p class="public-lead-disclosure">El correo se usa para prellenar el registro; no se agrega a una lista de marketing.</p>
-          <div class="public-lead-toast" data-lead-toast role="status" aria-live="polite" hidden>
-            <span class="public-lead-toast-check" aria-hidden="true">✓</span>
-            <span class="public-lead-toast-copy"><b>Ruta seleccionada</b><small data-lead-toast-message>Abriendo el registro…</small></span>
-          </div>
-        </form>
+      <section id="demo-cfdi" class="public-demo" aria-labelledby="public-demo-title" data-reveal>
+        <p class="public-lead-eyebrow" data-reveal>PRUÉBALO SIN REGISTRO</p>
+        <h2 id="public-demo-title" data-reveal data-reveal-delay="80">El analizador, en vivo</h2>
+        <p class="public-demo-copy" data-reveal data-reveal-delay="160">Un CFDI 4.0 ficticio, analizado aquí mismo con el mismo analizador de Herramientas. Nada se envía al servidor.</p>
+        <button class="public-primary-cta" type="button" data-action="cfdi-demo-run" data-reveal data-reveal-delay="240">Analizar ejemplo ficticio <span aria-hidden="true">→</span></button>
+        <div data-cfdi-demo-result aria-live="polite" data-reveal data-reveal-delay="280"><p class="public-demo-empty">Pulsa el botón para ver el resultado real del análisis.</p></div>
+        <p class="public-demo-cta" data-reveal data-reveal-delay="320"><a href="/descripcion/cfdi">Abrir el analizador con tus archivos <span aria-hidden="true">→</span></a></p>
       </section>
-      <section class="public-faq" aria-labelledby="public-faq-title">
-        <div class="public-faq-heading"><p class="public-lead-eyebrow">CONOCE CONTAIA</p><h2 id="public-faq-title">Preguntas frecuentes</h2><p>Qué puedes hacer y cómo empezar.</p></div>
+      ${renderPublicToolFlow()}
+      <section class="public-trust" aria-labelledby="public-trust-title" data-reveal>
+        <p class="public-lead-eyebrow" data-reveal>CONFIANZA FISCAL</p>
+        <h2 id="public-trust-title" data-reveal data-reveal-delay="80">Lo que hace, y lo que no hace</h2>
+        <p class="public-trust-count" data-reveal data-reveal-delay="160">${renderPublicToolCounts()}</p>
+        <div class="public-trust-grid">
+          <div data-reveal data-reveal-delay="200"><h3>Qué hace ContaIA</h3><ul>${trustDoes}</ul></div>
+          <div data-reveal data-reveal-delay="280"><h3>Qué NO hace</h3><ul>${trustNot}</ul></div>
+        </div>
+      </section>
+      <p class="public-product-support" id="nora" data-reveal>Nora acompaña el aprendizaje y también puede responder preguntas abiertas. <a href="/descripcion/asistente">Conoce el Asistente abierto <span aria-hidden="true">↗</span></a></p>
+      <p class="public-privacy-note" data-reveal>Aprende y prueba con responsabilidad. Usa ejemplos ficticios y revisa los resultados antes de aplicarlos a tu trabajo.</p>
+      <aside class="public-disclaimer" role="note" aria-label="Aviso importante" data-reveal><strong>ContaIA es un proyecto educativo.</strong> Su contenido, cálculos y respuestas de Nora <strong>no son asesoría fiscal, contable ni legal</strong>: son orientación para practicar con casos ficticios. Verifica siempre en las fuentes oficiales, como el SAT, antes de aplicar algo a una situación real. <a href="/terminos">Lee los Términos de uso</a></aside>
+      <section class="public-lead-reminder" aria-label="Crear una cuenta" data-reveal>
+        <p data-reveal><b>¿Ya sabes por dónde empezar?</b> Crea tu cuenta gratis y elige tu ruta.</p>
+        <a class="public-primary-cta" href="#crear-cuenta" data-reveal data-reveal-delay="120">Crear tu cuenta gratis <span aria-hidden="true">→</span></a>
+      </section>
+      <section class="public-faq" aria-labelledby="public-faq-title" data-reveal>
+        <div class="public-faq-heading" data-reveal><p class="public-lead-eyebrow">CONOCE CONTAIA</p><h2 id="public-faq-title">Preguntas frecuentes</h2><p>Qué puedes hacer y cómo empezar.</p></div>
         <div class="public-faq-list">
-          <details class="public-faq-item"><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. No es una validación ante el SAT ni un dictamen profesional.</p></div></details>
-          <details class="public-faq-item"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
-          <details class="public-faq-item"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
-          <details class="public-faq-item"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI está disponible para análisis local. Contabilidad requiere una conexión; Pólizas, Conciliación y DIOT son revisión local; Nómina y Monitor fiscal están en preparación. El Centro de herramientas indica la disponibilidad funcional y el estado de conexión por separado.</p></div></details>
-          <details class="public-faq-item"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente abierto para preguntas fuera de una clase. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
+          <details class="public-faq-item" data-reveal><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. No es una validación ante el SAT ni un dictamen profesional.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="80"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="160"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI está disponible para análisis local. Contabilidad requiere una conexión; Pólizas, Conciliación, Libro diario y DIOT son revisión local; Nómina y Monitor fiscal están en preparación. El Centro de herramientas indica la disponibilidad funcional y el estado de conexión por separado.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="320"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente abierto para preguntas fuera de una clase. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
         </div>
       </section>
     </main>
@@ -1762,6 +1913,15 @@ const PUBLIC_FEATURES = Object.freeze({
     bullets: ["Genera borradores desde CFDI y movimientos de la sesión.", "Audita el ciclo CFDI y que cargos = abonos en centavos.", "La aprobación es local: nada se contabiliza automáticamente."],
     note: "No contabiliza, no exporta pólizas ni guarda. Requiere aprobación humana.",
     cta: "Crear cuenta y abrir las pólizas",
+  },
+  "libro-diario": {
+    eyebrow: "CONTAIA HERRAMIENTAS · CONTABILIDAD",
+    title: "Crea asientos de diario a mano, con la balanza en vivo.",
+    summary: "Elige el origen, agrega líneas de debe y haber con cuentas del catálogo, revisa la balanza Debe = Haber y las cuentas T, y guarda el borrador en esta sesión.",
+    icon: "file",
+    bullets: ["Asistente en 4 pasos: origen, líneas, revisión y confirmación.", "La barra Debe/Haber se mueve en vivo y solo deja confirmar cuando cuadra al centavo.", "La página de diario y las cuentas T muestran el mismo asiento."],
+    note: "Revisión local: el borrador solo vive en esta sesión. No contabiliza, no exporta asientos ni guarda fuera del navegador.",
+    cta: "Crear cuenta y abrir el libro diario",
   },
   diot: {
     eyebrow: "CONTAIA HERRAMIENTAS · IVA",
@@ -1853,6 +2013,7 @@ const FEATURE_TOOL = Object.freeze({
   anam: "asistente",
   conciliacion: "conciliacion",
   polizas: "polizas",
+  "libro-diario": "libro-diario",
   diot: "diot",
   "papeles-trabajo": "papeles-trabajo",
   nomina: "nomina",
@@ -2118,9 +2279,14 @@ function render() {
   persistViewInUrl();
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   renderView();
+  initNoraMascots(app);
+  initNoraDemoCaptions(app);
+  initToolVideoIcons(app);
+  initPublicReveal(app);
   queueMicrotask(syncAuthCaptchaWidgets);
   void syncLearningIsland();
   void syncJournalIsland();
+  void syncLedgerIsland();
   void syncDiotIsland();
   void syncCfdiIsland();
   void syncReconciliationIsland();
@@ -2185,14 +2351,14 @@ function renderView() {
         sessionStorage.removeItem("contaia.signup.prefill-email");
       } catch { /* El formulario seguirá disponible si el almacenamiento está bloqueado. */ }
     }
-    const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|diot|papeles-trabajo|nomina|monitor)\/?$/);
+    const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor)\/?$/);
     const featureId = featureRoute?.[1] === "anam" ? "asistente" : featureRoute?.[1];
     app.innerHTML = location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding();
     enhancePublicNavigation();
     return;
   }
   if (!state.publicDestinationApplied) {
-    const routeSlug = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|diot|papeles-trabajo|nomina|monitor)\/?$/)?.[1];
+    const routeSlug = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor)\/?$/)?.[1];
     const requestedDestination = new URLSearchParams(location.search).get("destino");
     const routeDestination = routeSlug === "anam" ? "asistente" : routeSlug;
     const queryDestination = requestedDestination === "anam" ? "asistente" : requestedDestination;
@@ -2208,14 +2374,15 @@ function renderView() {
       : state.section === "cfdi" ? `<div data-cfdi-island-host aria-live="polite">${skeletonCfdiResults()}</div>`
       : state.section === "reconciliation" ? `<div data-reconciliation-island-host aria-live="polite">${skeletonTable()}</div>`
       : state.section === "journal" ? `<div data-journal-island-host aria-live="polite">${skeletonTable()}</div>`
+      : state.section === "ledger" ? `<div data-ledger-island-host aria-live="polite">${skeletonTable()}</div>`
       : state.section === "diot" ? `<div data-diot-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "workpapers" ? `<div data-workpapers-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "tools" ? renderToolsPanel({ notice: state.toolsNotice, workspace: toolsWorkspace })
       : state.section === "study" ? renderStudy()
         : exercise ? renderExercise(exercise) : renderHome();
   const showSidebar = ["lab", "study"].includes(state.section);
-  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "diot", "workpapers", "tools"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
-  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers"].includes(state.section) ? "app-shell--fiscal" : "";
+  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "tools"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
+  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers"].includes(state.section) ? "app-shell--fiscal" : "";
   app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>`;
   if (persistentVideo) {
     const placeholder = app.querySelector("[data-anam-video]");
@@ -2562,8 +2729,20 @@ function handleLearningEvent(type, event) {
   else if (type === "change") handleLearningChange(event);
 }
 
+// Bloque 16: cierra el diálogo de inicio de sesión y devuelve el foco
+// al botón "Iniciar sesión" (el que lo abrió).
+function closeAuthDialog() {
+  authState.open = false;
+  render();
+  document.querySelector("[data-action='auth-toggle']")?.focus({ preventScroll: true });
+}
+
 app.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
+  if (authState.open) {
+    closeAuthDialog();
+    return;
+  }
   const header = app.querySelector(".public-header-menu-open");
   if (!header) return;
   const toggle = header.querySelector("[data-action='public-nav-toggle']");
@@ -2595,14 +2774,13 @@ app.addEventListener("click", (event) => {
     if (header?.classList.contains("public-header-menu-open")) setPublicNavigationOpen(header, false);
   }
   if (event.target.closest?.("[data-learning-island]")) return;
-  if (event.target.closest("[data-action='auth-close']") && !event.target.closest("[data-auth-panel]")) {
-    authState.open = false;
-    render();
+  if (isAuthCloseClick(event.target)) {
+    closeAuthDialog();
     return;
   }
   const section = event.target.closest("[data-section]");
   if (section) {
-    state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "diot", "workpapers", "tools"].includes(section.dataset.section) ? section.dataset.section : "course";
+    state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "tools"].includes(section.dataset.section) ? section.dataset.section : "course";
     resetTutor(state.section === "lab" ? "home" : null);
     if (state.section === "lab") state.current = "home";
     if (state.section !== "tools") state.toolsNotice = "";
@@ -2642,6 +2820,9 @@ app.addEventListener("click", (event) => {
       state.toolsNotice = "";
     } else if (tool === "accounting") {
       state.section = "journal";
+      state.toolsNotice = "";
+    } else if (tool === "ledger") {
+      state.section = "ledger";
       state.toolsNotice = "";
     } else if (tool === "diot") {
       state.section = "diot";
@@ -2691,6 +2872,18 @@ app.addEventListener("click", (event) => {
   }
   const action = event.target.closest("[data-action]");
   if (!action) return;
+  if (action.dataset.action === "cfdi-demo-run") {
+    void runPublicCfdiDemo();
+    return;
+  }
+  if (action.dataset.action === "hero-title-neon-toggle") {
+    const frame = document.querySelector(".hero-title-neon");
+    const paused = frame?.classList.toggle("is-paused") ?? false;
+    action.setAttribute("aria-pressed", String(paused));
+    action.setAttribute("aria-label", paused ? "Reanudar la animación neón del título" : "Pausar la animación neón del título");
+    action.textContent = paused ? "Reanudar animación ▶" : "Pausar animación ❚❚";
+    return;
+  }
   if (action.dataset.action === "auth-toggle") {
     authState.open = true;
     authState.message = "";

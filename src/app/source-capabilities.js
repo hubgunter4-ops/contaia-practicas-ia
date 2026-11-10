@@ -1,4 +1,4 @@
-const ALLOWED_TARGETS = new Set(["diot", "journal"]);
+const ALLOWED_TARGETS = new Set(["diot", "journal", "ledger"]);
 const MAX_SOURCES = 5000;
 const LEASE_TTL_MS = 30_000;
 const FORBIDDEN_KEYS = new Set(["xml", "rawxml", "rawXml", "file", "blob", "arraybuffer", "arrayBuffer", "sourcePath", "localPath"]);

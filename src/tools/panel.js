@@ -1,4 +1,5 @@
 import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, nextToolInFlow } from "./catalog.js";
+import { toolAnimatedIconHTML } from "../landing/tool-icons.js";
 import { renderNoraContextCard, renderToolHeader } from "./tool-shell.js";
 import { renderPremiumPlanPanel } from "./premium-ux.js";
 
@@ -19,10 +20,14 @@ const TOOL_ICON_PATHS = Object.freeze({
   diot: '<path d="M6 3h12v18l-2-1.4L14 21l-2-1.4L10 21l-2-1.4L6 21z"/><path d="M9 8h6M9 12h3"/><circle cx="9" cy="16.5" r=".9"/><circle cx="15" cy="14.5" r=".9"/><path d="m9.7 15.8 4.6-3.1"/>',
   monitor: '<path d="M12 3 20 6v5c0 5-3.4 8-8 10-4.6-2-8-5-8-10V6z"/><path d="m8.5 12.3 2.2 2.2 4.8-5"/>',
   workpapers: '<path d="M5 3.5h14v17H5z"/><path d="M8 7.5h8M8 11h8M8 14.5h3M13 14.5h3M8 18h3M13 18h3"/>',
+  ledger: '<path d="M4 5.5c2.5-1.4 5-1.4 8 0 3-1.4 5.5-1.4 8 0v13.5c-2.5-1.4-5-1.4-8 0-3-1.4-5.5-1.4-8 0z"/><path d="M12 5.5V19M7 9h3M7 12.5h3M14 9h3M14 12.5h3"/>',
   "cfdi-ai": '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/>',
 });
 
 function toolIcon(id) {
+  // Bloque 13: el icono de CFDI es el micro vídeo del cubo neón (mismo
+  // marcado que en la landing); el resto sigue siendo SVG de línea.
+  if (id === "cfdi") return toolAnimatedIconHTML("cfdi");
   const iconId = TOOL_ICON_PATHS[id] ? id : "monitor";
   return `<svg class="tools-ui-icon tools-ui-icon--${iconId}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TOOL_ICON_PATHS[iconId]}</svg>`;
 }
@@ -86,14 +91,19 @@ function renderToolConnectionSummary(tool, workspace = {}) {
 
 export function renderToolTechSheet(tool) {
   const steps = Array.isArray(tool.steps) ? tool.steps : [];
+  // Bloque 15: cada fila de la ficha técnica tiene su propio reveal
+  // (difuminado + salto suave), escalonado, para que la ficha no
+  // aparezca de golpe. La regla CSS solo vive bajo
+  // .public-landing--dark, así que en el panel in-app y en
+  // /descripcion/* (sistema claro) el marcado no tiene efecto visual.
   return `<div class="tools-card-tech" data-testid="tool-tech-${escapeHtml(tool.id)}">
-    <p class="tools-card-tech-title">Ficha técnica</p>
+    <p class="tools-card-tech-title" data-reveal>Ficha técnica</p>
     <dl class="tools-card-tech-list">
-      <div><dt>Fundamento</dt><dd>${escapeHtml(tool.legalBasis)}</dd></div>
-      <div><dt>Qué necesitas</dt><dd>${escapeHtml(tool.needs)}</dd></div>
-      <div><dt>Pasos</dt><dd><ol>${steps.map((step, index) => `<li><span>${index + 1}.</span> ${escapeHtml(step)}</li>`).join("")}</ol></dd></div>
-      <div><dt>Qué verifica</dt><dd>${escapeHtml(tool.verifies)}</dd></div>
-      <div><dt>Qué NO hace</dt><dd>${escapeHtml(tool.notDoes)}</dd></div>
+      <div data-reveal data-reveal-delay="60"><dt>Fundamento</dt><dd>${escapeHtml(tool.legalBasis)}</dd></div>
+      <div data-reveal data-reveal-delay="120"><dt>Qué necesitas</dt><dd>${escapeHtml(tool.needs)}</dd></div>
+      <div data-reveal data-reveal-delay="180"><dt>Pasos</dt><dd><ol>${steps.map((step, index) => `<li><span>${index + 1}.</span> ${escapeHtml(step)}</li>`).join("")}</ol></dd></div>
+      <div data-reveal data-reveal-delay="240"><dt>Qué verifica</dt><dd>${escapeHtml(tool.verifies)}</dd></div>
+      <div data-reveal data-reveal-delay="300"><dt>Qué NO hace</dt><dd>${escapeHtml(tool.notDoes)}</dd></div>
     </dl>
   </div>`;
 }
@@ -160,7 +170,7 @@ function renderToolFlow(workspace, counts) {
   }).join("");
   return `<section class="tools-flow" aria-labelledby="tools-flow-title">
     <div class="tools-section-heading tools-modules-heading"><div><p class="eyebrow">RECORRIDO RECOMENDADO · EN ORDEN</p><h2 id="tools-flow-title">Sigue el flujo, paso a paso</h2></div><span class="tools-count">${counts.ready} operativa · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación</span></div>
-    <p class="tools-flow-copy">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y DIOT, y cierra con los papeles de trabajo. Nómina y Monitor fiscal quedan al final porque aún no existen como módulo.</p>
+    <p class="tools-flow-copy">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con los papeles de trabajo. Nómina y Monitor fiscal quedan al final porque aún no existen como módulo.</p>
     <ol class="tools-flow-steps" aria-label="Pasos del flujo de trabajo">${steps}</ol>
     <div class="tools-grid">${TOOL_DEFINITIONS.map((tool) => renderToolCard(tool, workspace)).join("")}</div>
   </section>`;

@@ -18,7 +18,7 @@ export const authState = {
 };
 
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]));
-const AUTH_DESTINATIONS = new Set(["cfdi", "asistente", "curso", "conciliacion", "polizas", "diot", "papeles-trabajo", "nomina", "monitor"]);
+const AUTH_DESTINATIONS = new Set(["cfdi", "asistente", "curso", "conciliacion", "polizas", "libro-diario", "diot", "papeles-trabajo", "nomina", "monitor"]);
 
 export function getAuthDestination() {
   if (typeof location === "undefined") return "";
@@ -180,6 +180,20 @@ export function renderAuthPanel() {
   const registrationHref = destination ? `/registro?destino=${encodeURIComponent(destination)}` : "/registro";
   const recoveryHref = destination ? `/recuperar-contrasena?destino=${encodeURIComponent(destination)}` : "/recuperar-contrasena";
   return `<div class="auth-backdrop" data-action="auth-close"><section class="auth-panel" role="dialog" aria-modal="true" aria-labelledby="auth-title" data-auth-panel><button type="button" class="auth-close" data-action="auth-close" aria-label="Cerrar">×</button><p class="eyebrow">ACCESO PRIVADO · CONTAIA</p><h2 id="auth-title">Continúa donde lo dejaste.</h2><p class="auth-lede">Usa tu correo o alias y contraseña para acceder a tu historial privado y herramientas fiscales.</p><form data-auth-form><label for="auth-identifier">Correo o alias</label><input id="auth-identifier" name="identifier" autocomplete="username" required maxlength="254" value="${escapeHtml(authState.identifier)}" placeholder="tu@correo.com o usuario" ${disabled ? "disabled" : ""}/><label for="auth-password">Contraseña</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128" ${disabled ? "disabled" : ""}/>${captchaMarkup()}<button type="submit" class="button button-primary" ${disabled ? "disabled" : ""}>${authState.busy ? "Entrando…" : "Entrar"}<span aria-hidden="true">→</span></button>${!window.__contaiaAuth?.client ? `<p class="auth-message is-error" role="status">El acceso privado todavía está conectando con Supabase.</p>` : ""}${authState.message ? `<p class="auth-message ${authState.error ? "is-error" : "is-success"}" role="status">${escapeHtml(authState.message)}</p>` : ""}</form><p class="auth-recovery-link"><a href="${recoveryHref}">¿Olvidaste tu contraseña?</a></p><p class="auth-signup">¿No tienes una cuenta? <a href="${registrationHref}">Crear una cuenta</a></p><p class="auth-note">Nunca compartas tu contraseña. La sesión se conserva en este navegador mediante Supabase Auth.</p></section></div>`;
+}
+
+// Bloque 16: decide si un clic debe cerrar el diálogo de inicio de sesión.
+// La × (data-action="auth-close") está DENTRO del panel, y el fondo
+// (backdrop) también lleva data-action="auth-close"; por eso la condición
+// anterior — cerrar solo fuera del panel — excluía siempre a la ×.
+// Cierra cuando el objetivo es el propio botón .auth-close (aunque esté
+// dentro del panel) o cuando el clic cae en el fondo, fuera del panel.
+// Un clic en el formulario o en un enlace dentro del panel no cierra.
+export function isAuthCloseClick(target) {
+  if (!target?.closest) return false;
+  if (!target.closest("[data-action='auth-close']")) return false;
+  if (target.closest(".auth-close")) return true;
+  return !target.closest("[data-auth-panel]");
 }
 
 function notify() { document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: currentUser() } })); }

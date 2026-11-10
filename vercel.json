@@ -13,6 +13,7 @@
     { "source": "/descripcion/curso", "destination": "/" },
     { "source": "/descripcion/conciliacion", "destination": "/" },
     { "source": "/descripcion/polizas", "destination": "/" },
+    { "source": "/descripcion/libro-diario", "destination": "/" },
     { "source": "/descripcion/diot", "destination": "/" },
     { "source": "/descripcion/papeles-trabajo", "destination": "/" },
     { "source": "/descripcion/nomina", "destination": "/" },

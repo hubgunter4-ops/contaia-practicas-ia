@@ -11,16 +11,17 @@ const routes = JSON.parse(readFileSync(new URL("../public/manus-routes.json", im
 const sitemap = readFileSync(new URL("../public/sitemap.xml", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 
-const SLUGS = ["cfdi", "asistente", "conciliacion", "polizas", "diot", "papeles-trabajo", "nomina", "monitor"];
+const SLUGS = ["cfdi", "asistente", "conciliacion", "polizas", "libro-diario", "diot", "papeles-trabajo", "nomina", "monitor"];
 
 test("Bloque 6: cada herramienta tiene slug de descripción, sección y hash in-app", () => {
   assert.deepEqual(
     TOOL_DEFINITIONS.map((tool) => tool.descriptionSlug),
-    ["cfdi", "asistente", "conciliacion", "polizas", "diot", "papeles-trabajo", "nomina", "monitor"],
+    ["cfdi", "asistente", "conciliacion", "polizas", "libro-diario", "diot", "papeles-trabajo", "nomina", "monitor"],
   );
   assert.equal(toolByDescriptionSlug("cfdi")?.id, "cfdi");
   assert.equal(toolByDescriptionSlug("asistente")?.id, "cfdi-ai");
   assert.equal(toolByDescriptionSlug("polizas")?.id, "accounting");
+  assert.equal(toolByDescriptionSlug("libro-diario")?.id, "ledger");
   assert.equal(toolByDescriptionSlug("papeles-trabajo")?.id, "workpapers");
   assert.equal(toolByDescriptionSlug("nomina")?.id, "payroll");
   assert.equal(toolByDescriptionSlug("monitor")?.id, "monitor");
@@ -28,6 +29,7 @@ test("Bloque 6: cada herramienta tiene slug de descripción, sección y hash in-
   assert.equal(toolByDescriptionSlug("inexistente"), null);
   assert.equal(toolByDescriptionSlug("conciliacion")?.section, "reconciliation");
   assert.equal(toolByDescriptionSlug("polizas")?.section, "journal");
+  assert.equal(toolByDescriptionSlug("libro-diario")?.section, "ledger");
   assert.equal(toolByDescriptionSlug("asistente")?.section, "advisor");
   assert.equal(toolByDescriptionSlug("nomina")?.section, "tools");
 });
@@ -37,7 +39,7 @@ test("Bloque 6: la ficha pública muestra paso, estado, contador y ficha técnic
     const html = renderToolFeatureSheet(tool);
     assert.match(html, new RegExp(`data-testid="tool-feature-${tool.id}"`));
     assert.match(html, new RegExp(`Paso ${tool.flowStep} de 7`));
-    assert.match(html, /2 operativa · 3 revisión local · 1 demo · 2 en preparación/);
+    assert.match(html, /2 operativa · 4 revisión local · 1 demo · 2 en preparación/);
     assert.ok(html.includes(tool.legalBasis), `${tool.id}: falta fundamento`);
     assert.ok(html.includes(tool.needs), `${tool.id}: falta qué necesitas`);
     assert.ok(html.includes(tool.verifies), `${tool.id}: falta qué verifica`);
@@ -57,7 +59,8 @@ test("Bloque 6: la ficha encadena la siguiente herramienta y el paso 7 no tiene 
     ["cfdi", "asistente"],
     ["cfdi-ai", "conciliacion"],
     ["reconciliation", "polizas"],
-    ["accounting", "diot"],
+    ["accounting", "libro-diario"],
+    ["ledger", "diot"],
     ["diot", "papeles-trabajo"],
     ["workpapers", "nomina"],
     ["payroll", null],
@@ -65,9 +68,9 @@ test("Bloque 6: la ficha encadena la siguiente herramienta y el paso 7 no tiene 
   ]);
   assert.match(renderToolFeatureSheet(TOOL_DEFINITIONS[0]), /Siguiente herramienta: Asistente IA CFDI/);
   assert.match(renderToolFeatureSheet(TOOL_DEFINITIONS[0]), /href="\/descripcion\/asistente"/);
-  assert.match(renderToolFeatureSheet(TOOL_DEFINITIONS[4]), /Siguiente herramienta: Papeles de trabajo IA/);
-  assert.match(renderToolFeatureSheet(TOOL_DEFINITIONS[6]), /último paso del flujo/);
-  assert.doesNotMatch(renderToolFeatureSheet(TOOL_DEFINITIONS[6]), /Siguiente herramienta:/);
+  assert.match(renderToolFeatureSheet(TOOL_DEFINITIONS[5]), /Siguiente herramienta: Papeles de trabajo IA/);
+  assert.match(renderToolFeatureSheet(TOOL_DEFINITIONS[7]), /último paso del flujo/);
+  assert.doesNotMatch(renderToolFeatureSheet(TOOL_DEFINITIONS[7]), /Siguiente herramienta:/);
   assert.equal(renderToolFeatureSheet(null), "");
 });
 
@@ -88,8 +91,8 @@ test("Bloque 6: las páginas /descripcion/<herramienta> existen en rutas, servid
     assert.ok(routes.routes.some((route) => route.path === path), `${path} falta en manus-routes.json`);
     assert.ok(sitemap.includes(`https://contaia.site${path}`), `${path} falta en sitemap.xml`);
   }
-  assert.match(server, /conciliacion\|polizas\|diot\|papeles-trabajo\|nomina\|monitor/);
-  assert.match(main, /descripcion\\\/\(cfdi\|asistente\|anam\|curso\|conciliacion\|polizas\|diot\|papeles-trabajo\|nomina\|monitor\)/);
+  assert.match(server, /conciliacion\|polizas\|libro-diario\|diot\|papeles-trabajo\|nomina\|monitor/);
+  assert.match(main, /descripcion\\\/\(cfdi\|asistente\|anam\|curso\|conciliacion\|polizas\|libro-diario\|diot\|papeles-trabajo\|nomina\|monitor\)/);
 });
 
 test("Bloque 6: la página pública usa la ficha del catálogo y curso enlaza a su sección real", () => {
