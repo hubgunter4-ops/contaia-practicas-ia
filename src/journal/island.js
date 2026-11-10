@@ -27,9 +27,10 @@ export async function mountIsland({ host, islandId = "journal", session = {}, si
 
   const onAssistantSend = typeof capabilities.onAssistantSend === "function" ? capabilities.onAssistantSend : () => {};
   const onAssistantCancel = typeof capabilities.onAssistantCancel === "function" ? capabilities.onAssistantCancel : () => {};
+  const getAnalysis = typeof capabilities.getAnalysis === "function" ? capabilities.getAnalysis : () => null;
   const render = () => {
     if (destroyed || localAbort.signal.aborted) return;
-    host.innerHTML = renderJournalWorkspace();
+    host.innerHTML = renderJournalWorkspace({ analysis: getAnalysis() });
   };
 
   try {

@@ -288,6 +288,7 @@ async function syncJournalIsland() {
     capabilitiesFor: () => ({
       onAssistantSend: (message) => { void sendJournalAssistantMessage(message); },
       onAssistantCancel: cancelJournalAssistant,
+      getAnalysis: () => cfdiState.analysis,
       consumeSourceHandoff: () => {
         const lease = pendingJournalHandoff;
         pendingJournalHandoff = null;

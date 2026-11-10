@@ -48,7 +48,7 @@ export function acceptCfdiHandoff(snapshot) {
   journalState.handoffNotice = `${snapshot.sourceIds.length} fuente(s) CFDI entregada(s) por acción explícita. Selecciona las que formarán esta revisión.`;
   journalState.sourcesFingerprint = "";
   journalState.selectedSourceIds = [];
-  journalState.drafts = journalState.drafts.filter((draft) => draft.status === "approved");
+  supersedeUnapprovedDrafts();
   journalState.activeTab = "drafts";
   return true;
 }
@@ -60,9 +60,20 @@ export function acceptBankHandoff(snapshot) {
   journalState.handoffBankNotice = `${snapshot.sourceIds.length} movimiento(s) bancario(s) entregado(s) por acción explícita. Selecciona la evidencia que formará esta revisión.`;
   journalState.sourcesFingerprint = "";
   journalState.selectedSourceIds = [];
-  journalState.drafts = journalState.drafts.filter((draft) => draft.status === "approved");
+  supersedeUnapprovedDrafts();
   journalState.activeTab = "drafts";
   return true;
+}
+
+function supersedeUnapprovedDrafts() {
+  let superseded = 0;
+  for (const draft of journalState.drafts) {
+    if (draft.status !== "approved" && draft.status !== "rejected" && draft.status !== "superseded") {
+      draft.status = "superseded";
+      superseded += 1;
+    }
+  }
+  return superseded;
 }
 
 function syncSources({ analysis = null, bankRows = [], bankFileName = "" } = {}) {
@@ -75,8 +86,14 @@ function syncSources({ analysis = null, bankRows = [], bankFileName = "" } = {})
   journalState.bankFileName = bankFileName;
   journalState.selectedSourceIds = journalState.selectedSourceIds.filter((sourceId) => validIds.has(sourceId));
   journalState.creditNoteApplications = Object.fromEntries(Object.entries(journalState.creditNoteApplications).filter(([sourceId]) => validIds.has(sourceId)));
-  journalState.drafts = journalState.drafts.filter((draft) => draft.status === "approved");
-  if (journalState.drafts.length) journalState.notice = "Las fuentes cambiaron. Se conservaron los snapshots aprobados; genera nuevas propuestas para revisar el lote actual.";
+  const supersededCount = supersedeUnapprovedDrafts();
+  const approvedCount = journalState.drafts.filter((draft) => draft.status === "approved").length;
+  if (supersededCount || approvedCount) {
+    journalState.notice = "Las fuentes cambiaron. "
+      + (supersededCount ? `${supersededCount} borrador(es) sin aprobar quedó(aron) como sustituido(s). ` : "")
+      + (approvedCount ? "Se conservaron los snapshots aprobados. " : "")
+      + "Genera nuevas propuestas para revisar el lote actual.";
+  }
   journalState.assistant.abortController?.abort();
   journalState.assistant = { ...emptyState().assistant, requestId: journalState.assistant.requestId + 1 };
   if (!journalState.drafts.some((draft) => draft.draftId === journalState.activeDraftId)) journalState.activeDraftId = journalState.drafts[0]?.draftId || "";
@@ -142,10 +159,11 @@ function renderDraftDetail() {
   if (!draft) return `<div class="journal-detail-empty"><p>Selecciona un borrador para ver sus partidas y validaciones.</p></div>`;
   const validation = getValidation(draft);
   const effectiveStatus = ["approved", "rejected", "superseded"].includes(draft.status) ? draft.status : validation.status;
+  const isTerminal = draft.status === "approved" || draft.status === "superseded";
   const errors = validation.errors.length ? `<div class="journal-validation journal-validation--error" role="alert"><b>Bloqueos de aprobación</b><ul>${validation.errors.map((error) => `<li>${escapeHtml(error)}</li>`).join("")}</ul></div>` : "";
-  const warnings = validation.warnings.length ? `<div class="journal-validation journal-validation--warning"><b>Advertencias de revisión</b><ul>${validation.warnings.map((warning) => `<li>${escapeHtml(warning)}</li>`).join("")}</ul><label class="journal-acknowledge"><input type="checkbox" data-journal-ack ${draft.warningsAcknowledged ? "checked" : ""} ${draft.status === "approved" ? "disabled" : ""}/> Confirmo que revisé estas advertencias antes de aprobar.</label></div>` : "";
+  const warnings = validation.warnings.length ? `<div class="journal-validation journal-validation--warning"><b>Advertencias de revisión</b><ul>${validation.warnings.map((warning) => `<li>${escapeHtml(warning)}</li>`).join("")}</ul><label class="journal-acknowledge"><input type="checkbox" data-journal-ack ${draft.warningsAcknowledged ? "checked" : ""} ${isTerminal ? "disabled" : ""}/> Confirmo que revisé estas advertencias antes de aprobar.</label></div>` : "";
   const totals = validation.totalsByCurrency.length ? `<div class="journal-totals">${validation.totalsByCurrency.map((total) => `<div><span>Total cargos</span><b>${escapeHtml(formatMinor({ minor: total.debit, scale: 2 }, total.currency))}</b></div><div><span>Total abonos</span><b>${escapeHtml(formatMinor({ minor: total.credit, scale: 2 }, total.currency))}</b></div><div class="${total.difference === "0" ? "is-balanced" : "is-unbalanced"}"><span>Diferencia</span><b>${escapeHtml(formatMinor({ minor: total.difference, scale: 2 }, total.currency))}</b></div>`).join("")}</div>` : "";
-  return `<article class="journal-draft-detail" aria-labelledby="journal-detail-title"><div class="journal-detail-heading"><div><p class="eyebrow">03 · REVISIÓN HUMANA · REVISIÓN ${draft.revision}</p><h3 id="journal-detail-title">${escapeHtml(draft.sources?.map((source) => source.label).join(" + ") || "Borrador local")}</h3><p>Regla ${escapeHtml(draft.ruleId)} · ${escapeHtml(draft.businessRfc || "Empresa local")} · ${escapeHtml(draft.period || "Periodo pendiente")} · ${escapeHtml(draft.eventKind || "Plantilla manual")}</p></div><span class="journal-status ${statusClass(effectiveStatus)}">${statusLabel(effectiveStatus)}</span></div><div class="journal-evidence-strip">${(draft.sources || []).map((source) => `<span>${escapeHtml(source.label)} · ${escapeHtml(source.eventKind)}</span>`).join("")}</div><div class="journal-lines-wrap"><table class="journal-lines"><thead><tr><th>Cuenta</th><th>Concepto</th><th>Cargo</th><th>Abono</th></tr></thead><tbody>${draft.lines.map((line, index) => `<tr><td><select data-journal-line-account data-draft-id="${escapeHtml(draft.draftId)}" data-line-index="${index}" ${draft.status === "approved" ? "disabled" : ""}>${accountOptions(line.accountId)}</select></td><td>${escapeHtml(line.concept)}</td><td>${line.side === "debit" ? escapeHtml(line.amount ? formatMinor(line.amount, line.amount.currency) : "—") : "—"}</td><td>${line.side === "credit" ? escapeHtml(line.amount ? formatMinor(line.amount, line.amount.currency) : "—") : "—"}</td></tr>`).join("")}</tbody></table></div>${totals}${errors}${warnings}<div class="journal-detail-actions">${draft.status !== "approved" ? `<button type="button" class="button button-primary" data-journal-approve data-draft-id="${escapeHtml(draft.draftId)}" ${validation.canApprove ? "" : "disabled"}>${effectiveStatus === "ready" ? "Aprobar esta revisión" : "Resolver bloqueos para aprobar"}</button><button type="button" class="button button-quiet" data-journal-reject data-draft-id="${escapeHtml(draft.draftId)}">Rechazar borrador</button>` : `<span class="journal-approved-note">Aprobada localmente el ${escapeHtml(new Date(draft.approvedAt).toLocaleString("es-MX"))}. No se contabilizó.</span>`}</div><p class="journal-detail-disclaimer">La aprobación solo confirma este snapshot en esta pestaña. No crea un asiento, no actualiza saldos y no se envía a un ERP.</p></article>`;
+  return `<article class="journal-draft-detail" aria-labelledby="journal-detail-title"><div class="journal-detail-heading"><div><p class="eyebrow">03 · REVISIÓN HUMANA · REVISIÓN ${draft.revision}</p><h3 id="journal-detail-title">${escapeHtml(draft.sources?.map((source) => source.label).join(" + ") || "Borrador local")}</h3><p>Regla ${escapeHtml(draft.ruleId)} · ${escapeHtml(draft.businessRfc || "Empresa local")} · ${escapeHtml(draft.period || "Periodo pendiente")} · ${escapeHtml(draft.eventKind || "Plantilla manual")}</p></div><span class="journal-status ${statusClass(effectiveStatus)}">${statusLabel(effectiveStatus)}</span></div><div class="journal-evidence-strip">${(draft.sources || []).map((source) => `<span>${escapeHtml(source.label)} · ${escapeHtml(source.eventKind)}</span>`).join("")}</div><div class="journal-lines-wrap"><table class="journal-lines"><thead><tr><th>Cuenta</th><th>Concepto</th><th>Cargo</th><th>Abono</th></tr></thead><tbody>${draft.lines.map((line, index) => `<tr><td><select data-journal-line-account data-draft-id="${escapeHtml(draft.draftId)}" data-line-index="${index}" ${isTerminal ? "disabled" : ""}>${accountOptions(line.accountId)}</select></td><td>${escapeHtml(line.concept)}</td><td>${line.side === "debit" ? escapeHtml(line.amount ? formatMinor(line.amount, line.amount.currency) : "—") : "—"}</td><td>${line.side === "credit" ? escapeHtml(line.amount ? formatMinor(line.amount, line.amount.currency) : "—") : "—"}</td></tr>`).join("")}</tbody></table></div>${totals}${errors}${warnings}<div class="journal-detail-actions">${draft.status === "approved" ? `<span class="journal-approved-note">Aprobada localmente el ${escapeHtml(new Date(draft.approvedAt).toLocaleString("es-MX"))}. No se contabilizó.</span>` : draft.status === "superseded" ? `<span class="journal-superseded-note">Borrador sustituido al cambiar las fuentes. Genera una nueva propuesta a partir de las fuentes actuales.</span>` : `<button type="button" class="button button-primary" data-journal-approve data-draft-id="${escapeHtml(draft.draftId)}" ${validation.canApprove ? "" : "disabled"}>${effectiveStatus === "ready" ? "Aprobar esta revisión" : "Resolver bloqueos para aprobar"}</button><button type="button" class="button button-quiet" data-journal-reject data-draft-id="${escapeHtml(draft.draftId)}">Rechazar borrador</button>`}</div><p class="journal-detail-disclaimer">La aprobación solo confirma este snapshot en esta pestaña. No crea un asiento, no actualiza saldos y no se envía a un ERP.</p></article>`;
 }
 
 function renderDraftsTab() {
@@ -233,7 +251,7 @@ function renderAssistantPanel() {
 }
 
 export function renderJournalWorkspace({ analysis = null, bankRows = [], bankFileName = "" } = {}) {
-  syncSources({ analysis: journalState.handoffAnalysis || analysis, bankRows: journalState.handoffBankRows.length ? journalState.handoffBankRows : bankRows, bankFileName: journalState.handoffBankRows.length ? "Selección bancaria local" : bankFileName });
+  syncSources({ analysis: analysis || journalState.handoffAnalysis, bankRows: journalState.handoffBankRows.length ? journalState.handoffBankRows : bankRows, bankFileName: journalState.handoffBankRows.length ? "Selección bancaria local" : bankFileName });
   const sourceCount = journalState.sources.length;
   const draftCount = journalState.drafts.length;
   const hasSelection = journalState.selectedSourceIds.length > 0;
@@ -290,6 +308,7 @@ function generateDraft(onUpdate) {
     companySide: journalState.companySide,
     cashDirection: journalState.cashDirection,
     period: journalState.period,
+    manualTemplate: true,
   });
   journalState.drafts.push(draft);
   journalState.activeDraftId = draft.draftId;
@@ -330,7 +349,7 @@ async function downloadAuditReport(onUpdate) {
   }
 }
 
-export function bindJournalWorkspace(app, { getSources = () => ({}), onUpdate = () => {}, onAssistantSend = () => {}, onAssistantCancel = () => {}, cleanupScope = null } = {}) {
+export function bindJournalWorkspace(app, { onUpdate = () => {}, onAssistantSend = () => {}, onAssistantCancel = () => {}, cleanupScope = null } = {}) {
   const addListener = (type, handler) => cleanupScope?.addEventListener ? cleanupScope.addEventListener(app, type, handler) : app.addEventListener(type, handler);
   const clearAssistantContext = () => {
     const previousId = journalState.assistant.requestId;
