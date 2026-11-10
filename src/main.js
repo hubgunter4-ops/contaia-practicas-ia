@@ -28,7 +28,7 @@ import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMe
 import { createIslandRegistry } from "./app/island-registry.js";
 import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTable, skeletonTutorPanel } from "./skeleton.js";
 import { initNoraDemoCaptions, initNoraMascots, noraDemoCaptionHTML, noraMascotHTML, shouldAnimateMascot } from "./mascot/nora-mascot.js";
-import { initToolVideoIcons, toolAnimatedIconHTML } from "./landing/tool-icons.js";
+import { initToolImageIcons, initToolVideoIcons, toolAnimatedIconHTML } from "./landing/tool-icons.js";
 import { renderInterestForm } from "./landing/signup-form.js";
 import { initPublicReveal } from "./landing/reveal.js";
 import { CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
@@ -2282,6 +2282,7 @@ function render() {
   initNoraMascots(app);
   initNoraDemoCaptions(app);
   initToolVideoIcons(app);
+  initToolImageIcons(app);
   initPublicReveal(app);
   queueMicrotask(syncAuthCaptchaWidgets);
   void syncLearningIsland();

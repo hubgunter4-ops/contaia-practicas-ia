@@ -3085,6 +3085,15 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .tool-anim-video-fallback { display: none; width: 100%; height: 100%; }
 .tool-anim-video.has-error .tool-anim-video-el, .tool-anim-video.has-error .tool-anim-video-poster { display: none; }
 .tool-anim-video.has-error .tool-anim-video-fallback { display: block; }
+/* Bloque 17: iconos neón del usuario (imágenes fijas). Mismo patrón que
+   el vídeo de CFDI: la <img> no lleva src inicial y está oculta; antes
+   de cargar se ve el SVG original, que también es el fallback si la
+   imagen falla o con movimiento reducido (la imagen no se descarga). */
+.tool-anim-image { display: block; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; }
+.tool-anim-image-el { display: none; width: 100%; height: 100%; object-fit: cover; }
+.tool-anim-image.is-ready .tool-anim-image-el { display: block; }
+.tool-anim-image-fallback { display: block; width: 100%; height: 100%; }
+.tool-anim-image.is-ready .tool-anim-image-fallback { display: none; }
 .tool-anim-scan { animation: tool-scan 2.6s ease-in-out infinite; }
 .tool-anim-draw { stroke-dasharray: 22; stroke-dashoffset: 22; animation: tool-draw 2.6s ease-in-out infinite; }
 .tool-anim-spark { transform-box: fill-box; transform-origin: center; animation: tool-spark 2.2s ease-in-out infinite; }
