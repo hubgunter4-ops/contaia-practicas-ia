@@ -91,14 +91,19 @@ function renderToolConnectionSummary(tool, workspace = {}) {
 
 export function renderToolTechSheet(tool) {
   const steps = Array.isArray(tool.steps) ? tool.steps : [];
+  // Bloque 15: cada fila de la ficha técnica tiene su propio reveal
+  // (difuminado + salto suave), escalonado, para que la ficha no
+  // aparezca de golpe. La regla CSS solo vive bajo
+  // .public-landing--dark, así que en el panel in-app y en
+  // /descripcion/* (sistema claro) el marcado no tiene efecto visual.
   return `<div class="tools-card-tech" data-testid="tool-tech-${escapeHtml(tool.id)}">
-    <p class="tools-card-tech-title">Ficha técnica</p>
+    <p class="tools-card-tech-title" data-reveal>Ficha técnica</p>
     <dl class="tools-card-tech-list">
-      <div><dt>Fundamento</dt><dd>${escapeHtml(tool.legalBasis)}</dd></div>
-      <div><dt>Qué necesitas</dt><dd>${escapeHtml(tool.needs)}</dd></div>
-      <div><dt>Pasos</dt><dd><ol>${steps.map((step, index) => `<li><span>${index + 1}.</span> ${escapeHtml(step)}</li>`).join("")}</ol></dd></div>
-      <div><dt>Qué verifica</dt><dd>${escapeHtml(tool.verifies)}</dd></div>
-      <div><dt>Qué NO hace</dt><dd>${escapeHtml(tool.notDoes)}</dd></div>
+      <div data-reveal data-reveal-delay="60"><dt>Fundamento</dt><dd>${escapeHtml(tool.legalBasis)}</dd></div>
+      <div data-reveal data-reveal-delay="120"><dt>Qué necesitas</dt><dd>${escapeHtml(tool.needs)}</dd></div>
+      <div data-reveal data-reveal-delay="180"><dt>Pasos</dt><dd><ol>${steps.map((step, index) => `<li><span>${index + 1}.</span> ${escapeHtml(step)}</li>`).join("")}</ol></dd></div>
+      <div data-reveal data-reveal-delay="240"><dt>Qué verifica</dt><dd>${escapeHtml(tool.verifies)}</dd></div>
+      <div data-reveal data-reveal-delay="300"><dt>Qué NO hace</dt><dd>${escapeHtml(tool.notDoes)}</dd></div>
     </dl>
   </div>`;
 }

@@ -17,8 +17,9 @@ const reveal = readFileSync(`${root}/src/landing/reveal.js`, "utf8");
 
 test("Bloque 14: el reveal difumina (opacidad + blur) al aparecer", () => {
   // Estado oculto: transparente, desplazado y desenfocado; la
-  // transición disipa el blur junto con la opacidad.
-  assert.match(styles, /\.js-reveal \.public-landing--dark \[data-reveal\] \{[^}]*opacity: 0;[^}]*transform: translateY\(24px\);[^}]*filter: blur\(10px\);[^}]*transition:[^;]*filter \.8s ease;[^}]*\}/);
+  // transición disipa el blur junto con la opacidad. Bloque 15: la
+  // transición de transform lleva un salto suave (overshoot leve).
+  assert.match(styles, /\.js-reveal \.public-landing--dark \[data-reveal\] \{[^}]*opacity: 0;[^}]*transform: translateY\(24px\) scale\(\.985\);[^}]*filter: blur\(10px\);[^}]*transition:[^;]*transform \.8s cubic-bezier\(\.34, 1\.56, \.64, 1\)[^;]*filter \.8s ease;[^}]*\}/);
   // Estado visible: nítido.
   assert.match(styles, /\.js-reveal \.public-landing--dark \[data-reveal\]\.is-visible \{[^}]*opacity: 1;[^}]*transform: none;[^}]*filter: blur\(0\);[^}]*\}/);
   // Sin JavaScript nada queda oculto: la regla solo vive bajo .js-reveal.
@@ -63,10 +64,16 @@ test("Bloque 14: data-reveal-delay escalona la aparición y se recorta a 0–400
 });
 
 test("Bloque 14: la ficha y las acciones de cada paso se difuminan por separado al hacer scroll", () => {
-  // Cabecera del paso, ficha técnica y acciones llevan su propio reveal;
-  // la ficha y las acciones, escalonadas para que texto y opciones no
-  // aparezcan todos a la vez.
-  assert.match(main, /<div class="public-flow-step-head" data-reveal>/);
+  // Bloque 15: la cabecera del paso ya no es un solo reveal — cada
+  // elemento (icono, epígrafe, título, insignias, descripción y
+  // detalle) lleva su propio reveal escalonado; la ficha y las
+  // acciones, también, para que texto y opciones no aparezcan todos
+  // a la vez.
+  assert.match(main, /<span class="public-flow-icon" aria-hidden="true" data-reveal>/);
+  assert.match(main, /<p class="public-flow-eyebrow" data-reveal data-reveal-delay="60">/);
+  assert.match(main, /<h3 id="public-flow-title-.*?" data-reveal data-reveal-delay="120">/);
+  assert.match(main, /<p class="public-flow-copy" data-reveal data-reveal-delay="200">/);
+  assert.match(main, /<small class="public-flow-detail" data-reveal data-reveal-delay="240">/);
   assert.match(main, /<div data-reveal data-reveal-delay="120">\$\{renderToolTechSheet\(tool\)\}<\/div>/);
   assert.match(main, /<div class="public-flow-actions" data-reveal data-reveal-delay="200">/);
   // La cadena "Siguiente herramienta" y la ficha del catálogo siguen intactas.

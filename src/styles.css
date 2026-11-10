@@ -3063,8 +3063,11 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 /* Reveal al hacer scroll: solo activo cuando JS añadió .js-reveal
    (sin JS, la landing se ve completa). Bloque 14: el fundido es un
    difuminado real — opacidad, desplazamiento y desenfoque que se
-   disipan juntos al entrar en el viewport. */
-.js-reveal .public-landing--dark [data-reveal] { opacity: 0; transform: translateY(24px); filter: blur(10px); transition: opacity .8s ease, transform .8s cubic-bezier(.2, .72, .25, 1), filter .8s ease; }
+   disipan juntos al entrar en el viewport. Bloque 15: al asentarse hay
+   un salto suave — la transición de transform usa una curva con
+   overshoot leve (cubic-bezier con y2 > 1), sutil y premium, no un
+   rebote exagerado; opacidad y blur se disipan con ease normal. */
+.js-reveal .public-landing--dark [data-reveal] { opacity: 0; transform: translateY(24px) scale(.985); filter: blur(10px); transition: opacity .8s ease, transform .8s cubic-bezier(.34, 1.56, .64, 1), filter .8s ease; }
 .js-reveal .public-landing--dark [data-reveal].is-visible { opacity: 1; transform: none; filter: blur(0); }
 
 /* Iconos animados de herramientas ("videoframes", Bloque 8). */

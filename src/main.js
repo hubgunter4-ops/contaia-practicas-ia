@@ -1730,13 +1730,13 @@ function renderPublicToolFlow() {
       ? `<a class="public-flow-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
       : `<p class="public-flow-end">Es el último paso del flujo: Nómina y Monitor fiscal siguen en preparación.</p>`;
     return `<section class="public-flow-section" data-reveal data-testid="public-flow-${escapeHtml(tool.id)}" aria-labelledby="public-flow-title-${escapeHtml(tool.id)}">
-      <div class="public-flow-step-head" data-reveal>
-        <span class="public-flow-icon" aria-hidden="true">${toolAnimatedIconHTML(tool.id)}</span>
-        <p class="public-flow-eyebrow">${escapeHtml(tool.eyebrow)}</p>
-        <h3 id="public-flow-title-${escapeHtml(tool.id)}">${escapeHtml(tool.title)}</h3>
-        <p><span class="tools-card-step">Paso ${escapeHtml(tool.flowStep)} de 7</span> <span class="tools-card-status ${availability.className}">${escapeHtml(availability.label)}</span></p>
-        <p class="public-flow-copy">${escapeHtml(tool.description)}</p>
-        <small class="public-flow-detail">${escapeHtml(tool.detail)}</small>
+      <div class="public-flow-step-head">
+        <span class="public-flow-icon" aria-hidden="true" data-reveal>${toolAnimatedIconHTML(tool.id)}</span>
+        <p class="public-flow-eyebrow" data-reveal data-reveal-delay="60">${escapeHtml(tool.eyebrow)}</p>
+        <h3 id="public-flow-title-${escapeHtml(tool.id)}" data-reveal data-reveal-delay="120">${escapeHtml(tool.title)}</h3>
+        <p data-reveal data-reveal-delay="160"><span class="tools-card-step">Paso ${escapeHtml(tool.flowStep)} de 7</span> <span class="tools-card-status ${availability.className}">${escapeHtml(availability.label)}</span></p>
+        <p class="public-flow-copy" data-reveal data-reveal-delay="200">${escapeHtml(tool.description)}</p>
+        <small class="public-flow-detail" data-reveal data-reveal-delay="240">${escapeHtml(tool.detail)}</small>
       </div>
       <div data-reveal data-reveal-delay="120">${renderToolTechSheet(tool)}</div>
       <div class="public-flow-actions" data-reveal data-reveal-delay="200">
@@ -1746,9 +1746,9 @@ function renderPublicToolFlow() {
     </section>`;
   }).join("");
   return `<section class="public-flow" aria-labelledby="public-flow-title" data-reveal>
-    <p class="public-lead-eyebrow">RECORRIDO RECOMENDADO</p>
-    <h2 id="public-flow-title">Siete pasos, en orden</h2>
-    <p class="public-flow-copy">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo. Nómina y Monitor fiscal quedan al final porque aún no existen como módulo.</p>
+    <p class="public-lead-eyebrow" data-reveal>RECORRIDO RECOMENDADO</p>
+    <h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, en orden</h2>
+    <p class="public-flow-copy" data-reveal data-reveal-delay="160">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo. Nómina y Monitor fiscal quedan al final porque aún no existen como módulo.</p>
     <div class="public-flow-steps">${sections}</div>
   </section>`;
 }
@@ -1796,29 +1796,29 @@ function renderPublicLanding() {
     </header>
     <main id="contenido" class="public-main" tabindex="-1">
       <section class="public-hero" aria-labelledby="public-title" data-reveal>
-        <p class="public-kicker"><i aria-hidden="true"></i> CONTAIA · APRENDIZAJE Y HERRAMIENTAS FISCALES</p>
-        <div class="hero-title-neon" data-testid="hero-title-neon"><h1 id="public-title"><span class="hero-title-word">Dos maneras</span> de avanzar con <span class="hero-title-word hero-title-word--late">ContaIA</span>.</h1></div>
-        <p class="public-lede">Aprende con una ruta guiada o entra a herramientas para trabajar con CFDI. Cada producto tiene un propósito claro; Nora acompaña la experiencia donde necesites orientación.</p>
-        <div class="public-hero-actions">
+        <p class="public-kicker" data-reveal><i aria-hidden="true"></i> CONTAIA · APRENDIZAJE Y HERRAMIENTAS FISCALES</p>
+        <div class="hero-title-neon" data-testid="hero-title-neon" data-reveal data-reveal-delay="80"><h1 id="public-title"><span class="hero-title-word">Dos maneras</span> de avanzar con <span class="hero-title-word hero-title-word--late">ContaIA</span>.</h1></div>
+        <p class="public-lede" data-reveal data-reveal-delay="160">Aprende con una ruta guiada o entra a herramientas para trabajar con CFDI. Cada producto tiene un propósito claro; Nora acompaña la experiencia donde necesites orientación.</p>
+        <div class="public-hero-actions" data-reveal data-reveal-delay="240">
           <a class="public-primary-cta" href="#productos">Conoce los productos <span aria-hidden="true">↓</span></a>
           <a class="public-secondary-cta" href="#demo-cfdi">Probar el analizador <span aria-hidden="true">→</span></a>
         </div>
         <button type="button" class="hero-title-neon-toggle" data-action="hero-title-neon-toggle" aria-pressed="false" aria-label="Pausar la animación neón del título">Pausar animación ❚❚</button>
-        <div class="public-hero-art">${noraMascotHTML({ state: "idle" })}${noraDemoCaptionHTML({ variant: "hero", context: "landing", reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false })}</div>
+        <div class="public-hero-art" data-reveal data-reveal-delay="200">${noraMascotHTML({ state: "idle" })}${noraDemoCaptionHTML({ variant: "hero", context: "landing", reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false })}</div>
       </section>
       <section class="public-signup-card" id="crear-cuenta" aria-labelledby="public-signup-title" data-reveal>
-        <div class="public-signup-copy"><p class="public-lead-eyebrow">EMPIEZA GRATIS</p><h2 id="public-signup-title">Crea tu cuenta gratis</h2><p>Déjanos tu correo y elige por dónde empezar. Te llevamos al registro con esa ruta seleccionada.</p></div>
-        ${renderInterestForm()}
+        <div class="public-signup-copy" data-reveal><p class="public-lead-eyebrow">EMPIEZA GRATIS</p><h2 id="public-signup-title">Crea tu cuenta gratis</h2><p>Déjanos tu correo y elige por dónde empezar. Te llevamos al registro con esa ruta seleccionada.</p></div>
+        <div data-reveal data-reveal-delay="120">${renderInterestForm()}</div>
       </section>
       <section id="productos" class="public-card-grid public-product-grid" aria-label="Los dos productos de ContaIA" data-reveal>
-        <article id="herramientas" class="public-card public-card-cfdi public-product-card">
+        <article id="herramientas" class="public-card public-card-cfdi public-product-card" data-reveal>
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
           <p class="public-card-copy">Analiza CFDI XML y ZIP en tu navegador, revisa relaciones de pagos y consulta hallazgos para decidir qué verificar.</p>
           <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están disponibles después del análisis; Contabilidad requiere conexión y Nómina y Monitor fiscal siguen en preparación. Pólizas, Conciliación, Libro diario y DIOT son revisión local.</p>
           <a class="public-card-cta" href="/descripcion/cfdi">Explorar ContaIA Herramientas <span aria-hidden="true">→</span></a>
         </article>
-        <article id="aprende" class="public-card public-card-course public-product-card">
+        <article id="aprende" class="public-card public-card-course public-product-card" data-reveal data-reveal-delay="120">
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("book")}</span><span class="public-card-label">PRODUCTO 02 · FORMACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Aprende</h2>
           <p class="public-card-copy">Desarrolla criterio con diez módulos semanales, práctica guiada con casos ficticios y una ruta de 40 horas acompañada por Nora.</p>
@@ -1827,42 +1827,42 @@ function renderPublicLanding() {
         </article>
       </section>
       <section id="demo-cfdi" class="public-demo" aria-labelledby="public-demo-title" data-reveal>
-        <p class="public-lead-eyebrow">PRUÉBALO SIN REGISTRO</p>
-        <h2 id="public-demo-title">El analizador, en vivo</h2>
-        <p class="public-demo-copy">Un CFDI 4.0 ficticio, analizado aquí mismo con el mismo analizador de Herramientas. Nada se envía al servidor.</p>
-        <button class="public-primary-cta" type="button" data-action="cfdi-demo-run">Analizar ejemplo ficticio <span aria-hidden="true">→</span></button>
-        <div data-cfdi-demo-result aria-live="polite"><p class="public-demo-empty">Pulsa el botón para ver el resultado real del análisis.</p></div>
-        <p class="public-demo-cta"><a href="/descripcion/cfdi">Abrir el analizador con tus archivos <span aria-hidden="true">→</span></a></p>
+        <p class="public-lead-eyebrow" data-reveal>PRUÉBALO SIN REGISTRO</p>
+        <h2 id="public-demo-title" data-reveal data-reveal-delay="80">El analizador, en vivo</h2>
+        <p class="public-demo-copy" data-reveal data-reveal-delay="160">Un CFDI 4.0 ficticio, analizado aquí mismo con el mismo analizador de Herramientas. Nada se envía al servidor.</p>
+        <button class="public-primary-cta" type="button" data-action="cfdi-demo-run" data-reveal data-reveal-delay="240">Analizar ejemplo ficticio <span aria-hidden="true">→</span></button>
+        <div data-cfdi-demo-result aria-live="polite" data-reveal data-reveal-delay="280"><p class="public-demo-empty">Pulsa el botón para ver el resultado real del análisis.</p></div>
+        <p class="public-demo-cta" data-reveal data-reveal-delay="320"><a href="/descripcion/cfdi">Abrir el analizador con tus archivos <span aria-hidden="true">→</span></a></p>
       </section>
       ${renderPublicToolFlow()}
       <section class="public-trust" aria-labelledby="public-trust-title" data-reveal>
-        <p class="public-lead-eyebrow">CONFIANZA FISCAL</p>
-        <h2 id="public-trust-title">Lo que hace, y lo que no hace</h2>
-        <p class="public-trust-count">${renderPublicToolCounts()}</p>
+        <p class="public-lead-eyebrow" data-reveal>CONFIANZA FISCAL</p>
+        <h2 id="public-trust-title" data-reveal data-reveal-delay="80">Lo que hace, y lo que no hace</h2>
+        <p class="public-trust-count" data-reveal data-reveal-delay="160">${renderPublicToolCounts()}</p>
         <div class="public-trust-grid">
-          <div><h3>Qué hace ContaIA</h3><ul>${trustDoes}</ul></div>
-          <div><h3>Qué NO hace</h3><ul>${trustNot}</ul></div>
+          <div data-reveal data-reveal-delay="200"><h3>Qué hace ContaIA</h3><ul>${trustDoes}</ul></div>
+          <div data-reveal data-reveal-delay="280"><h3>Qué NO hace</h3><ul>${trustNot}</ul></div>
         </div>
       </section>
-      <p class="public-product-support" id="nora">Nora acompaña el aprendizaje y también puede responder preguntas abiertas. <a href="/descripcion/asistente">Conoce el Asistente abierto <span aria-hidden="true">↗</span></a></p>
-      <p class="public-privacy-note">Aprende y prueba con responsabilidad. Usa ejemplos ficticios y revisa los resultados antes de aplicarlos a tu trabajo.</p>
-      <aside class="public-disclaimer" role="note" aria-label="Aviso importante"><strong>ContaIA es un proyecto educativo.</strong> Su contenido, cálculos y respuestas de Nora <strong>no son asesoría fiscal, contable ni legal</strong>: son orientación para practicar con casos ficticios. Verifica siempre en las fuentes oficiales, como el SAT, antes de aplicar algo a una situación real. <a href="/terminos">Lee los Términos de uso</a></aside>
+      <p class="public-product-support" id="nora" data-reveal>Nora acompaña el aprendizaje y también puede responder preguntas abiertas. <a href="/descripcion/asistente">Conoce el Asistente abierto <span aria-hidden="true">↗</span></a></p>
+      <p class="public-privacy-note" data-reveal>Aprende y prueba con responsabilidad. Usa ejemplos ficticios y revisa los resultados antes de aplicarlos a tu trabajo.</p>
+      <aside class="public-disclaimer" role="note" aria-label="Aviso importante" data-reveal><strong>ContaIA es un proyecto educativo.</strong> Su contenido, cálculos y respuestas de Nora <strong>no son asesoría fiscal, contable ni legal</strong>: son orientación para practicar con casos ficticios. Verifica siempre en las fuentes oficiales, como el SAT, antes de aplicar algo a una situación real. <a href="/terminos">Lee los Términos de uso</a></aside>
       <section class="public-lead-reminder" aria-label="Crear una cuenta" data-reveal>
-        <p><b>¿Ya sabes por dónde empezar?</b> Crea tu cuenta gratis y elige tu ruta.</p>
-        <a class="public-primary-cta" href="#crear-cuenta">Crear tu cuenta gratis <span aria-hidden="true">→</span></a>
+        <p data-reveal><b>¿Ya sabes por dónde empezar?</b> Crea tu cuenta gratis y elige tu ruta.</p>
+        <a class="public-primary-cta" href="#crear-cuenta" data-reveal data-reveal-delay="120">Crear tu cuenta gratis <span aria-hidden="true">→</span></a>
       </section>
       <section class="public-faq" aria-labelledby="public-faq-title" data-reveal>
-        <div class="public-faq-heading"><p class="public-lead-eyebrow">CONOCE CONTAIA</p><h2 id="public-faq-title">Preguntas frecuentes</h2><p>Qué puedes hacer y cómo empezar.</p></div>
+        <div class="public-faq-heading" data-reveal><p class="public-lead-eyebrow">CONOCE CONTAIA</p><h2 id="public-faq-title">Preguntas frecuentes</h2><p>Qué puedes hacer y cómo empezar.</p></div>
         <div class="public-faq-list">
-          <details class="public-faq-item"><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. No es una validación ante el SAT ni un dictamen profesional.</p></div></details>
-          <details class="public-faq-item"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
-          <details class="public-faq-item"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
-          <details class="public-faq-item"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI está disponible para análisis local. Contabilidad requiere una conexión; Pólizas, Conciliación, Libro diario y DIOT son revisión local; Nómina y Monitor fiscal están en preparación. El Centro de herramientas indica la disponibilidad funcional y el estado de conexión por separado.</p></div></details>
-          <details class="public-faq-item"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente abierto para preguntas fuera de una clase. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
+          <details class="public-faq-item" data-reveal><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. No es una validación ante el SAT ni un dictamen profesional.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="80"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="160"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI está disponible para análisis local. Contabilidad requiere una conexión; Pólizas, Conciliación, Libro diario y DIOT son revisión local; Nómina y Monitor fiscal están en preparación. El Centro de herramientas indica la disponibilidad funcional y el estado de conexión por separado.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="320"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente abierto para preguntas fuera de una clase. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
         </div>
       </section>
     </main>
-    <footer class="public-footer"><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/ayuda">Ayuda</a><a href="/registro">Crear una cuenta</a></footer>
+    <footer class="public-footer" data-reveal><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/ayuda">Ayuda</a><a href="/registro">Crear una cuenta</a></footer>
     ${renderCookieBanner()}
     ${renderAuthPanel()}
   </div>`;
