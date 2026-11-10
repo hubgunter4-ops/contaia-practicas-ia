@@ -1,14 +1,26 @@
-// ContaIA · Mascota de Nora (Bloque 7).
+// ContaIA · Mascota de Nora (Bloques 7 y 19).
 // Nora rediseñada (paleta Confianza fiscal: marfil, jade y petróleo) como
-// imagen fija y como bucle de vídeo de 3 s sin audio.
-// - Estados animados: idle y thinking (mismo bucle + el texto de estado que
-//   ya muestra el panel, p. ej. "Nora está pensando…").
-// - explaining y celebrating usan solo la imagen fija: el vídeo solo existe
-//   para el bucle en reposo.
+// imagen fija y como clip de vídeo de 3 s sin audio.
+// - Bloque 19: Nora está quieta por defecto. El vídeo ya NO es un bucle:
+//   se reproduce UNA vez por reacción y vuelve a la imagen fija. El estilo
+//   es el del vídeo de referencia del usuario (robotito blanco con detalles
+//   teal, cara de pantalla y antena, que saluda con la mano una sola vez y
+//   luego se queda quieto, con un cambio sutil de expresión): gestos
+//   cortos, amables y únicos, después quietud total.
+// - Estados con vídeo (una sola reproducción): thinking, explaining,
+//   celebrating y greeting. idle, listening, attention y review usan solo
+//   la imagen fija, con un gesto CSS breve de una sola vez (escucha:
+//   inclinación; atención: empujoncito; revisar: negación con la cabeza).
+//   El vídeo de referencia NO se usa como asset: sigue siendo el clip de
+//   3 s existente y/o micro-animaciones CSS.
 // - El vídeo nunca se descarga antes de tiempo: se carga solo cuando la
-//   mascota entra en el viewport (IntersectionObserver) y nunca si el
-//   usuario prefiere movimiento reducido (entonces solo la imagen fija).
+//   mascota entra en el viewport y su estado es un estado de vídeo, o
+//   cuando el usuario toca a Nora (saludo). Nunca si el usuario prefiere
+//   movimiento reducido (entonces solo la imagen fija).
 // - Si el vídeo falla, queda la imagen fija como fallback.
+// - Tocar a Nora dispara el evento "contaia:nora-greet" (lo escucha la
+//   app en src/main.js, que pone el estado "greeting" y programa el
+//   regreso a reposo). La mascota no toca el estado de la app directamente.
 // El módulo es puro en la importación (sin acceso al DOM al cargar) para
 // poder probarlo en Node.
 
@@ -25,28 +37,30 @@ export const NORA_MASCOT_ALT = "Nora, tutora de ContaIA";
 // de public/brand/nora-redesign.webp): 852 × 1396.
 export const NORA_MASCOT_POSTER_WIDTH = 852;
 export const NORA_MASCOT_POSTER_HEIGHT = 1396;
-// Estados que usan el bucle de vídeo. El resto usa solo la imagen fija.
-export const NORA_MASCOT_ANIMATED_STATES = Object.freeze(["idle", "thinking"]);
-const NORA_MASCOT_KNOWN_STATES = Object.freeze(["idle", "thinking", "explaining", "celebrating"]);
+// Estados cuyo vídeo se reproduce una sola vez (Bloque 19). El resto usa
+// solo la imagen fija, con un gesto CSS breve cuando lo tiene.
+export const NORA_MASCOT_ANIMATED_STATES = Object.freeze(["thinking", "explaining", "celebrating", "greeting"]);
+const NORA_MASCOT_KNOWN_STATES = Object.freeze(["idle", "thinking", "explaining", "celebrating", "listening", "greeting", "attention", "review"]);
 
 export function shouldAnimateMascot(state, { reducedMotion = false } = {}) {
   return !reducedMotion && NORA_MASCOT_ANIMATED_STATES.includes(state);
 }
 
 // Renderiza la mascota. El <video> no lleva src inicial: lo pone
-// initNoraMascots() cuando entra en viewport. La <img> es el póster y el
-// fallback (si el vídeo no carga o no hay movimiento, solo se ve ella).
+// initNoraMascots() cuando entra en viewport (solo en estados de vídeo)
+// o playMascotVideoOnce() cuando el usuario toca a Nora. No lleva `loop`:
+// se reproduce una vez y vuelve a la imagen fija. La <img> es el póster y
+// el fallback (si el vídeo no carga o no hay movimiento, solo se ve ella).
+// La clase `nora-mascot--<estado>` dispara el gesto CSS breve del estado.
 export function noraMascotHTML({ state = "idle", label = NORA_MASCOT_ALT, hidden = false } = {}) {
   const safeState = NORA_MASCOT_KNOWN_STATES.includes(state) ? state : "idle";
-  const video = NORA_MASCOT_ANIMATED_STATES.includes(safeState)
-    ? `<video class="nora-mascot-video" data-nora-mascot-video data-src="${NORA_MASCOT_VIDEO_URL}" poster="${NORA_MASCOT_POSTER_URL}" autoplay muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>`
-    : "";
-  return `<span class="nora-mascot" data-nora-mascot data-mascot-state="${safeState}" data-testid="nora-mascot"${hidden ? " hidden" : ""}>${video}<img class="nora-mascot-poster" src="${NORA_MASCOT_POSTER_URL}" alt="${escapeHtml(label)}" width="${NORA_MASCOT_POSTER_WIDTH}" height="${NORA_MASCOT_POSTER_HEIGHT}" loading="lazy" decoding="async" data-nora-mascot-poster/></span>`;
+  return `<span class="nora-mascot nora-mascot--${safeState}" data-nora-mascot data-mascot-state="${safeState}" data-testid="nora-mascot"${hidden ? " hidden" : ""}><video class="nora-mascot-video" data-nora-mascot-video data-src="${NORA_MASCOT_VIDEO_URL}" poster="${NORA_MASCOT_POSTER_URL}" autoplay muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video><img class="nora-mascot-poster" src="${NORA_MASCOT_POSTER_URL}" alt="${escapeHtml(label)}" width="${NORA_MASCOT_POSTER_WIDTH}" height="${NORA_MASCOT_POSTER_HEIGHT}" loading="lazy" decoding="async" data-nora-mascot-poster/></span>`;
 }
 
 // Micro vídeo demostrativo (Bloque 11): la mascota ya no es solo un
-// avatar — el bucle de 3 s va acompañado de una descripción rotativa de
-// lo que se puede hacer con Nora. El texto es HTML real (no va quemado
+// avatar — el clip de 3 s (Bloque 19: una sola reproducción por reacción,
+// nunca en bucle) va acompañado de una descripción rotativa de lo que se
+// puede hacer con Nora. El texto es HTML real (no va quemado
 // en el vídeo) y cada capacidad enlaza a su herramienta o sección.
 // - `href` es el destino en la landing pública; `appHref`, el hash de la
 //   app interna. Ambas rutas existen de verdad (ver tests/nora-demo.test.js).
@@ -218,17 +232,56 @@ function prefersReducedMotion(matchMediaImpl = globalThis.matchMedia) {
 
 function loadMascotVideo(mascot) {
   const video = mascot.querySelector?.("[data-nora-mascot-video]");
-  if (!video || video.dataset?.mascotLoaded) return;
+  if (!video || video.dataset?.mascotLoaded) return false;
   const source = video.dataset?.src;
-  if (!source) return;
+  if (!source) return false;
   video.dataset.mascotLoaded = "true";
   video.src = source;
+  return true;
+}
+
+// Reproduce el clip una sola vez en la mascota indicada (saludo al tocar
+// a Nora o vídeo de un estado de vídeo en clases). No hace nada con
+// movimiento reducido o sin vídeo. Si el vídeo ya se había cargado,
+// vuelve a reproducirlo desde el principio.
+export function playMascotVideoOnce(mascot, { matchMedia: matchMediaImpl } = {}) {
+  if (!mascot || prefersReducedMotion(matchMediaImpl)) return false;
+  const video = mascot.querySelector?.("[data-nora-mascot-video]");
+  if (!video) return false;
+  loadMascotVideo(mascot);
+  video.hidden = false;
+  mascot.classList?.remove?.("is-done");
+  try { video.currentTime = 0; } catch { /* Sin control de tiempo. */ }
   const play = video.play?.();
   if (play && typeof play.catch === "function") play.catch(() => {});
+  return true;
+}
+
+// Sincroniza el vídeo con el estado actual de la mascota (lee
+// data-mascot-state). Reproduce una sola vez por estado: si el vídeo ya
+// sonó para este estado, no se repite; al salir de un estado de vídeo se
+// olvida, para que un regreso posterior vuelva a sonar una vez.
+export function syncMascotVideo(mascot, { matchMedia: matchMediaImpl } = {}) {
+  if (!mascot) return false;
+  const state = mascot.dataset?.mascotState || "idle";
+  const reducedMotion = prefersReducedMotion(matchMediaImpl);
+  if (reducedMotion || !shouldAnimateMascot(state, { reducedMotion })) {
+    if (mascot.dataset) delete mascot.dataset.mascotVideoPlayedFor;
+    return false;
+  }
+  if (mascot.dataset?.mascotVideoPlayedFor === state) return false;
+  if (mascot.dataset) mascot.dataset.mascotVideoPlayedFor = state;
+  return playMascotVideoOnce(mascot, { matchMedia: matchMediaImpl });
 }
 
 // Conecta las mascotas ya renderizadas en `root` (Document o Element).
 // Idempotente: cada mascota se inicializa una sola vez.
+// - En reposo no se descarga el vídeo: solo la imagen fija.
+// - En un estado de vídeo, el vídeo se carga al entrar en viewport y se
+//   reproduce una vez; al terminar vuelve a la imagen fija (is-done).
+// - Tocar a Nora en reposo dispara "contaia:nora-greet" para que la app
+//   ponga el saludo (una sola vez) y vuelva a reposo. Con movimiento
+//   reducido el toque no hace nada.
 export function initNoraMascots(root = globalThis.document, { matchMedia: matchMediaImpl, IntersectionObserver: ObserverImpl } = {}) {
   if (!root || typeof root.querySelectorAll !== "function") return;
   const reducedMotion = prefersReducedMotion(matchMediaImpl);
@@ -236,26 +289,40 @@ export function initNoraMascots(root = globalThis.document, { matchMedia: matchM
   for (const mascot of mascots) {
     mascot.dataset.noraMascotInit = "true";
     const video = mascot.querySelector?.("[data-nora-mascot-video]");
+    if (video) {
+      video.addEventListener?.("loadeddata", () => mascot.classList?.add("is-ready"));
+      video.addEventListener?.("error", () => mascot.classList?.add("has-error"));
+      video.addEventListener?.("ended", () => {
+        mascot.classList?.add("is-done");
+        mascot.classList?.remove?.("is-ready");
+      });
+    }
+    mascot.addEventListener?.("click", () => {
+      if (prefersReducedMotion(matchMediaImpl)) return;
+      if (mascot.dataset?.mascotState !== "idle") return;
+      try {
+        globalThis.document?.dispatchEvent?.(new CustomEvent("contaia:nora-greet"));
+      } catch { /* Sin documento: no hay saludo. */ }
+    });
     if (!video) continue;
-    video.addEventListener?.("loadeddata", () => mascot.classList?.add("is-ready"));
-    video.addEventListener?.("error", () => mascot.classList?.add("has-error"));
     if (reducedMotion) {
       // Sin movimiento: solo la imagen fija, el vídeo no se descarga.
       mascot.classList?.add("is-still");
       continue;
     }
+    if (!shouldAnimateMascot(mascot.dataset?.mascotState || "idle", { reducedMotion })) continue;
     const Observer = ObserverImpl ?? globalThis.IntersectionObserver;
     if (typeof Observer === "function") {
       const observer = new Observer((entries, instance) => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
-          loadMascotVideo(mascot);
+          syncMascotVideo(mascot, { matchMedia: matchMediaImpl });
           instance.unobserve?.(entry.target);
         }
       }, { rootMargin: "200px" });
       observer.observe(mascot);
     } else {
-      loadMascotVideo(mascot);
+      syncMascotVideo(mascot, { matchMedia: matchMediaImpl });
     }
   }
 }
