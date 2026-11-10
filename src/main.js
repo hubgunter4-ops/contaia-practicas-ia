@@ -401,6 +401,7 @@ async function syncDiotIsland() {
     registry: diotIslandRegistry,
     initialSessionEpoch: 0,
     capabilitiesFor: () => ({
+      getAnalysis: () => cfdiState.analysis,
       onAssistantSend: (message) => { void sendDiotAssistantMessage(message); },
       onAssistantCancel: cancelDiotAssistant,
       consumeCfdiHandoff: () => {

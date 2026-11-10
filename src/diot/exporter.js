@@ -50,12 +50,16 @@ export function buildDiotReviewCsv({ records = [], context = {}, schema, generat
 }
 
 export function buildDiotReviewJson({ records = [], context = {}, schema, validation, generatedAt = new Date().toISOString() } = {}) {
+  // Mismo filtro que el CSV: las filas excluidas no se exportan en ningún
+  // formato; solo queda su conteo para trazabilidad.
+  const included = records.filter((record) => !record.excluded);
   return JSON.stringify({
     kind: "contaia-diot-review-v1",
     generatedAt,
     schema: { schemaVersion: schema.schemaVersion, officialCompatible: false, sourceUrl: schema.sourceUrl },
     context: { period: context.period, taxpayerType: context.taxpayerType, companyRole: context.companyRole, currency: context.currency },
-    rows: records.map((record) => ({
+    excludedCount: records.length - included.length,
+    rows: included.map((record) => ({
       sourceId: record.sourceId,
       excluded: Boolean(record.excluded),
       exclusionReason: record.exclusionReason || "",

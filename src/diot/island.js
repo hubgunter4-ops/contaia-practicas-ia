@@ -26,9 +26,10 @@ export async function mountIsland({ host, islandId = "diot", session = {}, signa
 
   const onAssistantSend = typeof capabilities.onAssistantSend === "function" ? capabilities.onAssistantSend : () => {};
   const onAssistantCancel = typeof capabilities.onAssistantCancel === "function" ? capabilities.onAssistantCancel : () => {};
+  const getAnalysis = typeof capabilities.getAnalysis === "function" ? capabilities.getAnalysis : () => null;
   const render = () => {
     if (destroyed || localAbort.signal.aborted) return;
-    host.innerHTML = renderDiotWorkspace();
+    host.innerHTML = renderDiotWorkspace({ analysis: getAnalysis() });
   };
 
   try {

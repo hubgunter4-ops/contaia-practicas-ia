@@ -59,7 +59,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({
     id: "diot", icon: "IVA", group: "compliance", flowStep: 5, descriptionSlug: "diot", section: "diot", appHash: "diot", eyebrow: "PASO 5 · IVA", title: "DIOT",
     description: "Prepara localmente operaciones con terceros e IVA desde CFDI seleccionados, señala faltantes y descarga un archivo de revisión.",
-    availability: "local-review", actionLabel: "Abrir preparación local", detail: "Ya puedes: preparar en 5 pasos y descargar el archivo de revisión. Falta: formato oficial y presentación ante el SAT.",
+    availability: "local-review", actionLabel: "Abrir preparación local", detail: "Ya puedes: preparar en 5 pasos, reconocer proveedor global dentro de límites y descargar el archivo de revisión. Falta: formato oficial y presentación ante el SAT.",
     legalBasis: "LIVA Art. 32, fracción VIII",
     needs: "CFDI seleccionados con IVA de operaciones con terceros.",
     steps: Object.freeze(["Selecciona los CFDI", "Revisa operaciones con terceros e IVA", "Descarga el archivo de revisión"]),
