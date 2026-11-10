@@ -4,6 +4,7 @@ import { createWorkerBridge, SessionExpiredError } from "../app/worker-bridge.js
 import { setAuthClient, updateAuthUser } from "../auth/client.js";
 import { MAX_BATCH_FILES, addCfdiFilesToQueue, formatCfdiFileSize, reviewCfdiQueue } from "./upload-queue.js";
 import { renderNoraContextCard, renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
+import { skeletonCfdiResults, skeletonList } from "../skeleton.js";
 
 export const cfdiState = {
   initialized: false, configStatus: "loading", configMessage: "Conectando con el almacenamiento privado…",
@@ -228,7 +229,7 @@ function renderConcepts(analysis) {
 
 function renderHistory() {
   if (!cfdiState.user) return `<div class="cfdi-history-empty">Inicia sesión para consultar tus análisis guardados. El análisis local no requiere cuenta.</div>`;
-  if (cfdiState.historyBusy) return `<div class="cfdi-history-empty" role="status">Cargando historial privado…</div>`;
+  if (cfdiState.historyBusy) return skeletonList(3);
   if (!cfdiState.savedRuns.length) return `<div class="cfdi-history-empty">Todavía no hay análisis guardados en esta cuenta.</div>`;
   return `<div class="cfdi-history-list">${cfdiState.savedRuns.map((run) => `<article><div><b>${escapeHtml(run.title)}</b><small>${escapeHtml(formatDate(run.created_at))} · ${run.analysis_data?.summary?.invoiceCount ?? 0} facturas · ${run.analysis_data?.summary?.paymentCount ?? 0} pagos</small></div><button type="button" data-cfdi-load="${escapeHtml(run.id)}">Abrir</button><button type="button" data-cfdi-delete="${escapeHtml(run.id)}" aria-label="Eliminar ${escapeHtml(run.title)}">Eliminar</button></article>`).join("")}</div>`;
 }
@@ -238,7 +239,8 @@ function renderStoragePanel() {
   const configNotice = cfdiState.configStatus === "ready"
     ? `<p class="cfdi-db-status is-ready" role="status">${signedIn ? "Conectada · historial privado de tu cuenta" : "Supabase listo · inicia sesión para guardar"}</p>`
     : `<p class="cfdi-db-status is-offline" role="status">${escapeHtml(cfdiState.configMessage)} El análisis en el navegador continúa disponible.</p>`;
-  const auth = signedIn
+  const auth = cfdiState.configStatus === "loading" && !signedIn ? skeletonList(2)
+    : signedIn
     ? `<div class="cfdi-auth-row"><span>Sesión privada activa</span><button type="button" data-cfdi-signout>Cerrar sesión</button></div>`
     : `<form class="cfdi-auth-form" data-cfdi-auth><label for="cfdi-email">Correo para enlace de acceso</label><div><input id="cfdi-email" type="email" autocomplete="email" required maxlength="254" value="${escapeHtml(cfdiState.email)}" placeholder="tu@correo.com" ${cfdiState.configStatus !== "ready" || cfdiState.authBusy ? "disabled" : ""}/><button type="submit" ${cfdiState.configStatus !== "ready" || cfdiState.authBusy ? "disabled" : ""}>${cfdiState.authBusy ? "Enviando…" : "Enviar enlace"}</button></div><small>El acceso se solicita solo al pulsar. No guardes XML: el historial conserva resultados normalizados.</small>${cfdiState.authMessage ? `<p class="${cfdiState.authError ? "cfdi-error" : "cfdi-success-text"}" role="status">${escapeHtml(cfdiState.authMessage)}</p>` : ""}</form>`;
   const save = cfdiState.analysis ? `<form class="cfdi-save-form" data-cfdi-save><label for="cfdi-run-title">Nombre de este análisis</label><input id="cfdi-run-title" name="title" maxlength="120" value="Análisis CFDI" required ${!signedIn || cfdiState.saveBusy ? "disabled" : ""}/><label class="cfdi-consent"><input name="acknowledge" type="checkbox" required ${!signedIn || cfdiState.saveBusy ? "disabled" : ""}/><span>Entiendo que el resultado puede incluir RFC, nombres, UUID y folios. Se guardará en mi cuenta privada; el XML y el nombre local del archivo no se almacenan.</span></label><button type="submit" ${!signedIn || cfdiState.saveBusy ? "disabled" : ""}>${cfdiState.saveBusy ? "Guardando…" : "Guardar resultado en Supabase"}</button></form>` : `<p class="cfdi-history-empty">Carga y analiza archivos antes de guardar un resultado.</p>`;
@@ -248,7 +250,7 @@ function renderStoragePanel() {
 function renderProcessingStatus() {
   const steps = ["Leyendo XML", "Clasificando comprobantes", "Preparando alertas"];
   const active = Math.max(0, Math.min(steps.length - 1, cfdiState.processingStep || 0));
-  return `<div class="cfdi-processing" role="status" aria-live="polite" aria-label="Progreso del análisis CFDI"><div class="cfdi-processing-head"><span>ANÁLISIS LOCAL</span><b>${escapeHtml(steps[active])}…</b></div><ol>${steps.map((label, index) => `<li class="${index < active ? "is-complete" : index === active ? "is-active" : ""}"><span aria-hidden="true">${index < active ? "✓" : String(index + 1).padStart(2, "0")}</span><b>${label}</b></li>`).join("")}</ol></div>`;
+  return `<div class="cfdi-processing" role="status" aria-live="polite" aria-label="Progreso del análisis CFDI"><div class="cfdi-processing-head"><span>ANÁLISIS LOCAL</span><b>${escapeHtml(steps[active])}…</b></div><ol>${steps.map((label, index) => `<li class="${index < active ? "is-complete" : index === active ? "is-active" : ""}"><span aria-hidden="true">${index < active ? "✓" : String(index + 1).padStart(2, "0")}</span><b>${label}</b></li>`).join("")}</ol>${skeletonCfdiResults()}</div>`;
 }
 
 export function renderCfdiWorkspace() {

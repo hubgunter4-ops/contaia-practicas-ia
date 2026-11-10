@@ -2769,3 +2769,50 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 @media (prefers-reduced-motion: reduce) {
   .hero-logo-card { transform: none; }
 }
+
+/* --- Skeletons de carga (Bloque 3) ---------------------------------------
+   Una sola base reutilizable: .skeleton con shimmer suave en los colores
+   del sistema (marfil/arena). Los skeletons son bloques genéricos sin
+   cifras ni textos; el contenedor lleva aria-busy="true" y las formas
+   aria-hidden="true" (ver src/skeleton.js). Con prefers-reduced-motion
+   la animación se apaga y quedan solo bloques grises estáticos. */
+.skeleton {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #e3e2d6 25%, #f5f4ec 50%, #e3e2d6 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.6s linear infinite;
+}
+@keyframes skeleton-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.skeleton-line { height: 12px; width: var(--sk-w, 100%); }
+.skeleton-block { height: var(--sk-h, 72px); width: 100%; }
+.skeleton-circle { flex: none; width: var(--sk-size, 40px); height: var(--sk-size, 40px); border-radius: 50%; }
+.skeleton-cta { width: 160px; height: 40px; border-radius: 999px; }
+.skeleton-track { height: 7px; border-radius: 999px; }
+.skeleton-wrap { padding: 4px 0; }
+.skeleton-shapes { display: grid; gap: 12px; }
+.skeleton-stack { display: grid; gap: 8px; flex: 1; min-width: 0; }
+.skeleton-row { display: flex; align-items: center; gap: 12px; }
+.skeleton-list { display: grid; gap: 14px; }
+.skeleton-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.skeleton-card { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--line, #e3e2d6); border-radius: 12px; background: #faf9f3; }
+.skeleton-hero { display: grid; gap: 12px; max-width: 640px; }
+.skeleton-hero .skeleton-line:first-child { height: 28px; }
+.skeleton-landing { display: grid; gap: 24px; }
+.skeleton-bubble { display: flex; gap: 12px; align-items: flex-start; }
+.skeleton-tutor { display: grid; gap: 16px; }
+.skeleton-table { display: grid; gap: 10px; }
+.skeleton-table-row { display: flex; gap: 12px; }
+.skeleton-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.skeleton-cfdi { display: grid; gap: 16px; }
+.skeleton-progress { display: grid; gap: 14px; }
+.boot-skeleton { padding: 24px 0 8px; }
+@media (max-width: 640px) {
+  .skeleton-summary { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; background: #e3e2d6; }
+}

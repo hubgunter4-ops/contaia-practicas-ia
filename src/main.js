@@ -25,6 +25,7 @@ import { captchaMarkup } from "./auth/captcha.js";
 import { createIslandManager } from "./app/island-manager.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
 import { createIslandRegistry } from "./app/island-registry.js";
+import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTutorPanel } from "./skeleton.js";
 import { CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
 
 const app = document.querySelector("#app");
@@ -494,6 +495,8 @@ const state = {
   glossary: null,
   glossaryOpen: false,
   studyDb: null,
+  studyDbLoading: false,
+  progressLoading: false,
   studyItems: [],
   studyNotes: [],
   studyQuery: "",
@@ -626,6 +629,8 @@ function applyProgress(progress) {
 async function synchronizeAccountProgress() {
   const client = window.__contaiaAuth?.client;
   if (!client || !currentUser()) return;
+  state.progressLoading = true;
+  render();
   const local = loadProgress(scopedStorage);
   const anonymous = pendingAnonymousProgress;
   pendingAnonymousProgress = null;
@@ -638,12 +643,14 @@ async function synchronizeAccountProgress() {
     saveProgress(chosen, scopedStorage);
     if (!remote || selection.source === "local") await upsertAccountProgress(client, chosen);
     accountProgressReady = true;
-    if (state.section === "course") refreshLearningIsland();
+    state.progressLoading = false;
+    if (isLearningSection()) refreshLearningIsland();
   } catch {
     applyProgress(localCandidate);
     accountProgressReady = true;
     state.storageWarning = "Progreso local activo; no se pudo conectar con la sincronización de la cuenta.";
-    if (state.section === "course") refreshLearningIsland();
+    state.progressLoading = false;
+    if (isLearningSection()) refreshLearningIsland();
   }
 }
 
@@ -675,6 +682,7 @@ async function initializeStudyDatabase() {
   if (state.studyDb) return state.studyDb;
   if (studyDbPromise) return studyDbPromise;
   studyDbPromise = (async () => {
+    state.studyDbLoading = true;
     try {
       // Lazy-load: knowledge-data.js solo se descarga al abrir Estudio.
       const { KNOWLEDGE_ITEMS } = await import("./knowledge-data.js");
@@ -686,6 +694,8 @@ async function initializeStudyDatabase() {
         : "Este navegador no ofrece IndexedDB; la base seguirá disponible solo durante esta sesión.";
     } catch {
       state.studyDbWarning = "No se pudo abrir la base de estudio. Puedes seguir usando el curso y el laboratorio.";
+    } finally {
+      state.studyDbLoading = false;
     }
     if (state.section === "study") refreshLearningIsland();
     return state.studyDb;
@@ -927,7 +937,9 @@ function renderTutorPanel(context) {
         : provider ? `Tutora IA activa · ${provider.label}` : "IA sin configurar en el servidor";
   const localBadge = provider?.id === LOCAL_PROVIDER.id
     ? `<span class="tutor-local-badge" data-testid="nora-local-badge">Modo local · sin modelo</span>` : "";
-  const messages = state.tutor.messages.map((message) => `<div class="tutor-message tutor-message-${message.role}" data-testid="nora-message"><span class="tutor-message-label">${message.role === "assistant" ? "NORA · TUTORA IA" : "TÚ"}</span><p ${message.streaming ? 'data-tutor-stream="true"' : ""}>${escapeHtml(message.text || (message.streaming ? "Nora está pensando…" : ""))}</p></div>`).join("");
+  const messages = state.tutor.configState === "loading" ? skeletonTutorPanel()
+    : state.tutor.messages.map((message) => message.streaming && !message.text ? skeletonChatBubble()
+      : `<div class="tutor-message tutor-message-${message.role}" data-testid="nora-message"><span class="tutor-message-label">${message.role === "assistant" ? "NORA · TUTORA IA" : "TÚ"}</span><p ${message.streaming ? 'data-tutor-stream="true"' : ""}>${escapeHtml(message.text || (message.streaming ? "Nora está pensando…" : ""))}</p></div>`).join("");
   const bodyId = "tutor-panel-body";
   const providerPicker = state.tutor.providers.length > 1 ? `<label class="tutor-provider-label" for="tutor-provider">Modo <select id="tutor-provider" data-tutor-provider>${state.tutor.providers.map((item) => `<option value="${escapeHtml(item.id)}" ${state.tutor.provider === item.id ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></label>` : "";
   const phaseLabel = CLASSROOM_PHASES.find(({ id }) => id === context.coursePhase)?.label;
@@ -961,7 +973,9 @@ function renderTutorPanel(context) {
 }
 
 function renderOpenAssistantMessages() {
-  return state.openAssistant.messages.map((message, index) => `<article class="open-message open-message-${message.role}" data-testid="open-assistant-message"><span class="open-message-label">${message.role === "assistant" ? "NORA" : "TÚ"}</span><p ${message.streaming ? 'data-open-stream="true"' : ""}>${escapeHtml(message.text || (message.streaming ? "Nora está pensando…" : ""))}</p>${message.artifact ? `<button type="button" class="open-document-download" data-open-artifact="${index}">Descargar ${escapeHtml(message.artifact.name)}</button>` : ""}</article>`).join("");
+  if (state.tutor.configState === "loading") return skeletonTutorPanel();
+  return state.openAssistant.messages.map((message, index) => message.streaming && !message.text ? skeletonChatBubble()
+    : `<article class="open-message open-message-${message.role}" data-testid="open-assistant-message"><span class="open-message-label">${message.role === "assistant" ? "NORA" : "TÚ"}</span><p ${message.streaming ? 'data-open-stream="true"' : ""}>${escapeHtml(message.text || (message.streaming ? "Nora está pensando…" : ""))}</p>${message.artifact ? `<button type="button" class="open-document-download" data-open-artifact="${index}">Descargar ${escapeHtml(message.artifact.name)}</button>` : ""}</article>`).join("");
 }
 
 function openAssistantDocumentSummary() {
@@ -1554,6 +1568,9 @@ function topbar() {
 }
 
 function renderHomeLearningDashboard() {
+  if (state.progressLoading) {
+    return `<section class="home-learning-dashboard" aria-label="Progreso de aprendizaje">${skeletonProgress()}</section>`;
+  }
   const completedCount = courseModules.filter(({ id }) => state.completedModules.has(id)).length;
   const totalCount = courseModules.length;
   const percent = totalCount ? Math.round((completedCount / totalCount) * 100) : 0;
@@ -1863,7 +1880,11 @@ function renderGlossaryIndex() {
 const studyKindLabels = { module: "Módulo", practice: "Práctica", concept: "Concepto", knowledge: "Conocimiento externo" };
 
 function renderStudyResults() {
-  if (!state.studyItems.length) {
+  if (state.studyDbLoading) return skeletonStudyList();
+  if (!state.studyDb && !state.studyItems.length) {
+    if (state.studyDbWarning.startsWith("No se pudo abrir")) {
+      return `<div class="study-empty"><strong>No se pudo abrir la base de estudio.</strong><span>Puedes seguir usando el curso y el laboratorio.</span></div>`;
+    }
     return `<div class="study-empty"><strong>Preparando la base de estudio…</strong><span>El catálogo se inicializa en este navegador, sin enviar contenido a un servicio externo.</span></div>`;
   }
   const results = searchStudyItems(state.studyItems, state.studyQuery, state.studyKind);
@@ -1900,7 +1921,7 @@ function renderStudy() {
   </aside>` : `<aside class="study-detail study-detail-empty" aria-label="Ayuda de la base de estudio"><span class="study-detail-mark">+</span><h2>Selecciona una ficha</h2><p>Abre un módulo, práctica o concepto para guardarlo como referencia de repaso.</p></aside>`;
   return `<main id="contenido" class="content study-content" tabindex="-1">
     <div class="hero-kicker"><span class="kicker-rule"></span><span>SECCIÓN 03 · BASE LOCAL DE ESTUDIO</span></div>
-    <section class="study-hero"><div><p class="eyebrow">CATÁLOGO PRIVADO · INDEXEDDB</p><h1>Estudia con el contenido<br/><em>en un solo expediente.</em></h1><p>Busca módulos, prácticas y conceptos del curso. Añade notas de repaso sin crear una cuenta y sin subir información a internet.</p></div><div class="study-hero-stamp"><strong>${state.studyItems.length || "—"}</strong><span>FICHAS<br/>DISPONIBLES</span></div></section>
+    <section class="study-hero"><div><p class="eyebrow">CATÁLOGO PRIVADO · INDEXEDDB</p><h1>Estudia con el contenido<br/><em>en un solo expediente.</em></h1><p>Busca módulos, prácticas y conceptos del curso. Añade notas de repaso sin crear una cuenta y sin subir información a internet.</p></div><div class="study-hero-stamp"><strong>${state.studyDbLoading ? '<span class="skeleton skeleton-line" style="--sk-w:48px" aria-hidden="true"></span>' : (state.studyItems.length || "—")}</strong><span>FICHAS<br/>DISPONIBLES</span></div></section>
     <div class="study-notice"><span class="notice-icon" aria-hidden="true">i</span><p><strong>Privacidad primero.</strong> La base se guarda en este navegador. No escribas datos reales, personales o confidenciales en tus notas.</p><button type="button" class="text-link" data-action="study-export">Descargar copia JSON <span>↓</span></button></div>
     <section class="study-layout"><div class="study-browser"><div class="section-heading"><div><p class="eyebrow">BÚSQUEDA</p><h2>Biblioteca del recorrido</h2></div><span class="count-pill">${searchStudyItems(state.studyItems, state.studyQuery, state.studyKind).length} resultados</span></div><div class="study-search-row"><label class="sr-only" for="study-search">Buscar en la base de estudio</label><input id="study-search" data-study-search type="search" value="${escapeHtml(state.studyQuery)}" placeholder="Busca por tema, práctica, concepto o fuente…" autocomplete="off"/><select data-study-filter aria-label="Filtrar por tipo"><option value="all" ${state.studyKind === "all" ? "selected" : ""}>Todo el catálogo</option><option value="module" ${state.studyKind === "module" ? "selected" : ""}>Módulos</option><option value="practice" ${state.studyKind === "practice" ? "selected" : ""}>Prácticas</option><option value="concept" ${state.studyKind === "concept" ? "selected" : ""}>Conceptos</option><option value="knowledge" ${state.studyKind === "knowledge" ? "selected" : ""}>Fuentes externas</option></select></div><div data-study-results>${renderStudyResults()}</div></div>${detail}</section>
     <p class="progress-storage-note" role="status">${escapeHtml(state.studyDbWarning || "La base incluye el catálogo del curso y tus notas privadas locales; no sincroniza con cuentas ni servicios externos.")}</p>
@@ -1989,6 +2010,9 @@ function renderExercise(exercise) {
 }
 
 function render() {
+  // El skeleton de arranque vive en el HTML estático (#app, aria-busy):
+  // al montar la app se sustituye por el contenido real.
+  app.removeAttribute("aria-busy");
   const pageKey = `${location.pathname}${location.search}|${currentUser()?.id ?? "anonymous"}|${state.section}|${state.current}`;
   const pageChanged = Boolean(lastPageTransitionKey && pageKey !== lastPageTransitionKey);
   lastPageTransitionKey = pageKey;
@@ -2080,9 +2104,9 @@ function renderView() {
     state.publicDestinationApplied = destination || true;
   }
   const exercise = state.section === "lab" ? exercises.find((item) => item.id === state.current) : null;
-  const content = isLearningSection() ? '<div data-learning-island-host aria-live="polite"></div>'
+  const content = isLearningSection() ? `<div data-learning-island-host aria-live="polite">${state.section === "study" ? skeletonStudyList() : skeletonModuleList()}</div>`
     : state.section === "advisor" ? renderOpenAssistant()
-      : state.section === "cfdi" ? '<div data-cfdi-island-host aria-live="polite"></div>'
+      : state.section === "cfdi" ? `<div data-cfdi-island-host aria-live="polite">${skeletonCfdiResults()}</div>`
       : state.section === "reconciliation" ? '<div data-reconciliation-island-host aria-live="polite"></div>'
       : state.section === "journal" ? '<div data-journal-island-host aria-live="polite"></div>'
       : state.section === "diot" ? '<div data-diot-island-host aria-live="polite"></div>'
