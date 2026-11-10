@@ -2928,6 +2928,33 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-landing--dark .public-kicker { border-color: var(--landing-dark-line); background: rgba(245, 244, 236, .06); color: #c7d2cc; }
 .public-landing--dark .public-hero { animation: none; max-width: 880px; }
 .public-landing--dark .public-hero h1 { color: #f5f4ec; font-family: var(--font-serif); font-size: clamp(52px, 8vw, 96px); font-weight: 500; letter-spacing: -.02em; line-height: 1.02; }
+
+/* Bloque 12 · Micro video del título del hero: borde neón animado
+   (cian → violeta) y barrido luminoso sobre las palabras clave.
+   El titular sigue siendo texto HTML real; no hay archivo de vídeo
+   ni librerías nuevas, solo CSS puro. Con movimiento reducido el
+   marco queda fijo y tenue y las palabras, en color plano. */
+.public-landing--dark {
+  --landing-neon-cyan: #22d3ee;
+  --landing-neon-cyan-soft: #7dd3fc;
+  --landing-neon-violet: #a78bfa;
+  --landing-neon-violet-soft: #c4b5fd;
+}
+@property --neon-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes hero-neon-rotate { to { --neon-angle: 360deg; } }
+@keyframes hero-neon-sweep { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+.hero-title-neon { position: relative; display: inline-block; max-width: 100%; padding: 16px 26px 18px; border-radius: 22px; }
+.hero-title-neon::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 2px; background: conic-gradient(from var(--neon-angle), var(--landing-neon-cyan), var(--landing-neon-violet), var(--landing-neon-cyan), var(--landing-neon-violet), var(--landing-neon-cyan)); -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); mask-composite: exclude; animation: hero-neon-rotate 6s linear infinite; filter: drop-shadow(0 0 10px rgba(34, 211, 238, .45)); pointer-events: none; }
+.hero-title-neon::after { content: ""; position: absolute; inset: -10px; z-index: -1; border-radius: 30px; background: radial-gradient(ellipse at 50% 50%, rgba(167, 139, 250, .16), transparent 70%); pointer-events: none; }
+.public-landing--dark .hero-title-word { background: linear-gradient(90deg, #f5f4ec 15%, var(--landing-neon-cyan-soft) 40%, var(--landing-neon-violet-soft) 60%, #f5f4ec 85%); background-size: 220% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: hero-neon-sweep 5s ease-in-out infinite; }
+.public-landing--dark .hero-title-word--late { animation-delay: 2.5s; }
+.hero-title-neon.is-paused::before, .hero-title-neon.is-paused .hero-title-word { animation-play-state: paused; }
+.hero-title-neon-toggle { display: inline-flex; margin-top: 18px; padding: 6px 12px; border: 1px solid var(--landing-dark-line); border-radius: 999px; background: transparent; color: var(--landing-muted); font: 11px var(--font-mono); letter-spacing: .08em; cursor: pointer; }
+.hero-title-neon-toggle:hover { border-color: var(--landing-neon-cyan); color: #f5f4ec; }
 .public-landing--dark .public-lede { color: var(--landing-muted); }
 .public-landing--dark .public-hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 28px; }
 .public-landing--dark .public-hero-actions .public-primary-cta { margin-top: 0; }
@@ -3079,4 +3106,7 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
   .js-reveal .public-landing--dark [data-reveal] { opacity: 1; transform: none; transition: none; }
   .public-landing--dark .public-hero-art .nora-mascot-poster { animation: none !important; }
   .tool-anim-icon * { animation: none !important; }
+  .hero-title-neon::before, .hero-title-neon::after { animation: none !important; }
+  .hero-title-neon::before { opacity: .55; }
+  .hero-title-neon .hero-title-word { animation: none !important; background: none; color: inherit; }
 }

@@ -1797,12 +1797,13 @@ function renderPublicLanding() {
     <main id="contenido" class="public-main" tabindex="-1">
       <section class="public-hero" aria-labelledby="public-title" data-reveal>
         <p class="public-kicker"><i aria-hidden="true"></i> CONTAIA · APRENDIZAJE Y HERRAMIENTAS FISCALES</p>
-        <h1 id="public-title">Dos maneras de avanzar con ContaIA.</h1>
+        <div class="hero-title-neon" data-testid="hero-title-neon"><h1 id="public-title"><span class="hero-title-word">Dos maneras</span> de avanzar con <span class="hero-title-word hero-title-word--late">ContaIA</span>.</h1></div>
         <p class="public-lede">Aprende con una ruta guiada o entra a herramientas para trabajar con CFDI. Cada producto tiene un propósito claro; Nora acompaña la experiencia donde necesites orientación.</p>
         <div class="public-hero-actions">
           <a class="public-primary-cta" href="#productos">Conoce los productos <span aria-hidden="true">↓</span></a>
           <a class="public-secondary-cta" href="#demo-cfdi">Probar el analizador <span aria-hidden="true">→</span></a>
         </div>
+        <button type="button" class="hero-title-neon-toggle" data-action="hero-title-neon-toggle" aria-pressed="false" aria-label="Pausar la animación neón del título">Pausar animación ❚❚</button>
         <div class="public-hero-art">${noraMascotHTML({ state: "idle" })}${noraDemoCaptionHTML({ variant: "hero", context: "landing", reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false })}</div>
       </section>
       <section class="public-signup-card" id="crear-cuenta" aria-labelledby="public-signup-title" data-reveal>
@@ -2861,6 +2862,14 @@ app.addEventListener("click", (event) => {
   if (!action) return;
   if (action.dataset.action === "cfdi-demo-run") {
     void runPublicCfdiDemo();
+    return;
+  }
+  if (action.dataset.action === "hero-title-neon-toggle") {
+    const frame = document.querySelector(".hero-title-neon");
+    const paused = frame?.classList.toggle("is-paused") ?? false;
+    action.setAttribute("aria-pressed", String(paused));
+    action.setAttribute("aria-label", paused ? "Reanudar la animación neón del título" : "Pausar la animación neón del título");
+    action.textContent = paused ? "Reanudar animación ▶" : "Pausar animación ❚❚";
     return;
   }
   if (action.dataset.action === "auth-toggle") {
