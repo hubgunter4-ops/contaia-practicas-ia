@@ -4,7 +4,7 @@ import { courseModules, courseSessionFlow } from "./course.js";
 import { buildClassroomScene, CLASSROOM_PHASES, renderClassroom } from "./classroom.js";
 import { createPortfolioMarkdown, loadProgress, normalizeProgress, saveProgress } from "./progress.js";
 import { chooseNewestProgress, fetchAccountProgress, upsertAccountProgress } from "./progress-sync.js";
-import { loadTutorConfig, requestTutorReply, withLocalProvider, LOCAL_PROVIDER } from "./tutor/api.js";
+import { loadTutorConfig, requestTutorReply, withLocalProvider, LOCAL_PROVIDER, GATEWAY_PROVIDER_ID, tutorModeLabel, tutorModeBadgeHTML } from "./tutor/api.js";
 import { createSpeechSpeaker } from "./tutor/speech.js";
 import { GLOSSARY, findGlossaryEntry } from "./glossary.js";
 import { openStudyDatabase, searchStudyItems } from "./study-db.js";
@@ -543,6 +543,7 @@ const state = {
   tutor: {
     messages: [{ role: "assistant", text: "Hola, soy Nora. Te acompañaré desde los primeros conceptos hasta el proyecto final. ¿Qué te gustaría entender hoy?" }],
     collapsed: true, voiceEnabled: false, avatarState: "idle", providers: [], defaultProvider: "", provider: "",
+    lastMode: "", lastFallback: false,
     configState: "loading", configError: "", pending: false, abortController: null,
     panelWidth: 430, panelHeight: 610, documentText: "", documentName: "", documentFile: null, documentTruncated: false,
     documentPageCount: null, documentError: "", documentLoading: false,
@@ -1139,13 +1140,19 @@ const tutorSpeaker = createSpeechSpeaker({
 
 function renderTutorPanel(context) {
   const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
+  // Bloque 20: el estado y la insignia reflejan el modo real que respondió
+  // (lastMode), no el proveedor seleccionado. Sin respuesta aún, muestran
+  // el proveedor seleccionado.
+  const effectiveMode = state.tutor.lastMode || state.tutor.provider;
+  const effectiveLabel = tutorModeLabel(effectiveMode);
   const status = state.tutor.pending ? "Nora está pensando…"
     : state.tutor.configState === "loading" ? "Conectando con la tutora…"
       : state.tutor.configError ? "Revisa la conexión de Nora"
-        : provider?.id === LOCAL_PROVIDER.id ? "Modo local · sin modelo"
+        : effectiveLabel ? effectiveLabel
         : provider ? `Tutora IA activa · ${provider.label}` : "IA sin configurar en el servidor";
-  const localBadge = provider?.id === LOCAL_PROVIDER.id
-    ? `<span class="tutor-local-badge" data-testid="nora-local-badge">Modo local · sin modelo</span>` : "";
+  const modeBadge = tutorModeBadgeHTML(effectiveMode);
+  const fallbackNote = state.tutor.lastFallback
+    ? `<p class="tutor-fallback-note" role="status">El gateway no respondió; esta respuesta es del tutor local.</p>` : "";
   const messages = state.tutor.configState === "loading" ? skeletonTutorPanel()
     : state.tutor.messages.map((message) => message.streaming && !message.text ? skeletonChatBubble()
       : `<div class="tutor-message tutor-message-${message.role}" data-testid="nora-message"><span class="tutor-message-label">${message.role === "assistant" ? "NORA · TUTORA IA" : "TÚ"}</span><p ${message.streaming ? 'data-tutor-stream="true"' : ""}>${escapeHtml(message.text || (message.streaming ? "Nora está pensando…" : ""))}</p></div>`).join("");
@@ -1164,7 +1171,7 @@ function renderTutorPanel(context) {
     : "";
   return `<section class="tutor-panel ${collapsed ? "is-collapsed" : "is-open"}" ${panelStyle} data-testid="nora-panel" aria-labelledby="tutor-heading" data-tutor-context="${escapeHtml(context.section)}">
     <header class="tutor-header">
-      <div class="tutor-identity"><div class="tutor-avatar tutor-avatar-${escapeHtml(state.tutor.avatarState)}" role="img" aria-label="${escapeHtml(tutorAvatarLabel())}">${noraMascotHTML({ state: state.tutor.avatarState })}</div><div><p class="tutor-kicker">TUTORA DEL RECORRIDO</p><h2 id="tutor-heading">Nora</h2><span class="tutor-status" data-testid="nora-status"><i aria-hidden="true"></i>${escapeHtml(status)}</span>${localBadge}</div></div>
+      <div class="tutor-identity"><div class="tutor-avatar tutor-avatar-${escapeHtml(state.tutor.avatarState)}" role="img" aria-label="${escapeHtml(tutorAvatarLabel())}">${noraMascotHTML({ state: state.tutor.avatarState })}</div><div><p class="tutor-kicker">TUTORA DEL RECORRIDO</p><h2 id="tutor-heading">Nora</h2><span class="tutor-status" data-testid="nora-status"><i aria-hidden="true"></i>${escapeHtml(status)}</span>${modeBadge}${fallbackNote}</div></div>
       <div class="tutor-controls">${providerPicker}<button class="tutor-control tutor-voice" data-testid="nora-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${state.tutor.voiceEnabled ? "Voz activa" : "Voz"}</button>${collapsed ? "" : `<button class="tutor-control tutor-resize-control" type="button" data-action="tutor-resize" data-size="smaller" aria-label="Reducir tamaño del panel">−</button><button class="tutor-control tutor-resize-control" type="button" data-action="tutor-resize" data-size="larger" aria-label="Ampliar tamaño del panel">＋</button>`}<button class="tutor-control tutor-toggle" data-testid="nora-toggle" type="button" data-action="tutor-toggle" aria-label="${collapsed ? "Abrir asesoría de Nora" : "Cerrar asesoría de Nora"}" aria-expanded="${!collapsed}" aria-controls="${bodyId}">${collapsed ? "Asesoría" : "Cerrar"}</button></div>
     </header>
     <div id="${bodyId}" class="tutor-body" ${collapsed ? "hidden" : ""}>
@@ -1198,11 +1205,14 @@ function openAssistantDocumentSummary() {
 function renderOpenAssistant() {
   const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
   const busy = tutorBusy();
+  // Bloque 20: como en el panel, el estado refleja el modo real que respondió.
+  const effectiveMode = state.tutor.lastMode || state.tutor.provider;
+  const effectiveLabel = tutorModeLabel(effectiveMode);
   const connectionStatus = busy ? "Nora está respondiendo…"
     : state.tutor.configState === "loading" ? "Conectando con Nora…"
       : state.tutor.configError ? "Revisa la conexión de Nora"
-        : provider?.id === LOCAL_PROVIDER.id ? "Modo local · sin modelo"
-        : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
+      : effectiveLabel ? effectiveLabel
+      : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
   const providerPicker = state.tutor.providers.length > 1 ? `<label class="open-provider-label" for="open-tutor-provider">Modo<select id="open-tutor-provider" data-tutor-provider>${state.tutor.providers.map((item) => `<option value="${escapeHtml(item.id)}" ${state.tutor.provider === item.id ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></label>` : "";
   const live = state.anam.status === "live";
   const connecting = state.anam.status === "connecting";
@@ -1246,7 +1256,9 @@ function refreshOpenAssistant() {
   const busy = tutorBusy();
   const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
   const status = panel.querySelector("[data-open-status]");
-  if (status) status.textContent = busy ? "Nora está respondiendo…" : state.tutor.configState === "loading" ? "Conectando con Nora…" : state.tutor.configError ? "Revisa la conexión de Nora" : provider?.id === LOCAL_PROVIDER.id ? "Modo local · sin modelo" : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
+  const effectiveMode = state.tutor.lastMode || state.tutor.provider;
+  const effectiveLabel = tutorModeLabel(effectiveMode);
+  if (status) status.textContent = busy ? "Nora está respondiendo…" : state.tutor.configState === "loading" ? "Conectando con Nora…" : state.tutor.configError ? "Revisa la conexión de Nora" : effectiveLabel ? effectiveLabel : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
   const input = panel.querySelector("[data-open-input]");
   if (input) input.disabled = busy || !provider || state.openAssistant.documentLoading;
   const submit = panel.querySelector("[data-open-form] button[type=submit]");
@@ -1346,6 +1358,14 @@ function rememberTutorPanelSize() {
   }
 }
 
+// Bloque 20: registra el modo que respondió de verdad (gateway, local u
+// otro proveedor) para que la insignia y el estado lo reflejen. Con
+// fallback, además, marca que la respuesta vino del tutor local.
+function recordTutorReplyMode(mode, info = {}) {
+  state.tutor.lastMode = typeof mode === "string" ? mode : "";
+  state.tutor.lastFallback = Boolean(info?.fallback);
+}
+
 async function sendTutorMessage(text, { includeDocument = false, openMode = state.section === "advisor" } = {}) {
   const question = text.trim();
   const conversation = activeTutorConversation(openMode);
@@ -1402,6 +1422,7 @@ async function sendTutorMessage(text, { includeDocument = false, openMode = stat
       provider: state.tutor.provider || state.tutor.defaultProvider,
       signal: controller.signal,
       ...remoteCredentials,
+      onMode: recordTutorReplyMode,
       onToken: (token) => {
         assistantMessage.text += token;
         if (state.section === requestSection) {
@@ -1480,6 +1501,7 @@ async function sendJournalAssistantMessage(text) {
       history,
       provider: state.tutor.provider || state.tutor.defaultProvider,
       signal: controller.signal,
+      onMode: recordTutorReplyMode,
       onToken: (token) => {
         if (journalState.assistant.requestId !== requestId) return;
         responseMessage.text += token;
@@ -1556,6 +1578,7 @@ async function sendDiotAssistantMessage(text) {
       history,
       provider: state.tutor.provider || state.tutor.defaultProvider,
       signal: controller.signal,
+      onMode: recordTutorReplyMode,
       onToken: (token) => {
         if (diotState.assistant.requestId !== requestId) return;
         responseMessage.text += token;
@@ -3252,6 +3275,10 @@ app.addEventListener("change", (event) => {
   }
   if (event.target.matches("[data-tutor-provider]")) {
     state.tutor.provider = state.tutor.providers.some(({ id }) => id === event.target.value) ? event.target.value : state.tutor.defaultProvider;
+    // Al cambiar de modo, la insignia vuelve a reflejar la selección hasta
+    // que llegue la próxima respuesta (Bloque 20).
+    state.tutor.lastMode = "";
+    state.tutor.lastFallback = false;
     refreshTutorPanel();
     return;
   }

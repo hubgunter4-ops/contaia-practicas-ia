@@ -610,6 +610,8 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 .tutor-status { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; color: #6f756c; font-size: 11px; }
 .tutor-status i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
 .tutor-local-badge { display: inline-flex; margin: 4px 0 0 6px; padding: 2px 7px; border: 1px solid #2f6f5e; border-radius: 999px; background: #e7f2ee; color: #2f6f5e; font: 10px var(--mono); letter-spacing: .04em; white-space: nowrap; }
+.tutor-gateway-badge { display: inline-flex; margin: 4px 0 0 6px; padding: 2px 7px; border: 1px solid #6d5bd0; border-radius: 999px; background: #efecfd; color: #4b3fb0; font: 10px var(--mono); letter-spacing: .04em; white-space: nowrap; }
+.tutor-fallback-note { margin: 4px 0 0; font-size: 11px; color: #6d6154; }
 .tutor-controls { display: flex; align-items: center; flex-wrap: wrap; justify-content: end; gap: 7px; }
 .tutor-control { min-height: 32px; border: 1px solid #cbbba6; padding: 6px 9px; background: transparent; color: var(--wine); font-size: 11px; cursor: pointer; }
 .tutor-control:hover:not(:disabled) { background: #fffaf2; border-color: var(--wine); }

@@ -4,10 +4,11 @@
 //
 // Uso:
 //   node examples/ai-gateway/index.ts
-// El modelo por defecto es moonshotai/kimi-k3. En el plan gratuito de
-// AI Gateway ese modelo está restringido y devuelve 403; para verificar
-// con un modelo permitido en el plan gratuito:
-//   AI_GATEWAY_MODEL=moonshotai/kimi-k2 node examples/ai-gateway/index.ts
+// El modelo por defecto es moonshotai/kimi-k2, el modelo gratuito de
+// AI Gateway que usa también la conversación de Nora (Bloque 20).
+// moonshotai/kimi-k3 está restringido en el plan gratuito y devuelve 403;
+// para usarlo, recarga créditos de pago:
+//   AI_GATEWAY_MODEL=moonshotai/kimi-k3 node examples/ai-gateway/index.ts
 import { generateText } from "ai";
 
 process.loadEnvFile(".env.local");
@@ -18,7 +19,7 @@ if (!apiKey) {
   process.exit(1);
 }
 
-const model = process.env.AI_GATEWAY_MODEL ?? "moonshotai/kimi-k3";
+const model = process.env.AI_GATEWAY_MODEL ?? "moonshotai/kimi-k2";
 
 const { text } = await generateText({
   model,
