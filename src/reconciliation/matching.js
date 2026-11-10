@@ -137,6 +137,14 @@ function sourceCandidates(analysis, sourceType = "both") {
         currency: normalizeCurrency(item.moneda),
         references: [item.uuid, item.serieFolio, item.cfdiRelacionado].flatMap(splitReferences),
         label: item.serieFolio || abbreviate(item.uuid) || `Factura ${index + 1}`,
+        // Convención de signo del módulo: el total del CFDI es un importe
+        // por cobrar, así que el movimiento bancario que lo casa es un abono
+        // (signo +). El módulo no conoce el RFC del perfil fiscal, así que
+        // no puede distinguir una factura emitida (cobro) de una recibida
+        // (pago); ese contraste por rol emisor/receptor queda como trabajo
+        // futuro y se documenta en BLOCK4.md.
+        expectedSign: 1,
+        directionLabel: "Importe por cobrar · abono esperado (+)",
       });
     });
   }
@@ -150,6 +158,10 @@ function sourceCandidates(analysis, sourceType = "both") {
         currency: normalizeCurrency(item.moneda),
         references: [item.uuid, item.serieFolio, item.docRelacionado].flatMap(splitReferences),
         label: item.serieFolio || abbreviate(item.docRelacionado || item.uuid) || `Pago ${index + 1}`,
+        // Igual que las facturas: el importe del pago es un importe por
+        // cobrar, así que el movimiento que lo casa es un abono (+).
+        expectedSign: 1,
+        directionLabel: "Pago por cobrar · abono esperado (+)",
       });
     });
   }
@@ -195,6 +207,10 @@ export function buildReconciliationRows(movements, analysis, { sourceType = "bot
       const withinDateWindow = daysApart !== null && daysApart <= tolerance;
       const matchedRule = exactReference || (amountExact && withinDateWindow);
       if (!matchedRule) return null;
+      // El signo sí se compara: un cargo (−) nunca casa con un importe por
+      // cobrar (+), aunque el importe absoluto y la referencia coincidan.
+      const movementDirection = movement.amountCents < 0 ? "cargo (−)" : movement.amountCents > 0 ? "abono (+)" : "sin signo (0)";
+      const signMatches = Math.sign(movement.amountCents) === candidate.expectedSign;
       const evidence = [];
       if (exactReference) evidence.push("Referencia normalizada exacta");
       if (amountExact) evidence.push("Importe absoluto exacto");
@@ -202,7 +218,9 @@ export function buildReconciliationRows(movements, analysis, { sourceType = "bot
       if (daysApart === 0) evidence.push("Misma fecha");
       else if (daysApart !== null && withinDateWindow) evidence.push(`${daysApart} día(s) de diferencia`);
       else evidence.push(`Fecha fuera de ±${tolerance} días`);
-      evidence.push("Sentido cargo/abono pendiente de revisión manual");
+      evidence.push(signMatches
+        ? `Sentido coincidente: movimiento ${movementDirection} · ${candidate.directionLabel}`
+        : `Sentido contrario: movimiento ${movementDirection} · ${candidate.directionLabel}; no se sugiere como match`);
       return {
         id: candidate.id,
         kind: candidate.kind,
@@ -215,6 +233,8 @@ export function buildReconciliationRows(movements, analysis, { sourceType = "bot
         exactReference,
         amountExact,
         withinDateWindow,
+        signMatches,
+        directionLabel: candidate.directionLabel,
         rank: (exactReference ? 1000 : 0) + (amountExact ? 100 : 0) + (withinDateWindow ? 10 : 0) - (daysApart ?? 31),
         evidence,
       };
@@ -225,7 +245,9 @@ export function buildReconciliationRows(movements, analysis, { sourceType = "bot
     }
     const bestRank = scored[0].rank;
     const bestGroup = scored.filter((candidate) => candidate.rank === bestRank);
-    const result = bestGroup.length > 1 ? "ambiguous" : scored[0].amountExact && scored[0].withinDateWindow ? "suggested" : "difference";
+    const signMismatch = !scored[0].signMatches;
+    const result = signMismatch ? "difference"
+      : bestGroup.length > 1 ? "ambiguous" : scored[0].amountExact && scored[0].withinDateWindow ? "suggested" : "difference";
     return { ...movement, result, candidates: scored.slice(0, 3), evidence: scored[0].evidence };
   });
 

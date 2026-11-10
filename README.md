@@ -99,4 +99,4 @@ vercel.json       Configuración de build y Functions
 
 ## Centro de herramientas
 
-El Analizador CFDI está disponible para procesar archivos localmente. Contabilidad, Nómina, DIOT y Monitor fiscal se muestran como módulos en preparación; el registro de conexión solo guarda metadatos pendientes. La [API de herramientas](docs/tools-api.md) describe perfiles, conexiones, alertas y vencimientos.
+El Analizador CFDI está disponible para procesar archivos localmente. Pólizas sugeridas, Conciliación bancaria y DIOT son revisión local: su flujo funciona en el navegador, sin guardar ni contabilizar ni presentar nada. Nómina y Monitor fiscal siguen en preparación; el registro de conexión solo guarda metadatos pendientes. La [API de herramientas](docs/tools-api.md) describe perfiles, conexiones, alertas y vencimientos.

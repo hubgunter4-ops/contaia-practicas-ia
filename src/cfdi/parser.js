@@ -95,9 +95,11 @@ function numericTaxRate(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 function summarizeIvaTransfers(nodes) {
-  let iva0 = 0; let baseIva0 = 0; let iva16 = 0; let baseIva16 = 0;
-  let zeroSeen = false; let sixteenSeen = false; let zeroBaseKnown = true; let sixteenBaseKnown = true;
+  let iva0 = 0; let baseIva0 = 0; let iva8 = 0; let baseIva8 = 0; let iva16 = 0; let baseIva16 = 0;
+  let zeroSeen = false; let eightSeen = false; let sixteenSeen = false;
+  let zeroBaseKnown = true; let eightBaseKnown = true; let sixteenBaseKnown = true;
   const taxRates = new Set();
+  const unsupportedTaxRates = new Set();
   for (const traslado of nodes) {
     if (attr(traslado, "Impuesto") !== "002") continue;
     const factor = attr(traslado, "TipoFactor");
@@ -111,18 +113,31 @@ function summarizeIvaTransfers(nodes) {
       zeroBaseKnown = zeroBaseKnown && Boolean(baseText);
       baseIva0 += base;
       taxRates.add("0");
+    } else if (Math.abs(rate - 0.08) < Number.EPSILON) {
+      eightSeen = true;
+      eightBaseKnown = eightBaseKnown && Boolean(baseText);
+      baseIva8 += base;
+      iva8 += amount;
+      taxRates.add("8");
     } else if (Math.abs(rate - 0.16) < Number.EPSILON) {
       sixteenSeen = true;
       sixteenBaseKnown = sixteenBaseKnown && Boolean(baseText);
       baseIva16 += base;
       iva16 += amount;
       taxRates.add("16");
+    } else {
+      // Tasa de IVA no contemplada (por ejemplo 10%): no se inventa un
+      // desglose; se registra para alertar con `tax_rate_unsupported`.
+      unsupportedTaxRates.add(`${Number((rate * 100).toFixed(4))}%`);
     }
     if (Math.abs(rate) < Number.EPSILON) iva0 += amount;
   }
   return {
-    iva0: round2(iva0), baseIva0: round2(baseIva0), iva16: round2(iva16), baseIva16: round2(baseIva16),
-    taxRates: [...taxRates], taxBaseKnown: { zero: zeroSeen && zeroBaseKnown, sixteen: sixteenSeen && sixteenBaseKnown },
+    iva0: round2(iva0), baseIva0: round2(baseIva0),
+    iva8: round2(iva8), baseIva8: round2(baseIva8),
+    iva16: round2(iva16), baseIva16: round2(baseIva16),
+    taxRates: [...taxRates], unsupportedTaxRates: [...unsupportedTaxRates],
+    taxBaseKnown: { zero: zeroSeen && zeroBaseKnown, eight: eightSeen && eightBaseKnown, sixteen: sixteenSeen && sixteenBaseKnown },
   };
 }
 
@@ -132,6 +147,8 @@ export function parsearXML(xmlText, fileName = "") {
   if (getNodes(doc, "parsererror").length || doc.documentElement?.localName === "parsererror") throw new Error("No se pudo leer un XML CFDI válido.");
   const comprobante = getNode(doc, "Comprobante") || doc.documentElement;
   if (!comprobante?.localName?.includes("Comprobante")) throw new Error("El archivo no contiene un nodo Comprobante CFDI.");
+  const version = attr(comprobante, "Version");
+  if (version !== "4.0") throw new Error(`Este comprobante es versión ${version || "sin versión"}, solo se admite CFDI 4.0.`);
 
   const tipo = attr(comprobante, "TipoDeComprobante");
   const serieFolio = [attr(comprobante, "Serie"), attr(comprobante, "Folio")].filter(Boolean).join("-");
@@ -168,14 +185,17 @@ export function parsearXML(xmlText, fileName = "") {
           || getNodes(related, "TrasladosDR").length > 0
           || getNodes(related, "RetencionesDR").length > 0;
         const taxDetails = paymentTaxNodes.map((node) => taxDetailFromNode(node, detailKind(node), "DR"));
-        let baseIVA16 = 0; let iva16 = 0; let ivaRetenido = 0; let ieps = 0;
+        let baseIVA16 = 0; let iva16 = 0; let baseIVA8 = 0; let iva8 = 0; let ivaRetenido = 0; let ieps = 0;
         const iepsBreakdown = {};
         for (const traslado of paymentTaxNodes.filter((node) => detailKind(node) === "transfer")) {
           const tax = firstAttr(traslado, ["ImpuestoDR", "Impuesto"]);
           const rate = firstAttr(traslado, ["TasaOCuotaDR", "TasaOCuota"]);
           const factor = firstAttr(traslado, ["TipoFactorDR", "TipoFactor"]);
           const amount = safeNumber(firstAttr(traslado, ["ImporteDR", "Importe"]));
-          if (tax === "002" && Math.abs((numericTaxRate(rate) ?? NaN) - 0.16) < Number.EPSILON) {
+          if (tax === "002" && Math.abs((numericTaxRate(rate) ?? NaN) - 0.08) < Number.EPSILON) {
+            baseIVA8 += safeNumber(firstAttr(traslado, ["BaseDR", "Base"]));
+            iva8 += amount;
+          } else if (tax === "002" && Math.abs((numericTaxRate(rate) ?? NaN) - 0.16) < Number.EPSILON) {
             baseIVA16 += safeNumber(firstAttr(traslado, ["BaseDR", "Base"]));
             iva16 += amount;
           } else if (tax === "003" && amount > 0) {
@@ -191,8 +211,8 @@ export function parsearXML(xmlText, fileName = "") {
           uuid, serieFolio, emisor: nombreEmisor, receptor: nombreReceptor, fechaPago, formaPago: forma,
           formaPagoCode: formaPagoCodeP, monedaPago: monedaPagoCode, montoPago,
           docRelacionado: attr(related, "IdDocumento"), saldoAnterior: numAttr(related, "ImpSaldoAnt"),
-          impPagado, saldoInsoluto: numAttr(related, "ImpSaldoInsoluto"), baseIVA16, iva16,
-          exento: Math.max(0, impPagado - (baseIVA16 + iva16 + ieps - ivaRetenido)), rfcEmisor, rfcReceptor,
+          impPagado, saldoInsoluto: numAttr(related, "ImpSaldoInsoluto"), baseIVA8, iva8, baseIVA16, iva16,
+          exento: Math.max(0, impPagado - (baseIVA8 + iva8 + baseIVA16 + iva16 + ieps - ivaRetenido)), rfcEmisor, rfcReceptor,
           nombreEmisor, nombreReceptor, fileName, ivaRetenido, ieps, iepsBreakdown,
           fechaEmision: fecha, moneda: attr(related, "MonedaDR") || monedaPago,
           rawAmounts: { paid: attr(related, "ImpPagado"), prior: attr(related, "ImpSaldoAnt"), remaining: attr(related, "ImpSaldoInsoluto") },
@@ -215,7 +235,7 @@ export function parsearXML(xmlText, fileName = "") {
     const allIvaTransfers = getNodes(doc, "Traslado").filter((node) => attr(node, "Impuesto") === "002");
     const globalIvaTransfers = globalTaxNodes.filter((node) => localName(node) === "Traslado" && attr(node, "Impuesto") === "002");
     const ivaSummary = summarizeIvaTransfers(globalIvaTransfers.length ? globalIvaTransfers : allIvaTransfers);
-    const { iva0, baseIva0, iva16, baseIva16, taxRates, taxBaseKnown } = ivaSummary;
+    const { iva0, baseIva0, iva8, baseIva8, iva16, baseIva16, taxRates, unsupportedTaxRates, taxBaseKnown } = ivaSummary;
     let ieps = 0; let ivaRetenido = 0;
     const iepsBreakdown = {};
     for (const traslado of globalTaxNodes.filter((node) => localName(node) === "Traslado")) {
@@ -257,7 +277,7 @@ export function parsearXML(xmlText, fileName = "") {
     facturas.push({
       uuid, tipo, serieFolio, emisor: nombreEmisor, receptor: nombreReceptor, fecha,
       formaPago: describePaymentForm(formaPagoCode), formaPagoCode, metodoPago, moneda, subtotal, descuento,
-      iva0, baseIva0, iva16, baseIva16, taxRates, taxBaseKnown, total,
+      iva0, baseIva0, iva8, baseIva8, iva16, baseIva16, taxRates, unsupportedTaxRates, taxBaseKnown, total,
       rawAmounts: { total: attr(comprobante, "Total"), subtotal: attr(comprobante, "SubTotal"), discount: attr(comprobante, "Descuento") || "0" },
       taxDetails, taxDetailsSource,
       taxObjectCodes: getNodes(doc, "Concepto").map((concept) => attr(concept, "ObjetoImp")),
@@ -265,13 +285,14 @@ export function parsearXML(xmlText, fileName = "") {
       rfcEmisor, rfcReceptor, nombreEmisor, nombreReceptor, fileName, ivaRetenido, ieps, iepsBreakdown,
     });
     for (const concept of getNodes(doc, "Concepto")) {
-      let conceptIva0 = 0; let conceptBaseIva0 = 0; let conceptIva16 = 0; let conceptBaseIva16 = 0; let conceptIeps = 0;
+      let conceptIva0 = 0; let conceptBaseIva0 = 0; let conceptIva8 = 0; let conceptBaseIva8 = 0; let conceptIva16 = 0; let conceptBaseIva16 = 0; let conceptIeps = 0;
       const conceptIepsBreakdown = {};
       for (const traslado of descendantTaxNodes(concept, ["Traslado"])) {
         const tax = attr(traslado, "Impuesto"); const rate = attr(traslado, "TasaOCuota");
         const factor = attr(traslado, "TipoFactor"); const amount = numAttr(traslado, "Importe");
         const parsedRate = numericTaxRate(rate);
         if (tax === "002" && parsedRate !== null && Math.abs(parsedRate) < Number.EPSILON) { conceptIva0 += amount; conceptBaseIva0 += numAttr(traslado, "Base"); }
+        else if (tax === "002" && parsedRate !== null && Math.abs(parsedRate - 0.08) < Number.EPSILON) { conceptIva8 += amount; conceptBaseIva8 += numAttr(traslado, "Base"); }
         else if (tax === "002" && parsedRate !== null && Math.abs(parsedRate - 0.16) < Number.EPSILON) { conceptIva16 += amount; conceptBaseIva16 += numAttr(traslado, "Base"); }
         else if (tax === "003" && amount > 0) {
           conceptIeps += amount;
@@ -283,7 +304,7 @@ export function parsearXML(xmlText, fileName = "") {
         uuid, tipo, moneda, emisor: nombreEmisor, fecha, claveProdServ: attr(concept, "ClaveProdServ"),
         descripcion: attr(concept, "Descripcion"), cantidad: numAttr(concept, "Cantidad"),
         unidad: attr(concept, "ClaveUnidad"), valorUnitario: numAttr(concept, "ValorUnitario"),
-        descuento: numAttr(concept, "Descuento"), importe: numAttr(concept, "Importe"), iva0: conceptIva0, baseIva0: conceptBaseIva0, iva16: conceptIva16, baseIva16: conceptBaseIva16,
+        descuento: numAttr(concept, "Descuento"), importe: numAttr(concept, "Importe"), iva0: conceptIva0, baseIva0: conceptBaseIva0, iva8: conceptIva8, baseIva8: conceptBaseIva8, iva16: conceptIva16, baseIva16: conceptBaseIva16,
         serieFolio, ieps: conceptIeps, iepsBreakdown: conceptIepsBreakdown,
       });
     }

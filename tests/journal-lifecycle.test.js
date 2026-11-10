@@ -47,6 +47,7 @@ const catalog = {
 };
 
 const iva16 = () => ({ kind: "transfer", tax: "002", factor: "Tasa", rate: "0.160000", base: "1000.00", amount: "160.00" });
+const iva8 = () => ({ kind: "transfer", tax: "002", factor: "Tasa", rate: "0.080000", base: "1000.00", amount: "80.00" });
 const paymentIva16 = (amount = "80.00") => ({ kind: "transfer", tax: "002", factor: "Tasa", rate: "0.160000", base: "500.00", amount });
 
 function fixtureUuid(value) {
@@ -185,6 +186,17 @@ test("genera compra PUE con IVA acreditable y cuenta bancaria de pago", () => {
   assert.equal(line(draft, "inputVat").amount.minor, "16000");
   assert.equal(line(draft, "payment:03").side, "credit");
   assert.equal(line(draft, "payment:03").amount.minor, "116000");
+});
+
+test("acepta una factura al 8% y genera su IVA sin marcar la tasa como no soportada", () => {
+  const draft = onlyDraft(generate({
+    facturas: [invoice({ taxDetails: [iva8()], rawAmounts: { subtotal: "1000.00", discount: "0", total: "1080.00" } })],
+  }));
+  assertNoErrors(draft);
+  assert.equal(draft.eventKind, "sale_cash");
+  assert.equal(line(draft, "sales").amount.minor, "100000");
+  assert.equal(line(draft, "outputVat").amount.minor, "8000");
+  assert.equal(line(draft, "payment:03").amount.minor, "108000");
 });
 
 test("genera venta PPD a clientes e IVA pendiente sin reconocer cobro", () => {

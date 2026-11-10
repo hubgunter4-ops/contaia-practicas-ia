@@ -46,6 +46,12 @@ test("adapta CFDI a una fuente local DIOT sin inferir tercero ni tratar números
   assert.equal(source.evidence.uuid, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
 });
 
+test("un CFDI al 8% llega a DIOT con su IVA trasladado, no en cero", () => {
+  const [source] = buildDiotSources({ analysis: analysisFixture({ iva16: 0, iva8: 80, total: 1080 }) });
+  assert.equal(source.amounts.ivaTransferred?.minor, "8000");
+  assert.equal(source.warnings.filter((item) => /IVA trasladado positivo/.test(item)).length, 0);
+});
+
 test("detecta UUID duplicados y deja CFDI de egreso sujeto a revisión humana", () => {
   const duplicate = analysisFixture().facturas[0];
   const sources = buildDiotSources({ analysis: { facturas: [duplicate, { ...duplicate, tipo: "E", serieFolio: "E-200" }] } });

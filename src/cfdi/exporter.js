@@ -11,8 +11,8 @@ const dateOf = (value) => value ? String(value).slice(0, 19) : "";
 
 const INVOICE_HEADERS = [
   "UUID", "Serie / folio", "Tipo", "Fecha", "RFC emisor", "Emisor", "RFC receptor", "Receptor", "Moneda",
-  "Subtotal", "Descuento", "Base IVA 0%", "IVA 0%", "Base IVA 16%", "IVA 16%", "IEPS", "Total",
-  "Tasa 0%", "Tasa 16%", "Calidad de lectura",
+  "Subtotal", "Descuento", "Base IVA 0%", "IVA 0%", "Base IVA 8%", "IVA 8%", "Base IVA 16%", "IVA 16%", "IEPS", "Total",
+  "Tasa 0%", "Tasa 8%", "Tasa 16%", "Calidad de lectura",
 ];
 const PAYMENT_HEADERS = [
   "UUID pago", "Documento relacionado", "Fecha de pago", "Moneda", "Saldo anterior", "Importe pagado",
@@ -46,7 +46,7 @@ function invoiceQuality(invoice) {
   if (!invoice?.moneda) missing.push("moneda");
   if (!invoice?.fecha) missing.push("fecha");
   if (missing.length) return `Revisar: falta ${missing.join(", ")}`;
-  if (invoice.taxBaseKnown?.zero === false || invoice.taxBaseKnown?.sixteen === false) return "Base de impuesto no determinable";
+  if (invoice.taxBaseKnown?.zero === false || invoice.taxBaseKnown?.eight === false || invoice.taxBaseKnown?.sixteen === false) return "Base de impuesto no determinable";
   return "Extraído del XML";
 }
 
@@ -59,8 +59,8 @@ function invoiceRow(invoice) {
     valueOrBlank(invoice.uuid), valueOrBlank(invoice.serieFolio), invoice.tipo === "E" ? "Egreso" : "Ingreso", dateOf(invoice.fecha),
     valueOrBlank(invoice.rfcEmisor), valueOrBlank(invoice.nombreEmisor || invoice.emisor), valueOrBlank(invoice.rfcReceptor),
     valueOrBlank(invoice.nombreReceptor || invoice.receptor), currencyOf(invoice), numberOrBlank(invoice.subtotal), numberOrBlank(invoice.descuento),
-    numberOrBlank(invoice.baseIva0), numberOrBlank(invoice.iva0), numberOrBlank(invoice.baseIva16), numberOrBlank(invoice.iva16),
-    numberOrBlank(invoice.ieps), numberOrBlank(invoice.total), rateLabel(invoice, "0"), rateLabel(invoice, "16"), invoiceQuality(invoice),
+    numberOrBlank(invoice.baseIva0), numberOrBlank(invoice.iva0), numberOrBlank(invoice.baseIva8), numberOrBlank(invoice.iva8), numberOrBlank(invoice.baseIva16), numberOrBlank(invoice.iva16),
+    numberOrBlank(invoice.ieps), numberOrBlank(invoice.total), rateLabel(invoice, "0"), rateLabel(invoice, "8"), rateLabel(invoice, "16"), invoiceQuality(invoice),
   ];
 }
 
@@ -87,6 +87,7 @@ function taxRowsForSide(label, side) {
   const rows = [];
   for (const item of side?.byCurrency || []) {
     rows.push([label, item.currency, item.invoiceCount, "IVA 0% · base", item.baseIva0, item.iva0, item.baseIva0Known ? "Base identificada" : "Base no determinable", `${item.zeroRateInvoices} comprobante(s) con tasa explícita`]);
+    if (item.eightRateInvoices) rows.push([label, item.currency, item.invoiceCount, "IVA 8% · base", item.baseIva8, item.iva8, item.baseIva8Known ? "Base identificada" : "Base no determinable", `${item.eightRateInvoices} comprobante(s) con tasa explícita`]);
     rows.push([label, item.currency, item.invoiceCount, "IVA 16% · base", item.baseIva16, item.iva16, item.baseIva16Known ? "Base identificada" : "Base no determinable", `${item.sixteenRateInvoices} comprobante(s) con tasa explícita`]);
     rows.push([label, item.currency, item.invoiceCount, "IEPS total", "", item.ieps, Object.keys(item.iepsBreakdown || {}).length ? "Importe explícito" : "No identificado", "El detalle conserva la tasa o cuota cuando el XML la expone"]);
     for (const [detail, amount] of Object.entries(item.iepsBreakdown || {})) rows.push([label, item.currency, item.invoiceCount, `IEPS · ${detail}`, "", amount, "Importe explícito", "Desglose por tasa o cuota"]);

@@ -1,29 +1,29 @@
 .app-shell--fiscal:has(.tools-page) {
-  --tools-navy: #0b2a55;
-  --tools-navy-deep: #071d3d;
-  --tools-navy-soft: #123f78;
-  --tools-blue: #1266c9;
-  --tools-blue-strong: #0c52a8;
-  --tools-sky: #eaf3ff;
-  --tools-canvas: #f3f6fb;
+  --tools-navy: #123B43;
+  --tools-navy-deep: #0D2E35;
+  --tools-navy-soft: #1B4B55;
+  --tools-blue: #16866F;
+  --tools-blue-strong: #126A57;
+  --tools-sky: #EAF5F0;
+  --tools-canvas: #F5F4EC;
   --tools-panel: #ffffff;
-  --tools-ink: #14213d;
-  --tools-muted: #60718a;
-  --tools-line: #d8e2ef;
-  --tools-success: #198f68;
-  --tools-success-soft: #e7f5ef;
-  --tools-warning: #d59c27;
-  --tools-warning-soft: #fff6df;
-  --tools-danger: #bf5a57;
-  --tools-danger-soft: #fff0ef;
+  --tools-ink: #123B43;
+  --tools-muted: #587075;
+  --tools-line: #D8DED5;
+  --tools-success: #16866F;
+  --tools-success-soft: #EAF5F0;
+  --tools-warning: #D9B84C;
+  --tools-warning-soft: #FBF6DF;
+  --tools-danger: #E98268;
+  --tools-danger-soft: #FBEDE8;
   --fiscal-petroleum: var(--tools-navy);
   --fiscal-jade: var(--tools-success);
-  --fiscal-jade-ink: #0e6d53;
+  --fiscal-jade-ink: #126A57;
   --fiscal-ivory: var(--tools-canvas);
-  --fiscal-sand: #e7eef7;
+  --fiscal-sand: #E4E6D8;
   --fiscal-coral: var(--tools-danger);
   --fiscal-validation: var(--tools-warning);
-  --fiscal-text-secondary: #435a76;
+  --fiscal-text-secondary: #355A5B;
   --fiscal-muted: var(--tools-muted);
   --fiscal-line: var(--tools-line);
   --fiscal-primary: var(--tools-blue);
@@ -45,26 +45,26 @@
   padding: 18px 12px 16px;
   background: linear-gradient(180deg, var(--tools-navy) 0%, var(--tools-navy-deep) 100%);
   border-right: 1px solid rgba(255, 255, 255, .08);
-  color: #f4f8ff;
+  color: #F5F7F2;
 }
 .app-shell--fiscal:has(.tools-page) .brand-button { padding: 4px 8px 18px; color: #ffffff; }
-.app-shell--fiscal:has(.tools-page) .brand-mark { color: #24a0f4; }
-.app-shell--fiscal:has(.tools-page) .brand-copy strong { color: #bfd8f5; }
+.app-shell--fiscal:has(.tools-page) .brand-mark { color: #5CC9A7; }
+.app-shell--fiscal:has(.tools-page) .brand-copy strong { color: #CFE3D6; }
 .app-shell--fiscal:has(.tools-page) .brand-copy b { color: #ffffff; }
-.app-shell--fiscal:has(.tools-page) .brand-copy b span { color: #56b9ff; }
-.app-shell--fiscal:has(.tools-page) .sidebar-divider { background: rgba(210, 230, 255, .18); }
-.app-shell--fiscal:has(.tools-page) .nav-item { min-height: 46px; border-radius: 8px; color: #dceafd; }
-.app-shell--fiscal:has(.tools-page) .nav-item:hover { background: rgba(58, 137, 224, .22); color: #ffffff; }
-.app-shell--fiscal:has(.tools-page) .nav-item.is-active { background: linear-gradient(135deg, #145da8, #1a71cf); color: #ffffff; box-shadow: 0 8px 18px rgba(2, 19, 46, .28); }
-.app-shell--fiscal:has(.tools-page) .nav-label { color: #9ec2e8; }
-.app-shell--fiscal:has(.tools-page) .nav-index { color: #84a9d2; }
-.app-shell--fiscal:has(.tools-page) .is-active .nav-index { color: #cfe9ff; }
-.app-shell--fiscal:has(.tools-page) .nav-done { color: #6ee0b2; }
-.app-shell--fiscal:has(.tools-page) .folio-stamp { border-color: rgba(210, 230, 255, .2); background: rgba(4, 22, 49, .32); }
-.app-shell--fiscal:has(.tools-page) .folio-stamp b { color: #9ed3ff; }
+.app-shell--fiscal:has(.tools-page) .brand-copy b span { color: #8FD8C0; }
+.app-shell--fiscal:has(.tools-page) .sidebar-divider { background: rgba(220, 235, 225, .18); }
+.app-shell--fiscal:has(.tools-page) .nav-item { min-height: 46px; border-radius: 8px; color: #E3EFE8; }
+.app-shell--fiscal:has(.tools-page) .nav-item:hover { background: rgba(22, 134, 111, .22); color: #ffffff; }
+.app-shell--fiscal:has(.tools-page) .nav-item.is-active { background: linear-gradient(135deg, #16866F, #126A57); color: #ffffff; box-shadow: 0 8px 18px rgba(18, 59, 67, .28); }
+.app-shell--fiscal:has(.tools-page) .nav-label { color: #9DBFB2; }
+.app-shell--fiscal:has(.tools-page) .nav-index { color: #8FB5A8; }
+.app-shell--fiscal:has(.tools-page) .is-active .nav-index { color: #D8EFE6; }
+.app-shell--fiscal:has(.tools-page) .nav-done { color: #7CD3AE; }
+.app-shell--fiscal:has(.tools-page) .folio-stamp { border-color: rgba(220, 235, 225, .2); background: rgba(13, 46, 53, .32); }
+.app-shell--fiscal:has(.tools-page) .folio-stamp b { color: #9FD8C4; }
 .app-shell--fiscal:has(.tools-page) .folio-stamp small,
-.app-shell--fiscal:has(.tools-page) .data-link { color: #b8cce5; }
-.app-shell--fiscal:has(.tools-page) .stamp-dot { background: #49c997; box-shadow: 0 0 0 3px rgba(73, 201, 151, .18); }
+.app-shell--fiscal:has(.tools-page) .data-link { color: #B9CFC2; }
+.app-shell--fiscal:has(.tools-page) .stamp-dot { background: #5CC9A7; box-shadow: 0 0 0 3px rgba(92, 201, 167, .18); }
 
 .app-shell--fiscal:has(.tools-page) .main-shell { margin-left: 244px; }
 .app-shell--fiscal:has(.tools-page) .topbar {
@@ -73,24 +73,24 @@
   padding-inline: clamp(18px, 3vw, 42px);
   background: var(--tools-navy);
   border-bottom: 1px solid rgba(255, 255, 255, .1);
-  color: #eef6ff;
+  color: #EFF6F1;
 }
 .app-shell--fiscal:has(.tools-page) .breadcrumb,
-.app-shell--fiscal:has(.tools-page) .topbar-right { color: #b9cde6; }
-.app-shell--fiscal:has(.tools-page) .breadcrumb i { color: #6f9bd0; }
+.app-shell--fiscal:has(.tools-page) .topbar-right { color: #B9CFC2; }
+.app-shell--fiscal:has(.tools-page) .breadcrumb i { color: #7FA99B; }
 .app-shell--fiscal:has(.tools-page) .breadcrumb strong { color: #ffffff; }
-.app-shell--fiscal:has(.tools-page) .edition-dot { background: #4dd49b; }
-.app-shell--fiscal:has(.tools-page) .section-tab { color: #c4d9f2; border-radius: 7px; }
-.app-shell--fiscal:has(.tools-page) .section-tab b { color: #8fb9e7; }
-.app-shell--fiscal:has(.tools-page) .section-tab:hover { border-color: rgba(145, 199, 255, .35); background: rgba(53, 127, 211, .25); color: #ffffff; }
-.app-shell--fiscal:has(.tools-page) .section-tab.is-active { border-color: #2f82dc; background: var(--tools-blue); color: #ffffff; box-shadow: 0 5px 12px rgba(2, 19, 46, .2); }
-.app-shell--fiscal:has(.tools-page) .section-tab.is-active b { color: #cce8ff; }
-.app-shell--fiscal:has(.tools-page) .tools-menu > summary { color: #e4effd; }
-.app-shell--fiscal:has(.tools-page) .tools-menu > summary i { color: #91c7f2; }
-.app-shell--fiscal:has(.tools-page) .tools-menu-popover { border-color: var(--tools-line); background: #ffffff; box-shadow: 0 18px 38px rgba(9, 34, 70, .18); }
+.app-shell--fiscal:has(.tools-page) .edition-dot { background: #5CC9A7; }
+.app-shell--fiscal:has(.tools-page) .section-tab { color: #CFE3D6; border-radius: 7px; }
+.app-shell--fiscal:has(.tools-page) .section-tab b { color: #9DBFB2; }
+.app-shell--fiscal:has(.tools-page) .section-tab:hover { border-color: rgba(140, 200, 180, .35); background: rgba(22, 134, 111, .25); color: #ffffff; }
+.app-shell--fiscal:has(.tools-page) .section-tab.is-active { border-color: #16866F; background: var(--tools-blue); color: #ffffff; box-shadow: 0 5px 12px rgba(18, 59, 67, .2); }
+.app-shell--fiscal:has(.tools-page) .section-tab.is-active b { color: #D8EFE6; }
+.app-shell--fiscal:has(.tools-page) .tools-menu > summary { color: #EFF6F1; }
+.app-shell--fiscal:has(.tools-page) .tools-menu > summary i { color: #9DBFB2; }
+.app-shell--fiscal:has(.tools-page) .tools-menu-popover { border-color: var(--tools-line); background: #ffffff; box-shadow: 0 18px 38px rgba(18, 59, 67, .18); }
 .app-shell--fiscal:has(.tools-page) .tools-menu-popover .section-tab { color: var(--tools-ink); }
 .app-shell--fiscal:has(.tools-page) .tools-menu-popover .section-tab:hover,
-.app-shell--fiscal:has(.tools-page) .tools-menu-popover .section-tab.is-active { border-color: #b8d4f1; background: var(--tools-sky); color: var(--tools-navy); }
+.app-shell--fiscal:has(.tools-page) .tools-menu-popover .section-tab.is-active { border-color: #BFD8CC; background: var(--tools-sky); color: var(--tools-navy); }
 
 /* Cabecera y tarjetas principales de Herramientas. */
 .app-shell--fiscal:has(.tools-page) .tools-page { width: min(1380px, 100%); padding: 24px clamp(16px, 3vw, 38px) 58px; }
@@ -98,7 +98,7 @@
   border-color: var(--tools-line);
   border-radius: 10px;
   background: #ffffff;
-  box-shadow: 0 10px 26px rgba(9, 34, 70, .07);
+  box-shadow: 0 10px 26px rgba(18, 59, 67, .07);
 }
 .app-shell--fiscal:has(.tools-page) .tool-shell-header::before { background: var(--tools-blue); }
 .app-shell--fiscal:has(.tools-page) .tool-shell-eyebrow,
@@ -110,25 +110,25 @@
 .app-shell--fiscal:has(.tools-page) .tools-profile-strip p:last-child,
 .app-shell--fiscal:has(.tools-page) .tools-card-description,
 .app-shell--fiscal:has(.tools-page) .tools-form-privacy,
-.app-shell--fiscal:has(.tools-page) .tools-connections-note { color: #536982; }
-.app-shell--fiscal:has(.tools-page) .tool-shell-status { border-color: var(--tools-line); background: #eef4fb; color: var(--tools-navy); }
+.app-shell--fiscal:has(.tools-page) .tools-connections-note { color: #587075; }
+.app-shell--fiscal:has(.tools-page) .tool-shell-status { border-color: var(--tools-line); background: #F4F8F2; color: var(--tools-navy); }
 .app-shell--fiscal:has(.tools-page) .tools-overview-card,
 .app-shell--fiscal:has(.tools-page) .tools-card {
   border-color: var(--tools-line);
   background: #ffffff;
-  box-shadow: 0 7px 18px rgba(9, 34, 70, .045);
+  box-shadow: 0 7px 18px rgba(18, 59, 67, .045);
 }
 .app-shell--fiscal:has(.tools-page) .tools-overview-card:hover,
-.app-shell--fiscal:has(.tools-page) .tools-card:hover { border-color: #a8c8e8; box-shadow: 0 12px 26px rgba(9, 34, 70, .1); }
+.app-shell--fiscal:has(.tools-page) .tools-card:hover { border-color: #B9CCC5; box-shadow: 0 12px 26px rgba(18, 59, 67, .1); }
 .app-shell--fiscal:has(.tools-page) .tools-overview-icon,
 .app-shell--fiscal:has(.tools-page) .tools-card-icon,
-.app-shell--fiscal:has(.tools-page) .tools-profile-mark { border-color: #b9d3ef; background: var(--tools-sky); color: var(--tools-blue-strong); }
+.app-shell--fiscal:has(.tools-page) .tools-profile-mark { border-color: #C9D8CF; background: var(--tools-sky); color: var(--tools-blue-strong); }
 .app-shell--fiscal:has(.tools-page) .tools-card h2 { color: var(--tools-navy); }
 .app-shell--fiscal:has(.tools-page) .tools-card-eyebrow,
 .app-shell--fiscal:has(.tools-page) .tools-profile-strip .eyebrow,
 .app-shell--fiscal:has(.tools-page) .tools-card-connection-label,
 .app-shell--fiscal:has(.tools-page) .tools-status-legend-label { color: var(--tools-blue-strong); }
-.app-shell--fiscal:has(.tools-page) .tools-card-action { border-color: #b7d1ee; color: var(--tools-blue-strong); background: #ffffff; }
+.app-shell--fiscal:has(.tools-page) .tools-card-action { border-color: #C9D8CF; color: var(--tools-blue-strong); background: #ffffff; }
 .app-shell--fiscal:has(.tools-page) .tools-card-action:hover { border-color: var(--tools-blue); background: var(--tools-sky); }
 .app-shell--fiscal:has(.tools-page) .tools-card-action.button-primary,
 .app-shell--fiscal:has(.tools-page) .button-primary,
@@ -136,39 +136,39 @@
   border-color: var(--tools-blue);
   background: var(--tools-blue);
   color: #ffffff;
-  box-shadow: 0 5px 12px rgba(18, 102, 201, .18);
+  box-shadow: 0 5px 12px rgba(22, 134, 111, .18);
 }
 .app-shell--fiscal:has(.tools-page) .tools-card-action.button-primary:hover:not(:disabled),
 .app-shell--fiscal:has(.tools-page) .button-primary:hover:not(:disabled),
-.app-shell--fiscal:has(.tools-page) .island-frame-action.button-primary:hover:not(:disabled) { border-color: var(--tools-blue-strong); background: var(--tools-blue-strong); box-shadow: 0 8px 18px rgba(18, 102, 201, .25); }
-.app-shell--fiscal:has(.tools-page) .tools-profile-strip { border-color: #c5dbf2; background: linear-gradient(110deg, #edf5ff, #ffffff); }
+.app-shell--fiscal:has(.tools-page) .island-frame-action.button-primary:hover:not(:disabled) { border-color: var(--tools-blue-strong); background: var(--tools-blue-strong); box-shadow: 0 8px 18px rgba(22, 134, 111, .25); }
+.app-shell--fiscal:has(.tools-page) .tools-profile-strip { border-color: #C9D8CF; background: linear-gradient(110deg, #F4F8F2, #ffffff); }
 .app-shell--fiscal:has(.tools-page) .tools-profile-select,
 .app-shell--fiscal:has(.tools-page) .tools-data-form input:not([type="checkbox"]):not([type="hidden"]),
-.app-shell--fiscal:has(.tools-page) .tools-data-form select { border-color: #c8d9eb; background: #ffffff; color: var(--tools-ink); }
+.app-shell--fiscal:has(.tools-page) .tools-data-form select { border-color: #D2DCCF; background: #ffffff; color: var(--tools-ink); }
 .app-shell--fiscal:has(.tools-page) .tools-data-form input:focus-visible,
 .app-shell--fiscal:has(.tools-page) .tools-data-form select:focus-visible,
 .app-shell--fiscal:has(.tools-page) .tools-profile-select:focus-visible,
 .app-shell--fiscal:has(.tools-page) :is(button, input, select, textarea):focus-visible { border-color: var(--tools-blue); outline: 2px solid var(--tools-blue); outline-offset: 3px; box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px var(--tools-blue); }
-.app-shell--fiscal:has(.tools-page) .tools-notice { border-left-color: var(--tools-blue); background: var(--tools-sky); color: #294e78; }
-.app-shell--fiscal:has(.tools-page) .tools-disclaimer { border-color: var(--tools-line); background: #eef4fb; color: #536982; }
+.app-shell--fiscal:has(.tools-page) .tools-notice { border-left-color: var(--tools-blue); background: var(--tools-sky); color: #355A5B; }
+.app-shell--fiscal:has(.tools-page) .tools-disclaimer { border-color: var(--tools-line); background: #F4F8F2; color: #587075; }
 .app-shell--fiscal:has(.tools-page) .tools-disclaimer > span { background: var(--tools-blue); color: #ffffff; }
 
 /* Variante hero heredada y estados de conexión. */
 .app-shell--fiscal:has(.tools-page) .tools-hero { background: linear-gradient(115deg, var(--tools-navy-deep), var(--tools-navy-soft)); }
-.app-shell--fiscal:has(.tools-page) .tools-hero .eyebrow { color: #a8d6ff; }
+.app-shell--fiscal:has(.tools-page) .tools-hero .eyebrow { color: #BFE6D8; }
 .app-shell--fiscal:has(.tools-page) .tools-hero h1 em,
-.app-shell--fiscal:has(.tools-page) .tools-hero-mark { color: #62c2ff; }
-.app-shell--fiscal:has(.tools-page) .tools-hero-mark { border-color: rgba(98, 194, 255, .62); }
+.app-shell--fiscal:has(.tools-page) .tools-hero-mark { color: #8FD8C0; }
+.app-shell--fiscal:has(.tools-page) .tools-hero-mark { border-color: rgba(143, 216, 192, .62); }
 .app-shell--fiscal:has(.tools-page) .tools-hero-mark::before,
-.app-shell--fiscal:has(.tools-page) .tools-hero-mark::after { border-color: rgba(98, 194, 255, .28); }
-.app-shell--fiscal:has(.tools-page) .tools-hero-mark i { background: #55d7a4; }
-.app-shell--fiscal:has(.tools-page) .tools-connection-status.is-not-configured { border-color: #cbd7e6; background: #f1f4f8; color: #5f6f82; }
-.app-shell--fiscal:has(.tools-page) .tools-connection-status.is-pending { border-color: #ebd38c; background: var(--tools-warning-soft); color: #7b5a12; }
-.app-shell--fiscal:has(.tools-page) .tools-connection-status.is-connected { border-color: #b3dcc8; background: var(--tools-success-soft); color: #176547; }
-.app-shell--fiscal:has(.tools-page) .tools-connection-status.is-review { border-color: #e9c17f; background: #fff3de; color: #815316; }
-.app-shell--fiscal:has(.tools-page) .tools-connection-status.is-error { border-color: #e4b6b4; background: var(--tools-danger-soft); color: #8f3938; }
+.app-shell--fiscal:has(.tools-page) .tools-hero-mark::after { border-color: rgba(143, 216, 192, .28); }
+.app-shell--fiscal:has(.tools-page) .tools-hero-mark i { background: #5CC9A7; }
+.app-shell--fiscal:has(.tools-page) .tools-connection-status.is-not-configured { border-color: #D8DED5; background: #F2F4EE; color: #587075; }
+.app-shell--fiscal:has(.tools-page) .tools-connection-status.is-pending { border-color: #E7D79B; background: var(--tools-warning-soft); color: #695516; }
+.app-shell--fiscal:has(.tools-page) .tools-connection-status.is-connected { border-color: #B7D9CE; background: var(--tools-success-soft); color: #126A57; }
+.app-shell--fiscal:has(.tools-page) .tools-connection-status.is-review { border-color: #E7D79B; background: #FBF6DF; color: #695516; }
+.app-shell--fiscal:has(.tools-page) .tools-connection-status.is-error { border-color: #EDC0B3; background: var(--tools-danger-soft); color: #883F30; }
 .app-shell--fiscal:has(.tools-page) .tools-connection-status.is-disabled,
-.app-shell--fiscal:has(.tools-page) .tools-connection-status.is-unknown { border-color: #d0d9e4; background: #f0f3f7; color: #667384; }
+.app-shell--fiscal:has(.tools-page) .tools-connection-status.is-unknown { border-color: #D8DED5; background: #F2F4EE; color: #587075; }
 
 @media (max-width: 1000px) {
   .app-shell--fiscal:has(.tools-page) .sidebar { width: 226px; }
@@ -191,31 +191,31 @@
 
 /* Extensión del tema de plataforma a las vistas individuales de herramientas. */
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) {
-  --tools-navy: #0b2a55;
-  --tools-navy-deep: #071d3d;
-  --tools-navy-soft: #123f78;
-  --tools-blue: #1266c9;
-  --tools-blue-strong: #0c52a8;
-  --tools-sky: #eaf3ff;
-  --tools-canvas: #f3f6fb;
+  --tools-navy: #123B43;
+  --tools-navy-deep: #0D2E35;
+  --tools-navy-soft: #1B4B55;
+  --tools-blue: #16866F;
+  --tools-blue-strong: #126A57;
+  --tools-sky: #EAF5F0;
+  --tools-canvas: #F5F4EC;
   --tools-panel: #ffffff;
-  --tools-ink: #14213d;
-  --tools-muted: #60718a;
-  --tools-line: #d8e2ef;
-  --tools-success: #198f68;
-  --tools-success-soft: #e7f5ef;
-  --tools-warning: #d59c27;
-  --tools-warning-soft: #fff6df;
-  --tools-danger: #bf5a57;
-  --tools-danger-soft: #fff0ef;
+  --tools-ink: #123B43;
+  --tools-muted: #587075;
+  --tools-line: #D8DED5;
+  --tools-success: #16866F;
+  --tools-success-soft: #EAF5F0;
+  --tools-warning: #D9B84C;
+  --tools-warning-soft: #FBF6DF;
+  --tools-danger: #E98268;
+  --tools-danger-soft: #FBEDE8;
   --fiscal-petroleum: var(--tools-navy);
   --fiscal-jade: var(--tools-success);
-  --fiscal-jade-ink: #0e6d53;
+  --fiscal-jade-ink: #126A57;
   --fiscal-ivory: var(--tools-canvas);
-  --fiscal-sand: #e7eef7;
+  --fiscal-sand: #E4E6D8;
   --fiscal-coral: var(--tools-danger);
   --fiscal-validation: var(--tools-warning);
-  --fiscal-text-secondary: #435a76;
+  --fiscal-text-secondary: #355A5B;
   --fiscal-muted: var(--tools-muted);
   --fiscal-line: var(--tools-line);
   --fiscal-primary: var(--tools-blue);
@@ -235,7 +235,7 @@
   padding: 18px 12px 16px;
   border-right: 1px solid rgba(255, 255, 255, .08);
   background: linear-gradient(180deg, var(--tools-navy) 0%, var(--tools-navy-deep) 100%);
-  color: #f4f8ff;
+  color: #F5F7F2;
 }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .main-shell { margin-left: 244px; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .topbar {
@@ -244,36 +244,36 @@
   padding-inline: clamp(18px, 3vw, 42px);
   border-bottom: 1px solid rgba(255, 255, 255, .1);
   background: var(--tools-navy);
-  color: #eef6ff;
+  color: #EFF6F1;
 }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .brand-button { padding: 4px 8px 18px; color: #fff; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .brand-mark { color: #24a0f4; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .brand-copy strong { color: #bfd8f5; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .brand-mark { color: #5CC9A7; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .brand-copy strong { color: #CFE3D6; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .brand-copy b { color: #fff; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .brand-copy b span { color: #56b9ff; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .sidebar-divider { background: rgba(210, 230, 255, .18); }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .nav-item { min-height: 46px; border-radius: 8px; color: #dceafd; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .nav-item:hover { background: rgba(58, 137, 224, .22); color: #fff; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .nav-item.is-active { background: linear-gradient(135deg, #145da8, #1a71cf); color: #fff; box-shadow: 0 8px 18px rgba(2, 19, 46, .28); }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .nav-label { color: #9ec2e8; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .nav-index { color: #84a9d2; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .is-active .nav-index { color: #cfe9ff; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .nav-done { color: #6ee0b2; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .folio-stamp { border-color: rgba(210, 230, 255, .2); background: rgba(4, 22, 49, .32); }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .folio-stamp b { color: #9ed3ff; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .brand-copy b span { color: #8FD8C0; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .sidebar-divider { background: rgba(220, 235, 225, .18); }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .nav-item { min-height: 46px; border-radius: 8px; color: #E3EFE8; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .nav-item:hover { background: rgba(22, 134, 111, .22); color: #fff; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .nav-item.is-active { background: linear-gradient(135deg, #16866F, #126A57); color: #fff; box-shadow: 0 8px 18px rgba(18, 59, 67, .28); }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .nav-label { color: #9DBFB2; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .nav-index { color: #8FB5A8; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .is-active .nav-index { color: #D8EFE6; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .nav-done { color: #7CD3AE; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .folio-stamp { border-color: rgba(220, 235, 225, .2); background: rgba(13, 46, 53, .32); }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .folio-stamp b { color: #9FD8C4; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .folio-stamp small,
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .data-link { color: #b8cce5; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .stamp-dot { background: #49c997; box-shadow: 0 0 0 3px rgba(73, 201, 151, .18); }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .data-link { color: #B9CFC2; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .stamp-dot { background: #5CC9A7; box-shadow: 0 0 0 3px rgba(92, 201, 167, .18); }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .breadcrumb,
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .topbar-right { color: #b9cde6; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .breadcrumb i { color: #6f9bd0; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .topbar-right { color: #B9CFC2; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .breadcrumb i { color: #7FA99B; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .breadcrumb strong { color: #fff; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .edition-dot { background: #4dd49b; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .section-tab { color: #c4d9f2; border-radius: 7px; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .section-tab b { color: #8fb9e7; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .section-tab:hover { border-color: rgba(145, 199, 255, .35); background: rgba(53, 127, 211, .25); color: #fff; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .section-tab.is-active { border-color: #2f82dc; background: var(--tools-blue); color: #fff; box-shadow: 0 5px 12px rgba(2, 19, 46, .2); }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .section-tab.is-active b { color: #cce8ff; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .edition-dot { background: #5CC9A7; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .section-tab { color: #CFE3D6; border-radius: 7px; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .section-tab b { color: #9DBFB2; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .section-tab:hover { border-color: rgba(140, 200, 180, .35); background: rgba(22, 134, 111, .25); color: #fff; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .section-tab.is-active { border-color: #16866F; background: var(--tools-blue); color: #fff; box-shadow: 0 5px 12px rgba(18, 59, 67, .2); }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .section-tab.is-active b { color: #D8EFE6; }
 
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content:is(.cfdi-page, .diot-page, .journal-page, .recon-page, .workpapers-page) {
   width: min(100%, 1380px);
@@ -284,14 +284,14 @@
   border-color: var(--tools-line);
   border-radius: 10px;
   background: #fff;
-  box-shadow: 0 10px 26px rgba(9, 34, 70, .07);
+  box-shadow: 0 10px 26px rgba(18, 59, 67, .07);
 }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .tool-shell-header::before { background: var(--tools-blue); }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .tool-shell-eyebrow { color: var(--tools-blue-strong); }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .tool-shell-header h1 { color: var(--tools-navy); }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .tool-shell-description { color: #536982; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .tool-shell-status { border-color: var(--tools-line); background: #eef4fb; color: var(--tools-navy); }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .tool-shell-action { border-color: #b7d1ee; color: var(--tools-blue-strong); background: #fff; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .tool-shell-description { color: #587075; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .tool-shell-status { border-color: var(--tools-line); background: #F4F8F2; color: var(--tools-navy); }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .tool-shell-action { border-color: #C9D8CF; color: var(--tools-blue-strong); background: #fff; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .tool-shell-action:hover:not(:disabled) { border-color: var(--tools-blue); background: var(--tools-sky); }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .button-primary,
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .button-primary,
@@ -299,7 +299,7 @@
   border-color: var(--tools-blue) !important;
   background: var(--tools-blue) !important;
   color: #fff;
-  box-shadow: 0 5px 12px rgba(18, 102, 201, .18);
+  box-shadow: 0 5px 12px rgba(22, 134, 111, .18);
 }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .button-primary:hover:not(:disabled),
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .button-primary:hover:not(:disabled),
@@ -309,33 +309,33 @@
   border-color: var(--tools-line);
   border-radius: 10px;
   background-color: #fff;
-  box-shadow: 0 7px 20px rgba(9, 34, 70, .045);
+  box-shadow: 0 7px 20px rgba(18, 59, 67, .045);
 }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-privacy-banner, .journal-privacy-banner, .recon-privacy-banner, .workpapers-privacy-banner) {
-  border-color: #c5dbf2;
+  border-color: #C9D8CF;
   border-left-color: var(--tools-blue);
-  background: linear-gradient(110deg, #edf5ff, #fff);
-  color: #435a76;
+  background: linear-gradient(110deg, #F4F8F2, #fff);
+  color: #355A5B;
 }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-disclaimer, .journal-disclaimer, .recon-disclaimer, .workpapers-disclaimer) {
   border-color: var(--tools-line);
-  background: #eef4fb;
-  color: #536982;
+  background: #F4F8F2;
+  color: #587075;
 }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-section-heading .eyebrow, .journal-section-heading .eyebrow, .recon-section-title .eyebrow, .recon-results-heading .eyebrow) { color: var(--tools-blue-strong); }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-stepper button.is-active, .journal-tabs button.is-active, .workpapers-tabs button[aria-selected="true"]) {
-  border-color: #b8d4f1;
+  border-color: #BFD8CC;
   border-bottom-color: var(--tools-blue);
   background: var(--tools-sky);
   color: var(--tools-navy);
 }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-field input, .diot-field select, .diot-row textarea, .diot-assistant textarea, .journal-field input, .journal-field select, .journal-assistant textarea, .recon-field input, .recon-field select, .recon-filter select, .workpapers-period-control select) {
-  border-color: #c8d9eb;
+  border-color: #D2DCCF;
   background: #fff;
   color: var(--tools-ink);
 }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-empty, .journal-empty-source, .journal-empty-drafts, .journal-detail-empty, .recon-results-empty) { border-color: var(--tools-line); background: #f8fafd; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-row, .diot-issues, .diot-aggregates, .diot-preview, .journal-source-card, .journal-draft-item, .journal-draft-detail, .journal-rule-card, .recon-summary-card, .workpapers-source-card) { border-color: #d8e2ef; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-empty, .journal-empty-source, .journal-empty-drafts, .journal-detail-empty, .recon-results-empty) { border-color: var(--tools-line); background: #F8F9F5; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-row, .diot-issues, .diot-aggregates, .diot-preview, .journal-source-card, .journal-draft-item, .journal-draft-detail, .journal-rule-card, .recon-summary-card, .workpapers-source-card) { border-color: #D8DED5; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance {
   display: grid;
   grid-template-columns: minmax(135px, .8fr) minmax(190px, 1.2fr) minmax(190px, 1.2fr) minmax(220px, 1.6fr);
@@ -344,37 +344,37 @@
   padding: 16px 18px;
   border: 1px solid var(--tools-line);
   border-radius: 10px;
-  background: linear-gradient(110deg, #f4f8fe, #fff 72%);
+  background: linear-gradient(110deg, #F5F7F2, #fff 72%);
   color: var(--tools-ink);
-  box-shadow: 0 5px 16px rgba(9, 34, 70, .035);
+  box-shadow: 0 5px 16px rgba(18, 59, 67, .035);
 }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-item { min-width: 0; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-item > span { display: block; margin-bottom: 5px; color: var(--tools-blue-strong); font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-item > b { color: var(--tools-navy); font-size: .92rem; line-height: 1.45; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-item > p,
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-item > ul { margin: 0; color: #536982; font-size: .82rem; line-height: 1.5; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-item > ul { margin: 0; color: #587075; font-size: .82rem; line-height: 1.5; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-item > ul { padding-left: 17px; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-state > b { display: flex; align-items: flex-start; gap: 8px; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-state > b > i { display: grid; width: 23px; height: 23px; flex: none; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-size: .8rem; font-style: normal; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-state.is-info > b > i { color: #245d98; background: #e9f2fc; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-state.is-info > b > i { color: #126A57; background: #EAF5F0; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-state.is-ready > b > i,
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-pending > p > i { color: #176746; background: #e8f5ec; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-state.is-pending > b > i { color: #245d98; background: #eaf3ff; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-state.is-attention > b > i { color: #765300; background: #fff4d7; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-state.is-error > b > i { color: #8c2c2c; background: #fff0ee; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-boundary { align-self: stretch; padding: 10px 12px; border: 1px solid #ead8aa; border-left: 4px solid #b68a24; border-radius: 8px; background: #fff9e9; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-boundary > span { color: #705818; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-pending > p > i { color: #126A57; background: #EAF5F0; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-state.is-pending > b > i { color: #126A57; background: #EAF5F0; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-state.is-attention > b > i { color: #695516; background: #FBF6DF; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-state.is-error > b > i { color: #883F30; background: #FBEDE8; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-boundary { align-self: stretch; padding: 10px 12px; border: 1px solid #E7D79B; border-left: 4px solid #D9B84C; border-radius: 8px; background: #FBF6DF; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-boundary > span { color: #695516; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance-boundary > span > i { margin-right: 4px; font-style: normal; }
 
 /* Progress states remain distinguishable by label, icon and shape—not color alone. */
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .diot-stepper button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; gap: 2px 7px; min-width: 112px; min-height: 58px; padding: 7px 9px; border: 1px solid transparent; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; text-align: left; white-space: normal; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .diot-stepper button .diot-step-label { font-size: .76rem; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .diot-stepper button small { grid-column: 2 / 4; color: inherit; font-size: .64rem; font-weight: 600; opacity: .82; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .diot-stepper button.is-complete { border-color: #c5dfcf; border-bottom-color: #27845d; background: #eff8f1; color: #205c40; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .diot-stepper button.is-upcoming { color: #576a7f; background: #f7f9fc; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .diot-stepper button.is-complete { border-color: #B7D9CE; border-bottom-color: #16866F; background: #EAF5F0; color: #126A57; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .diot-stepper button.is-upcoming { color: #587075; background: #F8F9F5; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .workpapers-stage-rail button { min-height: 64px; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .workpapers-stage-rail .is-upcoming button { border-style: dashed; color: #5d6d7e; background: #f7f9fc; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .workpapers-stage-rail .is-complete button { border-color: #b8d8c4; background: #eff8f1; color: #205c40; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .workpapers-stage-rail .is-upcoming button { border-style: dashed; color: #587075; background: #F8F9F5; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .workpapers-stage-rail .is-complete button { border-color: #B7D9CE; background: #EAF5F0; color: #126A57; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .workpapers-stage-copy { display: grid; width: auto; min-width: 0; flex: 1; gap: 3px; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .workpapers-stage-copy b { white-space: normal; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .workpapers-stage-copy small { color: inherit; font-size: .63rem; line-height: 1.25; opacity: .8; }
@@ -382,19 +382,19 @@
 /* Form labels and controls use consistent spacing, legible type and touch targets. */
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-field > span, .journal-field > span, .recon-field > span, .workpapers-period-control label) { color: var(--tools-navy); font-size: .78rem; font-weight: 750; line-height: 1.4; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-field input, .diot-field select, .diot-row textarea, .diot-assistant textarea, .journal-field input, .journal-field select, .journal-assistant textarea, .recon-field input, .recon-field select, .recon-filter select, .workpapers-period-control select) { min-height: 44px; font-size: .9rem; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-field, .journal-field, .recon-field) :is(input, select, textarea)[required] { border-left: 3px solid #6b91bd; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-field, .journal-field):has(:is(input, select, textarea)[required]) > span::after { content: " · obligatorio"; color: #536982; font-size: .68rem; font-weight: 600; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-field, .journal-field, .recon-field) :is(input, select, textarea)[aria-invalid="true"] { border-color: #a83232; background: #fff7f5; box-shadow: 0 0 0 1px #a83232; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-field, .journal-field, .recon-field) :is(input, select, textarea)[required] { border-left: 3px solid #7FA99B; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-field, .journal-field):has(:is(input, select, textarea)[required]) > span::after { content: " · obligatorio"; color: #587075; font-size: .68rem; font-weight: 600; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-field, .journal-field, .recon-field) :is(input, select, textarea)[aria-invalid="true"] { border-color: #9E3B2E; background: #FBF1EC; box-shadow: 0 0 0 1px #9E3B2E; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.tool-shell-action, .diot-filter, .diot-download-actions .button, .journal-tabs button, .recon-remove-file, .recon-run-actions .button, .workpapers-stage-rail button, .workpapers-tabs button) { min-height: 44px; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.diot-exclude, .diot-acknowledge) input { width: 20px; height: 20px; flex: none; }
 
 /* Confirmation messages are persistent, announced and visually different from errors. */
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.cfdi-progress.is-ready[role="status"], .cfdi-operation-confirmation[role="status"], .cfdi-workbook-message.is-success[role="status"], .cfdi-success-text[role="status"], .cfdi-db-status.is-ready[role="status"], .diot-source-note[role="status"], .journal-inline-note[role="status"], .recon-notice[role="status"], .recon-source-ok[role="status"], .workpapers-notice[role="status"]) { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border: 1px solid #b8d8c4; border-left: 4px solid #27845d; border-radius: 7px; background: #eff8f1; color: #205c40; font-size: .82rem; line-height: 1.5; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.cfdi-progress.is-ready[role="status"], .cfdi-operation-confirmation[role="status"], .cfdi-workbook-message.is-success[role="status"], .cfdi-success-text[role="status"], .cfdi-db-status.is-ready[role="status"], .diot-source-note[role="status"], .journal-inline-note[role="status"], .recon-notice[role="status"], .recon-source-ok[role="status"], .workpapers-notice[role="status"]) { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border: 1px solid #B7D9CE; border-left: 4px solid #16866F; border-radius: 7px; background: #EAF5F0; color: #126A57; font-size: .82rem; line-height: 1.5; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.cfdi-progress.is-ready[role="status"], .cfdi-operation-confirmation[role="status"], .cfdi-workbook-message.is-success[role="status"], .cfdi-success-text[role="status"], .cfdi-db-status.is-ready[role="status"], .diot-source-note[role="status"], .journal-inline-note[role="status"], .recon-notice[role="status"], .recon-source-ok[role="status"], .workpapers-notice[role="status"])::before { content: "✓"; display: grid; width: 21px; height: 21px; flex: none; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-weight: 800; }
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.cfdi-workbook-message.is-error[role="status"], .recon-source-warning[role="status"], .cfdi-batch-message[role="alert"], .journal-inline-error[role="alert"], .recon-inline-error[role="alert"], .recon-error[role="alert"]) { border-left: 4px solid #a83232; background: #fff3f1; color: #7f2929; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.cfdi-workbook-message.is-error[role="status"], .recon-source-warning[role="status"], .cfdi-batch-message[role="alert"], .journal-inline-error[role="alert"], .recon-inline-error[role="alert"], .recon-error[role="alert"]) { border-left: 4px solid #9E3B2E; background: #FBF1EC; color: #883F30; }
 
 /* Privacy and product limits have a separate visual panel from progress and errors. */
-.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.cfdi-privacy-note, .diot-privacy-banner, .journal-privacy-banner, .recon-privacy-banner, .workpapers-privacy-banner) { border-left: 4px solid var(--tools-blue); background: #eef5fd; color: #354f6c; }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content :is(.cfdi-privacy-note, .diot-privacy-banner, .journal-privacy-banner, .recon-privacy-banner, .workpapers-privacy-banner) { border-left: 4px solid var(--tools-blue); background: #EFF5F1; color: #355A5B; }
 
 @media (max-width: 1000px) {
   .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .sidebar { width: 226px; }
@@ -428,23 +428,23 @@
 /* Tema de Herramientas fiscales como identidad común del shell autenticado. */
 .app-shell--platform {
   color-scheme: light;
-  --tools-navy: #0b2a55;
-  --tools-navy-deep: #071d3d;
-  --tools-navy-soft: #123f78;
-  --tools-blue: #1266c9;
-  --tools-blue-strong: #0c52a8;
-  --tools-sky: #eaf3ff;
-  --tools-canvas: #f3f6fb;
+  --tools-navy: #123B43;
+  --tools-navy-deep: #0D2E35;
+  --tools-navy-soft: #1B4B55;
+  --tools-blue: #16866F;
+  --tools-blue-strong: #126A57;
+  --tools-sky: #EAF5F0;
+  --tools-canvas: #F5F4EC;
   --tools-panel: #ffffff;
-  --tools-ink: #14213d;
-  --tools-muted: #60718a;
-  --tools-line: #d8e2ef;
-  --tools-success: #198f68;
-  --tools-success-soft: #e7f5ef;
-  --tools-warning: #d59c27;
-  --tools-warning-soft: #fff6df;
-  --tools-danger: #bf5a57;
-  --tools-danger-soft: #fff0ef;
+  --tools-ink: #123B43;
+  --tools-muted: #587075;
+  --tools-line: #D8DED5;
+  --tools-success: #16866F;
+  --tools-success-soft: #EAF5F0;
+  --tools-warning: #D9B84C;
+  --tools-warning-soft: #FBF6DF;
+  --tools-danger: #E98268;
+  --tools-danger-soft: #FBEDE8;
   --wine: var(--tools-navy);
   --wine-dark: var(--tools-navy-deep);
   --gold: var(--tools-blue);
@@ -459,12 +459,12 @@
   --red-pale: var(--tools-danger-soft);
   --fiscal-petroleum: var(--tools-navy);
   --fiscal-jade: var(--tools-success);
-  --fiscal-jade-ink: #0e6d53;
+  --fiscal-jade-ink: #126A57;
   --fiscal-ivory: var(--tools-canvas);
-  --fiscal-sand: #e7eef7;
+  --fiscal-sand: #E4E6D8;
   --fiscal-coral: var(--tools-danger);
   --fiscal-validation: var(--tools-warning);
-  --fiscal-text-secondary: #435a76;
+  --fiscal-text-secondary: #355A5B;
   --fiscal-muted: var(--tools-muted);
   --fiscal-line: var(--tools-line);
   --fiscal-primary: var(--tools-blue);
@@ -486,59 +486,59 @@
   padding: 18px 12px 16px;
   border-right: 1px solid rgba(255, 255, 255, .08);
   background: linear-gradient(180deg, var(--tools-navy) 0%, var(--tools-navy-deep) 100%);
-  color: #f4f8ff;
+  color: #F5F7F2;
 }
 .app-shell--platform:not(.app-shell--fiscal) .brand-button { padding: 4px 8px 18px; color: #ffffff; }
-.app-shell--platform:not(.app-shell--fiscal) .brand-mark { color: #24a0f4; }
-.app-shell--platform:not(.app-shell--fiscal) .brand-copy strong { color: #bfd8f5; }
+.app-shell--platform:not(.app-shell--fiscal) .brand-mark { color: #5CC9A7; }
+.app-shell--platform:not(.app-shell--fiscal) .brand-copy strong { color: #CFE3D6; }
 .app-shell--platform:not(.app-shell--fiscal) .brand-copy b { color: #ffffff; }
-.app-shell--platform:not(.app-shell--fiscal) .brand-copy b span { color: #56b9ff; }
-.app-shell--platform:not(.app-shell--fiscal) .sidebar-divider { background: rgba(210, 230, 255, .18); }
-.app-shell--platform:not(.app-shell--fiscal) .nav-item { min-height: 46px; border-radius: 8px; color: #dceafd; }
-.app-shell--platform:not(.app-shell--fiscal) .nav-item:hover { background: rgba(58, 137, 224, .22); color: #ffffff; }
-.app-shell--platform:not(.app-shell--fiscal) .nav-item.is-active { background: linear-gradient(135deg, #145da8, #1a71cf); color: #ffffff; box-shadow: 0 8px 18px rgba(2, 19, 46, .28); }
-.app-shell--platform:not(.app-shell--fiscal) .nav-label { color: #9ec2e8; }
-.app-shell--platform:not(.app-shell--fiscal) .nav-index { color: #84a9d2; }
-.app-shell--platform:not(.app-shell--fiscal) .is-active .nav-index { color: #cfe9ff; }
-.app-shell--platform:not(.app-shell--fiscal) .nav-done { color: #6ee0b2; }
-.app-shell--platform:not(.app-shell--fiscal) .folio-stamp { border-color: rgba(210, 230, 255, .2); background: rgba(4, 22, 49, .32); }
-.app-shell--platform:not(.app-shell--fiscal) .folio-stamp b { color: #9ed3ff; }
+.app-shell--platform:not(.app-shell--fiscal) .brand-copy b span { color: #8FD8C0; }
+.app-shell--platform:not(.app-shell--fiscal) .sidebar-divider { background: rgba(220, 235, 225, .18); }
+.app-shell--platform:not(.app-shell--fiscal) .nav-item { min-height: 46px; border-radius: 8px; color: #E3EFE8; }
+.app-shell--platform:not(.app-shell--fiscal) .nav-item:hover { background: rgba(22, 134, 111, .22); color: #ffffff; }
+.app-shell--platform:not(.app-shell--fiscal) .nav-item.is-active { background: linear-gradient(135deg, #16866F, #126A57); color: #ffffff; box-shadow: 0 8px 18px rgba(18, 59, 67, .28); }
+.app-shell--platform:not(.app-shell--fiscal) .nav-label { color: #9DBFB2; }
+.app-shell--platform:not(.app-shell--fiscal) .nav-index { color: #8FB5A8; }
+.app-shell--platform:not(.app-shell--fiscal) .is-active .nav-index { color: #D8EFE6; }
+.app-shell--platform:not(.app-shell--fiscal) .nav-done { color: #7CD3AE; }
+.app-shell--platform:not(.app-shell--fiscal) .folio-stamp { border-color: rgba(220, 235, 225, .2); background: rgba(13, 46, 53, .32); }
+.app-shell--platform:not(.app-shell--fiscal) .folio-stamp b { color: #9FD8C4; }
 .app-shell--platform:not(.app-shell--fiscal) .folio-stamp small,
-.app-shell--platform:not(.app-shell--fiscal) .data-link { color: #b8cce5; }
-.app-shell--platform:not(.app-shell--fiscal) .stamp-dot { background: #49c997; box-shadow: 0 0 0 3px rgba(73, 201, 151, .18); }
+.app-shell--platform:not(.app-shell--fiscal) .data-link { color: #B9CFC2; }
+.app-shell--platform:not(.app-shell--fiscal) .stamp-dot { background: #5CC9A7; box-shadow: 0 0 0 3px rgba(92, 201, 167, .18); }
 .app-shell--platform:not(.app-shell--fiscal) .topbar {
   min-height: 64px;
   height: 64px;
   padding-inline: clamp(18px, 3vw, 42px);
   border-bottom: 1px solid rgba(255, 255, 255, .1);
   background: var(--tools-navy);
-  color: #eef6ff;
+  color: #EFF6F1;
 }
 .app-shell--platform:not(.app-shell--fiscal) .breadcrumb,
-.app-shell--platform:not(.app-shell--fiscal) .topbar-right { color: #b9cde6; }
-.app-shell--platform:not(.app-shell--fiscal) .breadcrumb i { color: #6f9bd0; }
+.app-shell--platform:not(.app-shell--fiscal) .topbar-right { color: #B9CFC2; }
+.app-shell--platform:not(.app-shell--fiscal) .breadcrumb i { color: #7FA99B; }
 .app-shell--platform:not(.app-shell--fiscal) .breadcrumb strong { color: #ffffff; }
-.app-shell--platform:not(.app-shell--fiscal) .edition-dot { background: #4dd49b; }
-.app-shell--platform:not(.app-shell--fiscal) .section-tab { border-radius: 7px; color: #c4d9f2; }
-.app-shell--platform:not(.app-shell--fiscal) .section-tab b { color: #8fb9e7; }
-.app-shell--platform:not(.app-shell--fiscal) .section-tab:hover { border-color: rgba(145, 199, 255, .35); background: rgba(53, 127, 211, .25); color: #ffffff; }
-.app-shell--platform:not(.app-shell--fiscal) .section-tab.is-active { border-color: #2f82dc; background: var(--tools-blue); color: #ffffff; box-shadow: 0 5px 12px rgba(2, 19, 46, .2); }
-.app-shell--platform:not(.app-shell--fiscal) .section-tab.is-active b { color: #cce8ff; }
+.app-shell--platform:not(.app-shell--fiscal) .edition-dot { background: #5CC9A7; }
+.app-shell--platform:not(.app-shell--fiscal) .section-tab { border-radius: 7px; color: #CFE3D6; }
+.app-shell--platform:not(.app-shell--fiscal) .section-tab b { color: #9DBFB2; }
+.app-shell--platform:not(.app-shell--fiscal) .section-tab:hover { border-color: rgba(140, 200, 180, .35); background: rgba(22, 134, 111, .25); color: #ffffff; }
+.app-shell--platform:not(.app-shell--fiscal) .section-tab.is-active { border-color: #16866F; background: var(--tools-blue); color: #ffffff; box-shadow: 0 5px 12px rgba(18, 59, 67, .2); }
+.app-shell--platform:not(.app-shell--fiscal) .section-tab.is-active b { color: #D8EFE6; }
 .app-shell--platform:not(.app-shell--fiscal) .tools-menu > summary i,
-.app-shell--platform:not(.app-shell--fiscal) .class-menu > summary i { color: #91c7f2; }
+.app-shell--platform:not(.app-shell--fiscal) .class-menu > summary i { color: #9DBFB2; }
 .app-shell--platform:not(.app-shell--fiscal) .tools-menu-popover,
 .app-shell--platform:not(.app-shell--fiscal) .class-menu-popover {
   border-color: var(--tools-line);
   background: #ffffff;
   color: var(--tools-ink);
-  box-shadow: 0 18px 38px rgba(9, 34, 70, .18);
+  box-shadow: 0 18px 38px rgba(18, 59, 67, .18);
 }
 .app-shell--platform:not(.app-shell--fiscal) .tools-menu-popover .section-tab,
 .app-shell--platform:not(.app-shell--fiscal) .class-menu-popover .section-tab { color: var(--tools-ink); }
 .app-shell--platform:not(.app-shell--fiscal) .tools-menu-popover .section-tab:hover,
 .app-shell--platform:not(.app-shell--fiscal) .tools-menu-popover .section-tab.is-active,
 .app-shell--platform:not(.app-shell--fiscal) .class-menu-popover .section-tab:hover,
-.app-shell--platform:not(.app-shell--fiscal) .class-menu-popover .section-tab.is-active { border-color: #b8d4f1; background: var(--tools-sky); color: var(--tools-navy); }
+.app-shell--platform:not(.app-shell--fiscal) .class-menu-popover .section-tab.is-active { border-color: #BFD8CC; background: var(--tools-sky); color: var(--tools-navy); }
 .app-shell--platform:not(.app-shell--fiscal) .button-primary { border-color: var(--tools-blue); background: var(--tools-blue); color: #ffffff; }
 .app-shell--platform:not(.app-shell--fiscal) .button-primary:hover:not(:disabled) { border-color: var(--tools-blue-strong); background: var(--tools-blue-strong); }
 .app-shell--platform:not(.app-shell--fiscal) :is(button, input, select, textarea, a):focus-visible { outline: 2px solid var(--tools-blue); outline-offset: 3px; box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px var(--tools-blue); }
@@ -563,18 +563,18 @@
   --classroom-action: var(--tools-blue);
   --classroom-action-hover: var(--tools-blue-strong);
   --classroom-soft: var(--tools-sky);
-  --classroom-jade-rgb: 18, 102, 201;
+  --classroom-jade-rgb: 22, 134, 111;
   background: var(--tools-canvas);
   color: var(--tools-ink);
 }
-.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .topbar { border-color: rgba(255, 255, 255, .1); background: var(--tools-navy); color: #eef6ff; }
+.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .topbar { border-color: rgba(255, 255, 255, .1); background: var(--tools-navy); color: #EFF6F1; }
 .app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .breadcrumb,
-.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .topbar-right { color: #b9cde6; }
+.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .topbar-right { color: #B9CFC2; }
 .app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .breadcrumb strong { color: #ffffff; }
-.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .section-tab { color: #c4d9f2; }
+.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .section-tab { color: #CFE3D6; }
 .app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .section-tab:hover,
-.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .section-tab.is-active { border-color: #2f82dc; background: var(--tools-blue); color: #ffffff; }
-.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .section-tab.is-active b { color: #cce8ff; }
+.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .section-tab.is-active { border-color: #16866F; background: var(--tools-blue); color: #ffffff; }
+.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .section-tab.is-active b { color: #D8EFE6; }
 .app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .class-menu-popover,
 .app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .tools-menu-popover { border-color: var(--tools-line); background: #ffffff; color: var(--tools-ink); }
 .app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .classroom-route-cta { border-color: var(--tools-blue); background: var(--tools-blue); color: #ffffff; }
@@ -589,9 +589,9 @@
   .app-shell--platform:not(.app-shell--fiscal) .topbar { min-height: 50px; height: auto; padding: 7px 10px; }
   .app-shell--platform:not(.app-shell--fiscal) .main-shell:not(.main-shell-live) { margin-left: 0; }
   .app-shell--platform:not(.app-shell--fiscal) .main-shell-live { padding-bottom: 8px; }
-  .app-shell--platform:not(.app-shell--fiscal) .mobile-bottom-nav { border-top-color: var(--tools-line); background: rgba(255, 255, 255, .97); box-shadow: 0 -8px 25px rgba(9, 34, 70, .1); }
+  .app-shell--platform:not(.app-shell--fiscal) .mobile-bottom-nav { border-top-color: var(--tools-line); background: rgba(255, 255, 255, .97); box-shadow: 0 -8px 25px rgba(18, 59, 67, .1); }
   .app-shell--platform:not(.app-shell--fiscal) .mobile-nav-item { color: var(--tools-muted); }
-  .app-shell--platform:not(.app-shell--fiscal) .mobile-nav-item span { color: #7d94b0; }
+  .app-shell--platform:not(.app-shell--fiscal) .mobile-nav-item span { color: #7A8A80; }
   .app-shell--platform:not(.app-shell--fiscal) .mobile-nav-item.is-active { background: var(--tools-sky); color: var(--tools-navy); }
   .app-shell--platform:not(.app-shell--fiscal) .mobile-nav-item.is-active span { color: var(--tools-blue); }
   .app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .topbar { min-height: 50px; height: auto; background: var(--tools-navy-deep); }

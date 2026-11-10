@@ -15,9 +15,9 @@ function availableSum(items, field, rawField) {
 
 function emptyTaxCurrency(currency) {
   return {
-    currency, invoiceCount: 0, zeroRateInvoices: 0, sixteenRateInvoices: 0,
-    baseIva0: 0, iva0: 0, baseIva16: 0, iva16: 0, ieps: 0, iepsBreakdown: {},
-    baseIva0Known: true, baseIva16Known: true,
+    currency, invoiceCount: 0, zeroRateInvoices: 0, eightRateInvoices: 0, sixteenRateInvoices: 0,
+    baseIva0: 0, iva0: 0, baseIva8: 0, iva8: 0, baseIva16: 0, iva16: 0, ieps: 0, iepsBreakdown: {},
+    baseIva0Known: true, baseIva8Known: true, baseIva16Known: true,
   };
 }
 
@@ -28,6 +28,7 @@ function summarizeTaxSide(invoices) {
     const row = byCurrency.get(currency) || emptyTaxCurrency(currency);
     const rates = Array.isArray(invoice.taxRates) ? invoice.taxRates : [];
     const hasZero = rates.includes("0");
+    const hasEight = rates.includes("8");
     const hasSixteen = rates.includes("16");
     row.invoiceCount += 1;
     if (hasZero) {
@@ -35,6 +36,12 @@ function summarizeTaxSide(invoices) {
       row.baseIva0 += Number(invoice.baseIva0 || 0);
       row.iva0 += Number(invoice.iva0 || 0);
       row.baseIva0Known = row.baseIva0Known && invoice.taxBaseKnown?.zero !== false;
+    }
+    if (hasEight) {
+      row.eightRateInvoices += 1;
+      row.baseIva8 += Number(invoice.baseIva8 || 0);
+      row.iva8 += Number(invoice.iva8 || 0);
+      row.baseIva8Known = row.baseIva8Known && invoice.taxBaseKnown?.eight !== false;
     }
     if (hasSixteen) {
       row.sixteenRateInvoices += 1;
@@ -50,7 +57,7 @@ function summarizeTaxSide(invoices) {
     invoiceCount: invoices.length,
     byCurrency: [...byCurrency.values()].map((row) => ({
       ...row,
-      baseIva0: round2(row.baseIva0), iva0: round2(row.iva0), baseIva16: round2(row.baseIva16), iva16: round2(row.iva16), ieps: round2(row.ieps),
+      baseIva0: round2(row.baseIva0), iva0: round2(row.iva0), baseIva8: round2(row.baseIva8), iva8: round2(row.iva8), baseIva16: round2(row.baseIva16), iva16: round2(row.iva16), ieps: round2(row.ieps),
       iepsBreakdown: Object.fromEntries(Object.entries(row.iepsBreakdown).map(([label, amount]) => [label, round2(amount)])),
     })),
   };
@@ -119,6 +126,8 @@ export function buildCfdiAnalysis(parsed) {
   }));
   const alerts = [];
   const missingAmounts = facturas.filter((item) => readAmount(item, "total", "total") === null).length + paymentBalanceDifferences.filter((value) => value === null).length;
+  const unsupportedTaxRates = [...new Set(facturas.flatMap((item) => Array.isArray(item.unsupportedTaxRates) ? item.unsupportedTaxRates : []))];
+  if (unsupportedTaxRates.length) alerts.push({ code: "tax_rate_unsupported", count: facturas.filter((item) => (item.unsupportedTaxRates || []).length).length, severity: "review", rates: unsupportedTaxRates });
   if (missingAmounts) alerts.push({ code: "amount_missing", count: missingAmounts, severity: "review" });
   if (duplicateUuids) alerts.push({ code: "duplicate_uuid", count: duplicateUuids, severity: "review" });
   if (missingInvoiceReferences) alerts.push({ code: "payment_without_invoice", count: missingInvoiceReferences, severity: "review" });

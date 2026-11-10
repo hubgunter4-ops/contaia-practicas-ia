@@ -65,9 +65,9 @@ test("separa ventas y compras por RFC y desglosa IVA 0%, 16% e IEPS", () => {
   assert.equal(result.purchases.invoiceCount, 1);
   assert.equal(result.unclassifiedCount, 0);
   assert.deepEqual(result.sales.byCurrency[0], {
-    currency: "MXN", invoiceCount: 1, zeroRateInvoices: 1, sixteenRateInvoices: 1,
-    baseIva0: 400, iva0: 0, baseIva16: 600, iva16: 160, ieps: 24, iepsBreakdown: { "8%": 24 },
-    baseIva0Known: true, baseIva16Known: true,
+    currency: "MXN", invoiceCount: 1, zeroRateInvoices: 1, eightRateInvoices: 0, sixteenRateInvoices: 1,
+    baseIva0: 400, iva0: 0, baseIva8: 0, iva8: 0, baseIva16: 600, iva16: 160, ieps: 24, iepsBreakdown: { "8%": 24 },
+    baseIva0Known: true, baseIva8Known: true, baseIva16Known: true,
   });
   assert.deepEqual(result.purchases.byCurrency[0].iepsBreakdown, { "Cuota ($0.50)": 12 });
 });

@@ -1,16 +1,76 @@
 {
   "routes": [
-    { "path": "/", "title": "ContaIA · Aprende y Herramientas" },
-    { "path": "/registro", "title": "Crear una cuenta · ContaIA" },
-    { "path": "/descripcion/cfdi", "title": "ContaIA Herramientas · CFDI" },
-    { "path": "/descripcion/asistente", "title": "Asistente abierto · ContaIA" },
-    { "path": "/descripcion/anam", "title": "Asistente abierto · ContaIA" },
-    { "path": "/descripcion/curso", "title": "ContaIA Aprende · Ruta guiada" },
-    { "path": "/privacidad", "title": "Privacidad · ContaIA" },
-    { "path": "/terminos", "title": "Términos de uso · ContaIA" },
-    { "path": "/cookies", "title": "Política de cookies · ContaIA" },
-    { "path": "/contacto", "title": "Contacto · ContaIA" },
-    { "path": "/ayuda", "title": "Centro de ayuda · ContaIA" },
-    { "path": "/recuperar-contrasena", "title": "Recuperar contraseña · ContaIA" }
+    {
+      "path": "/",
+      "title": "ContaIA · Aprende y Herramientas"
+    },
+    {
+      "path": "/registro",
+      "title": "Crear una cuenta · ContaIA"
+    },
+    {
+      "path": "/descripcion/cfdi",
+      "title": "ContaIA Herramientas · CFDI"
+    },
+    {
+      "path": "/descripcion/asistente",
+      "title": "Asistente abierto · ContaIA"
+    },
+    {
+      "path": "/descripcion/anam",
+      "title": "Asistente abierto · ContaIA"
+    },
+    {
+      "path": "/descripcion/curso",
+      "title": "ContaIA Aprende · Ruta guiada"
+    },
+    {
+      "path": "/descripcion/conciliacion",
+      "title": "Conciliación bancaria · ContaIA"
+    },
+    {
+      "path": "/descripcion/polizas",
+      "title": "Pólizas sugeridas · ContaIA"
+    },
+    {
+      "path": "/descripcion/diot",
+      "title": "DIOT · ContaIA"
+    },
+    {
+      "path": "/descripcion/papeles-trabajo",
+      "title": "Papeles de trabajo IA · ContaIA"
+    },
+    {
+      "path": "/descripcion/nomina",
+      "title": "Nómina · ContaIA"
+    },
+    {
+      "path": "/descripcion/monitor",
+      "title": "Monitor fiscal · ContaIA"
+    },
+    {
+      "path": "/privacidad",
+      "title": "Privacidad · ContaIA"
+    },
+    {
+      "path": "/terminos",
+      "title": "Términos de uso · ContaIA"
+    },
+    {
+      "path": "/cookies",
+      "title": "Política de cookies · ContaIA"
+    },
+    {
+      "path": "/contacto",
+      "title": "Contacto · ContaIA"
+    },
+    {
+      "path": "/ayuda",
+      "title": "Centro de ayuda · ContaIA"
+    },
+    {
+      "path": "/recuperar-contrasena",
+      "title": "Recuperar contraseña · ContaIA"
+    }
   ]
 }

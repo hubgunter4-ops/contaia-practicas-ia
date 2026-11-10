@@ -48,12 +48,13 @@ function validateVatDetail(tax, errors) {
     return { base, amount: null };
   }
   const zero = /^0(?:\.0+)?$/.test(String(tax.rate));
+  const eight = /^0\.08(?:0*)$/.test(String(tax.rate));
   const sixteen = /^0\.16(?:0*)$/.test(String(tax.rate));
-  if (tax.factor !== "Tasa" || !zero && !sixteen) errors.push("Factor o tasa IVA no soportado.");
+  if (tax.factor !== "Tasa" || !zero && !eight && !sixteen) errors.push("Factor o tasa IVA no soportado.");
   const amount = exactMoney(tax.amount, errors, "IVA explícito");
-  if (base && amount && (zero || sixteen)) {
+  if (base && amount && (zero || eight || sixteen)) {
     // Compara el impuesto declarado con el producto a centavos, sin modificar la fuente.
-    const expected = zero ? 0n : (BigInt(base.minor) * 16n + 50n) / 100n;
+    const expected = zero ? 0n : eight ? (BigInt(base.minor) * 8n + 50n) / 100n : (BigInt(base.minor) * 16n + 50n) / 100n;
     if (BigInt(amount.minor) !== expected) errors.push("Base y tasa IVA no explican el importe declarado.");
   }
   return { base, amount };

@@ -18,7 +18,7 @@ export const authState = {
 };
 
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]));
-const AUTH_DESTINATIONS = new Set(["cfdi", "asistente", "curso"]);
+const AUTH_DESTINATIONS = new Set(["cfdi", "asistente", "curso", "conciliacion", "polizas", "diot", "papeles-trabajo", "nomina", "monitor"]);
 
 export function getAuthDestination() {
   if (typeof location === "undefined") return "";
@@ -379,7 +379,7 @@ export function renderEmailConfirmationGate() {
       : "El enlace no inició una sesión. Vuelve al registro para solicitar un nuevo correo de confirmación o inicia sesión si ya activaste tu cuenta.");
   const requestedDestination = new URLSearchParams(location.search).get("destino");
   const destination = requestedDestination === "anam" ? "asistente" : requestedDestination;
-  const target = ["cfdi", "asistente", "curso"].includes(destination) ? `/?destino=${destination}` : "/";
+  const target = ["cfdi", "asistente", "curso", "conciliacion", "polizas", "diot", "papeles-trabajo", "nomina", "monitor"].includes(destination) ? `/?destino=${destination}` : "/";
   const action = confirmed
     ? `<a class="auth-gate-submit auth-confirmation-action" href="${target}">Continuar a ContaIA <span aria-hidden="true">→</span></a>`
     : callbackError || (!waiting && !user)
