@@ -44,6 +44,170 @@ export function noraMascotHTML({ state = "idle", label = NORA_MASCOT_ALT, hidden
   return `<span class="nora-mascot" data-nora-mascot data-mascot-state="${safeState}" data-testid="nora-mascot"${hidden ? " hidden" : ""}>${video}<img class="nora-mascot-poster" src="${NORA_MASCOT_POSTER_URL}" alt="${escapeHtml(label)}" width="${NORA_MASCOT_POSTER_WIDTH}" height="${NORA_MASCOT_POSTER_HEIGHT}" loading="lazy" decoding="async" data-nora-mascot-poster/></span>`;
 }
 
+// Micro vídeo demostrativo (Bloque 11): la mascota ya no es solo un
+// avatar — el bucle de 3 s va acompañado de una descripción rotativa de
+// lo que se puede hacer con Nora. El texto es HTML real (no va quemado
+// en el vídeo) y cada capacidad enlaza a su herramienta o sección.
+// - `href` es el destino en la landing pública; `appHref`, el hash de la
+//   app interna. Ambas rutas existen de verdad (ver tests/nora-demo.test.js).
+// - Con movimiento reducido la descripción es estática (lista en el hero,
+//   primera capacidad en la versión compacta) y el vídeo no se descarga
+//   (lo garantiza initNoraMascots, igual que en el Bloque 7).
+// - La rotación es un único temporizador global que avanza todas las
+//   descripciones visibles y se detiene solo cuando ya no queda ninguna
+//   conectada al documento; así no quedan intervalos huérfanos cuando el
+//   panel del tutor se re-renderiza.
+export const NORA_DEMO_INTERVAL_MS = 5000;
+export const NORA_CAPABILITIES = Object.freeze([
+  {
+    id: "ask",
+    title: "Pregunta por RESICO, IVA o CFDI",
+    text: "Nora responde con fundamento y te pide el dato que falta.",
+    href: "#nora",
+    appHref: "#nora",
+    linkLabel: "Preguntar a Nora",
+  },
+  {
+    id: "cfdi",
+    title: "Analiza un CFDI en tu navegador",
+    text: "Sube un XML o ZIP y revisa totales, IVA y alertas.",
+    href: "#demo-cfdi",
+    appHref: "#cfdi",
+    linkLabel: "Probar el analizador",
+  },
+  {
+    id: "calc",
+    title: "Calcula IVA e ISR",
+    text: "ISR RESICO, IVA 16% y 8%, e ISR de sueldos, al momento.",
+    href: "#nora",
+    appHref: "#nora",
+    linkLabel: "Calcular con Nora",
+  },
+  {
+    id: "course",
+    title: "Practica con el curso",
+    text: "10 módulos y 40 horas de IA aplicada a la contaduría.",
+    href: "#aprende",
+    appHref: "#clases",
+    linkLabel: "Ver el curso",
+  },
+]);
+
+// Descripción rotativa de Nora. `variant: "hero"` es la tarjeta grande
+// bajo el vídeo del hero; `variant: "compact"` es una línea (título +
+// enlace; el texto largo se oculta por CSS) para el panel y las clases.
+// Con `reducedMotion` no hay rotación: el hero muestra la lista completa
+// y la compacta, solo la primera capacidad.
+export function noraDemoCaptionHTML({ variant = "compact", context = "app", reducedMotion = false } = {}) {
+  const safeVariant = variant === "hero" ? "hero" : "compact";
+  const linkFor = (capability) => context === "landing" ? capability.href : capability.appHref;
+  const link = (capability) => `<a href="${escapeHtml(linkFor(capability))}">${escapeHtml(capability.linkLabel)} <span aria-hidden="true">→</span></a>`;
+  if (reducedMotion) {
+    if (safeVariant === "hero") {
+      return `<div class="nora-demo nora-demo--hero is-still" data-nora-demo data-testid="nora-demo" aria-live="off" aria-label="Qué puedes hacer con Nora"><ul class="nora-demo-list">${NORA_CAPABILITIES.map((capability) => `<li><b>${escapeHtml(capability.title)}</b> ${escapeHtml(capability.text)} ${link(capability)}</li>`).join("")}</ul></div>`;
+    }
+    const first = NORA_CAPABILITIES[0];
+    return `<p class="nora-demo nora-demo--compact is-still" data-nora-demo data-testid="nora-demo" aria-live="off" aria-label="Qué puedes hacer con Nora"><b>${escapeHtml(first.title)}</b> ${link(first)}</p>`;
+  }
+  const items = NORA_CAPABILITIES.map((capability, index) => `<p class="nora-demo-item${index === 0 ? " is-active" : ""}" data-nora-demo-item${index === 0 ? "" : " hidden"}><b>${escapeHtml(capability.title)}</b> <span class="nora-demo-text">${escapeHtml(capability.text)}</span> ${link(capability)}</p>`).join("");
+  const dots = NORA_CAPABILITIES.map((capability, index) => `<button type="button" class="nora-demo-dot${index === 0 ? " is-active" : ""}" data-nora-demo-dot aria-current="${index === 0 ? "true" : "false"}" aria-label="Ver: ${escapeHtml(capability.title)}"></button>`).join("");
+  return `<div class="nora-demo nora-demo--${safeVariant}" data-nora-demo data-testid="nora-demo" aria-live="off" aria-label="Qué puedes hacer con Nora">${items}<div class="nora-demo-controls"><div class="nora-demo-dots">${dots}</div><button type="button" class="nora-demo-pause" data-nora-demo-pause aria-pressed="false" aria-label="Pausar descripción">❚❚</button></div></div>`;
+}
+
+const demoCaptions = new Map();
+let demoTickTimer = null;
+
+function isDocumentHidden() {
+  try {
+    return globalThis.document?.hidden ?? false;
+  } catch {
+    return false;
+  }
+}
+
+function showDemoItem(caption, index) {
+  const state = demoCaptions.get(caption);
+  if (!state || state.items.length === 0) return;
+  const count = state.items.length;
+  const next = ((index % count) + count) % count;
+  state.index = next;
+  state.items.forEach((item, i) => {
+    const active = i === next;
+    item.classList?.toggle?.("is-active", active);
+    if ("hidden" in item) item.hidden = !active;
+  });
+  state.dots.forEach((dot, i) => {
+    const active = i === next;
+    dot.classList?.toggle?.("is-active", active);
+    dot.setAttribute?.("aria-current", String(active));
+  });
+}
+
+function setDemoPaused(caption, paused) {
+  const state = demoCaptions.get(caption);
+  if (!state) return;
+  state.userPaused = paused;
+  caption.classList?.toggle?.("is-paused", paused);
+  state.pauseButton?.setAttribute?.("aria-pressed", String(paused));
+  state.pauseButton?.setAttribute?.("aria-label", paused ? "Reanudar descripción" : "Pausar descripción");
+  if (state.pauseButton) state.pauseButton.textContent = paused ? "▶" : "❚❚";
+}
+
+function tickDemoCaptions(clearTimer) {
+  for (const [caption, state] of [...demoCaptions]) {
+    // La descripción ya no está en el documento (p. ej. el panel del
+    // tutor se re-renderizó): se da de baja sin dejar intervalos vivos.
+    if (caption.isConnected === false) {
+      demoCaptions.delete(caption);
+      continue;
+    }
+    if (state.userPaused || state.hoverPaused || isDocumentHidden()) continue;
+    showDemoItem(caption, state.index + 1);
+  }
+  if (demoCaptions.size === 0 && demoTickTimer !== null) {
+    try { clearTimer?.(demoTickTimer); } catch { /* Sin temporizador que limpiar. */ }
+    demoTickTimer = null;
+  }
+}
+
+// Conecta las descripciones rotativas ya renderizadas en `root`.
+// Idempotente: cada descripción se inicializa una sola vez. La rotación
+// se pausa al pasar el cursor por encima y con el botón de pausa; con
+// movimiento reducido no se crea temporizador (descripción estática).
+export function initNoraDemoCaptions(root = globalThis.document, { matchMedia: matchMediaImpl, intervalMs = NORA_DEMO_INTERVAL_MS, setInterval: setIntervalImpl, clearInterval: clearIntervalImpl } = {}) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  const reducedMotion = prefersReducedMotion(matchMediaImpl);
+  const captions = Array.from(root.querySelectorAll("[data-nora-demo]:not([data-nora-demo-init])"));
+  for (const caption of captions) {
+    caption.dataset.noraDemoInit = "true";
+    if (reducedMotion || caption.classList?.contains?.("is-still")) continue;
+    const items = Array.from(caption.querySelectorAll?.("[data-nora-demo-item]") ?? []);
+    const dots = Array.from(caption.querySelectorAll?.("[data-nora-demo-dot]") ?? []);
+    const pauseButton = caption.querySelector?.("[data-nora-demo-pause]") ?? null;
+    if (items.length === 0) continue;
+    const state = { items, dots, pauseButton, index: 0, userPaused: false, hoverPaused: false };
+    demoCaptions.set(caption, state);
+    caption.addEventListener?.("mouseenter", () => { state.hoverPaused = true; });
+    caption.addEventListener?.("mouseleave", () => { state.hoverPaused = false; });
+    pauseButton?.addEventListener?.("click", () => setDemoPaused(caption, !state.userPaused));
+    dots.forEach((dot, index) => dot.addEventListener?.("click", () => showDemoItem(caption, index)));
+  }
+  const setTimer = setIntervalImpl ?? globalThis.setInterval;
+  const clearTimer = clearIntervalImpl ?? globalThis.clearInterval;
+  if (demoCaptions.size > 0 && demoTickTimer === null && typeof setTimer === "function") {
+    demoTickTimer = setTimer(() => tickDemoCaptions(clearTimer), intervalMs);
+  }
+}
+
+// Solo para tests: limpia el registro y detiene el temporizador global.
+export function resetNoraDemoCaptions() {
+  try {
+    if (demoTickTimer !== null) globalThis.clearInterval?.(demoTickTimer);
+  } catch { /* Sin temporizador que limpiar. */ }
+  demoTickTimer = null;
+  demoCaptions.clear();
+}
+
 function prefersReducedMotion(matchMediaImpl = globalThis.matchMedia) {
   try {
     return typeof matchMediaImpl === "function" && matchMediaImpl("(prefers-reduced-motion: reduce)").matches;

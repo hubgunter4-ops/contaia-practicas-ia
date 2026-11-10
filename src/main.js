@@ -27,7 +27,7 @@ import { createIslandManager } from "./app/island-manager.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
 import { createIslandRegistry } from "./app/island-registry.js";
 import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTable, skeletonTutorPanel } from "./skeleton.js";
-import { initNoraMascots, noraMascotHTML, shouldAnimateMascot } from "./mascot/nora-mascot.js";
+import { initNoraDemoCaptions, initNoraMascots, noraDemoCaptionHTML, noraMascotHTML, shouldAnimateMascot } from "./mascot/nora-mascot.js";
 import { toolAnimatedIconHTML } from "./landing/tool-icons.js";
 import { renderInterestForm } from "./landing/signup-form.js";
 import { initPublicReveal } from "./landing/reveal.js";
@@ -940,6 +940,7 @@ function refreshTutorPanel() {
     const nextPanel = template.content.firstElementChild;
     panel.replaceWith(nextPanel);
     initNoraMascots(nextPanel);
+    initNoraDemoCaptions(nextPanel);
   }
   refreshOpenAssistant();
   refreshClassroomVisual();
@@ -1039,6 +1040,7 @@ function renderTutorPanel(context) {
       <div class="tutor-controls">${providerPicker}<button class="tutor-control tutor-voice" data-testid="nora-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${state.tutor.voiceEnabled ? "Voz activa" : "Voz"}</button>${collapsed ? "" : `<button class="tutor-control tutor-resize-control" type="button" data-action="tutor-resize" data-size="smaller" aria-label="Reducir tamaño del panel">−</button><button class="tutor-control tutor-resize-control" type="button" data-action="tutor-resize" data-size="larger" aria-label="Ampliar tamaño del panel">＋</button>`}<button class="tutor-control tutor-toggle" data-testid="nora-toggle" type="button" data-action="tutor-toggle" aria-label="${collapsed ? "Abrir asesoría de Nora" : "Cerrar asesoría de Nora"}" aria-expanded="${!collapsed}" aria-controls="${bodyId}">${collapsed ? "Asesoría" : "Cerrar"}</button></div>
     </header>
     <div id="${bodyId}" class="tutor-body" ${collapsed ? "hidden" : ""}>
+      ${noraDemoCaptionHTML({ variant: "compact", context: "app", reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false })}
       <div class="tutor-context-note">${escapeHtml(contextNote)}</div>
       <div class="tutor-log" data-testid="nora-log" role="log" aria-live="polite" aria-relevant="additions text">${messages}</div>
       ${state.tutor.configError ? `<p class="tutor-error" role="status">${escapeHtml(state.tutor.configError)}</p>` : ""}
@@ -1801,7 +1803,7 @@ function renderPublicLanding() {
           <a class="public-primary-cta" href="#productos">Conoce los productos <span aria-hidden="true">↓</span></a>
           <a class="public-secondary-cta" href="#demo-cfdi">Probar el analizador <span aria-hidden="true">→</span></a>
         </div>
-        <div class="public-hero-art">${noraMascotHTML({ state: "idle" })}</div>
+        <div class="public-hero-art">${noraMascotHTML({ state: "idle" })}${noraDemoCaptionHTML({ variant: "hero", context: "landing", reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false })}</div>
       </section>
       <section class="public-signup-card" id="crear-cuenta" aria-labelledby="public-signup-title" data-reveal>
         <div class="public-signup-copy"><p class="public-lead-eyebrow">EMPIEZA GRATIS</p><h2 id="public-signup-title">Crea tu cuenta gratis</h2><p>Déjanos tu correo y elige por dónde empezar. Te llevamos al registro con esa ruta seleccionada.</p></div>
@@ -2277,6 +2279,7 @@ function render() {
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   renderView();
   initNoraMascots(app);
+  initNoraDemoCaptions(app);
   initPublicReveal(app);
   queueMicrotask(syncAuthCaptchaWidgets);
   void syncLearningIsland();

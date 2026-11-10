@@ -770,6 +770,37 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
   .nora-mascot-video { display: none !important; }
   .nora-mascot-poster { animation: none !important; }
 }
+
+/* Micro vídeo demostrativo de Nora (Bloque 11): el bucle de 3 s va
+   acompañado de una descripción rotativa (texto real, no quemada en el
+   vídeo). La versión hero es grande, con la descripción debajo del
+   vídeo; la compacta es una sola línea para el panel y las clases. */
+.nora-demo { font-size: 13px; line-height: 1.45; }
+.nora-demo a { color: var(--color-jade, #16866f); font-weight: 700; text-decoration: none; white-space: nowrap; }
+.nora-demo a:hover { text-decoration: underline; }
+.nora-demo-item { margin: 0; }
+.nora-demo-item[hidden] { display: none; }
+.nora-demo-controls { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; }
+.nora-demo-dots { display: flex; gap: 6px; }
+.nora-demo-dot { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: rgba(18, 59, 67, .25); cursor: pointer; }
+.nora-demo-dot.is-active { background: var(--color-jade, #16866f); }
+.nora-demo-pause { min-width: 26px; min-height: 26px; padding: 0 6px; border: 1px solid rgba(18, 59, 67, .3); border-radius: 999px; background: transparent; color: var(--color-petrol, #123b43); font-size: 10px; line-height: 1; cursor: pointer; }
+.nora-demo-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; text-align: left; }
+.nora-demo-list li { font-size: 13px; line-height: 1.45; }
+.public-landing--dark .public-hero-art .nora-demo--hero { padding: 16px 6px 20px; color: #3c4a45; text-align: center; }
+.public-landing--dark .public-hero-art .nora-demo--hero .nora-demo-item b { display: block; margin-bottom: 2px; color: var(--color-petrol, #123b43); font-size: 14px; }
+.public-landing--dark .public-hero-art .nora-demo--hero .nora-demo-list li b { color: var(--color-petrol, #123b43); }
+.nora-demo--compact { color: #6a5d4c; font-size: 11px; line-height: 1.4; }
+.nora-demo--compact .nora-demo-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nora-demo--compact .nora-demo-text { display: none; }
+.nora-demo--compact .nora-demo-controls { justify-content: flex-start; margin-top: 4px; }
+.nora-demo--compact .nora-demo-dot { width: 6px; height: 6px; }
+.nora-demo--compact .nora-demo-pause { min-width: 22px; min-height: 22px; font-size: 9px; }
+.tutor-body .nora-demo--compact { margin: 0 0 8px; padding: 8px 10px; border: 1px solid #e8dcc8; border-radius: 9px; background: #fffaf2; }
+.classroom-scene .nora-demo--compact { grid-column: 1 / -1; padding: 10px 12px; border: 1px solid #e3d7c3; border-radius: 10px; background: rgba(255, 252, 246, .8); text-align: center; }
+@media (prefers-reduced-motion: reduce) {
+  .nora-demo-controls { display: none; }
+}
 .tutor-panel .tutor-status { max-width: 235px; line-height: 1.3; }
 .tutor-panel.is-open .tutor-header { border-bottom: 1px solid #e4d9ca; }
 .tutor-panel.is-collapsed .tutor-header { border-bottom: 0; }
@@ -2904,8 +2935,8 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-landing--dark .public-secondary-cta:hover { border-color: var(--landing-dark-jade); background: rgba(76, 195, 154, .1); }
 .public-landing--dark .public-primary-cta { border-color: #16866f; background: #16866f; box-shadow: 0 9px 22px rgba(0, 0, 0, .35); }
 .public-landing--dark .public-primary-cta:hover { background: #1b9a7f; }
-.public-landing--dark .public-hero-art { width: min(100%, 320px); margin: 44px auto 0; padding: 18px 18px 0; border: 1px solid var(--landing-dark-line); border-radius: 26px; background: #f5f4ec; box-shadow: 0 24px 54px rgba(0, 0, 0, .4); }
-.public-landing--dark .public-hero-art .nora-mascot { width: min(100%, 280px); height: auto; aspect-ratio: 576 / 860; margin: 0 auto; overflow: visible; background: transparent; }
+.public-landing--dark .public-hero-art { width: min(100%, 360px); margin: 44px auto 0; padding: 18px 18px 0; border: 1px solid var(--landing-dark-line); border-radius: 26px; background: #f5f4ec; box-shadow: 0 24px 54px rgba(0, 0, 0, .4); }
+.public-landing--dark .public-hero-art .nora-mascot { width: min(100%, 320px); height: auto; aspect-ratio: 576 / 860; margin: 0 auto; overflow: visible; background: transparent; }
 .public-landing--dark .public-hero-art .nora-mascot-video, .public-landing--dark .public-hero-art .nora-mascot-poster { object-fit: contain; object-position: 50% 50%; }
 .public-landing--dark .public-card { border-color: var(--landing-dark-line); background: var(--landing-dark-surface); box-shadow: 0 12px 34px rgba(0, 0, 0, .3); color: #f5f4ec; }
 .public-landing--dark .public-card:hover { border-color: rgba(76, 195, 154, .5); box-shadow: 0 21px 42px rgba(0, 0, 0, .4); }
