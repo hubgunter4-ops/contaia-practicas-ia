@@ -7,6 +7,9 @@
   <url><loc>https://contaia.site/descripcion/asistente</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://contaia.site/descripcion/anam</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
   <url><loc>https://contaia.site/privacidad</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://contaia.site/terminos</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://contaia.site/cookies</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://contaia.site/contacto</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
   <url><loc>https://contaia.site/ayuda</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
   <url><loc>https://contaia.site/recuperar-contrasena</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
 </urlset>

@@ -2010,6 +2010,29 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-card-assistant .public-card-cta:hover { background: #fff; }
 .public-card-course .public-card-cta:hover { background: #896d22; }
 .public-privacy-note { max-width: 820px; margin: 28px auto 0; color: #737986; font-size: 13px; line-height: 1.55; text-align: center; }
+.public-disclaimer { max-width: 820px; margin: 18px auto 0; padding: 16px 20px; border: 1px solid rgba(217, 184, 76, .55); border-radius: 14px; background: #fdf6e0; color: #5c4a12; font-size: 13px; line-height: 1.6; text-align: center; }
+.public-disclaimer a { color: #1d684f; font-weight: 700; }
+.public-legal-sections { max-width: 820px; margin: 0 auto 55px; }
+.public-legal-sections article { margin-bottom: 28px; }
+.public-legal-sections h2 { margin: 0 0 10px; color: #171d34; font-size: 21px; letter-spacing: -.025em; }
+.public-legal-sections p { margin: 0 0 10px; color: #3d4350; font-size: 15px; line-height: 1.65; }
+.public-cookie-choice, .public-contact-section { max-width: 820px; margin: 0 auto 55px; padding: 24px; border: 1px solid rgba(21,29,45,.12); border-radius: 18px; background: #fff; }
+.public-cookie-choice h2, .public-contact-section h2 { margin: 0 0 10px; color: #171d34; font-size: 21px; }
+.public-cookie-choice p, .public-contact-section p { margin: 0 0 14px; color: #3d4350; font-size: 15px; line-height: 1.6; }
+.public-contact-form { display: grid; gap: 8px; }
+.public-contact-form label { margin-top: 8px; color: #171d34; font-size: 13px; font-weight: 700; }
+.public-contact-form input, .public-contact-form select, .public-contact-form textarea { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid rgba(21,29,45,.2); border-radius: 11px; font: inherit; font-size: 15px; }
+.public-contact-form textarea { min-height: 140px; resize: vertical; }
+.public-contact-form .public-primary-cta { justify-content: center; margin-top: 12px; }
+.public-contact-warning { color: #7a5a12; font-size: 13px; }
+.public-contact-status { padding: 12px; border-radius: 11px; background: #eef7f2; color: #1d684f; font-size: 14px; line-height: 1.5; }
+.cookie-banner { position: fixed; right: 16px; bottom: 16px; left: 16px; z-index: 60; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; max-width: 720px; margin: 0 auto; padding: 16px 20px; border: 1px solid rgba(21,29,45,.15); border-radius: 16px; background: #171d34; color: #f8f7fc; box-shadow: 0 16px 38px rgba(21,29,45,.3); font-size: 13px; line-height: 1.5; }
+.cookie-banner p { flex: 1 1 320px; margin: 0; }
+.cookie-banner a { color: #9ce8c7; }
+.cookie-banner-actions { display: flex; gap: 10px; }
+.cookie-banner-accept, .cookie-banner-reject { min-height: 44px; padding: 0 18px; border-radius: 11px; border: 1px solid transparent; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.cookie-banner-accept { background: #9ce8c7; color: #171d34; }
+.cookie-banner-reject { background: transparent; border-color: rgba(248,247,252,.4); color: #f8f7fc; }
 .public-footer { width: min(1280px, calc(100% - 64px)); min-height: 68px; display: flex; align-items: center; justify-content: flex-end; gap: 24px; margin: 0 auto; border-top: 1px solid rgba(21,29,45,.1); color: #7a8089; font-size: 12px; }
 .public-footer span { margin-right: auto; }
 .public-footer a { color: inherit; text-decoration: none; }

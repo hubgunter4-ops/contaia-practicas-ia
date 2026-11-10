@@ -12,6 +12,9 @@
     { "source": "/descripcion/anam", "destination": "/" },
     { "source": "/descripcion/curso", "destination": "/" },
     { "source": "/privacidad", "destination": "/" },
+    { "source": "/terminos", "destination": "/" },
+    { "source": "/cookies", "destination": "/" },
+    { "source": "/contacto", "destination": "/" },
     { "source": "/ayuda", "destination": "/" }
   ],
   "functions": {
