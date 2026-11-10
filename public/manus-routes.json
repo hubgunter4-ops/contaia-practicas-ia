@@ -7,6 +7,9 @@
     { "path": "/descripcion/anam", "title": "Asistente abierto · ContaIA" },
     { "path": "/descripcion/curso", "title": "ContaIA Aprende · Ruta guiada" },
     { "path": "/privacidad", "title": "Privacidad · ContaIA" },
+    { "path": "/terminos", "title": "Términos de uso · ContaIA" },
+    { "path": "/cookies", "title": "Política de cookies · ContaIA" },
+    { "path": "/contacto", "title": "Contacto · ContaIA" },
     { "path": "/ayuda", "title": "Centro de ayuda · ContaIA" },
     { "path": "/recuperar-contrasena", "title": "Recuperar contraseña · ContaIA" }
   ]
