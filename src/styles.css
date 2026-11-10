@@ -2916,6 +2916,25 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
   background: radial-gradient(ellipse at 85% 0%, rgba(22, 134, 111, .22), transparent 26rem), radial-gradient(ellipse at 5% 30%, rgba(217, 184, 76, .07), transparent 24rem), #0a1f24;
   color: #f5f4ec;
 }
+
+/* Bloque 18 · Fondo de vídeo de la landing oscura: aurora teal/cian
+   del usuario (public/brand/landing-bg.mp4, 1280×720, 5.2 s, sin
+   audio, en bucle con crossfade). El vídeo es fijo y cubre toda la
+   landing; el #0a1f24 de arriba queda como respaldo detrás y es lo
+   que se ve si el vídeo falla, no se carga o hay movimiento reducido.
+   Los gradientes radiales de la raíz quedan tapados por el vídeo
+   mientras se reproduce (el vídeo es hijo de la raíz y pinta por
+   encima de su fondo). El velo oscurece el vídeo un poco solo cuando
+   ya puede reproducirse, para que el texto se siga leyendo igual de
+   bien; sin vídeo no aparece, así que la landing sin movimiento queda
+   exactamente como antes. El contenido (header, main, pie) va por
+   encima del vídeo; el banner de cookies y el panel de autenticación
+   no se tocan (tienen su propio apilado). */
+.landing-bg-video { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.landing-bg-veil { position: fixed; inset: 0; z-index: 0; background: rgba(10, 31, 36, .28); opacity: 0; transition: opacity .8s ease; pointer-events: none; }
+.landing-bg-video.is-ready + .landing-bg-veil { opacity: 1; }
+.public-landing--dark > .public-header, .public-landing--dark > .public-main, .public-landing--dark > .public-footer { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .landing-bg-video, .landing-bg-veil { display: none; } }
 .public-landing--dark .public-header { border-bottom-color: var(--landing-dark-line); }
 .public-landing--dark .public-brand { color: #f5f4ec; }
 .public-landing--dark .public-brand > span > span { color: var(--landing-dark-jade); }

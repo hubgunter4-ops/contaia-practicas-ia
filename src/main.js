@@ -29,6 +29,7 @@ import { createIslandRegistry } from "./app/island-registry.js";
 import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTable, skeletonTutorPanel } from "./skeleton.js";
 import { initNoraDemoCaptions, initNoraMascots, noraDemoCaptionHTML, noraMascotHTML, shouldAnimateMascot } from "./mascot/nora-mascot.js";
 import { initToolImageIcons, initToolVideoIcons, toolAnimatedIconHTML } from "./landing/tool-icons.js";
+import { initLandingBackground, landingBackgroundHTML } from "./landing/landing-bg.js";
 import { renderInterestForm } from "./landing/signup-form.js";
 import { initPublicReveal } from "./landing/reveal.js";
 import { CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
@@ -1789,6 +1790,7 @@ function renderPublicLanding() {
   const trustNot = TOOL_DEFINITIONS
     .map((tool) => `<li><b>${escapeHtml(tool.title)}:</b> ${escapeHtml(tool.notDoes)}</li>`).join("");
   return `<div class="public-landing public-landing--dark">
+    ${landingBackgroundHTML()}
     <header class="public-header">
       <a class="public-brand" href="/" aria-label="ContaIA, inicio"><img src="/brand/contaia-logo.png" alt=""/><span>Conta<span>IA</span></span></a>
       <nav class="public-nav" aria-label="Productos de ContaIA"><a href="#aprende">Aprende</a><a href="#herramientas">Herramientas</a><a href="#nora">Nora</a></nav>
@@ -2283,6 +2285,7 @@ function render() {
   initNoraDemoCaptions(app);
   initToolVideoIcons(app);
   initToolImageIcons(app);
+  initLandingBackground(app);
   initPublicReveal(app);
   queueMicrotask(syncAuthCaptchaWidgets);
   void syncLearningIsland();

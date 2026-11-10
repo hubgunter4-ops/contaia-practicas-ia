@@ -85,6 +85,8 @@ test("static /src and /data routes remain inside their allowed roots", async (t)
     { name: "serves the Pólizas icon image", path: "/brand/polizas-icon.jpg", status: 200 },
     { name: "serves the Libro diario icon image", path: "/brand/libro-diario-icon.jpg", status: 200 },
     { name: "serves the DIOT icon image", path: "/brand/diot-icon.jpg", status: 200 },
+    { name: "serves the landing background video", path: "/brand/landing-bg.mp4", status: 200 },
+    { name: "serves the landing background poster", path: "/brand/landing-bg.webp", status: 200 },
     { name: "serves the Nora redesign still", path: "/brand/nora-redesign.webp", status: 200 },
     { name: "serves the Nora idle still", path: "/assets/nora/nora-idle.webp", status: 200 },
     { name: "blocks traversal from brand to package.json", path: "/brand/%2e%2e%2fpackage.json", status: 404 },
