@@ -6,7 +6,7 @@ Aplicación educativa en español para aprender IA aplicada a la contaduría en 
 
 Nora aparece como un único panel accesible desde **Curso completo**, **Laboratorio práctico** y **Base de estudio**. El hilo se conserva mientras la pestaña está abierta, se actualiza el contexto cuando se cambia de módulo o práctica y se descarta al recargar. Sus estados animados distinguen disponibilidad, pensamiento, explicación y celebración; se respeta `prefers-reduced-motion`. La voz es opcional y se activa solo con una acción explícita.
 
-Las respuestas se generan en un backend Node de Vercel que enruta **OpenAI y Anthropic a través de Vercel AI Gateway** y transmite SSE; **no existe una respuesta local preprogramada como sustituto**. Nora selecciona una de las dos rutas y el servidor mantiene sus claves separadas:
+Las respuestas se generan en un backend Node de Vercel que enruta **OpenAI y Anthropic a través de Vercel AI Gateway** y transmite SSE. Además existe un **modo local sin modelo** (ver `LOCAL_TUTOR.md`): si no hay claves de AI Gateway configuradas, o si la persona lo elige en el selector de modo, Nora responde en el navegador con reglas y una base de conocimiento redactada, sin llamadas de red. Nora selecciona una de las dos rutas y el servidor mantiene sus claves separadas:
 
 - `AI_PROVIDER_DEFAULT`: `openai` o `anthropic`.
 - `AI_GATEWAY_OPENAI_API_KEY` y `AI_GATEWAY_OPENAI_MODEL`, por ejemplo `openai/<modelo-del-catálogo>`.
@@ -29,6 +29,10 @@ El nivel gratuito de AI Gateway incluye un subconjunto de modelos y tiene límit
 Las respuestas se transmiten por fragmentos SSE y el cliente puede cancelar una generación. El límite de solicitudes por IP en memoria es una protección básica por instancia, no un limitador distribuido. **CORS no es autenticación:** el endpoint público puede recibir llamadas directas fuera del navegador. Conserva límites de gasto en AI Gateway y protección/rate limiting de Vercel; no uses el límite en memoria como única barrera de costos.
 
 Referencias operativas: [Chat Completions en Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions), [streaming SSE](https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions/streaming), [claves API](https://vercel.com/docs/ai-gateway/authentication-and-byok/api-keys) y [presupuestos](https://vercel.com/docs/ai-gateway/observability-and-spend/budgets).
+
+### Modo local de Nora (sin modelo)
+
+Si no hay proveedor remoto configurado, Nora arranca automáticamente en **Modo local · sin modelo**: responde en el navegador con detección de intención por palabras clave, una base de conocimiento de México y calculadoras de ISR RESICO, IVA e ISR de sueldos. No hace llamadas de red ni envía datos a ningún proveedor. Cuando sí hay claves, el modo local sigue disponible en el selector **Modo** del panel de Nora. Detalles, cómo añadir temas y límites: ver `LOCAL_TUTOR.md`.
 
 ## Qué datos procesa el tutor
 

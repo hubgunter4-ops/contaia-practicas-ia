@@ -4,11 +4,13 @@ import { courseModules, courseSessionFlow } from "./course.js";
 import { buildClassroomScene, CLASSROOM_PHASES, renderClassroom } from "./classroom.js";
 import { createPortfolioMarkdown, loadProgress, normalizeProgress, saveProgress } from "./progress.js";
 import { chooseNewestProgress, fetchAccountProgress, upsertAccountProgress } from "./progress-sync.js";
-import { loadTutorConfig, requestTutorReply } from "./tutor/api.js";
+import { loadTutorConfig, requestTutorReply, withLocalProvider, LOCAL_PROVIDER } from "./tutor/api.js";
 import { createSpeechSpeaker } from "./tutor/speech.js";
 import { GLOSSARY, findGlossaryEntry } from "./glossary.js";
 import { openStudyDatabase, searchStudyItems } from "./study-db.js";
-import { KNOWLEDGE_ITEMS } from "./knowledge-data.js";
+// knowledge-data.js (1,12 MB) se carga bajo demanda en
+// initializeStudyDatabase(), solo al abrir la Base de estudio,
+// para no penalizar la primera carga de la landing.
 import { cfdiState, resetCfdiWorkspace } from "./cfdi/workspace.js";
 import { requestCfdiPlanner } from "./cfdi/ai/planner-api.js";
 import { resetReconciliationWorkspace } from "./reconciliation/workspace.js";
@@ -666,18 +668,28 @@ function persistOnboarding() {
   try { scopedStorage.setItem("contaia.onboarding.v1", state.onboardingLevel); } catch { /* El diagnóstico se puede repetir sin almacenamiento. */ }
 }
 
+let studyDbPromise = null;
+
 async function initializeStudyDatabase() {
-  try {
-    state.studyDb = await openStudyDatabase({ modules: courseModules, exercises, glossary: GLOSSARY, knowledge: KNOWLEDGE_ITEMS });
-    state.studyItems = await state.studyDb.listItems();
-    state.studyNotes = await state.studyDb.listNotes();
-    state.studyDbWarning = state.studyDb.persistent
-      ? ""
-      : "Este navegador no ofrece IndexedDB; la base seguirá disponible solo durante esta sesión.";
-  } catch {
-    state.studyDbWarning = "No se pudo abrir la base de estudio. Puedes seguir usando el curso y el laboratorio.";
-  }
-  if (state.section === "study") refreshLearningIsland();
+  if (state.studyDb) return state.studyDb;
+  if (studyDbPromise) return studyDbPromise;
+  studyDbPromise = (async () => {
+    try {
+      // Lazy-load: knowledge-data.js solo se descarga al abrir Estudio.
+      const { KNOWLEDGE_ITEMS } = await import("./knowledge-data.js");
+      state.studyDb = await openStudyDatabase({ modules: courseModules, exercises, glossary: GLOSSARY, knowledge: KNOWLEDGE_ITEMS });
+      state.studyItems = await state.studyDb.listItems();
+      state.studyNotes = await state.studyDb.listNotes();
+      state.studyDbWarning = state.studyDb.persistent
+        ? ""
+        : "Este navegador no ofrece IndexedDB; la base seguirá disponible solo durante esta sesión.";
+    } catch {
+      state.studyDbWarning = "No se pudo abrir la base de estudio. Puedes seguir usando el curso y el laboratorio.";
+    }
+    if (state.section === "study") refreshLearningIsland();
+    return state.studyDb;
+  })();
+  return studyDbPromise;
 }
 
 function selectedStudyNote(itemId) {
@@ -910,10 +922,13 @@ function renderTutorPanel(context) {
   const status = state.tutor.pending ? "Nora está pensando…"
     : state.tutor.configState === "loading" ? "Conectando con la tutora…"
       : state.tutor.configError ? "Revisa la conexión de Nora"
+        : provider?.id === LOCAL_PROVIDER.id ? "Modo local · sin modelo"
         : provider ? `Tutora IA activa · ${provider.label}` : "IA sin configurar en el servidor";
+  const localBadge = provider?.id === LOCAL_PROVIDER.id
+    ? `<span class="tutor-local-badge" data-testid="nora-local-badge">Modo local · sin modelo</span>` : "";
   const messages = state.tutor.messages.map((message) => `<div class="tutor-message tutor-message-${message.role}" data-testid="nora-message"><span class="tutor-message-label">${message.role === "assistant" ? "NORA · TUTORA IA" : "TÚ"}</span><p ${message.streaming ? 'data-tutor-stream="true"' : ""}>${escapeHtml(message.text || (message.streaming ? "Nora está pensando…" : ""))}</p></div>`).join("");
   const bodyId = "tutor-panel-body";
-  const providerPicker = state.tutor.providers.length > 1 ? `<label class="tutor-provider-label" for="tutor-provider">Modelo <select id="tutor-provider" data-tutor-provider>${state.tutor.providers.map((item) => `<option value="${escapeHtml(item.id)}" ${state.tutor.provider === item.id ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></label>` : "";
+  const providerPicker = state.tutor.providers.length > 1 ? `<label class="tutor-provider-label" for="tutor-provider">Modo <select id="tutor-provider" data-tutor-provider>${state.tutor.providers.map((item) => `<option value="${escapeHtml(item.id)}" ${state.tutor.provider === item.id ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></label>` : "";
   const phaseLabel = CLASSROOM_PHASES.find(({ id }) => id === context.coursePhase)?.label;
   const collapsed = state.tutor.collapsed;
   const width = Math.max(340, Math.min(state.tutor.panelWidth, window.innerWidth - 24));
@@ -927,14 +942,14 @@ function renderTutorPanel(context) {
     : "";
   return `<section class="tutor-panel ${collapsed ? "is-collapsed" : "is-open"}" ${panelStyle} data-testid="nora-panel" aria-labelledby="tutor-heading" data-tutor-context="${escapeHtml(context.section)}">
     <header class="tutor-header">
-      <div class="tutor-identity"><div class="tutor-avatar tutor-avatar-${escapeHtml(state.tutor.avatarState)}" role="img" aria-label="${escapeHtml(tutorAvatarLabel())}"><img src="${escapeHtml(assetPath(`nora-${state.tutor.avatarState}.webp`))}" alt="" width="600" height="800" fetchpriority="low"/></div><div><p class="tutor-kicker">TUTORA DEL RECORRIDO</p><h2 id="tutor-heading">Nora</h2><span class="tutor-status" data-testid="nora-status"><i aria-hidden="true"></i>${escapeHtml(status)}</span></div></div>
+      <div class="tutor-identity"><div class="tutor-avatar tutor-avatar-${escapeHtml(state.tutor.avatarState)}" role="img" aria-label="${escapeHtml(tutorAvatarLabel())}"><img src="${escapeHtml(assetPath(`nora-${state.tutor.avatarState}.webp`))}" alt="" width="600" height="800" fetchpriority="low"/></div><div><p class="tutor-kicker">TUTORA DEL RECORRIDO</p><h2 id="tutor-heading">Nora</h2><span class="tutor-status" data-testid="nora-status"><i aria-hidden="true"></i>${escapeHtml(status)}</span>${localBadge}</div></div>
       <div class="tutor-controls">${providerPicker}<button class="tutor-control tutor-voice" data-testid="nora-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${state.tutor.voiceEnabled ? "Voz activa" : "Voz"}</button>${collapsed ? "" : `<button class="tutor-control tutor-resize-control" type="button" data-action="tutor-resize" data-size="smaller" aria-label="Reducir tamaño del panel">−</button><button class="tutor-control tutor-resize-control" type="button" data-action="tutor-resize" data-size="larger" aria-label="Ampliar tamaño del panel">＋</button>`}<button class="tutor-control tutor-toggle" data-testid="nora-toggle" type="button" data-action="tutor-toggle" aria-label="${collapsed ? "Abrir asesoría de Nora" : "Cerrar asesoría de Nora"}" aria-expanded="${!collapsed}" aria-controls="${bodyId}">${collapsed ? "Asesoría" : "Cerrar"}</button></div>
     </header>
     <div id="${bodyId}" class="tutor-body" ${collapsed ? "hidden" : ""}>
       <div class="tutor-context-note">${escapeHtml(contextNote)}</div>
       <div class="tutor-log" data-testid="nora-log" role="log" aria-live="polite" aria-relevant="additions text">${messages}</div>
       ${state.tutor.configError ? `<p class="tutor-error" role="status">${escapeHtml(state.tutor.configError)}</p>` : ""}
-      <section class="tutor-document" aria-label="Consulta de documento"><div class="tutor-document-heading"><b>APOYO CON DOCUMENTO</b><span>PDF · TXT · CSV</span></div><label class="tutor-document-select" for="tutor-document">${state.tutor.documentLoading ? "Leyendo en este navegador…" : state.tutor.documentText ? "Cambiar documento" : "Adjuntar documento"}<input id="tutor-document" type="file" data-tutor-document accept=".pdf,.txt,.csv,application/pdf,text/plain,text/csv" ${state.tutor.pending || state.tutor.documentLoading ? "disabled" : ""}/></label>${documentSummary}<p class="tutor-document-note">El archivo se procesa localmente. Su texto solo se envía al backend y al proveedor IA cuando envías una pregunta escrita desde aquí; el nombre no se comparte.</p>${state.tutor.documentError ? `<p class="tutor-error tutor-document-error" role="status">${escapeHtml(state.tutor.documentError)}</p>` : ""}</section>
+      <section class="tutor-document" aria-label="Consulta de documento"><div class="tutor-document-heading"><b>APOYO CON DOCUMENTO</b><span>PDF · TXT · CSV</span></div><label class="tutor-document-select" for="tutor-document">${state.tutor.documentLoading ? "Leyendo en este navegador…" : state.tutor.documentText ? "Cambiar documento" : "Adjuntar documento"}<input id="tutor-document" type="file" data-tutor-document accept=".pdf,.txt,.csv,application/pdf,text/plain,text/csv" ${state.tutor.pending || state.tutor.documentLoading ? "disabled" : ""}/></label>${documentSummary}<p class="tutor-document-note">${provider?.id === LOCAL_PROVIDER.id ? "En modo local el documento no se envía ni se lee: el tutor local responde solo con su base de conocimiento y sus calculadoras." : "El archivo se procesa localmente. Su texto solo se envía al backend y al proveedor IA cuando envías una pregunta escrita desde aquí; el nombre no se comparte."}</p>${state.tutor.documentError ? `<p class="tutor-error tutor-document-error" role="status">${escapeHtml(state.tutor.documentError)}</p>` : ""}</section>
       <form class="tutor-form" data-testid="nora-form" data-tutor-form>
         <label class="sr-only" for="tutor-input">Pregunta a Nora, tu tutora IA</label><input id="tutor-input" data-testid="nora-input" data-tutor-input maxlength="2000" autocomplete="off" placeholder="Pregunta sobre el paso o documento…" ${state.tutor.pending || !provider || state.tutor.documentLoading ? "disabled" : ""}/><button class="button button-primary" type="submit" ${state.tutor.pending || !provider || state.tutor.documentLoading ? "disabled" : ""}>Enviar <span aria-hidden="true">→</span></button>
       </form>
@@ -961,8 +976,9 @@ function renderOpenAssistant() {
   const connectionStatus = busy ? "Nora está respondiendo…"
     : state.tutor.configState === "loading" ? "Conectando con Nora…"
       : state.tutor.configError ? "Revisa la conexión de Nora"
+        : provider?.id === LOCAL_PROVIDER.id ? "Modo local · sin modelo"
         : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
-  const providerPicker = state.tutor.providers.length > 1 ? `<label class="open-provider-label" for="open-tutor-provider">Modelo<select id="open-tutor-provider" data-tutor-provider>${state.tutor.providers.map((item) => `<option value="${escapeHtml(item.id)}" ${state.tutor.provider === item.id ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></label>` : "";
+  const providerPicker = state.tutor.providers.length > 1 ? `<label class="open-provider-label" for="open-tutor-provider">Modo<select id="open-tutor-provider" data-tutor-provider>${state.tutor.providers.map((item) => `<option value="${escapeHtml(item.id)}" ${state.tutor.provider === item.id ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></label>` : "";
   const live = state.anam.status === "live";
   const connecting = state.anam.status === "connecting";
   const liveButtonLabel = live ? "Desconectar avatar" : connecting ? "Conectando…" : "Conectar avatar Anam";
@@ -1005,7 +1021,7 @@ function refreshOpenAssistant() {
   const busy = tutorBusy();
   const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
   const status = panel.querySelector("[data-open-status]");
-  if (status) status.textContent = busy ? "Nora está respondiendo…" : state.tutor.configState === "loading" ? "Conectando con Nora…" : state.tutor.configError ? "Revisa la conexión de Nora" : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
+  if (status) status.textContent = busy ? "Nora está respondiendo…" : state.tutor.configState === "loading" ? "Conectando con Nora…" : state.tutor.configError ? "Revisa la conexión de Nora" : provider?.id === LOCAL_PROVIDER.id ? "Modo local · sin modelo" : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
   const input = panel.querySelector("[data-open-input]");
   if (input) input.disabled = busy || !provider || state.openAssistant.documentLoading;
   const submit = panel.querySelector("[data-open-form] button[type=submit]");
@@ -2042,15 +2058,22 @@ function renderView() {
 }
 async function initializeTutorConfig() {
   try {
-    const config = await loadTutorConfig();
+    const config = withLocalProvider(await loadTutorConfig());
     state.tutor.providers = config.providers;
     state.tutor.defaultProvider = config.defaultProvider;
     state.tutor.provider = config.defaultProvider;
     state.tutor.configState = "ready";
-    state.tutor.configError = config.providers.length ? "" : "El backend está conectado, pero falta configurar un proveedor y modelo IA en Vercel.";
+    // El modo local siempre está disponible, así que la falta de un
+    // proveedor remoto ya no bloquea a Nora: queda "Local · sin modelo".
+    state.tutor.configError = "";
   } catch {
-    state.tutor.configState = "error";
-    state.tutor.configError = "No se pudo conectar con el backend de Nora. Publica las funciones /api/tutor en Vercel o configura su URL en tutor-config.js.";
+    // Sin backend (o sin /api/tutor): Nora sigue funcionando en modo local.
+    const config = withLocalProvider({ providers: [] });
+    state.tutor.providers = config.providers;
+    state.tutor.defaultProvider = config.defaultProvider;
+    state.tutor.provider = config.defaultProvider;
+    state.tutor.configState = "ready";
+    state.tutor.configError = "";
   }
   refreshTutorPanel();
 }
@@ -2403,6 +2426,7 @@ app.addEventListener("click", (event) => {
     resetTutor(state.section === "lab" ? "home" : null);
     if (state.section === "lab") state.current = "home";
     if (state.section !== "tools") state.toolsNotice = "";
+    if (state.section === "study") void initializeStudyDatabase();
     render();
     if (state.section === "tools") void loadToolsWorkspace();
     document.querySelector("#contenido")?.focus({ preventScroll: true });
@@ -2693,7 +2717,7 @@ app.addEventListener("pointerup", rememberTutorPanelSize, { passive: true });
 app.addEventListener("mouseup", rememberTutorPanelSize, { passive: true });
 void initializeAuthClient().catch(() => {});
 initializeTutorConfig();
-initializeStudyDatabase();
+if (state.section === "study") initializeStudyDatabase();
 function syncMobileKeyboardOffset() {
   if (!window.visualViewport) return;
   const keyboardHeight = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);

@@ -1,3 +1,22 @@
+import { answerLocalTutor, LOCAL_PROVIDER, resetLocalTutor } from "./local-tutor.js";
+
+export { LOCAL_PROVIDER, resetLocalTutor };
+export const LOCAL_PROVIDER_ID = LOCAL_PROVIDER.id;
+
+// Añade el modo local a la lista de proveedores del servidor. El modo
+// local siempre está disponible (no necesita claves) y es el valor por
+// defecto cuando no hay ningún proveedor remoto configurado.
+export function withLocalProvider(config = {}) {
+  const remote = Array.isArray(config.providers)
+    ? config.providers.filter((provider) => provider?.id !== LOCAL_PROVIDER.id)
+    : [];
+  const providers = [...remote, LOCAL_PROVIDER];
+  const defaultProvider = remote.some(({ id }) => id === config.defaultProvider)
+    ? config.defaultProvider
+    : (remote[0]?.id ?? LOCAL_PROVIDER.id);
+  return { providers, defaultProvider };
+}
+
 function apiBase(defaultValue = globalThis.CONTAIA_TUTOR_API_BASE ?? "") {
   return String(defaultValue).trim().replace(/\/+$/, "");
 }
@@ -20,7 +39,15 @@ export async function loadTutorConfig({ fetchImpl = fetch, apiBaseUrl } = {}) {
   return { providers, defaultProvider: providers.some(({ id }) => id === payload.defaultProvider) ? payload.defaultProvider : providers[0]?.id ?? "" };
 }
 
+export async function requestLocalTutorReply({ message, context, onToken = () => {} } = {}) {
+  const result = answerLocalTutor(message, { context });
+  onToken(result.text);
+  return result.text;
+}
+
 export async function requestTutorReply({ message, context, history = [], provider = "", documentText = "", cfdiContext, accessToken = "", idempotencyKey = "", onToken = () => {}, fetchImpl = fetch, apiBaseUrl, signal } = {}) {
+  // Modo local: se responde en el navegador, sin red ni modelo.
+  if (provider === LOCAL_PROVIDER.id) return requestLocalTutorReply({ message, context, onToken });
   const headers = { "Content-Type": "application/json", Accept: "text/event-stream, application/json" };
   if (typeof accessToken === "string" && accessToken.trim()) headers.Authorization = `Bearer ${accessToken.trim()}`;
   if (typeof idempotencyKey === "string" && idempotencyKey.trim()) headers["Idempotency-Key"] = idempotencyKey.trim();
