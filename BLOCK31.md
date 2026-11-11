@@ -6,13 +6,27 @@ pidió: **el vídeo como icono en la página principal (portada)** y **el GIF
 en la sección de Herramientas**. Mismas condiciones que el orbe del
 Asistente (Bloque 30).
 
+## Sustitución de la primera versión por la nueva (2026-11-11)
+
+El Bloque 31 se entregó primero con el vídeo del libro neón con líneas
+(`workspace/user/media_library/video/76/76f6b32e39ac4dfc9b7a708f3bca93580df4a464f6be23b0ef65943276487a74.mp4`,
+480×480, 5,21 s, 449.866 B; optimizado: 236.160 B, 121 cuadros, 5,25 s; GIF
+469.316 B, 54 cuadros). Después el usuario mandó una segunda versión del
+vídeo — el libro con la tabla FECHA / CONCEPTO / DEBE / HABER — y eligió
+esta nueva como la definitiva. Los tres archivos generados
+(`libro-diario-icon.mp4`, `.webp` y `.gif`) se regeneraron desde el vídeo
+nuevo con exactamente el mismo pipeline; los tamaños y cuadros de este
+documento ya son los de la versión nueva. La primera versión no queda en el
+repo: los archivos se sobrescribieron con los nuevos. No cambió nada de
+código (las rutas, el marcado y los tests genéricos son los mismos).
+
 ## Dónde quedó cada archivo
 
 | Archivo | Dónde se ve | Tamaño final |
 |---|---|---|
-| `public/brand/libro-diario-icon.mp4` | Portada, tarjeta **Paso 4 · Libro diario** (landing) | 236.160 B |
-| `public/brand/libro-diario-icon.webp` | Póster del vídeo (y fallback visual) | 20.570 B |
-| `public/brand/libro-diario-icon.gif` | Panel de Herramientas, tarjeta del Libro diario (dentro de la app) | 469.316 B |
+| `public/brand/libro-diario-icon.mp4` | Portada, tarjeta **Paso 4 · Libro diario** (landing) | 240.118 B |
+| `public/brand/libro-diario-icon.webp` | Póster del vídeo (y fallback visual) | 19.068 B |
+| `public/brand/libro-diario-icon.gif` | Panel de Herramientas, tarjeta del Libro diario (dentro de la app) | 446.336 B |
 | `public/brand/libro-diario-icon.jpg` | Póster/fallback del GIF en el panel (imagen fija original) | sin cambios |
 
 ## Hallazgo: el "GIF" subido era un JPEG de un solo cuadro
@@ -28,15 +42,16 @@ sitio que el archivo subido fuera animado.
 
 ## El vídeo de la portada (mismo patrón que el cubo y el orbe)
 
-Origen: `workspace/user/media_library/video/76/76f6b32e39ac4dfc9b7a708f3bca93580df4a464f6be23b0ef65943276487a74.mp4`
-(480×480, h264, 24 fps, 5,21 s, **con pista de audio AAC**, 449.866 B).
+Origen: `workspace/user/media_library/video/43/4307d3fc1f0497aa41918cb9ba824a27ba6556ce35ad2ef91fac39e3d98539d8.mp4`
+(480×480, h264, 24 fps, 5,21 s, **con pista de audio AAC**, 456.224 B;
+120 cuadros).
 
 Optimización con ffmpeg: sin audio, CRF 28, 480×480, faststart, 121 cuadros,
 5,25 s. El primer y el último cuadro del original **no coinciden**
-(diferencia media por canal 7/9/17 sobre 255), así que se aplicó el
+(diferencia media por canal 49,1/58,3/52,5 sobre 255), así que se aplicó el
 **crossfade de bucle de 0,8 s** (`xfade`, igual que el cubo y el orbe): el
 final se disuelve hacia el inicio. Tras el fade, la diferencia último→primer
-cuadro baja a 0,3/3,8/4,4; a tamaño de icono (64–84 px) se percibe como un
+cuadro baja a 3,2/3,8/3,9; a tamaño de icono (64–84 px) se percibe como un
 pulso suave, no como un salto.
 
 Póster: cuadro a los 2,6 s del vídeo optimizado, WebP 480×480.
@@ -53,9 +68,9 @@ orbe del Asistente, la mascota Nora y los demás iconos no se tocaron.
 ## El GIF del panel (generado desde el vídeo)
 
 `ffmpeg -i libro-diario-icon.mp4 -vf "fps=10,scale=128:128,split;palettegen=max_colors=128;paletteuse" -loop 0`:
-**128×128, 10 fps, 54 cuadros, en bucle, 469.316 B**. Calidad verificada
-cuadro a cuadro: el libro neón se ve intacto, sin banding visible (el
-marco del libro y sus líneas de texto se distinguen a 128 px).
+**128×128, 10 fps, 57 cuadros, en bucle, 446.336 B**. Calidad verificada
+cuadro a cuadro: el libro con su tabla FECHA / CONCEPTO / DEBE / HABER se
+distingue a 128 px, sin banding visible.
 
 El panel usa `toolPanelIconHTML("ledger")` (generalizado en
 `src/landing/tool-icons.js` con `TOOL_GIF_STILL_ICONS` por herramienta, ya
@@ -93,6 +108,10 @@ renderiza ningún icono, solo texto. La ficha no cambió.
   del cubo/orbe, vídeo 480×480 sin audio vía ffprobe, GIF89a con más de un
   cuadro y en bucle, GIF en el panel con la imagen fija como póster, ficha
   sin GIF, server.js, movimiento reducido sin descarga y carga por viewport).
+  Tras la sustitución por la nueva versión (2026-11-11) los tests siguen
+  **680/680 en verde sin cambios**: ninguno afirmaba valores exactos de los
+  archivos viejos (cuadros o tamaños); solo se actualizó el comentario de
+  `src/landing/tool-icons.js` que citaba 54 cuadros.
 - Tests actualizados: `block13-cfdi-video-icon` (el Libro diario ya no es
   imagen), `block17-tool-image-icons` (3 imágenes, no 4; el panel usa el
   GIF para el Libro diario), `block30-assistant-icon` (3 vídeos y 2 GIFs),

@@ -112,7 +112,9 @@ export const TOOL_IMAGE_ICON_IDS = Object.freeze(Object.keys(TOOL_IMAGE_ICONS));
 // GIF animado del Libro diario para el panel (Bloque 31): mismo patrón
 // y mismo origen (el "GIF" subido también era un JPEG de un solo
 // cuadro; el animado se generó desde su vídeo, 128×128, 10 fps,
-// 54 cuadros, en bucle).
+// 57 cuadros, en bucle). Sustituido en 2026-11-11 por la nueva versión
+// del vídeo (libro con tabla FECHA / DEBE / HABER); la primera versión
+// tenía 54 cuadros.
 export const TOOL_GIF_ICONS = Object.freeze({
   "cfdi-ai": ASSISTANT_ICON_GIF_URL,
   ledger: LEDGER_ICON_GIF_URL,
