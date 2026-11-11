@@ -8,6 +8,9 @@ import {
 } from "./workspace.js";
 import { recordMonitorSignals, shouldRecordMonitorSignals } from "../monitor/signals.js";
 import { buildBankSourceSnapshot } from "../app/source-capabilities.js";
+import { loadReconciliationSession, saveReconciliationSession } from "./session-persistence.js";
+import { getSessionStorage, readSessionScope } from "../app/session-scope.js";
+import { restoreReconciliationInputs } from "./workspace.js";
 
 export async function mountIsland({ host, islandId = "reconciliation", session = {}, signal, capabilities = {} } = {}) {
   if (!host?.replaceChildren) throw new TypeError("La isla de Conciliación necesita un host DOM.");
@@ -23,10 +26,33 @@ export async function mountIsland({ host, islandId = "reconciliation", session =
 
   const getAnalysis = typeof capabilities.getAnalysis === "function" ? capabilities.getAnalysis : () => null;
   const onHandoffSources = typeof capabilities.onHandoffSources === "function" ? capabilities.onHandoffSources : () => {};
+  let lastReconInputsKey = "";
   const render = () => {
     if (destroyed || localAbort.signal.aborted) return;
     host.innerHTML = renderReconciliationWorkspace({ analysis: getAnalysis() });
+    // Bloque 37: guarda las entradas de la comparación cuando cambian
+    // (no el resultado: se vuelve a calcular con el análisis vigente).
+    const inputsKey = JSON.stringify([reconciliationState.fileName, reconciliationState.fileSize, reconciliationState.headerRow, reconciliationState.mapping, reconciliationState.settings, reconciliationState.rawRows.length]);
+    if (inputsKey !== lastReconInputsKey) {
+      lastReconInputsKey = inputsKey;
+      const result = saveReconciliationSession(getSessionStorage(), {
+        fileName: reconciliationState.fileName, fileSize: reconciliationState.fileSize,
+        fileKind: reconciliationState.fileKind, delimiter: reconciliationState.delimiter,
+        sheetName: reconciliationState.sheetName, csvText: reconciliationState.csvText,
+        headerRow: reconciliationState.headerRow, rawRows: reconciliationState.rawRows,
+        mapping: reconciliationState.mapping, settings: reconciliationState.settings,
+      }, { scope: readSessionScope(getSessionStorage()) });
+      if (result.reason === "too_large" && !reconciliationState.notice) {
+        reconciliationState.notice = "El extracto supera el tope de ~2 MB para la sesión: al recargar habrá que volver a cargarlo.";
+      }
+    }
   };
+
+  // Bloque 37: entradas de la comparación restauradas antes del primer
+  // render; la comparación se re-ejecuta solo si el mapeo está completo
+  // y hay un análisis CFDI vigente en la sesión.
+  const savedRecon = loadReconciliationSession(getSessionStorage(), { scope: readSessionScope(getSessionStorage()) });
+  if (savedRecon) restoreReconciliationInputs(savedRecon, getAnalysis());
 
   bindReconciliationWorkspace(host, {
     getAnalysis,

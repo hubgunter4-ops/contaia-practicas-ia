@@ -11,6 +11,7 @@ import {
   buildWithdrawalRows, withdrawalStatusLabel,
 } from "./withdrawals.js";
 import { bankSourceId } from "../app/source-capabilities.js";
+import { getSessionStorage as getAppSessionStorage, readSessionScope } from "../app/session-scope.js";
 import { clearMonitorSignals } from "../monitor/signals.js";
 import { renderNoraContextCard, renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
 
@@ -373,7 +374,7 @@ function resetComparison() {
 }
 
 function persistDecisions() {
-  saveStoredDecisions(getSessionStorage(), reconciliationState.decisionFingerprint, reconciliationState.decisions);
+  saveStoredDecisions(getSessionStorage(), reconciliationState.decisionFingerprint, reconciliationState.decisions, { scope: readSessionScope(getAppSessionStorage()) });
 }
 
 function downloadTextFile({ content, type, filename }) {
@@ -504,6 +505,42 @@ async function parseSelectedCsv(delimiter, onUpdate) {
   }
 }
 
+// Bloque 37: restaura las entradas guardadas de la comparación y, solo
+// si el mapeo está completo y hay un análisis CFDI vigente, re-ejecuta
+// la comparación (las decisiones guardadas reaparecen porque la huella
+// es la misma). Nunca inventa resultados: sin mapeo completo o sin
+// análisis, deja el extracto cargado y el usuario genera las
+// sugerencias cuando quiera.
+export function restoreReconciliationInputs(inputs, analysis) {
+  if (!inputs || !Array.isArray(inputs.rawRows) || inputs.rawRows.length < 2) return false;
+  if (!Number.isInteger(inputs.headerRow) || inputs.headerRow < 0) return false;
+  reconciliationState.fileName = String(inputs.fileName || "");
+  reconciliationState.fileSize = Number(inputs.fileSize) || 0;
+  reconciliationState.fileKind = String(inputs.fileKind || "");
+  reconciliationState.delimiter = String(inputs.delimiter || ",");
+  reconciliationState.csvText = typeof inputs.csvText === "string" ? inputs.csvText : "";
+  reconciliationState.sheetName = String(inputs.sheetName || "");
+  reconciliationState.rawRows = inputs.rawRows;
+  reconciliationState.headerRow = inputs.headerRow;
+  reconciliationState.mapping = { ...DEFAULT_MAPPING, ...(inputs.mapping || {}) };
+  reconciliationState.settings = { ...DEFAULT_SETTINGS, ...(inputs.settings || {}) };
+  reconciliationState.headers = selectedRows().headers;
+  resetComparison();
+  const analysisPresent = ((analysis?.facturas?.length || 0) + (analysis?.pagos?.length || 0)) > 0;
+  // `runComparison` exige el marcador que normalmente fija el render;
+  // en la restauración se fija aquí, con los mismos conteos.
+  reconciliationState.analysisPresent = analysisPresent;
+  reconciliationState.sourceInvoiceCount = analysis?.facturas?.length || 0;
+  reconciliationState.sourcePaymentCount = analysis?.pagos?.length || 0;
+  reconciliationState.analysisPagos = analysis?.pagos?.length || 0;
+  if (canGenerate(analysisPresent)) {
+    runComparison(analysis, () => {});
+    return true;
+  }
+  reconciliationState.notice = "Extracto restaurado de esta sesión. Revisa el mapeo y genera las sugerencias.";
+  return true;
+}
+
 function runComparison(analysis, onUpdate) {
   if (!analysis || !reconciliationState.analysisPresent) {
     reconciliationState.error = "No hay un análisis CFDI válido en memoria. Abre el Analizador CFDI en esta pestaña y vuelve aquí.";
@@ -545,7 +582,7 @@ function runComparison(analysis, onUpdate) {
     rawRowsLength: reconciliationState.rawRows.length, headerRow: reconciliationState.headerRow,
     mapping: reconciliationState.mapping, settings: reconciliationState.settings,
   });
-  const storedDecisions = loadStoredDecisions(getSessionStorage(), fingerprint);
+  const storedDecisions = loadStoredDecisions(getSessionStorage(), fingerprint, { scope: readSessionScope(getAppSessionStorage()) });
   const validKeys = new Set(reconciliationState.results.map((row) => decisionRowKey(row)));
   reconciliationState.decisions = Object.fromEntries(Object.entries(storedDecisions).filter(([key]) => validKeys.has(key)));
   reconciliationState.decisionFingerprint = fingerprint;

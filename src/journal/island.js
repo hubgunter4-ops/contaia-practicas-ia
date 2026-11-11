@@ -9,6 +9,8 @@ import {
   resetJournalWorkspace,
 } from "./workspace.js";
 import { recordMonitorSignals, shouldRecordMonitorSignals } from "../monitor/signals.js";
+import { loadJournalSession, saveJournalSession } from "./session-persistence.js";
+import { applySavedSessionState, getSessionStorage, readSessionScope } from "../app/session-scope.js";
 
 function abortError(reason = "island-transition") {
   if (reason instanceof Error) return reason;
@@ -33,7 +35,13 @@ export async function mountIsland({ host, islandId = "journal", session = {}, si
   const render = () => {
     if (destroyed || localAbort.signal.aborted) return;
     host.innerHTML = renderJournalWorkspace({ analysis: getAnalysis() });
+    // Bloque 37: guarda los borradores y su contexto en la sesión.
+    saveJournalSession(getSessionStorage(), journalState, { scope: readSessionScope(getSessionStorage()) });
   };
+
+  // Bloque 37: borradores y contexto restaurados antes del handoff (el
+  // handoff fresco, si lo hay, tiene prioridad sobre lo guardado).
+  applySavedSessionState(journalState, loadJournalSession(getSessionStorage(), { scope: readSessionScope(getSessionStorage()) }));
 
   try {
     const handoff = typeof capabilities.consumeSourceHandoff === "function" ? capabilities.consumeSourceHandoff() : null;

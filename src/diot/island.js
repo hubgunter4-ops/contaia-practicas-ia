@@ -8,6 +8,8 @@ import {
   diotState,
 } from "./workspace.js";
 import { recordMonitorSignals, shouldRecordMonitorSignals } from "../monitor/signals.js";
+import { loadDiotSession, saveDiotSession } from "./session-persistence.js";
+import { applySavedSessionState, getSessionStorage, readSessionScope } from "../app/session-scope.js";
 
 function abortError(reason = "island-transition") {
   if (reason instanceof Error) return reason;
@@ -32,7 +34,13 @@ export async function mountIsland({ host, islandId = "diot", session = {}, signa
   const render = () => {
     if (destroyed || localAbort.signal.aborted) return;
     host.innerHTML = renderDiotWorkspace({ analysis: getAnalysis() });
+    // Bloque 37: guarda la revisión DIOT en la sesión.
+    saveDiotSession(getSessionStorage(), diotState, { scope: readSessionScope(getSessionStorage()) });
   };
+
+  // Bloque 37: revisión restaurada antes del handoff (el handoff
+  // fresco, si lo hay, tiene prioridad sobre lo guardado).
+  applySavedSessionState(diotState, loadDiotSession(getSessionStorage(), { scope: readSessionScope(getSessionStorage()) }));
 
   try {
     const handoff = typeof capabilities.consumeCfdiHandoff === "function" ? capabilities.consumeCfdiHandoff() : null;

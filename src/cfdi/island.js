@@ -8,7 +8,6 @@ import {
   renderCfdiWorkspace,
 } from "./workspace.js";
 import { recordMonitorSignals, shouldRecordMonitorSignals } from "../monitor/signals.js";
-import { buildCfdiSourceSnapshot } from "../app/source-capabilities.js";
 import { createCfdiAiOrchestrator } from "./ai/cfdi-ai-orchestrator.js";
 import { createCfdiToolRegistry } from "./ai/cfdi-tools.js";
 
@@ -50,10 +49,11 @@ export async function mountIsland({ host, islandId = "cfdi", session = {}, signa
   };
 
   activateCfdiIsland();
-  const unregisterSourceProvider = typeof capabilities.registerSourceProvider === "function"
-    ? capabilities.registerSourceProvider("cfdi", ({ target, sourceIds }) => buildCfdiSourceSnapshot(getAnalysis(), target, { sourceIds }))
-    : null;
-  if (unregisterSourceProvider) scope.add(unregisterSourceProvider);
+  // Bloque 37: el proveedor de fuentes CFDI se registra una vez en
+  // `main.js` para toda la sesión (no en esta isla), porque la
+  // re-autorización desde otra herramienta debe funcionar aunque el
+  // Analizador CFDI no esté montado. El análisis vive en `cfdiState`
+  // y se restaura desde la sesión al arrancar la app.
   bindCfdiWorkspace(host, {
     onUpdate: render,
     onAskNora,

@@ -5,6 +5,8 @@ import { createWorkerBridge, SessionExpiredError } from "../app/worker-bridge.js
 import { setAuthClient, updateAuthUser } from "../auth/client.js";
 import { MAX_BATCH_FILES, addCfdiFilesToQueue, formatCfdiFileSize, reviewCfdiQueue } from "./upload-queue.js";
 import { clearMonitorSignals } from "../monitor/signals.js";
+import { getSessionStorage, readSessionScope } from "../app/session-scope.js";
+import { clearCfdiAnalysisSession, loadCfdiAnalysisSession, saveCfdiAnalysisSession } from "./session-persistence.js";
 import { renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
 import { skeletonCfdiResults, skeletonList } from "../skeleton.js";
 
@@ -12,6 +14,7 @@ export const cfdiState = {
   initialized: false, configStatus: "loading", configMessage: "Conectando con el almacenamiento privado…",
   client: null, user: null, authBusy: false, email: "", authMessage: "", authError: false,
   analysis: null, fileCount: 0, queuedFiles: [], queueMessage: "", status: "empty", processingStep: 0, error: "", activeTab: "overview", pendingRequest: "", taxReportOpen: false, taxReport: null, taxReportBusinessRfc: "", exportBusy: false, exportNotice: "", exportError: false,
+  restoredFromSession: false, restoredAt: "", sessionTooLarge: false,
   savedRuns: [], historyBusy: false, saveBusy: false, operationMessage: "", operationError: false, confirmationNotice: "",
   aiQuery: "", aiBusy: false, aiResult: null, aiError: "", aiRequestId: 0, aiConfirmOpen: false, aiConfirmChecked: false, aiExplainBusy: false, aiExplainError: "",
   aiRfcQuery: "", aiRfcValue: "", aiRfcError: "",
@@ -37,7 +40,7 @@ export function disposeCfdiIsland() {
   cfdiState.operationError = false;
 }
 
-export function resetCfdiWorkspace() {
+export function resetCfdiWorkspace({ clearStored = false } = {}) {
   cfdiParseEpoch += 1;
   activeCfdiParseController?.abort("workspace-reset");
   activeCfdiParseController = null;
@@ -57,7 +60,53 @@ export function resetCfdiWorkspace() {
   cfdiState.exportBusy = false;
   cfdiState.exportNotice = "";
   cfdiState.exportError = false;
+  cfdiState.restoredFromSession = false;
+  cfdiState.restoredAt = "";
+  cfdiState.sessionTooLarge = false;
+  // Bloque 37: el reseteo al navegar NO borra lo guardado en la sesión
+  // (eso es justo lo que permite volver sin volver a subir archivos).
+  // Solo el borrado explícito ("Quitar resultado") y el cierre de sesión
+  // o cambio de usuario limpian el almacén de la sesión.
+  if (clearStored) clearCfdiAnalysisSession(getSessionStorage());
   resetCfdiAiState();
+}
+
+/**
+ * Restaura el análisis guardado en esta sesión, si existe y pertenece al
+ * usuario activo. Idempotente: si ya hay un análisis en memoria, no hace
+ * nada. Devuelve true cuando restauró.
+ */
+export function restoreCfdiSessionAnalysis() {
+  if (cfdiState.analysis) return false;
+  const storage = getSessionStorage();
+  const restored = loadCfdiAnalysisSession(storage, { scope: readSessionScope(storage) });
+  if (!restored) return false;
+  cfdiState.analysis = restored.analysis;
+  cfdiState.fileCount = restored.fileCount;
+  cfdiState.status = "ready";
+  cfdiState.error = "";
+  cfdiState.restoredFromSession = true;
+  cfdiState.restoredAt = restored.savedAt;
+  cfdiState.sessionTooLarge = false;
+  cfdiState.operationMessage = "Análisis restaurado de esta sesión local.";
+  cfdiState.operationError = false;
+  return true;
+}
+
+/** Guarda el análisis vigente en la sesión (solo-sesión, nunca Supabase). */
+function persistCfdiAnalysisSession() {
+  const storage = getSessionStorage();
+  const result = saveCfdiAnalysisSession(storage, {
+    analysis: cfdiState.analysis,
+    fileCount: cfdiState.fileCount,
+    scope: readSessionScope(storage),
+  });
+  cfdiState.sessionTooLarge = result.ok === false && result.reason === "too_large";
+  if (cfdiState.sessionTooLarge) {
+    cfdiState.operationMessage = "El análisis es demasiado grande para conservarse al recargar (límite de sesión ~2 MB). Seguirá disponible mientras no recargues ni cambies de página.";
+    cfdiState.operationError = false;
+  }
+  return result;
 }
 
 /**
@@ -306,7 +355,13 @@ export function renderCfdiWorkspace() {
     ? `<div class="cfdi-empty-state cfdi-empty-large"><span aria-hidden="true">XML</span><b>${cfdiState.queuedFiles.length ? "Lote listo para analizar" : "El análisis empieza aquí"}</b><p>${cfdiState.queuedFiles.length ? "Confirma la revisión del lote para analizarlo localmente; los resultados aparecerán aquí." : "Selecciona CFDI en XML o un ZIP con varios comprobantes. La extracción y las relaciones se calculan en este navegador."}</p></div>`
     : `<section class="cfdi-results" aria-label="Resultados del análisis">${summaryCards(analysis)}${renderCfdiLocalAssistant()}${renderTaxReport(analysis)}${renderWorkbookExport(analysis)}${renderSourceHandoff()}${renderCurrencyTotals(analysis)}${renderAlerts(analysis)}<nav class="cfdi-result-tabs" aria-label="Vistas del resultado">${[["overview", "Resumen"], ["invoices", `Facturas (${analysis.facturas.length})`], ["payments", `Pagos (${analysis.pagos.length})`], ["concepts", `Conceptos (${analysis.conceptos.length})`]].map(([id, label]) => `<button type="button" data-cfdi-tab="${id}" class="${currentTab === id ? "is-active" : ""}" aria-current="${currentTab === id ? "page" : "false"}">${label}</button>`).join("")}</nav><section class="cfdi-tab-panel" aria-live="polite">${currentTab === "overview" ? `<div class="cfdi-overview-grid">${renderInvoices(analysis)}${renderPayments(analysis)}</div>` : currentTab === "invoices" ? renderInvoices(analysis) : currentTab === "payments" ? renderPayments(analysis) : renderConcepts(analysis)}</section><button type="button" class="cfdi-reset" data-cfdi-reset>Quitar resultado de esta sesión</button></section>`;
   const pending = cfdiState.pendingRequest ? `<aside class="cfdi-origin-request"><div><span>DERIVADO DESDE ASISTENTE ABIERTO</span><p>${escapeHtml(cfdiState.pendingRequest)}</p></div><button type="button" data-cfdi-dismiss-request aria-label="Quitar solicitud de origen">×</button></aside>` : "";
-  const status = cfdiState.confirmationNotice ? `<p class="cfdi-operation-confirmation" role="status">${escapeHtml(cfdiState.confirmationNotice)}</p>` : cfdiState.status === "processing" ? renderProcessingStatus() : cfdiState.error ? `<div class="cfdi-parse-error" role="alert"><div><b>No se pudo completar el análisis</b><p>${escapeHtml(cfdiState.error)}</p></div><button type="button" data-cfdi-ask-error>Pedir ayuda a Nora</button></div>` : cfdiState.status === "ready" ? `<p class="cfdi-progress is-ready" role="status">Último análisis listo · ${cfdiState.fileCount} archivo(s) leídos en este navegador.</p>` : "";
+  const restoredLabel = cfdiState.restoredFromSession && cfdiState.restoredAt
+    ? (() => { try { return new Intl.DateTimeFormat("es-MX", { dateStyle: "medium", timeStyle: "short" }).format(new Date(cfdiState.restoredAt)); } catch { return ""; } })()
+    : "";
+  const readyLine = cfdiState.restoredFromSession
+    ? `Análisis restaurado de esta sesión · ${cfdiState.fileCount} archivo(s) · guardado ${escapeHtml(restoredLabel)}.`
+    : `Último análisis listo · ${cfdiState.fileCount} archivo(s) leídos en este navegador.`;
+  const status = cfdiState.confirmationNotice ? `<p class="cfdi-operation-confirmation" role="status">${escapeHtml(cfdiState.confirmationNotice)}</p>` : cfdiState.status === "processing" ? renderProcessingStatus() : cfdiState.error ? `<div class="cfdi-parse-error" role="alert"><div><b>No se pudo completar el análisis</b><p>${escapeHtml(cfdiState.error)}</p></div><button type="button" data-cfdi-ask-error>Pedir ayuda a Nora</button></div>` : cfdiState.status === "ready" ? `<p class="cfdi-progress is-ready" role="status">${readyLine} <button type="button" class="cfdi-load-more" data-cfdi-load-more>Cargar otros archivos</button></p>` : "";
   const statusLabel = cfdiState.status === "processing" ? "Analizando localmente" : cfdiState.error ? "Requiere revisión" : cfdiState.analysis ? "Análisis listo" : cfdiState.queuedFiles.length ? "Lote en revisión" : "Disponible · análisis local";
   const statusKind = cfdiState.error ? "attention" : cfdiState.status === "processing" ? "pending" : "ready";
   const nextStep = cfdiState.status === "processing" ? "Espera a que termine el análisis en este navegador." : cfdiState.error ? "Corrige el problema indicado y vuelve a seleccionar el archivo si hace falta." : cfdiState.analysis ? "Revisa alertas, relaciones y estimaciones antes de guardar o compartir un resumen." : cfdiState.queuedFiles.length ? "Revisa el lote y confirma el análisis local." : "Selecciona XML o ZIP para comenzar la revisión.";
@@ -360,6 +415,10 @@ async function loadSupabaseClient(signal) {
 }
 
 export async function initializeCfdiWorkspace({ signal, hydrate = false } = {}) {
+  // Bloque 37: si hay un análisis guardado en esta sesión, se restaura
+  // antes de montar la vista para que `getAnalysis()` lo devuelva en
+  // todas las herramientas desde el primer render.
+  restoreCfdiSessionAnalysis();
   if (!cfdiState.initialized) {
     cfdiState.initialized = true;
     cfdiInitializationPromise = (async () => {
@@ -446,8 +505,13 @@ async function analyzeFiles(files) {
     cfdiState.activeTab = "overview";
     cfdiState.status = "ready";
     cfdiState.processingStep = 0;
+    cfdiState.restoredFromSession = false;
+    cfdiState.restoredAt = "";
     cfdiState.operationMessage = "El XML fue analizado localmente en un Web Worker y no se ha guardado.";
     cfdiState.operationError = false;
+    // Bloque 37: el análisis queda guardado solo en esta sesión para
+    // poder cambiar de página y volver sin volver a subir los archivos.
+    persistCfdiAnalysisSession();
   } catch (error) {
     if (controller.signal.aborted || error instanceof SessionExpiredError || error?.name === "AbortError") return;
     cfdiState.analysis = null;
@@ -750,7 +814,13 @@ export function bindCfdiWorkspace(app, { onUpdate = () => {}, onAskNora = () => 
     const tab = event.target.closest("[data-cfdi-tab]");
     if (tab) { cfdiState.activeTab = tab.dataset.cfdiTab; onUpdate(); return; }
     if (event.target.closest("[data-cfdi-reset]")) {
-      resetCfdiWorkspace(); clearMonitorSignals("cfdi"); cfdiState.operationMessage = ""; cfdiState.confirmationNotice = "Resultado CFDI retirado de esta sesión local."; onUpdate(); return;
+      resetCfdiWorkspace({ clearStored: true }); clearMonitorSignals("cfdi"); cfdiState.operationMessage = ""; cfdiState.confirmationNotice = "Resultado CFDI retirado de esta sesión local."; onUpdate(); return;
+    }
+    if (event.target.closest("[data-cfdi-load-more]")) {
+      const uploadCard = app.querySelector(".cfdi-upload-card");
+      uploadCard?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      app.querySelector("[data-cfdi-files]")?.focus?.({ preventScroll: true });
+      return;
     }
     if (event.target.closest("[data-cfdi-dismiss-request]")) { cfdiState.pendingRequest = ""; onUpdate(); return; }
     if (event.target.closest("[data-cfdi-ask-error]")) {
@@ -768,6 +838,8 @@ export function bindCfdiWorkspace(app, { onUpdate = () => {}, onAskNora = () => 
         cfdiState.analysis = data.analysis_data;
         cfdiState.fileCount = 0;
         cfdiState.status = "ready";
+        cfdiState.restoredFromSession = false;
+        cfdiState.restoredAt = "";
         cfdiState.taxReport = null;
         cfdiState.taxReportOpen = false;
         cfdiState.taxReportBusinessRfc = "";
@@ -776,6 +848,7 @@ export function bindCfdiWorkspace(app, { onUpdate = () => {}, onAskNora = () => 
         resetCfdiAiState();
         cfdiState.operationMessage = "Análisis recuperado de tu historial. El XML original no está guardado.";
         cfdiState.operationError = false;
+        persistCfdiAnalysisSession();
       } catch {
         cfdiState.operationMessage = "No se pudo abrir este análisis con la cuenta actual.";
         cfdiState.operationError = true;

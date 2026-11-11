@@ -10,6 +10,8 @@ import {
   renderLedgerWorkspace,
   resetLedgerWorkspace,
 } from "./workspace.js";
+import { loadLedgerSession, saveLedgerSession } from "./session-persistence.js";
+import { applySavedSessionState, getSessionStorage, readSessionScope } from "../app/session-scope.js";
 
 function abortError(reason = "island-transition") {
   if (reason instanceof Error) return reason;
@@ -28,10 +30,19 @@ export async function mountIsland({ host, islandId = "ledger", session = {}, sig
     scope.add(() => signal.removeEventListener("abort", forwardAbort));
   }
 
+  const getAnalysis = typeof capabilities.getAnalysis === "function" ? capabilities.getAnalysis : () => null;
+  const onUseSavedAnalysis = typeof capabilities.onUseSavedAnalysis === "function" ? capabilities.onUseSavedAnalysis : () => {};
   const render = () => {
     if (destroyed || localAbort.signal.aborted) return;
-    host.innerHTML = renderLedgerWorkspace();
+    host.innerHTML = renderLedgerWorkspace({ hasSavedAnalysis: Boolean(getAnalysis()) });
+    // Bloque 37: guarda el asiento en curso y los borradores en la sesión.
+    saveLedgerSession(getSessionStorage(), ledgerState, { scope: readSessionScope(getSessionStorage()) });
   };
+
+  // Bloque 37: asiento en curso y borradores restaurados antes del
+  // handoff; las fuentes CFDI no se guardan aquí, se reconstruyen con
+  // la re-autorización en un clic.
+  applySavedSessionState(ledgerState, loadLedgerSession(getSessionStorage(), { scope: readSessionScope(getSessionStorage()) }));
 
   try {
     const handoff = typeof capabilities.consumeSourceHandoff === "function" ? capabilities.consumeSourceHandoff() : null;
@@ -44,6 +55,7 @@ export async function mountIsland({ host, islandId = "ledger", session = {}, sig
 
   bindLedgerWorkspace(host, {
     onUpdate: render,
+    onUseSavedAnalysis,
     cleanupScope: scope,
   });
   scope.add(() => resetLedgerWorkspace());

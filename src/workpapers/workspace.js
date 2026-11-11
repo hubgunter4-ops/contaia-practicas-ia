@@ -110,6 +110,25 @@ function restoreBookFromSession() {
   return true;
 }
 
+// Bloque 37: aplica un snapshot CFDI ya autorizado (desde el lease o
+// desde la re-autorización en un clic). Es la única vía por la que el
+// papel recibe fuentes: nunca se lee el análisis en silencio.
+export function acceptWorkpapersCfdiHandoff(snapshot) {
+  if (!snapshot?.analysis) return false;
+  try {
+    const described = describeCfdiSnapshot(snapshot);
+    workpapersState.sourceSnapshot = snapshot;
+    workpapersState.sourceDescribed = described;
+    workpapersState.mode = "real";
+    workpapersState.handoffNotice = `Análisis recibido desde CFDI: ${described.invoiceCount} comprobante(s). Captura tu RFC y elige el periodo para construir el papel.`;
+    return true;
+  } catch {
+    workpapersState.bookError = "invalid";
+    workpapersState.notice = "El análisis recibido no se pudo leer. Vuelve al Analizador CFDI y reautoriza las fuentes.";
+    return false;
+  }
+}
+
 function consumePendingHandoff() {
   let snapshot = null;
   try {
@@ -120,16 +139,7 @@ function consumePendingHandoff() {
     return;
   }
   if (!snapshot) return;
-  try {
-    const described = describeCfdiSnapshot(snapshot);
-    workpapersState.sourceSnapshot = snapshot;
-    workpapersState.sourceDescribed = described;
-    workpapersState.mode = "real";
-    workpapersState.handoffNotice = `Análisis recibido desde CFDI: ${described.invoiceCount} comprobante(s). Captura tu RFC y elige el periodo para construir el papel.`;
-  } catch {
-    workpapersState.bookError = "invalid";
-    workpapersState.notice = "El análisis recibido no se pudo leer. Vuelve al Analizador CFDI y reautoriza las fuentes.";
-  }
+  acceptWorkpapersCfdiHandoff(snapshot);
 }
 
 export function initWorkpapersWorkspace({ sessionEpoch = 0, getAnalysis, consumeSourceHandoff } = {}) {

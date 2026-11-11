@@ -11,13 +11,28 @@ import { openStudyDatabase, searchStudyItems } from "./study-db.js";
 // knowledge-data.js (1,12 MB) se carga bajo demanda en
 // initializeStudyDatabase(), solo al abrir la Base de estudio,
 // para no penalizar la primera carga de la landing.
-import { cfdiState, resetCfdiWorkspace } from "./cfdi/workspace.js";
+import { cfdiState, resetCfdiWorkspace, restoreCfdiSessionAnalysis } from "./cfdi/workspace.js";
+import { clearCfdiAnalysisSession } from "./cfdi/session-persistence.js";
+import { getSessionStorage, readSessionScope, writeSessionScope } from "./app/session-scope.js";
+import { clearAssistantDraft, loadAssistantDraft, saveAssistantDraft } from "./assistant/session-draft.js";
+import { clearStoredDecisions } from "./reconciliation/decisions.js";
+import { clearReconciliationSession } from "./reconciliation/session-persistence.js";
+import { clearJournalSession } from "./journal/session-persistence.js";
+import { clearDiotSession } from "./diot/session-persistence.js";
+import { clearLedgerSession } from "./ledger/session-persistence.js";
+import { clearWorkpaperBook } from "./workpapers/store.js";
+import { acceptCfdiHandoff as acceptJournalCfdiHandoff } from "./journal/workspace.js";
+import { acceptCfdiHandoff as acceptDiotCfdiHandoff } from "./diot/workspace.js";
+import { acceptLedgerCfdiHandoff } from "./ledger/workspace.js";
+import { acceptWorkpapersCfdiHandoff } from "./workpapers/workspace.js";
 import { buildNoraCfdiContext } from "./cfdi/analysis.js";
 import { NORA_BUBBLE_CFDI_PROMPT, renderNoraBubble, resolveNoraBubbleAction } from "./nora/nora-bubble.js";
 import { requestCfdiPlanner } from "./cfdi/ai/planner-api.js";
 import { resetReconciliationWorkspace } from "./reconciliation/workspace.js";
 import { journalState, resetJournalWorkspace } from "./journal/workspace.js";
 import { diotState, resetDiotWorkspace } from "./diot/workspace.js";
+import { ledgerState } from "./ledger/workspace.js";
+import { workpapersState } from "./workpapers/workspace.js";
 import { resetWorkpapersWorkspace } from "./workpapers/workspace.js";
 import { resetMonitorWorkspace } from "./monitor/workspace.js";
 import { clearAllMonitorSignals } from "./monitor/signals.js";
@@ -39,11 +54,17 @@ import { initLandingBackground, landingBackgroundHTML } from "./landing/landing-
 import { cfdiDemoVideoHTML } from "./landing/cfdi-demo.js";
 import { renderInterestForm } from "./landing/signup-form.js";
 import { initPublicReveal } from "./landing/reveal.js";
-import { CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
+import { buildCfdiSourceSnapshot, CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
 
 const app = document.querySelector("#app");
 let lastPageTransitionKey = "";
 const sourceCapabilityBroker = createSourceCapabilityBroker();
+// Bloque 37: el proveedor de fuentes CFDI vive toda la sesión en `main.js`
+// (antes lo registraba la isla CFDI y moría al desmontarla). Así la
+// re-autorización desde otra herramienta funciona aunque el Analizador
+// CFDI no esté montado: el análisis se restaura desde la sesión al
+// arrancar y `getAnalysis()` lo devuelve en todas las herramientas.
+sourceCapabilityBroker.registerSourceProvider("cfdi", ({ target, sourceIds }) => buildCfdiSourceSnapshot(cfdiState.analysis, target, { sourceIds }));
 const reconciliationIslandRegistry = createIslandRegistry({ reconciliation: () => import("./reconciliation/island.js") });
 let reconciliationIslandManager = null;
 let reconciliationIslandHost = null;
@@ -138,9 +159,30 @@ function handleCfdiAskNora(context, prompt) {
   state.openAssistant.draft = prompt;
   state.openAssistant.messages.push({ role: "assistant", text: "Preparé un resumen CFDI para esta consulta. No se ha enviado; revisa la pregunta y pulsa Enviar cuando decidas compartirlo con Nora." });
   state.openAssistant.messages = state.openAssistant.messages.slice(-20);
+  // Bloque 37: la petición pendiente (pregunta + resumen CFDI) se
+  // conserva en la sesión por si el usuario cambia de página.
+  persistOpenAssistantDraft(prompt);
   state.section = "advisor";
   render();
   app.querySelector("[data-open-input]")?.focus({ preventScroll: true });
+}
+
+/** Guarda el borrador pendiente del Asistente abierto en la sesión. */
+function persistOpenAssistantDraft(draft = state.openAssistant.draft) {
+  saveAssistantDraft(getSessionStorage(), {
+    draft,
+    returnSection: state.openAssistant.returnSection || "",
+    cfdiContext: state.openAssistant.cfdiContext || null,
+  }, { scope: readSessionScope(getSessionStorage()) });
+}
+
+/** Restaura el borrador pendiente del Asistente al arrancar la app. */
+function restoreOpenAssistantDraft() {
+  const restored = loadAssistantDraft(getSessionStorage(), { scope: readSessionScope(getSessionStorage()) });
+  if (!restored) return;
+  state.openAssistant.draft = restored.draft;
+  state.openAssistant.returnSection = restored.returnSection || "";
+  state.openAssistant.cfdiContext = restored.cfdiContext || null;
 }
 
 function createAiIdempotencyKey() {
@@ -193,6 +235,54 @@ function handleCfdiSourceHandoff(target) {
       ? "La capacidad de fuentes expiró. Mantén abierto este análisis y vuelve a pulsar la acción."
       : (error?.message || "No se pudo entregar el análisis a la herramienta destino.");
     if (state.section === "cfdi") render();
+  }
+}
+
+// Bloque 37: re-autorización en un clic desde la herramienta destino.
+// El lease caducó (30 s, un solo uso) o nunca se pidió: la herramienta
+// muestra el análisis guardado y el usuario lo autoriza explícitamente.
+// El lease se crea y se consume dentro de esta misma acción: un solo uso,
+// ligado al análisis vigente, sin transferencia silenciosa y sin ceros.
+// Si el análisis cambió desde que se emitió un lease anterior, ese lease
+// sigue caducado y esta re-autorización explícita es la única vía.
+function targetIslandManager(target) {
+  return target === "journal" ? journalIslandManager
+    : target === "ledger" ? ledgerIslandManager
+      : target === "workpapers" ? workpapersIslandManager
+        : target === "diot" ? diotIslandManager : null;
+}
+
+function deliverCfdiSnapshot(target, snapshot) {
+  if (target === "journal") return acceptJournalCfdiHandoff(snapshot);
+  if (target === "ledger") return acceptLedgerCfdiHandoff(snapshot);
+  if (target === "workpapers") return acceptWorkpapersCfdiHandoff(snapshot);
+  return acceptDiotCfdiHandoff(snapshot);
+}
+
+function setDestinationHandoffError(target, message) {
+  if (target === "journal") journalState.error = message;
+  else if (target === "diot") diotState.error = message;
+  else if (target === "ledger") ledgerState.error = message;
+  else if (target === "workpapers") workpapersState.notice = message;
+}
+
+function reauthorizeSavedAnalysis(target) {
+  if (!["diot", "journal", "ledger", "workpapers"].includes(target)) return;
+  try {
+    sourceCapabilityBroker.clear();
+    pendingJournalHandoff = null;
+    pendingDiotHandoff = null;
+    pendingLedgerHandoff = null;
+    pendingWorkpapersHandoff = null;
+    const lease = sourceCapabilityBroker.request({ owner: "cfdi", target, explicitUserAction: true, selection: "current-analysis" });
+    const snapshot = sourceCapabilityBroker.consume(lease.token, { target, sessionEpoch: lease.sessionEpoch });
+    if (!deliverCfdiSnapshot(target, snapshot)) throw new Error("La entrega CFDI no es válida para esta herramienta; selecciona las fuentes desde CFDI otra vez.");
+    targetIslandManager(target)?.update();
+  } catch (error) {
+    setDestinationHandoffError(target, error instanceof CapabilityExpiredError
+      ? "La capacidad de fuentes expiró. Vuelve al Analizador CFDI y pulsa la acción de nuevo."
+      : (error?.message || "No se pudo reautorizar el análisis guardado."));
+    targetIslandManager(target)?.update();
   }
 }
 
@@ -304,6 +394,7 @@ async function syncJournalIsland() {
       onAssistantSend: (message) => { void sendJournalAssistantMessage(message); },
       onAssistantCancel: cancelJournalAssistant,
       getAnalysis: () => cfdiState.analysis,
+      onUseSavedAnalysis: () => reauthorizeSavedAnalysis("journal"),
       consumeSourceHandoff: () => {
         const lease = pendingJournalHandoff;
         pendingJournalHandoff = null;
@@ -363,6 +454,8 @@ async function syncLedgerIsland() {
     registry: ledgerIslandRegistry,
     initialSessionEpoch: 0,
     capabilitiesFor: () => ({
+      getAnalysis: () => cfdiState.analysis,
+      onUseSavedAnalysis: () => reauthorizeSavedAnalysis("ledger"),
       consumeSourceHandoff: () => {
         const lease = pendingLedgerHandoff;
         pendingLedgerHandoff = null;
@@ -419,6 +512,7 @@ async function syncDiotIsland() {
       getAnalysis: () => cfdiState.analysis,
       onAssistantSend: (message) => { void sendDiotAssistantMessage(message); },
       onAssistantCancel: cancelDiotAssistant,
+      onUseSavedAnalysis: () => reauthorizeSavedAnalysis("diot"),
       consumeCfdiHandoff: () => {
         const lease = pendingDiotHandoff;
         pendingDiotHandoff = null;
@@ -473,6 +567,7 @@ async function syncWorkpapersIsland() {
     initialSessionEpoch: 0,
     capabilitiesFor: () => ({
       getAnalysis: () => cfdiState.analysis,
+      onUseSavedAnalysis: () => reauthorizeSavedAnalysis("workpapers"),
       consumeSourceHandoff: () => {
         const lease = pendingWorkpapersHandoff;
         pendingWorkpapersHandoff = null;
@@ -659,7 +754,10 @@ const state = {
 
 let progressStorage = null;
 try { progressStorage = window.localStorage; } catch { /* El navegador puede bloquear el almacenamiento local. */ }
-let activeStorageScope = "anonymous";
+// Bloque 37: el ámbito activo arranca del valor guardado en la
+// sesión (el usuario de la carga anterior), no de "anonymous": una
+// recarga con el mismo usuario no es un cambio de usuario.
+let activeStorageScope = readSessionScope(getSessionStorage());
 const VIEW_STATE_KEY = "active-view.v1";
 const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"]);
 const VIEW_HASHES = new Map([
@@ -723,6 +821,15 @@ function persistViewState() {
 
 restoreViewState("anonymous");
 restoreViewFromUrl();
+// Bloque 37: análisis CFDI guardado y borrador pendiente del
+// Asistente. Ambos leen el ámbito ya guardado en la clave de sesión
+// (el usuario de la carga anterior de esta pestaña); el arranque no
+// escribe "anonymous", porque eso haría que la restauración no
+// encontrara nada y que el evento de autenticación lo tomara por un
+// cambio de usuario. El análisis restaurado queda en `cfdiState` para
+// que `getAnalysis()` lo devuelva en todas las herramientas.
+restoreCfdiSessionAnalysis();
+restoreOpenAssistantDraft();
 const restoredProgress = loadProgress(scopedStorage);
 state.completedModules = new Set(restoredProgress.completedModules);
 state.completed = new Set(restoredProgress.completedExercises);
@@ -3144,6 +3251,7 @@ app.addEventListener("click", (event) => {
   if (event.target.closest('[data-action="cfdi-context-clear"]')) {
     state.openAssistant.cfdiContext = null;
     state.openAssistant.draft = "";
+    clearAssistantDraft(getSessionStorage());
     render();
     return;
   }
@@ -3410,6 +3518,7 @@ app.addEventListener("submit", (event) => {
   if (!text.trim()) return;
   input.value = "";
   if (form.hasAttribute("data-open-form")) state.openAssistant.draft = "";
+  if (form.hasAttribute("data-open-form")) clearAssistantDraft(getSessionStorage());
   sendTutorMessage(text, { includeDocument: true, openMode: form.hasAttribute("data-open-form") });
 });
 
@@ -3426,6 +3535,10 @@ app.addEventListener("input", (event) => {
   if (event.target.matches?.("[data-tutor-input]")) {
     const mascot = app.querySelector('[data-testid="nora-panel"] [data-nora-mascot]');
     mascot?.classList?.toggle?.("is-listening", event.target.value.trim().length > 0);
+  }
+  if (event.target.matches?.("[data-tutor-input]") && event.target.closest?.("[data-open-form]")) {
+    // Bloque 37: la pregunta sin enviar se conserva en la sesión.
+    persistOpenAssistantDraft(event.target.value);
   }
 });
 
@@ -3503,11 +3616,23 @@ document.addEventListener("contaia:auth-updated", (event) => {
     window.clearTimeout(pendingAuthLossTimer);
     pendingAuthLossTimer = null;
   }
+  // Bloque 37: al arrancar, `setAuthClient(client, null)` notifica
+  // antes de que `getSession()` resuelva y la cáscara aún no está
+  // montada: ese evento sin usuario no es una pérdida de sesión, es
+  // una sesión aún no resuelta. Si se limpiara ahí, la restauración
+  // de la sesión se borraría en cada recarga. Se ignora y se espera
+  // el evento real; la gracia del Bloque 36 sigue intacta abajo.
+  if (!event.detail?.user && !event.detail?.explicitSignOut && !app.querySelector(".app-shell")) return;
   if (!event.detail?.user && !event.detail?.explicitSignOut && app.querySelector(".app-shell")) {
     pendingAuthLossTimer = window.setTimeout(() => {
       pendingAuthLossTimer = null;
       if (!currentUser()) {
-        document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: null, explicitSignOut: true } }));
+        // Bloque 37: sin usuario previo (ámbito "anonymous") no hay
+        // sesión que perder: el trabajo anónimo se conserva y no se
+        // dispara el cierre. Solo una sesión real perdida cierra.
+        if (activeStorageScope !== "anonymous") {
+          document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: null, explicitSignOut: true } }));
+        }
       }
     }, 1500);
     return;
@@ -3522,15 +3647,29 @@ document.addEventListener("contaia:auth-updated", (event) => {
   pendingJournalBankHandoff = null;
   pendingDiotHandoff = null;
   if (!userId || nextStorageScope !== activeStorageScope) {
-    resetCfdiWorkspace();
+    resetCfdiWorkspace({ clearStored: true });
     resetReconciliationWorkspace();
     resetJournalWorkspace();
     resetDiotWorkspace();
     resetWorkpapersWorkspace();
     resetMonitorWorkspace();
+    // Bloque 37: al cerrar sesión o cambiar de usuario se borran todas
+    // las claves solo-sesión (análisis, extracto, borradores, revisión
+    // DIOT, libro, decisiones, señales y borrador del Asistente). Los
+    // reseteos de cada isla solo limpian la memoria; esto limpia el
+    // almacén para que nada se restaure en la sesión de otro usuario.
+    clearCfdiAnalysisSession(getSessionStorage());
+    clearReconciliationSession(getSessionStorage());
+    clearStoredDecisions(getSessionStorage());
+    clearJournalSession(getSessionStorage());
+    clearDiotSession(getSessionStorage());
+    clearLedgerSession(getSessionStorage());
+    clearWorkpaperBook();
     clearAllMonitorSignals();
+    clearAssistantDraft(getSessionStorage());
   }
   activeStorageScope = nextStorageScope;
+  writeSessionScope(getSessionStorage(), activeStorageScope);
   const appliedDestinationSection = state.publicDestinationApplied === "cfdi" ? "cfdi"
     : state.publicDestinationApplied === "asistente" ? "advisor"
       : state.publicDestinationApplied === "curso" ? "course" : "";

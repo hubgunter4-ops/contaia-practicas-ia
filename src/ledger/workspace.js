@@ -79,7 +79,7 @@ function renderBalanceBar() {
   </div>`;
 }
 
-function renderOriginStep() {
+function renderOriginStep(hasSavedAnalysis = false) {
   const entry = ledgerState.entry;
   const origin = ledgerState.origin;
   const cfdiCards = ledgerState.cfdiSources.length
@@ -87,7 +87,7 @@ function renderOriginStep() {
         const selected = ledgerState.selectedCfdiSourceId === source.sourceId;
         return `<label class="ledger-source-card ${selected ? "is-selected" : ""}"><input type="radio" name="ledger-cfdi-source" value="${escapeHtml(source.sourceId)}" data-ledger-cfdi-source ${selected ? "checked" : ""}/><span class="ledger-source-check" aria-hidden="true">${selected ? "✓" : ""}</span><span><b>${escapeHtml(source.label)}</b><small>${escapeHtml(source.date)} · ${escapeHtml(source.amount ? formatMinor(source.amount, source.amount.currency) : "Importe pendiente")}</small><small>${escapeHtml(source.evidence?.source || "Fuente local")}</small></span></label>`;
       }).join("")}</div>`
-    : `<div class="ledger-empty-source"><b>No hay facturas CFDI en esta sesión.</b><p>Analiza CFDI localmente y entrégalos aquí con acción explícita, o crea el asiento a mano.</p><div class="island-empty-actions"><button type="button" class="button button-primary" data-section="cfdi">Abrir Analizador CFDI <span aria-hidden="true">→</span></button></div></div>`;
+    : `<div class="ledger-empty-source"><b>No hay facturas CFDI en esta sesión.</b><p>Analiza CFDI localmente y entrégalos aquí con acción explícita, o crea el asiento a mano.</p><div class="island-empty-actions"><button type="button" class="button button-primary" data-section="cfdi">Abrir Analizador CFDI <span aria-hidden="true">→</span></button>${hasSavedAnalysis ? `<button type="button" class="button button-quiet" data-use-saved-analysis>Usar el análisis CFDI guardado</button>` : ""}</div>${hasSavedAnalysis ? `<p class="journal-inline-note">Hay un análisis CFDI guardado en esta sesión: un clic lo autoriza aquí, sin volver a subir archivos.</p>` : ""}</div>`;
   return `<section class="ledger-step-panel" aria-labelledby="ledger-origin-title">
     <div class="journal-section-heading"><div><p class="eyebrow">01 · ORIGEN DEL ASIENTO</p><h2 id="ledger-origin-title">¿De dónde sale este asiento?</h2><p>Manual, o con una factura CFDI como referencia: la factura sugiere las líneas y tú las confirmas una por una.</p></div></div>
     <div class="ledger-origin-choice" role="radiogroup" aria-label="Origen del asiento">
@@ -183,8 +183,8 @@ function renderSavedEntries() {
   <div class="ledger-saved-list">${ledgerState.savedEntries.map((entry) => `<article class="ledger-saved-item"><div><b>${escapeHtml(entry.folio)}</b><span>${escapeHtml(entry.date || "—")} · ${escapeHtml(entry.concept || "Sin concepto")}</span><small>${escapeHtml(entry.origin === LEDGER_ORIGIN_CFDI ? "Desde CFDI" : "Manual")} · ${entry.lines.length} partidas</small></div><div class="ledger-saved-totals"><span>Cargos ${escapeHtml(formatLedgerMinor(entry.totals.debit))}</span><span>Abonos ${escapeHtml(formatLedgerMinor(entry.totals.credit))}</span><em class="journal-status is-approved">Guardado en sesión</em></div></article>`).join("")}</div></section>`;
 }
 
-function stepPanel() {
-  if (ledgerState.step === 1) return renderOriginStep();
+function stepPanel(hasSavedAnalysis = false) {
+  if (ledgerState.step === 1) return renderOriginStep(hasSavedAnalysis);
   if (ledgerState.step === 2) return renderLinesStep();
   if (ledgerState.step === 3) return renderReviewStep();
   return renderConfirmStep();
@@ -197,7 +197,7 @@ function stepNav() {
   return `<div class="ledger-step-nav">${back}${next}</div>`;
 }
 
-export function renderLedgerWorkspace() {
+export function renderLedgerWorkspace({ hasSavedAnalysis = false } = {}) {
   const validation = validateLedgerEntry(ledgerState);
   const statusLabel = ledgerState.savedEntries.length
     ? `${ledgerState.savedEntries.length} borrador(es) guardado(s) en sesión`
@@ -225,7 +225,7 @@ export function renderLedgerWorkspace() {
   ${ledgerState.notice ? `<p class="journal-inline-note" role="status">${escapeHtml(ledgerState.notice)}</p>` : ""}
   <div class="ledger-wizard">
     ${renderStepper()}
-    ${stepPanel()}
+    ${stepPanel(hasSavedAnalysis)}
     ${stepNav()}
   </div>
   ${renderSavedEntries()}`;
@@ -255,7 +255,7 @@ function refreshBalanceBar(host) {
   if (confirm) confirm.disabled = !validateLedgerEntry(ledgerState).canApprove;
 }
 
-export function bindLedgerWorkspace(host, { onUpdate = () => {}, cleanupScope = null } = {}) {
+export function bindLedgerWorkspace(host, { onUpdate = () => {}, onUseSavedAnalysis = () => {}, cleanupScope = null } = {}) {
   const addListener = (type, handler) => cleanupScope?.addEventListener ? cleanupScope.addEventListener(host, type, handler) : host.addEventListener(type, handler);
 
   addListener("input", (event) => {
@@ -348,6 +348,13 @@ export function bindLedgerWorkspace(host, { onUpdate = () => {}, cleanupScope = 
   });
 
   addListener("click", (event) => {
+    // Bloque 37: re-autorización en un clic desde el análisis guardado
+    // (el lease de 30 s ya caducó o nunca se pidió). Nada silencioso:
+    // el usuario pulsa y el shell emite y consume un lease nuevo.
+    if (event.target.closest("[data-use-saved-analysis]")) {
+      onUseSavedAnalysis();
+      return;
+    }
     const stepButton = event.target.closest("[data-ledger-step]");
     if (stepButton) {
       const step = Number(stepButton.dataset.ledgerStep);
