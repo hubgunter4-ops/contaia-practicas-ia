@@ -85,10 +85,10 @@ test("el icono de CFDI es el micro vídeo en bucle, sin controles ni pausa", () 
   assert.match(html, /tool-anim-video-fallback/);
 });
 
-test("el resto de iconos sigue siendo SVG animado, sin vídeo (Bloque 17: 5 usan imagen)", () => {
-  // Bloque 17: Asistente, Conciliación, Pólizas, Libro diario y DIOT
-  // usan las imágenes neón del usuario; solo Papeles, Nómina y Monitor
-  // quedan como SVG animado.
+test("el resto de iconos sigue siendo SVG animado, sin vídeo (Bloque 17: 4 usan imagen; Bloque 30: el Asistente usa vídeo)", () => {
+  // Bloque 17: Conciliación, Pólizas, Libro diario y DIOT usan las
+  // imágenes neón del usuario; solo Papeles, Nómina y Monitor quedan
+  // como SVG animado. Bloque 30: el Asistente usa su micro vídeo.
   for (const id of ["workpapers", "payroll", "monitor"]) {
     const html = toolAnimatedIconHTML(id);
     assert.match(html, /^<svg/, `${id}: sigue siendo SVG`);
@@ -96,9 +96,10 @@ test("el resto de iconos sigue siendo SVG animado, sin vídeo (Bloque 17: 5 usan
     assert.doesNotMatch(html, /data-tool-video/, `${id}: no debe llevar vídeo`);
     assert.doesNotMatch(html, /data-tool-image/, `${id}: no debe llevar imagen`);
   }
-  for (const id of ["cfdi-ai", "reconciliation", "accounting", "ledger", "diot"]) {
+  for (const id of ["reconciliation", "accounting", "ledger", "diot"]) {
     assert.match(toolAnimatedIconHTML(id), /data-tool-image-icon/, `${id}: ahora usa imagen`);
   }
+  assert.match(toolAnimatedIconHTML("cfdi-ai"), /data-tool-video-icon/, "cfdi-ai: ahora usa vídeo");
 });
 
 test("los activos del icono existen y el vídeo pesa menos de 1 MB", () => {

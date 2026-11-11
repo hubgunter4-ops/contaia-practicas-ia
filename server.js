@@ -16,6 +16,7 @@ const mime = {
   ".css": "text/css; charset=utf-8",
   ".csv": "text/csv; charset=utf-8",
   ".html": "text/html; charset=utf-8",
+  ".gif": "image/gif",
   ".jpg": "image/jpeg",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
@@ -51,7 +52,7 @@ function resolvePublicPath(pathname) {
   let relative;
   if (decoded === "/" || decoded === "/registro" || decoded === "/confirmar-correo" || decoded === "/recuperar-contrasena" || decoded === "/privacidad" || decoded === "/terminos" || decoded === "/cookies" || decoded === "/contacto" || decoded === "/ayuda" || /^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor)\/?$/.test(decoded)) relative = "public/index.html";
   else if (decoded === "/favicon.svg" || decoded === "/manus-routes.json" || decoded === "/robots.txt" || decoded === "/sitemap.xml") relative = `public${decoded}`;
-  else if (/^\/brand\/(contaia-logo(?:-(?:64|192))?\.png|nora-redesign\.webp|nora-idle-3s\.mp4|cfdi-icon\.mp4|cfdi-icon\.webp|landing-bg\.mp4|landing-bg\.webp|asistente-icon\.jpg|conciliacion-icon\.jpg|polizas-icon\.jpg|libro-diario-icon\.jpg|diot-icon\.jpg)$/.test(decoded) || decoded === "/brand/contaia-logo-home.jpg") relative = `public${decoded}`;
+  else if (/^\/brand\/(contaia-logo(?:-(?:64|192))?\.png|nora-redesign\.webp|nora-idle-3s\.mp4|cfdi-icon\.mp4|cfdi-icon\.webp|landing-bg\.mp4|landing-bg\.webp|asistente-icon\.mp4|asistente-icon\.webp|asistente-icon\.gif|asistente-icon\.jpg|conciliacion-icon\.jpg|polizas-icon\.jpg|libro-diario-icon\.jpg|diot-icon\.jpg)$/.test(decoded) || decoded === "/brand/contaia-logo-home.jpg") relative = `public${decoded}`;
   else if (decoded === "/vendor/anam-sdk.js") relative = "dist/vendor/anam-sdk.js";
   else if (decoded === "/vendor/document-reader.js") relative = "dist/vendor/document-reader.js";
   else if (decoded === "/vendor/cfdi-parser.js") relative = "dist/vendor/cfdi-parser.js";

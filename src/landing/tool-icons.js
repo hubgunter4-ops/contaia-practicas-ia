@@ -1,14 +1,18 @@
 // ContaIA · Iconos animados de herramientas (Bloque 8, vídeo CFDI en el Bloque 13,
-// imágenes neón del usuario en el Bloque 17).
+// imágenes neón del usuario en el Bloque 17, vídeo del Asistente en el Bloque 30).
 // Cada herramienta del flujo 1..7 lleva su icono en bucle corto, como
 // "videoframe": SVG inline con animación CSS ligera, sin vídeos ni
 // librerías nuevas — salvo el CFDI, que usa el micro vídeo del cubo de
 // cristal neón que subió el usuario (Bloque 13: public/brand/cfdi-icon.mp4,
 // 480×480, sin audio, con crossfade para que el bucle no tenga un corte
-// brusco; el SVG de escaneo queda como fallback si el vídeo falla), y
-// 5 herramientas que usan las imágenes neón que subió el usuario
-// (Bloque 17: public/brand/*-icon.jpg; el SVG original queda como
-// fallback si la imagen falla).
+// brusco; el SVG de escaneo queda como fallback si el vídeo falla), el
+// Asistente, que en la landing usa el micro vídeo del orbe neón que subió
+// el usuario (Bloque 30: public/brand/asistente-icon.mp4, mismo patrón
+// que el cubo; en el panel de Herramientas usa un GIF animado generado
+// desde ese vídeo, public/brand/asistente-icon.gif), y 4 herramientas
+// que usan las imágenes neón que subió el usuario (Bloque 17:
+// public/brand/*-icon.jpg; el SVG original queda como fallback si la
+// imagen falla).
 // Nómina y Monitor fiscal usan la variante "en preparación": pulso suave
 // y anillo punteado, sin prometer flujo (no hay check, ni balanza
 // equilibrada, ni filas que se llenan).
@@ -48,13 +52,25 @@ export const TOOL_ANIMATED_ICON_IDS = Object.freeze(Object.keys(ICONS));
 // En preparación: sin animación de flujo, solo pulso suave.
 export const TOOL_ANIMATED_ICON_PREPARATION_IDS = Object.freeze(["payroll"]);
 
-// Icono de CFDI como micro vídeo (Bloque 13): cubo de cristal neón
-// cian/violeta del que salen archivos de código, subido por el usuario.
-// El vídeo no lleva src inicial: lo pone initToolVideoIcons() cuando
-// entra en viewport. La <img> es el póster y el fallback visual; el SVG
-// de escaneo queda como último fallback si el vídeo falla.
+// Iconos como micro vídeo (Bloque 13: CFDI; Bloque 30: Asistente): el
+// vídeo no lleva src inicial: lo pone initToolVideoIcons() cuando entra
+// en viewport. La <img> es el póster y el fallback visual; el SVG de
+// la herramienta queda como último fallback si el vídeo falla.
 export const CFDI_ICON_VIDEO_URL = "/brand/cfdi-icon.mp4";
 export const CFDI_ICON_POSTER_URL = "/brand/cfdi-icon.webp";
+export const ASSISTANT_ICON_VIDEO_URL = "/brand/asistente-icon.mp4";
+export const ASSISTANT_ICON_POSTER_URL = "/brand/asistente-icon.webp";
+export const ASSISTANT_ICON_GIF_URL = "/brand/asistente-icon.gif";
+// La imagen fija original del usuario (Bloque 17) queda como póster
+// y fallback del GIF animado del panel.
+export const ASSISTANT_ICON_STILL_URL = "/brand/asistente-icon.jpg";
+
+export const TOOL_VIDEO_ICONS = Object.freeze({
+  cfdi: { video: CFDI_ICON_VIDEO_URL, poster: CFDI_ICON_POSTER_URL },
+  "cfdi-ai": { video: ASSISTANT_ICON_VIDEO_URL, poster: ASSISTANT_ICON_POSTER_URL },
+});
+
+export const TOOL_VIDEO_ICON_IDS = Object.freeze(Object.keys(TOOL_VIDEO_ICONS));
 
 // Iconos neón del usuario (Bloque 17): imágenes fijas en public/brand/.
 // OJO: los archivos llegaron con extensión .gif, pero los 5 son JPEG
@@ -63,8 +79,9 @@ export const CFDI_ICON_POSTER_URL = "/brand/cfdi-icon.webp";
 // fija, no un GIF animado; si el usuario sube después GIFs animados
 // reales, basta con sustituir estos archivos por los animados y el
 // marcado (img con data-src) ya los reproduciría en bucle.
+// Bloque 30: el Asistente salió de esta lista — en la landing usa su
+// micro vídeo y en el panel su GIF animado (ver TOOL_GIF_ICONS).
 export const TOOL_IMAGE_ICONS = Object.freeze({
-  "cfdi-ai": "/brand/asistente-icon.jpg",
   reconciliation: "/brand/conciliacion-icon.jpg",
   accounting: "/brand/polizas-icon.jpg",
   ledger: "/brand/libro-diario-icon.jpg",
@@ -72,6 +89,19 @@ export const TOOL_IMAGE_ICONS = Object.freeze({
 });
 
 export const TOOL_IMAGE_ICON_IDS = Object.freeze(Object.keys(TOOL_IMAGE_ICONS));
+
+// GIF animado del Asistente para el panel de Herramientas (Bloque 30):
+// el archivo que subió el usuario como "GIF" era en realidad un JPEG
+// de un solo cuadro (como los 5 del Bloque 17), así que el GIF animado
+// se generó desde su vídeo (128×128, 10 fps, 53 cuadros, en bucle).
+// Se sirve con el mismo marcado de imagen diferida que las imágenes
+// neón: carga perezosa por viewport, nada con movimiento reducido y
+// la imagen fija original como póster/fallback.
+export const TOOL_GIF_ICONS = Object.freeze({
+  "cfdi-ai": ASSISTANT_ICON_GIF_URL,
+});
+
+export const TOOL_GIF_ICON_IDS = Object.freeze(Object.keys(TOOL_GIF_ICONS));
 
 function toolImageIconHTML(toolId) {
   const url = TOOL_IMAGE_ICONS[toolId];
@@ -81,12 +111,23 @@ function toolImageIconHTML(toolId) {
   return `<span class="tool-anim-image" data-tool-image-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><img class="tool-anim-image-el" data-tool-image data-src="${url}" alt="" decoding="async"/>${ICON_WRAPPER(toolId, ICONS[toolId], "tool-anim-image-fallback")}</span>`;
 }
 
-function cfdiVideoIconHTML() {
-  return `<span class="tool-anim-video" data-tool-video-icon data-testid="tool-animated-icon-cfdi" aria-hidden="true"><video class="tool-anim-video-el" data-tool-video data-src="${CFDI_ICON_VIDEO_URL}" poster="${CFDI_ICON_POSTER_URL}" autoplay muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video><img class="tool-anim-video-poster" src="${CFDI_ICON_POSTER_URL}" alt="" loading="lazy" decoding="async" data-tool-video-poster/>${ICON_WRAPPER("cfdi", ICONS.cfdi, "tool-anim-video-fallback")}</span>`;
+function toolGifIconHTML(toolId) {
+  const url = TOOL_GIF_ICONS[toolId];
+  // Igual que toolImageIconHTML, pero el GIF animado: la <img> no lleva
+  // src inicial (la pone initToolImageIcons al entrar en viewport) y el
+  // póster/fallback es la imagen fija original del usuario, no el SVG.
+  // Sin loading="lazy" (regresión del Bloque 17: la <img> nace con
+  // display:none y con lazy Chrome nunca la descargaría).
+  return `<span class="tool-anim-image" data-tool-image-icon data-tool-gif-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><img class="tool-anim-image-el" data-tool-image data-src="${url}" alt="" decoding="async"/><img class="tool-anim-image-fallback" src="${ASSISTANT_ICON_STILL_URL}" alt="" decoding="async"/></span>`;
+}
+
+function toolVideoIconHTML(toolId) {
+  const { video, poster } = TOOL_VIDEO_ICONS[toolId];
+  return `<span class="tool-anim-video" data-tool-video-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><video class="tool-anim-video-el" data-tool-video data-src="${video}" poster="${poster}" autoplay muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video><img class="tool-anim-video-poster" src="${poster}" alt="" loading="lazy" decoding="async" data-tool-video-poster/>${ICON_WRAPPER(toolId, ICONS[toolId], "tool-anim-video-fallback")}</span>`;
 }
 
 export function toolAnimatedIconHTML(toolId) {
-  if (toolId === "cfdi") return cfdiVideoIconHTML();
+  if (TOOL_VIDEO_ICONS[toolId]) return toolVideoIconHTML(toolId);
   if (TOOL_IMAGE_ICONS[toolId]) return toolImageIconHTML(toolId);
   const inner = ICONS[toolId];
   if (!inner) return "";
@@ -94,6 +135,15 @@ export function toolAnimatedIconHTML(toolId) {
     ? "tool-anim-icon--preparation"
     : "";
   return ICON_WRAPPER(toolId, inner, extraClass);
+}
+
+// Icono para el panel de Herramientas (dentro de la app): igual que la
+// landing, salvo el Asistente, que aquí usa su GIF animado en vez del
+// micro vídeo (Bloque 30). La ficha pública /descripcion/asistente no
+// usa este renderizador (no muestra icono), así que no hereda el GIF.
+export function toolPanelIconHTML(toolId) {
+  if (TOOL_GIF_ICONS[toolId]) return toolGifIconHTML(toolId);
+  return toolAnimatedIconHTML(toolId);
 }
 
 function prefersReducedMotion(matchMediaImpl = globalThis.matchMedia) {

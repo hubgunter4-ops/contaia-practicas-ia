@@ -107,8 +107,9 @@ test("los formularios explican el tratamiento del perfil y las conexiones pendie
 test("cada herramienta muestra un icono propio con nombre accesible (CFDI usa el micro vídeo)", () => {
   const html = renderToolsPanel();
   const cards = [...html.matchAll(/<article class="tools-card[\s\S]*?<\/article>/g)].map(([card]) => card);
-  // CFDI lleva el micro vídeo (Bloque 13) y 5 herramientas su imagen
-  // neón (Bloque 17); el resto, su SVG de línea.
+  // CFDI lleva el micro vídeo (Bloque 13), 4 herramientas su imagen
+  // neón (Bloque 17) y el Asistente su GIF animado (Bloque 30);
+  // el resto, su SVG de línea.
   const iconIds = cards.map((card) => card.match(/class="tools-ui-icon tools-ui-icon--([a-z-]+)"/)?.[1]
     ?? card.match(/data-testid="tool-animated-icon-([a-z-]+)"/)?.[1]);
   assert.deepEqual(iconIds, ["cfdi", "cfdi-ai", "reconciliation", "accounting", "ledger", "diot", "workpapers", "payroll", "monitor"]);
