@@ -1004,6 +1004,60 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 .classroom-phase-button.is-active { border-color: var(--wine); color: var(--wine); }
 .classroom-phase-button.is-active > b { font-weight: 700; }
 .classroom-phase-button.is-past > span { color: var(--green); }
+/* Bloque B (38): plantilla de 6 momentos, Síntoma/Falta, micro-acción,
+   Error productivo y Huella. */
+.classroom-problem-subtitle { margin: 4px 0 0; color: #6a5d4c; font-size: 11px; line-height: 1.4; }
+.classroom-moments { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 10px; padding: 0; list-style: none; }
+.classroom-moment { flex: 1 1 88px; min-width: 0; display: grid; gap: 1px; padding: 6px 7px; border: 1px solid #e3d7c3; border-bottom-width: 2px; background: rgba(255,252,246,.6); color: #807668; }
+.classroom-moment > span { color: #a4947b; font: 8px var(--mono); }
+.classroom-moment > b { font-size: 9px; font-weight: 600; line-height: 1.2; }
+.classroom-moment > small { color: #a4947b; font-size: 8px; }
+.classroom-moment.is-current { border-color: var(--green); border-bottom-color: var(--green); background: #fffaf0; color: #3f3933; }
+.classroom-moment.is-current > b { color: var(--green); }
+.classroom-moment.is-past { opacity: .75; }
+.classroom-moment.is-past > b::after { content: " ✓"; color: var(--green); }
+.classroom-latest-footprint { margin: 8px 0 0; padding: 8px 10px; border-left: 2px solid var(--green); background: rgba(255,252,246,.75); }
+.classroom-latest-footprint > span { color: #8d7656; font: 7px var(--mono); letter-spacing: .08em; }
+.classroom-latest-footprint p { margin: 4px 0 0; color: #4e463d; font-size: 12px; font-weight: 600; line-height: 1.4; }
+.classroom-retoma { margin: 0 0 11px; padding: 10px 11px; border: 1px solid #d9c6a4; border-left: 3px solid var(--green); background: #fffaf0; }
+.classroom-retoma > span { color: #8d7656; font: 7px var(--mono); letter-spacing: .08em; }
+.classroom-retoma p { margin: 4px 0 0; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-symptom { margin: 0 0 8px; color: #4e463d; font-size: 12px; line-height: 1.5; }
+.classroom-resistance { margin: 0 0 11px; padding: 8px 10px; background: #f0eadf; color: #6a5d4c; font-size: 11px; line-height: 1.45; }
+.classroom-mini-case { margin-top: 12px; padding: 11px; border: 1px solid #d9c6a4; background: #fffaf1; }
+.classroom-mini-case-kicker { margin: 0 0 8px; color: #8d7656; font: 8px var(--mono); letter-spacing: .08em; }
+.classroom-table-scroll { overflow-x: auto; }
+.classroom-mini-case table, .classroom-error table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.classroom-mini-case caption, .classroom-error caption { padding: 4px 0; color: #85745e; font-size: 9px; text-align: left; }
+.classroom-mini-case th, .classroom-mini-case td, .classroom-error th, .classroom-error td { padding: 5px 6px; border-bottom: 1px solid #e6dccb; color: #4e463d; text-align: left; vertical-align: top; }
+.classroom-mini-case th, .classroom-error th { color: #8d7656; font: 8px var(--mono); letter-spacing: .06em; }
+.classroom-mini-case .amount-cell, .classroom-error .amount-cell { text-align: right; white-space: nowrap; }
+.classroom-mini-case-consigna { margin: 9px 0 0; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-mini-case-note { margin: 6px 0 0; color: #766b5b; font-size: 10px; line-height: 1.4; }
+.classroom-gap-echo { margin: 0 0 10px; padding: 9px 10px; border-left: 2px solid var(--gold); background: rgba(255,252,246,.75); color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-micro-action { margin-top: 12px; padding: 11px; border: 1px solid #d9c6a4; background: #fffaf1; }
+.classroom-micro-action > p { margin: 0 0 8px; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-choice-row { display: grid; gap: 6px; }
+.classroom-choice-button { display: grid; gap: 3px; padding: 8px 9px; border: 1px solid #d9c6a4; background: #fffdf8; color: #4e463d; font-size: 11px; line-height: 1.4; text-align: left; cursor: pointer; }
+.classroom-choice-button > span { color: #8d7656; font: 8px var(--mono); letter-spacing: .08em; }
+.classroom-choice-button:hover { background: #f3ecdf; }
+.classroom-choice-button.is-selected { border-color: var(--wine); background: #f7efe2; }
+.classroom-micro-action [role="status"] { margin: 8px 0 0; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-error { margin-top: 12px; padding: 11px; border: 1px solid #d9c6a4; border-left: 3px solid var(--wine); background: #fffaf1; }
+.classroom-error-kicker { margin: 0 0 8px; color: #8d7656; font: 8px var(--mono); letter-spacing: .08em; }
+.classroom-error > p { margin: 0 0 8px; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-error-pick { padding: 3px 7px; border: 1px solid #d9c6a4; background: #fffdf8; color: #6a5d4c; font-size: 9px; white-space: nowrap; cursor: pointer; }
+.classroom-error-pick:hover { background: #f3ecdf; }
+.classroom-error-pick[aria-pressed="true"] { border-color: var(--wine); color: var(--wine); font-weight: 700; }
+.classroom-error-feedback { margin-top: 9px; padding-top: 9px; border-top: 1px solid #e6dccb; }
+.classroom-error-feedback p { margin: 0 0 7px; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-footprint { margin-top: 12px; padding: 11px; border: 1px solid #d9c6a4; border-left: 3px solid var(--green); background: #fffaf1; }
+.classroom-footprint-kicker { margin: 0 0 8px; color: #8d7656; font: 8px var(--mono); letter-spacing: .08em; }
+.classroom-footprint > p { margin: 0 0 8px; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-footprint textarea { width: 100%; min-height: 52px; padding: 8px 9px; border: 1px solid #d9c6a4; border-radius: 6px; background: #fffdf8; color: #3f3933; font: inherit; font-size: 12px; line-height: 1.45; resize: vertical; }
+.classroom-footprint-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 8px; }
+.classroom-footprint-actions > span { color: #85745e; font-size: 9px; }
+.classroom-footprint-note { margin: 8px 0 0; color: #766b5b; font-size: 10px; line-height: 1.4; }
 .classroom-scene { min-height: 410px; display: grid; grid-template-columns: minmax(250px, .82fr) minmax(0, 1.18fr); gap: 18px; align-items: stretch; padding: 22px; overflow: hidden; border: 1px solid #e3d7c3; background: radial-gradient(ellipse at 18% 82%, rgba(216,178,110,.2), transparent 40%), #f8f2e8; animation: classroom-scene-in .24s ease-out both; }
 .classroom-scene-copy { min-width: 0; align-self: center; padding: 4px 0; }
 .classroom-scene-kicker { margin: 0 0 7px; color: #927650; font: 8px var(--mono); letter-spacing: .11em; }

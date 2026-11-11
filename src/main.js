@@ -2,6 +2,8 @@ import { categories, exercises } from "./exercises.js";
 import { buildChoiceFeedback, buildWrittenFeedback, calculateDifference, evaluateChoice, getGuidedStage } from "./logic.js";
 import { courseModules, courseSessionFlow } from "./course.js";
 import { buildClassroomScene, CLASSROOM_PHASES, renderClassroom } from "./classroom.js";
+import { restructuredScriptFor } from "./classroom/moments.js";
+import { clearClassroomFootprints, loadClassroomFootprints, saveClassroomFootprint } from "./classroom/footprints.js";
 import { createPortfolioMarkdown, loadProgress, normalizeProgress, saveProgress } from "./progress.js";
 import { chooseNewestProgress, fetchAccountProgress, upsertAccountProgress } from "./progress-sync.js";
 import { loadTutorConfig, requestTutorReply, withLocalProvider, LOCAL_PROVIDER, GATEWAY_PROVIDER_ID, tutorModeLabel, tutorModeBadgeHTML } from "./tutor/api.js";
@@ -733,6 +735,12 @@ const state = {
   coursePhaseIndex: 0,
   highestUnlockedPhase: 0,
   practiceStepIndex: 0,
+  // Bloque B (38): huellas escritas y preguntas abiertas de las clases
+  // (solo sesión) y las elecciones en memoria de la micro-acción del
+  // concepto y del error productivo.
+  classroomFootprints: {},
+  classroomConceptChoice: null,
+  classroomErrorChoice: null,
   onboardingLevel: "",
   onboardingDraft: "",
   demoModuleId: null,
@@ -838,6 +846,9 @@ state.activeModuleId = restoredProgress.activeModuleId || nextIncompleteModule?.
 state.coursePhaseIndex = restoredProgress.coursePhaseIndex;
 state.highestUnlockedPhase = restoredProgress.highestUnlockedPhase;
 state.practiceStepIndex = restoredProgress.practiceStepIndex;
+// Bloque B (38): las huellas de la sesión se restauran con el mismo
+// ámbito que el análisis CFDI (Bloque 37).
+state.classroomFootprints = loadClassroomFootprints(getSessionStorage(), { scope: activeStorageScope }) || {};
 state.storageWarning = progressStorage ? "" : "El navegador no permite guardar el progreso; esta sesión seguirá en memoria.";
 try {
   state.onboardingLevel = scopedStorage.getItem("contaia.onboarding.v1") || "";
@@ -917,6 +928,12 @@ function clearLearningProgress() {
   state.coursePhaseIndex = 0;
   state.highestUnlockedPhase = 0;
   state.practiceStepIndex = 0;
+  // Bloque B (38): borrar el avance local también borra las huellas de
+  // la sesión; la próxima clase vuelve a empezar sin retoma.
+  clearClassroomFootprints(getSessionStorage());
+  state.classroomFootprints = {};
+  state.classroomConceptChoice = null;
+  state.classroomErrorChoice = null;
   state.attempted.clear();
   state.hints.clear();
   state.revealed.clear();
@@ -2820,6 +2837,10 @@ function handleLearningClick(event) {
       state.coursePhaseIndex = 0;
       state.highestUnlockedPhase = 0;
       state.practiceStepIndex = 0;
+      // Bloque B (38): las elecciones de la micro-acción y del error
+      // pertenecen a la clase anterior.
+      state.classroomConceptChoice = null;
+      state.classroomErrorChoice = null;
       persistProgress();
     }
     refreshLearningIsland();
@@ -2939,6 +2960,36 @@ function handleLearningClick(event) {
   }
   if (action.dataset.action === "classroom-practice-step-done") {
     completePracticeInstruction();
+    return;
+  }
+  if (action.dataset.action === "classroom-concept-choice") {
+    // Bloque B (38): micro-acción del Concepto — elegir cuál petición
+    // dice qué observar y con qué datos. Solo memoria de esta vista.
+    state.classroomConceptChoice = { moduleId: state.activeModuleId, choice: action.dataset.choice || "" };
+    refreshLearningIsland();
+    return;
+  }
+  if (action.dataset.action === "classroom-error-choice") {
+    // Bloque B (38): elección de la fila con el error en el momento de
+    // Error productivo. Solo memoria de esta vista.
+    state.classroomErrorChoice = { moduleId: state.activeModuleId, choice: action.dataset.choice || "" };
+    refreshLearningIsland();
+    return;
+  }
+  if (action.dataset.action === "classroom-save-footprint") {
+    // Bloque B (38): la huella escrita y la pregunta abierta quedan en
+    // la sesión (sessionStorage, ámbito por usuario); una huella vacía
+    // no se guarda.
+    const input = document.querySelector("[data-classroom-footprint-input]");
+    const script = restructuredScriptFor(state.activeModuleId);
+    const saved = saveClassroomFootprint(getSessionStorage(), {
+      moduleId: state.activeModuleId,
+      footprint: input?.value ?? "",
+      openQuestion: script?.openQuestion ?? "",
+      scope: activeStorageScope,
+    });
+    if (saved.ok) state.classroomFootprints = loadClassroomFootprints(getSessionStorage(), { scope: activeStorageScope }) || {};
+    refreshLearningIsland();
     return;
   }
   if (action.dataset.action === "classroom-complete") {
@@ -3667,6 +3718,7 @@ document.addEventListener("contaia:auth-updated", (event) => {
     clearWorkpaperBook();
     clearAllMonitorSignals();
     clearAssistantDraft(getSessionStorage());
+    clearClassroomFootprints(getSessionStorage());
   }
   activeStorageScope = nextStorageScope;
   writeSessionScope(getSessionStorage(), activeStorageScope);
@@ -3684,6 +3736,11 @@ document.addEventListener("contaia:auth-updated", (event) => {
   state.coursePhaseIndex = restored.coursePhaseIndex;
   state.highestUnlockedPhase = restored.highestUnlockedPhase;
   state.practiceStepIndex = restored.practiceStepIndex;
+  // Bloque B (38): las huellas pertenecen al ámbito nuevo; las
+  // elecciones de la micro-acción y del error son solo de esta vista.
+  state.classroomFootprints = loadClassroomFootprints(getSessionStorage(), { scope: activeStorageScope }) || {};
+  state.classroomConceptChoice = null;
+  state.classroomErrorChoice = null;
   try { state.onboardingLevel = scopedStorage.getItem("contaia.onboarding.v1") || ""; state.onboardingDraft = state.onboardingLevel; } catch { /* El almacenamiento puede estar bloqueado. */ }
   if (userId) void synchronizeAccountProgress();
   if (event.detail?.user && authState.status === "success") {
