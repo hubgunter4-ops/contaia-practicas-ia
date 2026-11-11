@@ -138,6 +138,7 @@ export function renderToolFeatureSheet(tool) {
       <p class="tools-card-description">${escapeHtml(tool.description)}</p>
       <small>${escapeHtml(tool.detail)}</small>
     </div>
+    ${tool.featureHighlight ? `<p class="public-tool-feature-highlight">${escapeHtml(tool.featureHighlight)}</p>` : ""}
     ${renderToolTechSheet(tool)}
     <div class="public-tool-feature-actions">
       <a class="public-primary-cta" href="/registro?destino=${escapeHtml(tool.descriptionSlug)}">Abrir en Herramientas <span aria-hidden="true">→</span></a>

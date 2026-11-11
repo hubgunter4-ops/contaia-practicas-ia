@@ -2196,6 +2196,7 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-tool-feature-head h2 { margin: 0 0 10px; font-size: 28px; letter-spacing: -.03em; }
 .public-tool-feature-head .tools-card-description { color: #525b67; font-size: 15px; line-height: 1.5; }
 .public-tool-feature-head small { color: #737986; font-size: 12px; }
+.public-tool-feature-highlight { margin: 18px 0 0; padding: 12px 14px; border-left: 4px solid #6d28d9; border-radius: 8px; background: rgba(109,40,217,.08); color: #6d28d9; font-size: 14px; font-weight: 700; line-height: 1.5; }
 .public-tool-feature .tools-card-tech { margin-top: 18px; }
 .public-tool-feature-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 20px; }
 .public-tool-feature-next { display: inline-block; margin-top: 16px; color: #16866f; font-size: 14px; font-weight: 700; text-decoration: none; }

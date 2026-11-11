@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { createJournalCatalog } from "../src/journal/catalog.js";
 import {
   RULE_GENERATOR_STORAGE_KEY,
@@ -268,11 +269,34 @@ test("el estado de reglas persiste en sesión y no se restaura para otra empresa
   assert.equal(storage.getItem(RULE_GENERATOR_STORAGE_KEY), null);
 });
 
-test("la ficha de Pólizas menciona el generador y la petición explícita", async () => {
+test("la ficha de Pólizas explica el uso y los términos del generador de reglas", async () => {
   const { TOOL_DEFINITIONS } = await import("../src/tools/catalog.js");
   const accounting = TOOL_DEFINITIONS.find((tool) => tool.id === "accounting");
   assert.equal(accounting.availability, "local-review");
   assert.match(accounting.detail, /reglas de contabilización solo cuando tú lo pides/);
+  assert.match(accounting.detail, /confianza, su cobertura del lote y su cuadre en centavos/);
+  assert.match(accounting.detail, /se reutiliza como sugerencia en CFDI del mismo patrón dentro de la sesión/);
   assert.match(accounting.notDoes, /no genera reglas automáticamente/);
-  assert.ok(accounting.steps.some((step) => /Pide una regla solo cuando la necesites/.test(step)));
+  assert.match(accounting.notDoes, /no contabiliza solo/);
+  assert.match(accounting.notDoes, /no usa un modelo para decidir cuentas/);
+  assert.match(accounting.notDoes, /no valida ante el SAT/);
+  assert.match(accounting.notDoes, /ni guarda fuera de la sesión/);
+  assert.ok(accounting.steps.some((step) => /Pulsa «Generar regla» solo cuando la necesites/.test(step)));
+  assert.ok(accounting.steps.some((step) => /Confirma, rechaza o edita la regla/.test(step)));
+  assert.match(accounting.verifies, /confianza, cobertura y cuadre/);
+});
+
+test("la ficha de Pólizas resalta la función Generar regla con otro color", async () => {
+  const { TOOL_DEFINITIONS } = await import("../src/tools/catalog.js");
+  const { renderToolFeatureSheet } = await import("../src/tools/panel.js");
+  const accounting = TOOL_DEFINITIONS.find((tool) => tool.id === "accounting");
+  assert.match(accounting.featureHighlight, /Nuevo · Generar regla: solo cuando tú lo pides/);
+  const html = renderToolFeatureSheet(accounting);
+  assert.match(html, /class="public-tool-feature-highlight"/);
+  assert.match(html, /Generar regla: solo cuando tú lo pides/);
+  // Solo Pólizas lleva resaltado: las demás fichas no heredan el recuadro.
+  const { TOOL_DEFINITIONS: all } = await import("../src/tools/catalog.js");
+  assert.equal(all.filter((tool) => tool.featureHighlight).length, 1);
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.public-tool-feature-highlight \{[^}]*color: #6d28d9/);
 });
