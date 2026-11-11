@@ -129,6 +129,22 @@
 .journal-disclaimer { margin-top: 14px; padding: 12px 14px; border: 1px solid #e0dfd2; border-left: 3px solid var(--fiscal-validation); border-radius: 8px; background: #fff9e8; color: #596d6b; font-size: 11px; line-height: 1.5; }
 .journal-disclaimer p { margin: 3px 0 0; }
 
+.journal-rule-generator { margin-top: 18px; padding: 16px; border: 1px solid #d5e1d8; border-radius: 10px; background: #fbfdfb; }
+.journal-rule-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0; padding: 10px 12px; border: 1px solid #e2eae2; border-radius: 8px; background: #fff; color: #4c615e; font-size: 12px; }
+.journal-rule-proposal { margin-top: 12px; padding: 14px; border: 1px solid #d8e3da; border-radius: 9px; background: #fff; }
+.journal-rule-proposal-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.journal-rule-proposal-head span:first-child { color: #5f756e; font: 700 9px var(--mono); text-transform: uppercase; }
+.journal-rule-proposal h3 { margin: 3px 0; color: var(--fiscal-petroleum); font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.journal-rule-proposal p { margin: 4px 0 0; color: #647672; font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+.journal-rule-lines { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 12px; }
+.journal-rule-lines th, .journal-rule-lines td { padding: 7px 8px; border-bottom: 1px solid #e6ece6; text-align: left; }
+.journal-rule-lines th { color: #5f756e; font: 700 9px var(--mono); text-transform: uppercase; }
+.journal-rule-confirmed { margin-top: 14px; }
+.journal-rule-confirmed h3 { margin: 0 0 4px; color: var(--fiscal-petroleum); font-size: 14px; }
+.journal-rule-confirmed-card { padding: 10px 12px; border: 1px solid #e2eae2; border-radius: 8px; background: #fff; margin-top: 8px; }
+.journal-rule-confirmed-card b { display: block; color: #304f50; font-size: 13px; overflow-wrap: anywhere; }
+.journal-rule-confirmed-card span { color: #647672; font-size: 11px; }
+
 @media (max-width: 980px) {
   .journal-source-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .journal-review-layout { grid-template-columns: minmax(180px, .4fr) minmax(0, 1fr); }

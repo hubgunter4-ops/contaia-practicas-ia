@@ -39,12 +39,12 @@ export const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({
     id: "accounting", icon: "P", group: "operations", flowStep: 4, descriptionSlug: "polizas", section: "journal", appHash: "polizas", eyebrow: "PASO 4 · CONTABILIDAD", title: "Pólizas sugeridas",
     description: "Genera borradores locales desde CFDI y movimientos seleccionados, configura cuentas y revisa cargos = abonos antes de aprobar.",
-    availability: "local-review", actionLabel: "Abrir borradores locales", detail: "Ya puedes: generar borradores del ciclo CFDI o con plantillas manuales y auditar el ciclo CFDI en esta sesión. Falta: contabilizar, exportar pólizas y guardar.",
+    availability: "local-review", actionLabel: "Abrir borradores locales", detail: "Ya puedes: generar borradores del ciclo CFDI o con plantillas manuales, auditar el ciclo CFDI en esta sesión y generar reglas de contabilización solo cuando tú lo pides, con confirmación. Falta: contabilizar, exportar pólizas y guardar.",
     legalBasis: "Partida doble, NIF A-2; cargos = abonos en centavos",
     needs: "CFDI y movimientos seleccionados en la sesión.",
-    steps: Object.freeze(["Selecciona CFDI y movimientos", "Genera el borrador y revisa las cuentas", "Audita cargos = abonos antes de aprobar"]),
+    steps: Object.freeze(["Selecciona CFDI y movimientos", "Genera el borrador y revisa las cuentas", "Pide una regla solo cuando la necesites y confirma sus cuentas", "Audita cargos = abonos antes de aprobar"]),
     verifies: "Que cargos = abonos en centavos y el ciclo CFDI.",
-    notDoes: "No contabiliza, no exporta pólizas ni guarda.",
+    notDoes: "No contabiliza, no exporta pólizas, no genera reglas automáticamente ni guarda.",
   }),
   Object.freeze({
     id: "ledger", icon: "▤", group: "operations", flowStep: 4, descriptionSlug: "libro-diario", section: "ledger", appHash: "libro-diario", eyebrow: "PASO 4 · CONTABILIDAD", title: "Libro diario",

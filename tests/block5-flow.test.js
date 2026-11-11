@@ -118,7 +118,7 @@ test("Bloque 5: la ficha técnica no promete lo que los módulos no hacen", () =
   const html = renderToolsPanel();
   assert.match(html, /No valida ante el SAT/);
   assert.match(html, /No conecta al banco, no valida pagos ante el SAT ni guarda conciliaciones fuera de la sesión/);
-  assert.match(html, /No contabiliza, no exporta pólizas ni guarda/);
+  assert.match(html, /No contabiliza, no exporta pólizas, no genera reglas automáticamente ni guarda/);
   assert.match(html, /No contabiliza, no exporta asientos ni guarda fuera de la sesión/);
   assert.match(html, /No genera el formato oficial, no presenta declaraciones ni guarda fuera de la sesión/);
   assert.match(html, /No genera archivos, no guarda fuera de la sesión ni contabiliza/);
