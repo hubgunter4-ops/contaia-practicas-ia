@@ -127,6 +127,24 @@
 .recon-disclaimer b { color: var(--fiscal-petroleum); }
 .recon-disclaimer p { margin: 3px 0 0; }
 
+.recon-view-tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid #dce3da; }
+.recon-view-tabs button { padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #5a706a; font-size: 12px; font-weight: 700; cursor: pointer; }
+.recon-view-tabs button:hover { color: var(--fiscal-petroleum); }
+.recon-view-tabs button.is-active { border-bottom-color: var(--fiscal-jade); color: var(--fiscal-petroleum); }
+.recon-view-tabs button:focus-visible { outline: 3px solid rgba(22,134,111,.3); outline-offset: 2px; }
+.recon-withdrawal-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.recon-withdrawal-kpis .recon-summary-card > b { font-size: 15px; overflow-wrap: anywhere; }
+.recon-withdrawal-note { margin: 0 0 13px; padding: 11px 13px; border: 1px solid #d9dfd5; border-left: 4px solid var(--fiscal-jade); border-radius: 8px; background: #fffefa; color: #33494a; font-size: 11px; line-height: 1.5; }
+.recon-withdrawal-note b { color: var(--fiscal-petroleum); }
+.recon-withdrawal-table { min-width: 900px; }
+.recon-documents { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.recon-documents li { display: grid; gap: 2px; }
+.recon-documents li > b { color: #285d52; font-size: 9px; overflow-wrap: anywhere; }
+.recon-documents li > span { color: #60716d; font-size: 9px; line-height: 1.35; }
+.recon-unmatched-complements { margin-top: 18px; }
+.recon-unmatched-complements h3 { margin: 0 0 5px; color: var(--fiscal-petroleum); font-size: 15px; }
+.recon-unmatched-complements > p { margin: 0 0 11px; color: #667572; font-size: 11px; line-height: 1.5; }
+
 @media (max-width: 920px) {
   .recon-form-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .recon-table { min-width: 820px; }

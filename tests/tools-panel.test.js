@@ -23,7 +23,7 @@ test("la revisión local cuenta aparte y el botón de nómina y monitor no prome
   assert.match(html, /2 operativa · 4 revisión local · 1 demo · 2 en preparación/);
   assert.match(html, /2 lista · 4 revisión local · 1 demo · 2 en preparación/);
   assert.match(html, /Revisión local/);
-  assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata y descargar las decisiones en CSV\. Falta: guardar fuera de la sesión\./);
+  assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\. Falta: guardar fuera de la sesión\./);
   assert.match(html, /Ya puedes: preparar en 5 pasos, reconocer proveedor global dentro de límites y descargar el archivo de revisión\. Falta: formato oficial y presentación ante el SAT\./);
   assert.match(html, /Registrar conexión pendiente/);
   assert.doesNotMatch(html, />Registrar pendiente</);
