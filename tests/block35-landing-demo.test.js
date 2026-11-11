@@ -88,12 +88,13 @@ test("Bloque 35: la sección de video está activa y sus activos existen", () =>
   assert.ok(statSync(webpPath).size > 5_000);
 });
 
-test("Bloque 35: con la bandera en true el video se renderiza con controles y sin autoplay", () => {
+test("Bloque 35: con la bandera en true el video se renderiza con controles, sin autoplay y con la duración visible desde el inicio", () => {
   const html = cfdiDemoVideoHTML({ enabled: true });
   assert.match(html, /data-testid="cfdi-demo-video"/);
   assert.match(html, /Mira cómo se usa el analizador/);
   assert.match(html, /<video[^>]*controls/);
-  assert.match(html, /<video[^>]*preload="none"/);
+  assert.match(html, /<video[^>]*preload="metadata"/);
+  assert.doesNotMatch(html, /preload="none"/);
   assert.match(html, /<video[^>]*playsinline/);
   assert.match(html, /poster="\/brand\/cfdi-demo-video\.webp"/);
   assert.match(html, /<source src="\/brand\/cfdi-demo-video\.mp4" type="video\/mp4"/);
