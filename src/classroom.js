@@ -1,5 +1,6 @@
 import { noraDemoCaptionHTML, noraMascotHTML } from "./mascot/nora-mascot.js";
-import { CLASSROOM_MOMENTS, CLASSROOM_PHASE_ORDER, firstMomentNumberForPhase, momentsForPhase, momentStatus, restructuredScriptFor } from "./classroom/moments.js";
+import { CLASSROOM_MOMENTS, CLASSROOM_PHASE_ORDER, firstMomentNumberForPhase, momentsForPhase, momentStatus, problemTitleFor, restructuredScriptFor } from "./classroom/moments.js";
+import { COURSE_ACTS, actProgress, currentAct, nextStepFor, shouldShowReentry } from "./classroom/acts.js";
 import { latestFootprint } from "./classroom/footprints.js";
 // Bloque C (39): Nora pregunta antes de mostrar en la práctica y nombra
 // la resistencia al volver tras días (frase de «returning»).
@@ -163,6 +164,76 @@ export function buildClassroomScene(module, phaseIndex = 0, practiceStepIndex = 
   return { ...scene, phase, phaseIndex: normalizePhaseIndex(phaseIndex), moments };
 }
 
+// Bloque D (40): título-problema de una clase — del guion completo en
+// la piloto 01, del título aprobado en 02 y 03, o null cuando la clase
+// aún usa su título técnico.
+function problemFor(module) {
+  const script = restructuredScriptFor(module.id);
+  if (script) return { problemTitle: script.problemTitle, problemSubtitle: script.problemSubtitle };
+  return problemTitleFor(module.id);
+}
+
+// Bloque D (40): portada por actos. Aprende abre con el acto en
+// curso, su hito de salida y lo que falta para alcanzarlo; los módulos
+// viven dentro del acto, no como lista plana de 10. Los otros actos se
+// muestran compactos (sus clases se abren desde el menú de Clases).
+function renderActCover(modules, state) {
+  const act = currentAct(modules, state.completedModules, state.activeModuleId);
+  if (!act) return "";
+  const progress = actProgress(act, state.completedModules);
+  const percent = progress.total ? Math.round((progress.completed / progress.total) * 100) : 0;
+  const nextModule = progress.remainingIds.length
+    ? modules.find((module) => module.id === progress.remainingIds[0])
+    : null;
+  const remainingText = progress.complete
+    ? "Acto completado: puedes repasar cualquier clase."
+    : `Te faltan ${progress.remainingIds.length} de ${progress.total} clases · siguiente: ${escapeHtml(nextModule ? (problemFor(nextModule)?.problemTitle ?? nextModule.title) : "")}`;
+  const actModuleItems = act.moduleIds.map((moduleId) => {
+    const module = modules.find((candidate) => candidate.id === moduleId);
+    if (!module) return "";
+    const complete = state.completedModules.has(module.id);
+    const isActive = module.id === state.activeModuleId;
+    const status = complete ? "Completada ✓" : isActive ? "En curso" : "Pendiente";
+    return `<li><button type="button" class="classroom-act-module ${isActive ? "is-active" : ""} ${complete ? "is-complete" : ""}" data-class-module="${escapeHtml(module.id)}" aria-current="${isActive ? "step" : "false"}"><span>${String(module.week).padStart(2, "0")}</span><b>${escapeHtml(problemFor(module)?.problemTitle ?? module.title)}</b><small>${status}</small></button></li>`;
+  }).join("");
+  const otherActs = COURSE_ACTS.filter((candidate) => candidate.id !== act.id).map((other) => {
+    const otherProgress = actProgress(other, state.completedModules);
+    return `<p class="classroom-other-act"><b>ACTO ${String(other.number).padStart(2, "0")} · ${escapeHtml(other.label.toUpperCase())}</b> — ${escapeHtml(other.milestone)} <span>(${otherProgress.completed} de ${otherProgress.total} clases)</span><br/><em>${escapeHtml(other.identity)}</em></p>`;
+  }).join("");
+  return `<section class="classroom-act-cover" aria-label="Acto en curso" data-testid="classroom-act-cover"><p class="eyebrow">ACTO ${String(act.number).padStart(2, "0")} DE 03 · ${escapeHtml(act.label.toUpperCase())}</p><h2>${escapeHtml(act.label)}</h2><p class="classroom-act-identity">«${escapeHtml(act.identity)}»</p><div class="classroom-act-milestone"><span>HITO DE SALIDA</span><p>${escapeHtml(act.milestone)}</p><p>${escapeHtml(remainingText)}</p><div class="progress-track" role="progressbar" aria-label="Clases del acto completadas" aria-valuenow="${progress.completed}" aria-valuemin="0" aria-valuemax="${progress.total}"><span style="width:${percent}%"></span></div></div><ol class="classroom-act-modules" aria-label="Clases del acto">${actModuleItems}</ol><details class="classroom-other-acts"><summary>Los otros actos</summary>${otherActs}</details></section>`;
+}
+
+// Bloque D (40): pantalla de reentrada. Quien vuelve tras días fuera
+// no regresa a «donde iba», sino a una pantalla breve: dónde se quedó,
+// qué huella dejó escrita (solo si sigue en esta sesión) y cuál es el
+// siguiente paso de 10 minutos. Sin culpa por haber faltado, sin días
+// contados, sin comparación. Se descarta en esta vista; no bloquea.
+function renderReentry(modules, state, latest) {
+  if (state.classroomReentryDismissed) return "";
+  if (!shouldShowReentry({
+    updatedAt: state.progressUpdatedAt ?? "",
+    completedCount: state.completedModules.size,
+    coursePhaseIndex: state.coursePhaseIndex,
+  })) return "";
+  const step = nextStepFor(modules, {
+    activeModuleId: state.activeModuleId,
+    coursePhaseIndex: state.coursePhaseIndex,
+    practiceStepIndex: state.practiceStepIndex ?? 0,
+    completedModules: state.completedModules,
+  });
+  if (!step) return "";
+  const latestModule = latest ? modules.find(({ id }) => id === latest.moduleId) : null;
+  const stepModule = modules.find(({ id }) => id === step.moduleId) ?? null;
+  const stepTitle = stepModule ? (problemFor(stepModule)?.problemTitle ?? step.moduleTitle) : step.moduleTitle;
+  const whereLine = step.resumed
+    ? `Te quedaste en la clase ${String(step.moduleWeek).padStart(2, "0")} · ${escapeHtml(stepTitle)}, fase ${escapeHtml(step.phaseLabel)}.`
+    : `Tu siguiente clase es la ${String(step.moduleWeek).padStart(2, "0")} · ${escapeHtml(stepTitle)}.`;
+  const footprintLine = latest && latestModule
+    ? `<p><b>Tu última huella</b> (clase ${String(latestModule.week).padStart(2, "0")}): “${escapeHtml(latest.entry.footprint)}”</p>`
+    : "";
+  return `<section class="classroom-reentry" data-testid="classroom-reentry" role="status"><p class="classroom-reentry-kicker">VOLVISTE · SIN PRISA</p><p>${whereLine}</p>${footprintLine}<p><b>Tu siguiente paso, ${step.minutes} minutos:</b> ${escapeHtml(step.action)}</p><div class="classroom-reentry-actions"><button type="button" class="button button-primary" data-action="classroom-reentry-continue">Seguir donde iba <span aria-hidden="true">→</span></button><button type="button" class="button button-quiet" data-action="classroom-reentry-dismiss">Ver el acto</button></div></section>`;
+}
+
 function renderRetomaBlock(scene) {
   if (!scene.previousFootprint) return "";
   // Bloque C (39): al volver tras días, Nora nombra la resistencia sin
@@ -285,6 +356,11 @@ export function renderClassroom({ modules, exercises, state, onboarding = "", gl
   // guion aprobado; la huella y la pregunta abierta se retoman de la
   // clase anterior y la huella guardada se muestra en el progreso.
   const script = restructuredScriptFor(module.id);
+  // Bloque D (40): el título-problema se muestra donde ya existe
+  // guion aprobado (piloto 01) o título aprobado (02 y 03); el resto
+  // usa su título técnico.
+  const problem = problemFor(module);
+  const displayTitle = problem?.problemTitle ?? module.title;
   const footprints = state.classroomFootprints || {};
   const footprint = footprints[module.id] ?? null;
   const prevModule = modules[moduleIndex - 1] ?? null;
@@ -340,10 +416,12 @@ export function renderClassroom({ modules, exercises, state, onboarding = "", gl
   const momentKicker = scene.moments.map((moment) => moment.label.toUpperCase()).join(" · ");
 
   return `<main id="contenido" class="content classroom-content" tabindex="-1">
-    <header class="classroom-heading"><div><p class="eyebrow">AULA GUIADA · CON NORA</p><h1>Una acción<br/><em>a la vez.</em></h1><p>Nora te explica, te da una instrucción y espera. Tú ejecutas cada paso con el caso ficticio y decides cuándo continuar.</p></div><div class="classroom-course-progress"><span>CLASES COMPLETADAS</span><b>${completedCount}<small> / ${modules.length}</small></b><div class="progress-track" role="progressbar" aria-label="Clases completadas y fase actual" aria-valuenow="${completedCount}" aria-valuemin="0" aria-valuemax="${modules.length}"><span style="width:${percent}%"></span></div><p class="classroom-progress-explainer">Solo cuenta una clase cuando la confirmas en Cierre. La fase actual y el paso de práctica se conservan entre recargas.</p>${latestFootprintBlock}<p class="classroom-persistence-status" data-testid="classroom-persistence-status" role="status">${escapeHtml(state.storageWarning || "Las clases y la fase actual se guardan en este dispositivo hasta que borres el avance.")}</p><div class="classroom-primary-route" data-testid="classroom-primary-route"><span>RUTA ACTUAL · CLASE ${String(module.week).padStart(2, "0")} DE ${modules.length} · ${escapeHtml(scene.phase.label.toUpperCase())}</span><strong>${escapeHtml(script?.problemTitle ?? module.title)}</strong><a class="button button-primary classroom-route-cta" href="#classroom-stage" aria-label="${routeActionLabel}: clase ${String(module.week).padStart(2, "0")}, ${escapeHtml(scene.phase.label)}, ${escapeHtml(script?.problemTitle ?? module.title)}">${routeActionLabel} <span aria-hidden="true">→</span></a></div><button type="button" class="classroom-portfolio-link" data-action="download-portfolio">Descargar portafolio ↓</button><button type="button" class="classroom-clear-progress" data-action="clear-learning-progress">Borrar avance local</button></div></header>
+    ${renderReentry(modules, state, latest)}
+    <header class="classroom-heading"><div><p class="eyebrow">AULA GUIADA · CON NORA</p><h1>Una acción<br/><em>a la vez.</em></h1><p>Nora te explica, te da una instrucción y espera. Tú ejecutas cada paso con el caso ficticio y decides cuándo continuar.</p></div><div class="classroom-course-progress"><span>CLASES COMPLETADAS</span><b>${completedCount}<small> / ${modules.length}</small></b><div class="progress-track" role="progressbar" aria-label="Clases completadas y fase actual" aria-valuenow="${completedCount}" aria-valuemin="0" aria-valuemax="${modules.length}"><span style="width:${percent}%"></span></div><p class="classroom-progress-explainer">Solo cuenta una clase cuando la confirmas en Cierre. La fase actual y el paso de práctica se conservan entre recargas.</p>${latestFootprintBlock}<p class="classroom-persistence-status" data-testid="classroom-persistence-status" role="status">${escapeHtml(state.storageWarning || "Las clases y la fase actual se guardan en este dispositivo hasta que borres el avance.")}</p><div class="classroom-primary-route" data-testid="classroom-primary-route"><span>RUTA ACTUAL · CLASE ${String(module.week).padStart(2, "0")} DE ${modules.length} · ${escapeHtml(scene.phase.label.toUpperCase())}</span><strong>${escapeHtml(displayTitle)}</strong><a class="button button-primary classroom-route-cta" href="#classroom-stage" aria-label="${routeActionLabel}: clase ${String(module.week).padStart(2, "0")}, ${escapeHtml(scene.phase.label)}, ${escapeHtml(displayTitle)}">${routeActionLabel} <span aria-hidden="true">→</span></a></div><button type="button" class="classroom-portfolio-link" data-action="download-portfolio">Descargar portafolio ↓</button><button type="button" class="classroom-clear-progress" data-action="clear-learning-progress">Borrar avance local</button></div></header>
+    ${renderActCover(modules, state)}
     <div class="classroom-layout classroom-layout-live">
       <section id="classroom-stage" class="classroom-stage" data-testid="classroom-stage" tabindex="-1" aria-labelledby="classroom-module-title">
-        <header class="classroom-stage-heading"><div><p class="eyebrow">CLASE ${String(module.week).padStart(2, "0")} · FASE ${String(scene.phaseIndex + 1).padStart(2, "0")} DE ${CLASSROOM_PHASES.length} · MOMENTO ${String(firstMomentNumber).padStart(2, "0")} DE 06</p><h2 id="classroom-module-title">${escapeHtml(script?.problemTitle ?? module.title)}</h2>${script ? `<p class="classroom-problem-subtitle">${escapeHtml(script.problemSubtitle)}</p>` : ""}</div><span class="classroom-outcome">${state.completedModules.has(module.id) ? "COMPLETADA ✓" : "EN CURSO"}</span></header>
+        <header class="classroom-stage-heading"><div><p class="eyebrow">CLASE ${String(module.week).padStart(2, "0")} · FASE ${String(scene.phaseIndex + 1).padStart(2, "0")} DE ${CLASSROOM_PHASES.length} · MOMENTO ${String(firstMomentNumber).padStart(2, "0")} DE 06</p><h2 id="classroom-module-title">${escapeHtml(displayTitle)}</h2>${problem ? `<p class="classroom-problem-subtitle">${escapeHtml(problem.problemSubtitle)}</p>` : ""}</div><span class="classroom-outcome">${state.completedModules.has(module.id) ? "COMPLETADA ✓" : "EN CURSO"}</span></header>
         <nav class="classroom-phase-nav" aria-label="Fases de la clase">${phaseButtons}</nav><ol class="classroom-moments" aria-label="Momentos de la clase">${momentItems}</ol><p class="classroom-phase-explainer" role="status">Fase ${scene.phaseIndex + 1} de ${CLASSROOM_PHASES.length}: <strong>${escapeHtml(scene.phase.label)}</strong>. Las fases se habilitan conforme avanzas; elegir una fase revisada no marca la clase como completada.</p>
         <section class="classroom-scene" data-scene="${escapeHtml(scene.id)}" aria-live="polite"><figure class="classroom-character ${state.tutor.avatarState === "explaining" && state.tutor.voiceEnabled ? "is-speaking" : ""} ${liveActive ? "is-live" : ""}" data-classroom-character role="img" aria-label="${escapeHtml(liveActive ? "Nora está impartiendo la clase en vivo." : avatarLabel)}"><div class="classroom-character-glow" aria-hidden="true"></div>${noraMascotHTML({ state: state.tutor.avatarState, hidden: liveActive })}<video id="nora-live-video" class="classroom-live-video" data-anam-video autoplay playsinline ${liveActive ? "" : "hidden"} aria-label="Video en vivo de Nora"></video><figcaption><span class="classroom-character-status" data-classroom-avatar-status>${escapeHtml(liveActive ? "Nora está en vivo." : avatarLabel)}</span><b>Nora · tutora de ContaIA</b></figcaption></figure><div class="classroom-scene-copy"><p class="classroom-scene-kicker">${escapeHtml(momentKicker)}</p><h3>${escapeHtml(scene.title)}</h3><p class="classroom-scene-lead">${escapeHtml(scene.lead)}</p>${renderSceneContent(scene, module)}</div>${noraDemoCaptionHTML({ variant: "compact", context: "app", reducedMotion: prefersReducedMotion() })}</section>
         <div class="classroom-phase-controls" role="group" aria-label="Siguiente acción de la clase">${phasePrevious}${phaseNext}${nextClass}</div>

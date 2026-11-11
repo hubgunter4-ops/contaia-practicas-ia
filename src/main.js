@@ -741,6 +741,11 @@ const state = {
   classroomFootprints: {},
   classroomConceptChoice: null,
   classroomErrorChoice: null,
+  // Bloque D (40): portada por actos y reentrada — la última acción
+  // guardada del progreso (solo memoria en la sesión) y si la pantalla
+  // de reentrada ya se descartó en esta vista.
+  progressUpdatedAt: "",
+  classroomReentryDismissed: false,
   onboardingLevel: "",
   onboardingDraft: "",
   demoModuleId: null,
@@ -846,6 +851,9 @@ state.activeModuleId = restoredProgress.activeModuleId || nextIncompleteModule?.
 state.coursePhaseIndex = restoredProgress.coursePhaseIndex;
 state.highestUnlockedPhase = restoredProgress.highestUnlockedPhase;
 state.practiceStepIndex = restoredProgress.practiceStepIndex;
+// Bloque D (40): la última acción guardada decide si al volver se
+// muestra la pantalla de reentrada.
+state.progressUpdatedAt = restoredProgress.updatedAt || "";
 // Bloque B (38): las huellas de la sesión se restauran con el mismo
 // ámbito que el análisis CFDI (Bloque 37).
 state.classroomFootprints = loadClassroomFootprints(getSessionStorage(), { scope: activeStorageScope }) || {};
@@ -866,6 +874,7 @@ function persistProgress() {
     updatedAt: new Date().toISOString(),
   };
   const saved = saveProgress(snapshot, scopedStorage);
+  state.progressUpdatedAt = snapshot.updatedAt;
   state.storageWarning = saved ? "" : "No se pudo guardar el progreso local; podrás continuar en memoria durante esta sesión.";
   if (saved && accountProgressReady) {
     const client = window.__contaiaAuth?.client;
@@ -885,6 +894,7 @@ function applyProgress(progress) {
   const restored = normalizeProgress(progress);
   state.completedModules = new Set(restored.completedModules);
   state.completed = new Set(restored.completedExercises);
+  state.progressUpdatedAt = restored.updatedAt || state.progressUpdatedAt || "";
   const nextIncompleteModule = courseModules.find(({ id }) => !state.completedModules.has(id));
   state.activeModuleId = restored.activeModuleId || nextIncompleteModule?.id || courseModules.at(-1)?.id || state.activeModuleId;
   state.coursePhaseIndex = restored.coursePhaseIndex;
@@ -934,6 +944,9 @@ function clearLearningProgress() {
   state.classroomFootprints = {};
   state.classroomConceptChoice = null;
   state.classroomErrorChoice = null;
+  // Bloque D (40): sin avance no hay reentrada que mostrar.
+  state.progressUpdatedAt = "";
+  state.classroomReentryDismissed = false;
   state.attempted.clear();
   state.hints.clear();
   state.revealed.clear();
@@ -2989,6 +3002,20 @@ function handleLearningClick(event) {
       scope: activeStorageScope,
     });
     if (saved.ok) state.classroomFootprints = loadClassroomFootprints(getSessionStorage(), { scope: activeStorageScope }) || {};
+    refreshLearningIsland();
+    return;
+  }
+  if (action.dataset.action === "classroom-reentry-continue") {
+    // Bloque D (40): la reentrada no bloquea — seguir donde iba es
+    // descartarla en esta vista e ir a la clase.
+    state.classroomReentryDismissed = true;
+    refreshLearningIsland();
+    document.querySelector("#classroom-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  if (action.dataset.action === "classroom-reentry-dismiss") {
+    // Bloque D (40): descartar la reentrada y ver la portada del acto.
+    state.classroomReentryDismissed = true;
     refreshLearningIsland();
     return;
   }

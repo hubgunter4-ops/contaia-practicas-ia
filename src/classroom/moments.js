@@ -103,3 +103,28 @@ const PILOT_SCRIPTS = Object.freeze({
 export function restructuredScriptFor(moduleId) {
   return PILOT_SCRIPTS[moduleId] ?? null;
 }
+
+// Títulos-problema aprobados del Acto I (GUIONES_ACTO_I.md, Bloque A).
+// Solo título y subtítulo: las clases 02 y 03 siguen con la plantilla
+// (sus guiones completos —Síntoma, Falta, error, cierre— se cablean
+// aparte, como el de la piloto 01). La 01 no está aquí: su título vive
+// en su guion completo de arriba.
+const PROBLEM_TITLES = Object.freeze({
+  "modulo-02": Object.freeze({
+    problemTitle: "\"Haz un prompt mejor\" no es una instrucción",
+    problemSubtitle: "Diseño de instrucciones contables: contexto, datos, tarea, formato, restricciones y verificación.",
+  }),
+  "modulo-03": Object.freeze({
+    problemTitle: "La herramienta te pide la nómina. ¿Se la das?",
+    problemSubtitle: "Herramientas, privacidad y uso seguro: qué datos nunca se comparten.",
+  }),
+});
+
+/**
+ * Título-problema aprobado de un módulo, o null cuando aún usa su
+ * título técnico (clases 04–10) o cuando el título vive en su guion
+ * completo (clase 01).
+ */
+export function problemTitleFor(moduleId) {
+  return PROBLEM_TITLES[moduleId] ?? null;
+}

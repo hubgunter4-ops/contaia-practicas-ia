@@ -256,10 +256,14 @@ test("la huella se retoma al abrir la siguiente clase y se ve en el progreso", (
   assert.match(first, /TU ÚLTIMA HUELLA · CLASE 01/);
 });
 
-test("las clases 02 y 03 usan la plantilla sin título-problema ni guion nuevo", () => {
+test("las clases 02 y 03 usan la plantilla de 6 momentos (Bloque D: la 02 muestra su título-problema aprobado)", () => {
   const html = render({ moduleId: "modulo-02", phaseIndex: 0, highest: 0 });
   assert.match(html, /Diseño de instrucciones contables/);
-  assert.doesNotMatch(html, /Le pediste ayuda a la IA/);
+  // Bloque D (40): la 02 ya muestra su título-problema aprobado en el
+  // encabezado del escenario; el título de la 01 solo aparece en la
+  // portada del acto, como elemento de su lista de clases.
+  assert.match(html, /<h2 id="classroom-module-title">&quot;Haz un prompt mejor&quot; no es una instrucción<\/h2>/);
+  assert.match(html, /classroom-act-cover/);
   assert.match(html, /classroom-moments/);
   assert.match(html, /MOMENTO 01 DE 06/);
   const close = render({ moduleId: "modulo-03", phaseIndex: 4, highest: 4 });
