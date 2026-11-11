@@ -3191,4 +3191,20 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
   .hero-title-neon::before, .hero-title-neon::after { animation: none !important; }
   .hero-title-neon::before { opacity: .55; }
   .hero-title-neon .hero-title-word { animation: none !important; background: none; color: inherit; }
+  .nora-bubble { transition: none; }
+  .nora-bubble:hover { transform: none; }
+}
+
+/* Bloque 25: burbuja flotante global de Nora. Imagen fija (sin bucles ni
+   animación, como la mascota en reposo del Bloque 19); solo un leve
+   levantamiento al pasar el cursor. En móvil queda por encima de la
+   navegación inferior; nunca tapa el diálogo de autenticación (la burbuja
+   lo abre) ni el panel lateral de Nora, que ya ocupa esa esquina en
+   Aprende y por eso no convive con la burbuja ahí. */
+.nora-bubble { position: fixed; z-index: 60; right: 20px; bottom: 20px; width: 60px; height: 60px; padding: 0; overflow: hidden; border: 2px solid var(--fiscal-jade, #16866f); border-radius: 50%; background: #fffaf2; box-shadow: 0 10px 26px rgba(18, 59, 67, .28); cursor: pointer; transition: transform .18s ease, box-shadow .18s ease; }
+.nora-bubble img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 17%; }
+.nora-bubble:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(18, 59, 67, .32); }
+.nora-bubble:focus-visible { outline: 3px solid var(--fiscal-jade, #16866f); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .nora-bubble { right: 14px; bottom: calc(var(--mobile-nav-height, 68px) + 14px + env(safe-area-inset-bottom)); width: 56px; height: 56px; }
 }

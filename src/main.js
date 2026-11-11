@@ -12,6 +12,8 @@ import { openStudyDatabase, searchStudyItems } from "./study-db.js";
 // initializeStudyDatabase(), solo al abrir la Base de estudio,
 // para no penalizar la primera carga de la landing.
 import { cfdiState, resetCfdiWorkspace } from "./cfdi/workspace.js";
+import { buildNoraCfdiContext } from "./cfdi/analysis.js";
+import { NORA_BUBBLE_CFDI_PROMPT, renderNoraBubble, resolveNoraBubbleAction } from "./nora/nora-bubble.js";
 import { requestCfdiPlanner } from "./cfdi/ai/planner-api.js";
 import { resetReconciliationWorkspace } from "./reconciliation/workspace.js";
 import { journalState, resetJournalWorkspace } from "./journal/workspace.js";
@@ -122,6 +124,7 @@ async function syncReconciliationIsland() {
 }
 
 function handleCfdiAskNora(context, prompt) {
+  state.openAssistant.returnSection = state.section;
   state.openAssistant.cfdiContext = context;
   state.openAssistant.draft = prompt;
   state.openAssistant.messages.push({ role: "assistant", text: "Preparé un resumen CFDI para esta consulta. No se ha enviado; revisa la pregunta y pulsa Enviar cuando decidas compartirlo con Nora." });
@@ -553,7 +556,7 @@ const state = {
   openAssistant: {
     messages: [{ role: "assistant", text: "Hola, soy Nora. Podemos repasar conceptos, explorar un procedimiento o razonar sobre una situación de tu entorno. Cuéntame qué necesitas; mi base es México y, si la duda es fiscal o normativa, dime el ejercicio o periodo." }],
     pending: false, abortController: null, documentText: "", documentName: "", documentFile: null, documentTruncated: false,
-    documentPageCount: null, documentError: "", documentLoading: false, cfdiContext: null, draft: "",
+    documentPageCount: null, documentError: "", documentLoading: false, cfdiContext: null, draft: "", returnSection: "",
   },
   anam: { status: "idle", error: "", activity: "", client: null, abortController: null, lastUserMessageId: "", pendingTranscript: "" },
   activeModuleId: "modulo-01",
@@ -1226,7 +1229,7 @@ function renderOpenAssistant() {
     <header class="open-assistant-heading"><div><p class="eyebrow">CONVERSACIÓN ABIERTA · MÉXICO</p><h1>Resuelve tu duda<br/><em>con Nora.</em></h1><p>Repasa un concepto, explora un procedimiento o encuentra pasos concretos para una situación de tu entorno contable.</p></div><aside class="open-jurisdiction-card"><span>JURISDICCIÓN BASE</span><strong><i aria-hidden="true">MX</i> México</strong><small>Si tu consulta corresponde a otro país, indícalo.</small></aside></header>
     <section class="open-assistant-layout" aria-label="Chat abierto y avatar de Nora">
       <section class="open-chat-panel" aria-labelledby="open-chat-title">
-        <header class="open-chat-header"><div><p class="eyebrow">CONTABILIDAD · ASESORÍA ABIERTA</p><h2 id="open-chat-title">Conversación con Nora</h2><span class="open-chat-status" data-open-status role="status" aria-live="polite">${escapeHtml(connectionStatus)}</span></div><div class="open-chat-controls">${providerPicker}<button class="tutor-control tutor-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${voiceLabel}</button></div></header>
+        <header class="open-chat-header"><div><p class="eyebrow">CONTABILIDAD · ASESORÍA ABIERTA</p><h2 id="open-chat-title">Conversación con Nora</h2><span class="open-chat-status" data-open-status role="status" aria-live="polite">${escapeHtml(connectionStatus)}</span></div><div class="open-chat-controls">${providerPicker}${state.openAssistant.returnSection ? `<button class="tutor-control" type="button" data-action="open-assistant-close" aria-label="Cerrar chat con Nora">Cerrar ✕</button>` : ""}<button class="tutor-control tutor-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${voiceLabel}</button></div></header>
         <div class="open-chat-log" data-open-log data-testid="open-assistant-log" role="log" aria-live="polite" aria-relevant="additions text">${renderOpenAssistantMessages()}</div>
         ${cfdiContextNotice}
         <div class="open-starters" aria-label="Ideas para iniciar"><button type="button" data-open-prompt="Explícame cómo revisar una conciliación bancaria y qué diferencias conviene investigar primero.">Revisar una conciliación</button><button type="button" data-open-prompt="Ayúdame a plantear un procedimiento contable para este proceso; primero pregúntame qué información necesitas.">Diseñar un procedimiento</button><button type="button" data-open-prompt="Tengo un descuadre entre estos totales. Ayúdame a calcular la diferencia y proponer verificaciones: ">Analizar un descuadre</button><button type="button" data-section="cfdi">Abrir Analizador CFDI</button></div>
@@ -2500,12 +2503,12 @@ function renderView() {
   else if (state.anam.client || state.anam.status === "connecting") void stopAnamSession({ silent: true });
   const publicInfoRoute = location.pathname.replace(/^\/+|\/+$/g, "");
   if (Object.prototype.hasOwnProperty.call(PUBLIC_INFO_PAGES, publicInfoRoute)) {
-    app.innerHTML = renderPublicInfoPage(publicInfoRoute);
+    app.innerHTML = renderPublicInfoPage(publicInfoRoute) + renderNoraBubble();
     enhancePublicNavigation();
     return;
   }
   if (publicInfoRoute === "confirmar-correo") {
-    app.innerHTML = renderEmailConfirmationGate();
+    app.innerHTML = renderEmailConfirmationGate() + renderNoraBubble();
     return;
   }
   if (!currentUser()) {
@@ -2517,7 +2520,7 @@ function renderView() {
     }
     const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor)\/?$/);
     const featureId = featureRoute?.[1] === "anam" ? "asistente" : featureRoute?.[1];
-    app.innerHTML = location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding();
+    app.innerHTML = (location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding()) + renderNoraBubble();
     enhancePublicNavigation();
     return;
   }
@@ -2547,7 +2550,7 @@ function renderView() {
   const showSidebar = ["lab", "study"].includes(state.section);
   const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "tools"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
   const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers"].includes(state.section) ? "app-shell--fiscal" : "";
-  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>`;
+  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis) })}`;
   if (persistentVideo) {
     const placeholder = app.querySelector("[data-anam-video]");
     if (placeholder) placeholder.replaceWith(persistentVideo);
@@ -2945,6 +2948,7 @@ app.addEventListener("click", (event) => {
   const section = event.target.closest("[data-section]");
   if (section) {
     state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "tools"].includes(section.dataset.section) ? section.dataset.section : "course";
+    if (state.section === "advisor") state.openAssistant.returnSection = "";
     resetTutor(state.section === "lab" ? "home" : null);
     if (state.section === "lab") state.current = "home";
     if (state.section !== "tools") state.toolsNotice = "";
@@ -3046,6 +3050,38 @@ app.addEventListener("click", (event) => {
     action.setAttribute("aria-pressed", String(paused));
     action.setAttribute("aria-label", paused ? "Reanudar la animación neón del título" : "Pausar la animación neón del título");
     action.textContent = paused ? "Reanudar animación ▶" : "Pausar animación ❚❚";
+    return;
+  }
+  if (action.dataset.action === "nora-bubble") {
+    // Bloque 25: la burbuja reutiliza el chat existente. Sin sesión abre
+    // el inicio de sesión; en el analizador con análisis en curso prepara
+    // el mismo resumen depurado cfdi-summary-v1 que dejaba la tarjeta
+    // inline; en el resto de páginas abre el chat normal con Nora.
+    const target = resolveNoraBubbleAction({ loggedIn: Boolean(currentUser()), section: state.section, hasCfdiAnalysis: Boolean(cfdiState.analysis) });
+    if (target === "open-auth") {
+      authState.open = true;
+      authState.message = "";
+      authState.error = false;
+      render();
+      document.querySelector("#auth-identifier")?.focus({ preventScroll: true });
+      return;
+    }
+    if (target === "open-cfdi-context") {
+      handleCfdiAskNora(buildNoraCfdiContext(cfdiState.analysis), NORA_BUBBLE_CFDI_PROMPT);
+      return;
+    }
+    state.openAssistant.returnSection = state.section === "advisor" ? state.openAssistant.returnSection : state.section;
+    state.section = "advisor";
+    render();
+    app.querySelector("[data-open-input]")?.focus({ preventScroll: true });
+    return;
+  }
+  if (action.dataset.action === "open-assistant-close") {
+    const target = state.openAssistant.returnSection && state.openAssistant.returnSection !== "advisor" ? state.openAssistant.returnSection : "course";
+    state.openAssistant.returnSection = "";
+    state.section = target;
+    render();
+    document.querySelector("#contenido")?.focus({ preventScroll: true });
     return;
   }
   if (action.dataset.action === "auth-toggle") {
