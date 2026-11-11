@@ -1944,6 +1944,22 @@ async function runPublicCfdiDemo() {
   }
 }
 
+// Feed público de avisos (Bloque 27): carga data/feed.json y rellena
+// el hueco de la landing. Si el archivo falta o falla, la sección
+// muestra el estado vacío honesto del módulo, nunca un error.
+async function loadPublicFeed() {
+  const host = app.querySelector("[data-feed-host]");
+  if (!host || host.dataset.feedLoaded) return;
+  host.dataset.feedLoaded = "true";
+  try {
+    const { loadFeedItems, renderFeedSection } = await import("./landing/feed.js");
+    host.innerHTML = renderFeedSection(await loadFeedItems());
+    initPublicReveal(app);
+  } catch {
+    host.innerHTML = `<p class="public-feed-empty" role="status">No se pudieron cargar los avisos en este momento. Intenta recargar la página.</p>`;
+  }
+}
+
 function renderPublicLanding() {
   // Bloque 8: landing oscura estilo Resend (petróleo casi negro, serif
   // grande, secciones con reveal). Solo la landing cambia: las páginas
@@ -1998,6 +2014,9 @@ function renderPublicLanding() {
         <button class="public-primary-cta" type="button" data-action="cfdi-demo-run" data-reveal data-reveal-delay="240">Analizar ejemplo ficticio <span aria-hidden="true">→</span></button>
         <div data-cfdi-demo-result aria-live="polite" data-reveal data-reveal-delay="280"><p class="public-demo-empty">Pulsa el botón para ver el resultado real del análisis.</p></div>
         <p class="public-demo-cta" data-reveal data-reveal-delay="320"><a href="/descripcion/cfdi">Abrir el analizador con tus archivos <span aria-hidden="true">→</span></a></p>
+      </section>
+      <section class="public-feed" id="avisos" aria-labelledby="public-feed-title" data-reveal>
+        <div data-feed-host><p class="public-feed-empty" role="status">Cargando avisos…</p></div>
       </section>
       ${renderPublicToolFlow()}
       <section class="public-trust" aria-labelledby="public-trust-title" data-reveal>
@@ -2450,6 +2469,7 @@ function render() {
   initToolImageIcons(app);
   initLandingBackground(app);
   initPublicReveal(app);
+  void loadPublicFeed();
   queueMicrotask(syncAuthCaptchaWidgets);
   void syncLearningIsland();
   void syncJournalIsland();
@@ -3042,6 +3062,18 @@ app.addEventListener("click", (event) => {
   if (!action) return;
   if (action.dataset.action === "cfdi-demo-run") {
     void runPublicCfdiDemo();
+    return;
+  }
+  if (action.dataset.action === "feed-show-all" || action.dataset.action === "feed-show-less") {
+    // Bloque 27: expande o contrae el feed en la misma página. Los
+    // ítems extra ya están en el DOM (hidden); solo se muestran.
+    const list = app.querySelector("[data-feed-list]");
+    const expanded = action.dataset.action === "feed-show-all";
+    for (const item of list?.querySelectorAll(".public-feed-item--extra") ?? []) item.hidden = !expanded;
+    const total = action.dataset.feedTotal || list?.querySelectorAll(".public-feed-item").length || "";
+    action.dataset.action = expanded ? "feed-show-less" : "feed-show-all";
+    action.setAttribute("aria-expanded", String(expanded));
+    action.textContent = expanded ? "Ver menos avisos" : `Ver todos los avisos (${total})`;
     return;
   }
   if (action.dataset.action === "hero-title-neon-toggle") {
