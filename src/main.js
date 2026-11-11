@@ -51,6 +51,7 @@ import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonPr
 import { initNoraDemoCaptions, initNoraMascots, noraDemoCaptionHTML, noraMascotHTML, playMascotVideoOnce, shouldAnimateMascot, syncMascotVideo } from "./mascot/nora-mascot.js";
 import { cfdiReactionForAnalysis, isTransientMascotState, NORA_MASCOT_SETTLE_MS, noraReactionFor } from "./tutor/nora-reactions.js";
 import { initToolImageIcons, initToolVideoIcons, toolAnimatedIconHTML } from "./landing/tool-icons.js";
+import { brandLogoHTML, initBrandLogos } from "./brand/logo.js";
 import { introVideoCardHTML, introVideoReopenButtonHTML, markIntroVideoSeen, resolveIntroVideoVisible } from "./assistant/intro-video.js";
 import { initLandingBackground, landingBackgroundHTML } from "./landing/landing-bg.js";
 import { cfdiDemoVideoHTML } from "./landing/cfdi-demo.js";
@@ -2188,7 +2189,7 @@ function renderPublicLanding() {
   return `<div class="public-landing public-landing--dark">
     ${landingBackgroundHTML()}
     <header class="public-header">
-      <a class="public-brand" href="/" aria-label="ContaIA, inicio"><img src="/brand/contaia-logo.png" alt=""/><span>Conta<span>IA</span></span></a>
+      <a class="public-brand" href="/" aria-label="ContaIA, inicio">${brandLogoHTML()}<span>Conta<span>IA</span></span></a>
       <nav class="public-nav" aria-label="Productos de ContaIA"><a href="#aprende">Aprende</a><a href="#herramientas">Herramientas</a><a href="#nora">Nora</a></nav>
       <button class="public-login" type="button" data-action="auth-toggle">Iniciar sesión</button>
     </header>
@@ -2379,7 +2380,7 @@ function renderPublicFeaturePage(featureId) {
   const destination = encodeURIComponent(featureId);
   return `<div class="public-landing public-feature-page">
     <header class="public-header">
-      <a class="public-brand" href="/" aria-label="ContaIA, inicio"><img src="/brand/contaia-logo.png" alt=""/><span>Conta<span>IA</span></span></a>
+      <a class="public-brand" href="/" aria-label="ContaIA, inicio">${brandLogoHTML()}<span>Conta<span>IA</span></span></a>
       <nav class="public-nav" aria-label="Productos de ContaIA"><a href="/#aprende">Aprende</a><a href="/#herramientas">Herramientas</a><a href="/#nora">Nora</a></nav>
       <button class="public-login" type="button" data-action="auth-toggle">Iniciar sesión</button>
     </header>
@@ -2486,7 +2487,7 @@ function renderPublicInfoPage(pageId) {
   const contactForm = page.contactForm
     ? `<section class="public-contact-section" aria-labelledby="contact-title"><h2 id="contact-title">Formulario de contacto</h2><p>Tu mensaje se guarda únicamente en este navegador. Todavía no hay un correo oficial de soporte: cuando se publique, este formulario enviará tu mensaje a ese canal.</p><form class="public-contact-form" data-contact-form><label for="contact-name">Nombre</label><input id="contact-name" name="name" type="text" autocomplete="name" required maxlength="120" placeholder="Tu nombre" /><label for="contact-email">Correo electrónico</label><input id="contact-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="tu@correo.com" /><label for="contact-topic">Tema</label><select id="contact-topic" name="topic" required>${CONTACT_TOPICS.map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`).join("")}</select><label for="contact-message">Mensaje</label><textarea id="contact-message" name="message" rows="6" required minlength="10" maxlength="2000" placeholder="Cuéntanos qué necesitas…"></textarea><p class="public-contact-warning">No escribas datos reales, personales o fiscales: ni RFC, ni contraseñas, ni XML con datos reales.</p><button class="public-primary-cta" type="submit">Guardar mensaje <span aria-hidden="true">→</span></button><p class="public-contact-status" data-contact-status role="status" hidden></p></form></section>`
     : "";
-  return `<div class="public-landing public-info-page public-info-${escapeHtml(pageId)}"><header class="public-header"><a class="public-brand" href="/" aria-label="ContaIA, inicio"><img src="/brand/contaia-logo.png" alt=""/><span>Conta<span>IA</span></span></a><nav class="public-nav" aria-label="Productos de ContaIA"><a href="/descripcion/curso">Aprende</a><a href="/descripcion/cfdi">Herramientas</a><a href="/descripcion/asistente">Nora</a></nav><button class="public-login" type="button" data-action="auth-toggle">Iniciar sesión</button></header><main id="contenido" class="public-main public-info-main" tabindex="-1"><a class="public-back-link" href="/">← Volver a ContaIA</a><section class="public-info-hero"><div class="public-info-icon" aria-hidden="true">${uiIcon(page.icon)}</div><p class="public-kicker">${escapeHtml(page.eyebrow)}</p><h1>${escapeHtml(page.title)}</h1><p class="public-lede">${escapeHtml(page.summary)}</p>${recovery}<div class="public-info-actions"><a class="public-primary-cta" href="${page.primary[1]}">${escapeHtml(page.primary[0])}<span aria-hidden="true">→</span></a><a class="public-secondary-cta" href="${page.secondary[1]}">${escapeHtml(page.secondary[0])}</a></div></section><section class="public-info-grid" aria-label="Información de ContaIA">${cards}</section>${sections}${cookieChoice}${contactForm}</main><footer class="public-footer"><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/ayuda">Ayuda</a></footer>${renderCookieBanner()}${renderAuthPanel()}</div>`;
+  return `<div class="public-landing public-info-page public-info-${escapeHtml(pageId)}"><header class="public-header"><a class="public-brand" href="/" aria-label="ContaIA, inicio">${brandLogoHTML()}<span>Conta<span>IA</span></span></a><nav class="public-nav" aria-label="Productos de ContaIA"><a href="/descripcion/curso">Aprende</a><a href="/descripcion/cfdi">Herramientas</a><a href="/descripcion/asistente">Nora</a></nav><button class="public-login" type="button" data-action="auth-toggle">Iniciar sesión</button></header><main id="contenido" class="public-main public-info-main" tabindex="-1"><a class="public-back-link" href="/">← Volver a ContaIA</a><section class="public-info-hero"><div class="public-info-icon" aria-hidden="true">${uiIcon(page.icon)}</div><p class="public-kicker">${escapeHtml(page.eyebrow)}</p><h1>${escapeHtml(page.title)}</h1><p class="public-lede">${escapeHtml(page.summary)}</p>${recovery}<div class="public-info-actions"><a class="public-primary-cta" href="${page.primary[1]}">${escapeHtml(page.primary[0])}<span aria-hidden="true">→</span></a><a class="public-secondary-cta" href="${page.secondary[1]}">${escapeHtml(page.secondary[0])}</a></div></section><section class="public-info-grid" aria-label="Información de ContaIA">${cards}</section>${sections}${cookieChoice}${contactForm}</main><footer class="public-footer"><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/ayuda">Ayuda</a></footer>${renderCookieBanner()}${renderAuthPanel()}</div>`;
 }
 
 function renderModuleSessionFlow(module) {
@@ -2684,6 +2685,7 @@ function render() {
   initNoraDemoCaptions(app);
   initToolVideoIcons(app);
   initToolImageIcons(app);
+  initBrandLogos(app);
   initLandingBackground(app);
   initPublicReveal(app);
   void loadPublicFeed();

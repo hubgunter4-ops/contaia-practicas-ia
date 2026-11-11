@@ -74,6 +74,7 @@
 /* Identidad ContaIA · opción E */
 .auth-brand-mark { overflow: hidden; padding: .22rem; border: 1px solid rgba(255,255,255,.42); border-radius: .9rem; background: rgba(4,25,34,.34); box-shadow: 0 0 0 7px rgba(31,190,184,.10), 0 8px 28px rgba(0,0,0,.2); transform: rotate(-3deg); animation: contaia-logo-enter 700ms cubic-bezier(.2,.8,.2,1) both; }
 .auth-brand-mark img { display: block; width: 100%; height: 100%; object-fit: contain; animation: contaia-logo-breathe 5s ease-in-out 800ms infinite; }
+.auth-brand-mark .brand-logo { display: block; width: 100%; height: 100%; }
 .auth-brand:hover .auth-brand-mark { transform: rotate(0deg) scale(1.05); transition: transform 180ms ease; }
 @keyframes contaia-logo-enter { from { opacity: 0; transform: translateY(-.65rem) rotate(-10deg) scale(.8); } to { opacity: 1; transform: translateY(0) rotate(-3deg) scale(1); } }
 @keyframes contaia-logo-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.045); } }
