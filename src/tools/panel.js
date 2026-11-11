@@ -1,5 +1,5 @@
 import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, nextToolInFlow } from "./catalog.js";
-import { TOOL_IMAGE_ICON_IDS, toolAnimatedIconHTML, toolPanelIconHTML } from "../landing/tool-icons.js";
+import { TOOL_GIF_ICON_IDS, toolAnimatedIconHTML, toolPanelIconHTML } from "../landing/tool-icons.js";
 import { renderNoraContextCard, renderToolHeader } from "./tool-shell.js";
 import { renderPremiumPlanPanel } from "./premium-ux.js";
 
@@ -26,13 +26,12 @@ const TOOL_ICON_PATHS = Object.freeze({
 
 function toolIcon(id) {
   // Bloque 13: el icono de CFDI es el micro vídeo del cubo neón (mismo
-  // marcado que en la landing). Bloque 17: Conciliación, Pólizas y DIOT
-  // usan las imágenes neón del usuario (mismo marcado que en la
-  // landing, con el SVG como fallback). Bloques 30 y 31: el Asistente y
-  // el Libro diario usan su GIF animado en el panel (toolPanelIconHTML)
-  // y su micro vídeo en la landing; el resto sigue siendo SVG de línea.
-  if (id === "cfdi-ai" || id === "ledger") return toolPanelIconHTML(id);
-  if (id === "cfdi" || TOOL_IMAGE_ICON_IDS.includes(id)) return toolAnimatedIconHTML(id);
+  // marcado que en la landing). Bloques 30, 31 y 32: las 8 herramientas
+  // restantes usan su GIF animado en el panel (toolPanelIconHTML) y su
+  // micro vídeo en la landing; el resto sigue siendo SVG de línea
+  // (solo "folder" y los ids sin herramienta, que caen en "monitor").
+  if (TOOL_GIF_ICON_IDS.includes(id)) return toolPanelIconHTML(id);
+  if (id === "cfdi") return toolAnimatedIconHTML(id);
   const iconId = TOOL_ICON_PATHS[id] ? id : "monitor";
   return `<svg class="tools-ui-icon tools-ui-icon--${iconId}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TOOL_ICON_PATHS[iconId]}</svg>`;
 }

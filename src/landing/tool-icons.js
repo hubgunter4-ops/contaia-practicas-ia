@@ -1,29 +1,23 @@
 // ContaIA · Iconos animados de herramientas (Bloque 8, vídeo CFDI en el Bloque 13,
 // imágenes neón del usuario en el Bloque 17, vídeo del Asistente en el Bloque 30,
-// vídeo del Libro diario en el Bloque 31).
+// vídeo del Libro diario en el Bloque 31, vídeos de los 6 restantes en el Bloque 32).
 // Cada herramienta del flujo 1..7 lleva su icono en bucle corto, como
-// "videoframe": SVG inline con animación CSS ligera, sin vídeos ni
-// librerías nuevas — salvo el CFDI, que usa el micro vídeo del cubo de
-// cristal neón que subió el usuario (Bloque 13: public/brand/cfdi-icon.mp4,
-// 480×480, sin audio, con crossfade para que el bucle no tenga un corte
-// brusco; el SVG de escaneo queda como fallback si el vídeo falla), el
-// Asistente, que en la landing usa el micro vídeo del orbe neón que subió
-// el usuario (Bloque 30: public/brand/asistente-icon.mp4, mismo patrón
-// que el cubo; en el panel de Herramientas usa un GIF animado generado
-// desde ese vídeo, public/brand/asistente-icon.gif), el Libro diario,
-// que en la landing usa el micro vídeo del libro neón que subió el
-// usuario (Bloque 31: public/brand/libro-diario-icon.mp4, mismo patrón;
-// en el panel usa un GIF animado generado desde ese vídeo,
-// public/brand/libro-diario-icon.gif), y 3 herramientas
-// que usan las imágenes neón que subió el usuario (Bloque 17:
-// public/brand/*-icon.jpg; el SVG original queda como fallback si la
-// imagen falla).
-// Nómina y Monitor fiscal usan la variante "en preparación": pulso suave
-// y anillo punteado, sin prometer flujo (no hay check, ni balanza
-// equilibrada, ni filas que se llenan).
+// "videoframe": las 9 usan en la landing el micro vídeo que subió el
+// usuario (480×480, sin audio, con crossfade de 0,8 s para que el bucle
+// no tenga un corte brusco; el SVG original queda como fallback si el
+// vídeo falla) y en el panel de Herramientas un GIF animado generado
+// desde ese vídeo (128×128, 10 fps, en bucle); la imagen fija original
+// del usuario (Bloque 17: public/brand/*-icon.jpg) queda como
+// póster/fallback del GIF, y para Papeles, Nómina y Monitor —que no
+// tenían imagen fija— el póster es el cuadro del propio vídeo
+// (public/brand/*-icon.webp).
+// Nómina usa la variante "en preparación" en su SVG de fallback: pulso
+// suave y anillo punteado, sin prometer flujo (no hay check, ni balanza
+// equilibrada, ni filas que se llenan). Su disponibilidad sigue en
+// preparación porque el módulo no existe; solo cambió su icono.
 // Todos son decorativos (aria-hidden) y se quedan estáticos con
-// prefers-reduced-motion (regla en src/styles.css). El vídeo de CFDI y
-// las imágenes neón solo se descargan cuando entran en el viewport
+// prefers-reduced-motion (regla en src/styles.css). Los vídeos y los
+// GIF solo se descargan cuando entran en el viewport
 // (initToolVideoIcons / initToolImageIcons, mismo patrón que la mascota
 // de Nora) y nunca con movimiento reducido.
 // El módulo es puro (sin acceso al DOM) para poder probarlo en Node.
@@ -76,10 +70,61 @@ export const LEDGER_ICON_GIF_URL = "/brand/libro-diario-icon.gif";
 // y fallback del GIF animado del panel.
 export const LEDGER_ICON_STILL_URL = "/brand/libro-diario-icon.jpg";
 
+// Bloque 32: micro vídeos de los 6 iconos restantes, mismo patrón que
+// el cubo, el orbe y el libro (sin audio, 480×480, crossfade de bucle
+// de 0,8 s; GIF animado generado desde el vídeo para el panel).
+export const RECONCILIATION_ICON_VIDEO_URL = "/brand/conciliacion-icon.mp4";
+export const RECONCILIATION_ICON_POSTER_URL = "/brand/conciliacion-icon.webp";
+export const RECONCILIATION_ICON_GIF_URL = "/brand/conciliacion-icon.gif";
+// La imagen fija original del usuario (Bloque 17) queda como póster
+// y fallback del GIF animado del panel.
+export const RECONCILIATION_ICON_STILL_URL = "/brand/conciliacion-icon.jpg";
+export const ACCOUNTING_ICON_VIDEO_URL = "/brand/polizas-icon.mp4";
+export const ACCOUNTING_ICON_POSTER_URL = "/brand/polizas-icon.webp";
+export const ACCOUNTING_ICON_GIF_URL = "/brand/polizas-icon.gif";
+// La imagen fija original del usuario (Bloque 17) queda como póster
+// y fallback del GIF animado del panel.
+export const ACCOUNTING_ICON_STILL_URL = "/brand/polizas-icon.jpg";
+export const DIOT_ICON_VIDEO_URL = "/brand/diot-icon.mp4";
+export const DIOT_ICON_POSTER_URL = "/brand/diot-icon.webp";
+export const DIOT_ICON_GIF_URL = "/brand/diot-icon.gif";
+// La imagen fija original del usuario (Bloque 17) queda como póster
+// y fallback del GIF animado del panel. El póster del vídeo se tomó a
+// 4,6 s (no a 2,6 s como los demás): el vídeo empieza con un zoom sobre
+// el documento % y el texto "DIOT / Declaración Informativa de IVA"
+// solo se ve completo a partir de ~3,9 s. Se tomó del vídeo original,
+// no del optimizado: a 4,6 s el optimizado ya está dentro del crossfade
+// de bucle y el cuadro sale con el inicio fundido encima.
+export const DIOT_ICON_STILL_URL = "/brand/diot-icon.jpg";
+export const WORKPAPERS_ICON_VIDEO_URL = "/brand/papeles-icon.mp4";
+export const WORKPAPERS_ICON_POSTER_URL = "/brand/papeles-icon.webp";
+export const WORKPAPERS_ICON_GIF_URL = "/brand/papeles-icon.gif";
+// Papeles no tenía imagen fija (Bloque 17): su icono era el SVG de
+// líneas. El póster/fallback del GIF es el cuadro del propio vídeo.
+export const WORKPAPERS_ICON_STILL_URL = "/brand/papeles-icon.webp";
+export const PAYROLL_ICON_VIDEO_URL = "/brand/nomina-icon.mp4";
+export const PAYROLL_ICON_POSTER_URL = "/brand/nomina-icon.webp";
+export const PAYROLL_ICON_GIF_URL = "/brand/nomina-icon.gif";
+// Nómina no tenía imagen fija (Bloque 17): su icono era el SVG de
+// líneas. El póster/fallback del GIF es el cuadro del propio vídeo.
+export const PAYROLL_ICON_STILL_URL = "/brand/nomina-icon.webp";
+export const MONITOR_ICON_VIDEO_URL = "/brand/monitor-icon.mp4";
+export const MONITOR_ICON_POSTER_URL = "/brand/monitor-icon.webp";
+export const MONITOR_ICON_GIF_URL = "/brand/monitor-icon.gif";
+// Monitor no tenía imagen fija (Bloque 17): su icono era el SVG de
+// líneas. El póster/fallback del GIF es el cuadro del propio vídeo.
+export const MONITOR_ICON_STILL_URL = "/brand/monitor-icon.webp";
+
 export const TOOL_VIDEO_ICONS = Object.freeze({
   cfdi: { video: CFDI_ICON_VIDEO_URL, poster: CFDI_ICON_POSTER_URL },
   "cfdi-ai": { video: ASSISTANT_ICON_VIDEO_URL, poster: ASSISTANT_ICON_POSTER_URL },
   ledger: { video: LEDGER_ICON_VIDEO_URL, poster: LEDGER_ICON_POSTER_URL },
+  reconciliation: { video: RECONCILIATION_ICON_VIDEO_URL, poster: RECONCILIATION_ICON_POSTER_URL },
+  accounting: { video: ACCOUNTING_ICON_VIDEO_URL, poster: ACCOUNTING_ICON_POSTER_URL },
+  diot: { video: DIOT_ICON_VIDEO_URL, poster: DIOT_ICON_POSTER_URL },
+  workpapers: { video: WORKPAPERS_ICON_VIDEO_URL, poster: WORKPAPERS_ICON_POSTER_URL },
+  payroll: { video: PAYROLL_ICON_VIDEO_URL, poster: PAYROLL_ICON_POSTER_URL },
+  monitor: { video: MONITOR_ICON_VIDEO_URL, poster: MONITOR_ICON_POSTER_URL },
 });
 
 export const TOOL_VIDEO_ICON_IDS = Object.freeze(Object.keys(TOOL_VIDEO_ICONS));
@@ -87,18 +132,14 @@ export const TOOL_VIDEO_ICON_IDS = Object.freeze(Object.keys(TOOL_VIDEO_ICONS));
 // Iconos neón del usuario (Bloque 17): imágenes fijas en public/brand/.
 // OJO: los archivos llegaron con extensión .gif, pero los 5 son JPEG
 // de un solo cuadro (verificado con `file` y PIL: JFIF, 1 frame, sin
-// animación). Por eso se guardan como .jpg y el icono es una imagen
-// fija, no un GIF animado; si el usuario sube después GIFs animados
-// reales, basta con sustituir estos archivos por los animados y el
-// marcado (img con data-src) ya los reproduciría en bucle.
-// Bloque 30: el Asistente salió de esta lista — en la landing usa su
-// micro vídeo y en el panel su GIF animado (ver TOOL_GIF_ICONS).
-// Bloque 31: el Libro diario también salió — mismo patrón que el Asistente.
-export const TOOL_IMAGE_ICONS = Object.freeze({
-  reconciliation: "/brand/conciliacion-icon.jpg",
-  accounting: "/brand/polizas-icon.jpg",
-  diot: "/brand/diot-icon.jpg",
-});
+// animación). En el Bloque 32 las 3 que quedaban (Conciliación, Pólizas
+// y DIOT) pasaron a micro vídeo en la landing y GIF animado en el panel,
+// como el Asistente (Bloque 30) y el Libro diario (Bloque 31); sus
+// imágenes fijas quedan como póster/fallback del GIF (ver
+// TOOL_GIF_STILL_ICONS). La lista queda vacía, pero se conservan el
+// export y toolImageIconHTML por si una herramienta futura vuelve a
+// usar una imagen fija.
+export const TOOL_IMAGE_ICONS = Object.freeze({});
 
 export const TOOL_IMAGE_ICON_IDS = Object.freeze(Object.keys(TOOL_IMAGE_ICONS));
 
@@ -115,16 +156,34 @@ export const TOOL_IMAGE_ICON_IDS = Object.freeze(Object.keys(TOOL_IMAGE_ICONS));
 // 57 cuadros, en bucle). Sustituido en 2026-11-11 por la nueva versión
 // del vídeo (libro con tabla FECHA / DEBE / HABER); la primera versión
 // tenía 54 cuadros.
+// GIF animados de los 6 restantes para el panel (Bloque 32): mismo
+// patrón, generados desde sus vídeos (128×128, 10 fps, en bucle).
+// Conciliación, Pólizas y DIOT usan su imagen fija original como
+// póster/fallback; Papeles, Nómina y Monitor no tenían imagen fija,
+// así que su póster/fallback es el cuadro del propio vídeo (webp).
 export const TOOL_GIF_ICONS = Object.freeze({
   "cfdi-ai": ASSISTANT_ICON_GIF_URL,
   ledger: LEDGER_ICON_GIF_URL,
+  reconciliation: RECONCILIATION_ICON_GIF_URL,
+  accounting: ACCOUNTING_ICON_GIF_URL,
+  diot: DIOT_ICON_GIF_URL,
+  workpapers: WORKPAPERS_ICON_GIF_URL,
+  payroll: PAYROLL_ICON_GIF_URL,
+  monitor: MONITOR_ICON_GIF_URL,
 });
 
-// Imagen fija original de cada GIF (Bloque 17): póster/fallback del
-// GIF animado en el panel.
+// Imagen fija de cada GIF: póster/fallback del GIF animado en el panel.
+// Conciliación, Pólizas y DIOT conservan su imagen fija del Bloque 17;
+// Papeles, Nómina y Monitor usan el póster webp de su vídeo.
 export const TOOL_GIF_STILL_ICONS = Object.freeze({
   "cfdi-ai": ASSISTANT_ICON_STILL_URL,
   ledger: LEDGER_ICON_STILL_URL,
+  reconciliation: RECONCILIATION_ICON_STILL_URL,
+  accounting: ACCOUNTING_ICON_STILL_URL,
+  diot: DIOT_ICON_STILL_URL,
+  workpapers: WORKPAPERS_ICON_STILL_URL,
+  payroll: PAYROLL_ICON_STILL_URL,
+  monitor: MONITOR_ICON_STILL_URL,
 });
 
 export const TOOL_GIF_ICON_IDS = Object.freeze(Object.keys(TOOL_GIF_ICONS));
@@ -150,7 +209,13 @@ function toolGifIconHTML(toolId) {
 
 function toolVideoIconHTML(toolId) {
   const { video, poster } = TOOL_VIDEO_ICONS[toolId];
-  return `<span class="tool-anim-video" data-tool-video-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><video class="tool-anim-video-el" data-tool-video data-src="${video}" poster="${poster}" autoplay muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video><img class="tool-anim-video-poster" src="${poster}" alt="" loading="lazy" decoding="async" data-tool-video-poster/>${ICON_WRAPPER(toolId, ICONS[toolId], "tool-anim-video-fallback")}</span>`;
+  // Nómina (Bloque 32) sigue en preparación: su SVG de fallback lleva
+  // la variante en preparación (pulso suave), igual que cuando el icono
+  // era solo SVG (Bloque 8).
+  const preparation = TOOL_ANIMATED_ICON_PREPARATION_IDS.includes(toolId)
+    ? " tool-anim-icon--preparation"
+    : "";
+  return `<span class="tool-anim-video" data-tool-video-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><video class="tool-anim-video-el" data-tool-video data-src="${video}" poster="${poster}" autoplay muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video><img class="tool-anim-video-poster" src="${poster}" alt="" loading="lazy" decoding="async" data-tool-video-poster/>${ICON_WRAPPER(toolId, ICONS[toolId], `tool-anim-video-fallback${preparation}`)}</span>`;
 }
 
 export function toolAnimatedIconHTML(toolId) {
@@ -165,10 +230,11 @@ export function toolAnimatedIconHTML(toolId) {
 }
 
 // Icono para el panel de Herramientas (dentro de la app): igual que la
-// landing, salvo el Asistente y el Libro diario, que aquí usan su GIF
-// animado en vez del micro vídeo (Bloques 30 y 31). La ficha pública
-// /descripcion/libro-diario no usa este renderizador (no muestra icono),
-// así que no hereda el GIF (verificado en el Bloque 31).
+// landing, salvo que aquí las 8 herramientas con GIF usan su GIF animado
+// en vez del micro vídeo (Bloques 30, 31 y 32); solo el CFDI usa el
+// vídeo también en el panel. La ficha pública /descripcion/* no usa
+// este renderizador (no muestra icono), así que no hereda los GIF
+// (verificado en los Bloques 30 y 31).
 export function toolPanelIconHTML(toolId) {
   if (TOOL_GIF_ICONS[toolId]) return toolGifIconHTML(toolId);
   return toolAnimatedIconHTML(toolId);

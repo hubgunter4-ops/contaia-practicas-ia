@@ -64,7 +64,7 @@ test("la landing usa el micro vídeo del libro para el Libro diario, con el mism
   // El CFDI y el Asistente siguen con su vídeo y los demás iconos no cambian.
   assert.match(toolAnimatedIconHTML("cfdi"), /cfdi-icon\.mp4/);
   assert.match(toolAnimatedIconHTML("cfdi-ai"), /asistente-icon\.mp4/);
-  assert.deepEqual([...TOOL_VIDEO_ICON_IDS].sort(), ["cfdi", "cfdi-ai", "ledger"]);
+  assert.deepEqual([...TOOL_VIDEO_ICON_IDS].sort(), ["accounting", "cfdi", "cfdi-ai", "diot", "ledger", "monitor", "payroll", "reconciliation", "workpapers"]);
   assert.equal(TOOL_VIDEO_ICONS.ledger.video, LEDGER_ICON_VIDEO_URL);
   assert.equal(TOOL_VIDEO_ICONS.ledger.poster, LEDGER_ICON_POSTER_URL);
 });
@@ -101,7 +101,7 @@ test("el GIF animado del panel existe, tiene más de un cuadro y está en bucle"
   assert.ok(frames > 1, `el GIF debe tener más de un cuadro, tiene ${frames}`);
   assert.ok(statSync(gifPath).size < 1_000_000, `el GIF pesa ${statSync(gifPath).size} B, debe ser < 1 MB`);
   assert.equal(TOOL_GIF_ICONS.ledger, LEDGER_ICON_GIF_URL);
-  assert.deepEqual([...TOOL_GIF_ICON_IDS].sort(), ["cfdi-ai", "ledger"]);
+  assert.deepEqual([...TOOL_GIF_ICON_IDS].sort(), ["accounting", "cfdi-ai", "diot", "ledger", "monitor", "payroll", "reconciliation", "workpapers"]);
 });
 
 test("el panel de Herramientas usa el GIF animado para el Libro diario, con la imagen fija como póster", () => {
@@ -120,8 +120,8 @@ test("el panel de Herramientas usa el GIF animado para el Libro diario, con la i
   // El resto de herramientas del panel no cambia.
   assert.match(toolPanelIconHTML("cfdi"), /data-tool-video-icon/);
   assert.match(toolPanelIconHTML("cfdi-ai"), /data-tool-gif-icon/);
-  assert.match(toolPanelIconHTML("diot"), /data-tool-image-icon/);
-  assert.match(toolPanelIconHTML("workpapers"), /^<svg/);
+  assert.match(toolPanelIconHTML("diot"), /data-tool-gif-icon/);
+  assert.match(toolPanelIconHTML("workpapers"), /data-tool-gif-icon/);
 
   const panel = renderToolsPanel();
   const card = panel.split('data-tool-card="ledger"')[1].split("data-tool-card=")[0];
