@@ -537,6 +537,17 @@
 .cfdi-ai-empty,
 .cfdi-ai-next-step { margin: 0; color: #dce9dc; font-size: 13px; line-height: 1.5; }
 .cfdi-ai-next-step { padding: 10px; border-left: 3px solid #b2d96d; background: #19271d; }
+.cfdi-ai-choices { display: grid; gap: 8px; padding: 10px; border: 1px solid #52665a; border-radius: 5px; background: #14251e; }
+.cfdi-ai-choices p { margin: 0; color: #dce9dc; font-size: 12px; line-height: 1.5; }
+.cfdi-ai-choices > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.cfdi-ai-rfc-form { display: grid; gap: 7px; padding: 11px; border: 1px solid #2f4b3d; border-radius: 7px; background: #14251e; }
+.cfdi-ai-rfc-form label { color: #dce9dc; font-size: 12px; font-weight: 650; }
+.cfdi-ai-rfc-form > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.cfdi-ai-rfc-form input { flex: 1 1 200px; min-width: 0; padding: 9px 10px; border: 1px solid #52665a; border-radius: 5px; background: #0d1724; color: #e8f0e4; font: 13px/1.5 "DM Mono", Consolas, monospace; text-transform: uppercase; }
+.cfdi-ai-rfc-form input::placeholder { color: #9aa99c; text-transform: none; }
+.cfdi-ai-rfc-form small { color: #aab8aa; font-size: 11px; line-height: 1.5; }
+.cfdi-ai-explanation { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cfdi-ai-explanation li { padding: 8px; border: 1px solid #304b40; border-radius: 5px; background: #14251e; color: #e8f0e4; font-size: 12px; line-height: 1.5; }
 
 .app-shell--fiscal .cfdi-page .cfdi-ai-query { border-color: #b7d9ce; background: linear-gradient(110deg, #edf6ef, #f5f8f2); }
 .app-shell--fiscal .cfdi-page .cfdi-ai-query .cfdi-section-title h2,
@@ -556,6 +567,13 @@
 .app-shell--fiscal .cfdi-page .cfdi-ai-quick-actions .button { border-color: var(--fiscal-line); background: #fff; color: var(--fiscal-petroleum); }
 .app-shell--fiscal .cfdi-page .cfdi-ai-quick-actions .button:hover:not(:disabled) { border-color: var(--fiscal-jade); background: #eaf5f0; }
 .app-shell--fiscal .cfdi-page .cfdi-ai-stat-grid > div { border-color: var(--fiscal-line); background: #f8f9f5; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-choices,
+.app-shell--fiscal .cfdi-page .cfdi-ai-rfc-form { border-color: #cddbd3; background: #fff; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-choices p,
+.app-shell--fiscal .cfdi-page .cfdi-ai-rfc-form label { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-rfc-form input { border-color: var(--fiscal-line); background: #fff; color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-rfc-form small { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-explanation li { border-color: var(--fiscal-line); background: #f8f9f5; color: var(--fiscal-petroleum); }
 .app-shell--fiscal .cfdi-page .cfdi-ai-stat-grid dt,
 .app-shell--fiscal .cfdi-page .cfdi-ai-evidence { color: var(--fiscal-text-secondary); }
 .app-shell--fiscal .cfdi-page .cfdi-ai-stat-grid dd,

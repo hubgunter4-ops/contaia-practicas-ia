@@ -120,7 +120,7 @@ test("Bloque 5: la ficha técnica no promete lo que los módulos no hacen", () =
   assert.match(html, /No conecta al banco ni guarda conciliaciones fuera de la sesión/);
   assert.match(html, /No contabiliza, no exporta pólizas ni guarda/);
   assert.match(html, /No contabiliza, no exporta asientos ni guarda fuera de la sesión/);
-  assert.match(html, /No genera el formato oficial ni presenta declaraciones/);
+  assert.match(html, /No genera el formato oficial, no presenta declaraciones ni guarda fuera de la sesión/);
   assert.match(html, /No usa tu contabilidad ni genera archivos/);
   assert.match(html, /No calcula incidencias ni timbra recibos/);
   assert.match(html, /No muestra alertas, vencimientos ni responsables/);

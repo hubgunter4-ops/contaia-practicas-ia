@@ -7,6 +7,7 @@ const PLANNER_INTENTS = Object.freeze([
   Object.freeze({ id: "cfdi.alerts", toolId: "cfdi.alerts", label: "Ver alertas", description: "Agrupa alertas locales y prioridades de revisión." }),
   Object.freeze({ id: "cfdi.payment_review", toolId: "cfdi.payment_links", label: "Revisar pagos", description: "Resume relaciones, saldos y diferencias de pagos." }),
   Object.freeze({ id: "cfdi.next_step", toolId: "cfdi.next_step", label: "Siguiente paso", description: "Propone la siguiente vista local que debe revisar la persona." }),
+  Object.freeze({ id: "cfdi.tax_report", toolId: "cfdi.tax_report", label: "Separar ventas y compras", description: "Separa ventas y compras por IVA según el RFC de la empresa. El RFC nunca viene del planner: se deriva del análisis local o se pide en el chat." }),
 ]);
 const INTENT_BY_TOOL = new Map(PLANNER_INTENTS.map((item) => [item.toolId, item]));
 export const CFDI_PLANNER_SCHEMA = Object.freeze({

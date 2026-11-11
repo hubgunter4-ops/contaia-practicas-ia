@@ -4,7 +4,7 @@ export const CFDI_INTENTS = Object.freeze([
   Object.freeze({ id: "cfdi.tax_report", toolId: "cfdi.tax_report", label: "Separar ventas y compras" }),
   Object.freeze({ id: "cfdi.summary", toolId: "cfdi.summary", label: "Ver resumen" }),
   Object.freeze({ id: "cfdi.next_step", toolId: "cfdi.next_step", label: "Ver siguiente paso" }),
-  Object.freeze({ id: "cfdi.explain_result", toolId: "cfdi.safe_context", label: "Pedir una explicación" }),
+  Object.freeze({ id: "cfdi.explain_result", toolId: "cfdi.explain_result", label: "Pedir una explicación" }),
 ]);
 
 const INTENT_PATTERNS = Object.freeze([

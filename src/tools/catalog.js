@@ -64,7 +64,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
     needs: "CFDI seleccionados con IVA de operaciones con terceros.",
     steps: Object.freeze(["Selecciona los CFDI", "Revisa operaciones con terceros e IVA", "Descarga el archivo de revisión"]),
     verifies: "Operaciones con terceros, IVA y datos faltantes.",
-    notDoes: "No genera el formato oficial ni presenta declaraciones.",
+    notDoes: "No genera el formato oficial, no presenta declaraciones ni guarda fuera de la sesión.",
   }),
   Object.freeze({
     id: "workpapers", icon: "▤", group: "reports", flowStep: 6, descriptionSlug: "papeles-trabajo", section: "workpapers", appHash: "papeles-trabajo", eyebrow: "PASO 6 · REPORTES", title: "Papeles de trabajo IA",

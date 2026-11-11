@@ -1,5 +1,6 @@
 import { routeCfdiIntent } from "./intent-router.js";
 import { buildCfdiPlannerRequest, validateCfdiPlannerOutput } from "./planner.js";
+import { isValidBusinessRfc } from "./cfdi-tools.js";
 import { ToolRegistryError, assertNoModelSensitiveFields } from "./tool-registry.js";
 
 const REQUEST_KEYS = new Set([
@@ -105,6 +106,9 @@ function nextActions(toolId, artifact) {
     actions.push({ id: "open_payments", label: "Revisar pagos", requiresExplicitUserAction: true });
   }
   if (toolId === "cfdi.tax_report") actions.push({ id: "export_local", label: "Exportar reporte local", requiresExplicitUserAction: true });
+  if (toolId === "cfdi.explain_result" && Array.isArray(artifact.alerts) && artifact.alerts.length) {
+    actions.push({ id: "open_alerts", label: "Revisar alertas", requiresExplicitUserAction: true });
+  }
   if (toolId === "cfdi.next_step" && artifact.action) actions.push({ id: artifact.action, label: artifact.label, requiresExplicitUserAction: true });
   actions.push({ id: "ask_nora", label: "Pedir apoyo a Nora", requiresExplicitUserAction: true });
   actions.push({ id: "prepare_handoff", label: "Preparar handoff local", requiresExplicitUserAction: true });
@@ -122,7 +126,59 @@ function makeBase(request, requestId, generatedAt) {
     evidence: defaultEvidence(null, generatedAt),
     nextActions: [],
     error: null,
+    missingInput: null,
     request: { analysisRef: request?.analysisRef || "", mode: request?.mode || "" },
+  };
+}
+
+const FALLBACK_NEXT_ACTIONS = Object.freeze([
+  Object.freeze({ id: "open_alerts", label: "Revisar alertas", requiresExplicitUserAction: true }),
+  Object.freeze({ id: "ask_nora", label: "Pedir apoyo a Nora", requiresExplicitUserAction: true }),
+]);
+
+function taxReportNextActions() {
+  return [
+    { id: "generate_tax_report", label: "Capturar RFC y generar reporte local", requiresExplicitUserAction: true },
+    { id: "ask_nora", label: "Pedir apoyo a Nora", requiresExplicitUserAction: true },
+  ];
+}
+
+function noAnalysisNextActions() {
+  return [
+    { id: "open_cfdi", label: "Analizar un CFDI primero", requiresExplicitUserAction: true },
+    { id: "ask_nora", label: "Pedir apoyo a Nora", requiresExplicitUserAction: true },
+  ];
+}
+
+async function deriveBusinessRfc(toolRegistry, request, { signal, epochProvider }) {
+  const execution = await toolRegistry.execute("cfdi.business_rfc", { analysisRef: request.analysisRef }, {
+    signal,
+    sessionEpoch: request.sessionEpoch,
+    epochProvider,
+    analysisRef: request.analysisRef,
+    explicitUserAction: request.explicitUserAction,
+  });
+  return String(execution.output?.rfc || "");
+}
+
+async function resolveTaxReportRfc(toolRegistry, request, { signal, epochProvider }) {
+  const provided = typeof request.toolInput?.businessRfc === "string" ? request.toolInput.businessRfc.trim().toUpperCase() : "";
+  if (provided && !isValidBusinessRfc(provided)) {
+    return {
+      status: "needs_input",
+      businessRfc: "",
+      error: { code: "business_rfc_invalid", message: "El RFC debe tener 12 o 13 caracteres con el formato habitual (letras, fecha y homoclave)." },
+      warnings: ["El RFC capturado no tiene el formato esperado."],
+    };
+  }
+  if (provided) return { status: "ready", businessRfc: provided, error: null, warnings: [] };
+  const derived = await deriveBusinessRfc(toolRegistry, request, { signal, epochProvider });
+  if (derived) return { status: "ready", businessRfc: derived, error: null, warnings: ["El RFC se tomó del análisis local, donde aparece como único emisor o receptor."] };
+  return {
+    status: "needs_input",
+    businessRfc: "",
+    error: null,
+    warnings: ["El reporte fiscal necesita el RFC de tu comercio o empresa."],
   };
 }
 
@@ -188,6 +244,34 @@ export function createCfdiAiOrchestrator({ toolRegistry, epochProvider = () => 0
           const plannerPlan = validateCfdiPlannerOutput(rawPlan, toolRegistry);
           result.intent = { id: plannerPlan.intent, confidence: "structured", source: "planner_json" };
           result.plan = { toolId: plannerPlan.toolId, toolVersion: plannerPlan.toolVersion, plannerVersion: "1", inputSummary: { analysisRef: request.analysisRef } };
+          let plannerArguments = plannerPlan.arguments;
+          if (plannerPlan.toolId === "cfdi.tax_report") {
+            // El planner no recibe RFC ni análisis: un RFC que proponga nunca se acepta.
+            // Se deriva del análisis local o se pide en el chat.
+            let resolved;
+            try {
+              resolved = await resolveTaxReportRfc(toolRegistry, request, { signal: controller.signal, epochProvider });
+            } catch (error) {
+              const detail = errorDetail(error);
+              if (detail.code === "analysis_missing") {
+                result.status = "needs_input";
+                result.error = detail;
+                result.evidence = defaultEvidence({ toolId: plannerPlan.toolId }, generatedAt, ["Analiza un CFDI primero para generar el reporte."]);
+                result.nextActions = noAnalysisNextActions();
+                return result;
+              }
+              throw error;
+            }
+            if (resolved.status !== "ready") {
+              result.status = "needs_input";
+              result.missingInput = "businessRfc";
+              result.error = resolved.error;
+              result.evidence = defaultEvidence({ toolId: plannerPlan.toolId }, generatedAt, resolved.warnings);
+              result.nextActions = taxReportNextActions();
+              return result;
+            }
+            plannerArguments = { businessRfc: resolved.businessRfc };
+          }
           if (plannerPlan.missing.length) {
             result.status = "needs_input";
             result.evidence = defaultEvidence({ toolId: plannerPlan.toolId }, generatedAt, ["El planner pidió un dato seguro antes de ejecutar la herramienta local."]);
@@ -202,7 +286,7 @@ export function createCfdiAiOrchestrator({ toolRegistry, epochProvider = () => 0
           }
           const execution = await toolRegistry.execute(plannerPlan.toolId, {
             analysisRef: request.analysisRef,
-            ...plannerPlan.arguments,
+            ...plannerArguments,
           }, {
             signal: controller.signal,
             sessionEpoch: request.sessionEpoch,
@@ -226,6 +310,7 @@ export function createCfdiAiOrchestrator({ toolRegistry, epochProvider = () => 0
           result.error = detail;
           result.status = ["operation_cancelled", "session_expired"].includes(detail.code) ? "cancelled" : "needs_input";
           result.evidence = defaultEvidence(null, generatedAt, ["El planner fue bloqueado; no se ejecutó ninguna herramienta no validada."]);
+          result.nextActions = [...FALLBACK_NEXT_ACTIONS];
           return result;
         } finally {
           pending.delete(requestId);
@@ -239,25 +324,38 @@ export function createCfdiAiOrchestrator({ toolRegistry, epochProvider = () => 0
     }
     const intent = route.intent;
     result.intent = { id: intent.id, confidence: "high", source: "deterministic_router" };
-    if (intent.id === "cfdi.explain_result" || request.mode === "explain_safe_summary") {
+    if (request.mode === "explain_safe_summary") {
       result.status = "needs_input";
       result.explanation = { status: "unavailable" };
-      result.evidence = defaultEvidence(intent, generatedAt, ["La explicación remota se implementa en una fase posterior y requiere una acción explícita."]);
+      result.evidence = defaultEvidence(intent, generatedAt, ["La explicación segura usa el flujo de confirmación y requiere una acción explícita."]);
       result.nextActions = [{ id: "ask_nora", label: "Pedir apoyo a Nora", requiresExplicitUserAction: true }];
       return result;
     }
-    if (intent.id === "cfdi.tax_report" && (!request.explicitUserAction || !request.toolInput.businessRfc)) {
+    if (intent.id === "cfdi.tax_report" && !request.explicitUserAction) {
       result.status = "needs_input";
       result.evidence = defaultEvidence(intent, generatedAt, ["El reporte fiscal necesita RFC empresarial explícito dentro del navegador."]);
-      result.nextActions = [{ id: "generate_tax_report", label: "Capturar RFC y generar reporte local", requiresExplicitUserAction: true }];
+      result.nextActions = taxReportNextActions();
       return result;
     }
     const controller = new AbortController();
     pending.set(requestId, controller);
-    const input = intent.id === "cfdi.summary"
-      ? { analysisRef: request.analysisRef, scope: "all" }
-      : { analysisRef: request.analysisRef, ...request.toolInput };
     try {
+      let toolInput = request.toolInput;
+      if (intent.id === "cfdi.tax_report") {
+        const resolved = await resolveTaxReportRfc(toolRegistry, request, { signal: controller.signal, epochProvider });
+        if (resolved.status !== "ready") {
+          result.status = "needs_input";
+          result.missingInput = "businessRfc";
+          result.error = resolved.error;
+          result.evidence = defaultEvidence(intent, generatedAt, resolved.warnings);
+          result.nextActions = taxReportNextActions();
+          return result;
+        }
+        toolInput = { ...request.toolInput, businessRfc: resolved.businessRfc };
+      }
+      const input = intent.id === "cfdi.summary"
+        ? { analysisRef: request.analysisRef, scope: "all" }
+        : { analysisRef: request.analysisRef, ...toolInput };
       const execution = await toolRegistry.execute(intent.toolId, input, {
         signal: controller.signal,
         sessionEpoch: request.sessionEpoch,
@@ -279,7 +377,13 @@ export function createCfdiAiOrchestrator({ toolRegistry, epochProvider = () => 0
     } catch (error) {
       const detail = errorDetail(error);
       result.error = detail;
-      if (detail.code === "operation_cancelled" || detail.code === "session_expired") result.status = "cancelled";
+      if (detail.code === "operation_cancelled" || detail.code === "session_expired") {
+        result.status = "cancelled";
+      } else if (detail.code === "analysis_missing" && (intent.id === "cfdi.tax_report" || intent.id === "cfdi.explain_result")) {
+        result.status = "needs_input";
+        result.evidence = defaultEvidence(intent, generatedAt, ["Analiza un CFDI primero para usar esta consulta."]);
+        result.nextActions = noAnalysisNextActions();
+      }
       return result;
     } finally {
       pending.delete(requestId);
