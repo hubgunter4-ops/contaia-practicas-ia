@@ -34,6 +34,7 @@ import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonPr
 import { initNoraDemoCaptions, initNoraMascots, noraDemoCaptionHTML, noraMascotHTML, playMascotVideoOnce, shouldAnimateMascot, syncMascotVideo } from "./mascot/nora-mascot.js";
 import { cfdiReactionForAnalysis, isTransientMascotState, NORA_MASCOT_SETTLE_MS, noraReactionFor } from "./tutor/nora-reactions.js";
 import { initToolImageIcons, initToolVideoIcons, toolAnimatedIconHTML } from "./landing/tool-icons.js";
+import { introVideoCardHTML, introVideoReopenButtonHTML, markIntroVideoSeen, resolveIntroVideoVisible } from "./assistant/intro-video.js";
 import { initLandingBackground, landingBackgroundHTML } from "./landing/landing-bg.js";
 import { renderInterestForm } from "./landing/signup-form.js";
 import { initPublicReveal } from "./landing/reveal.js";
@@ -626,6 +627,10 @@ const state = {
     messages: [{ role: "assistant", text: "Hola, soy Nora. Podemos repasar conceptos, explorar un procedimiento o razonar sobre una situación de tu entorno. Cuéntame qué necesitas; mi base es México y, si la duda es fiscal o normativa, dime el ejercicio o periodo." }],
     pending: false, abortController: null, documentText: "", documentName: "", documentFile: null, documentTruncated: false,
     documentPageCount: null, documentError: "", documentLoading: false, cfdiContext: null, draft: "", returnSection: "",
+    // Bloque 33: reapertura bajo demanda del vídeo de presentación. Es
+    // transitoria (se resetea al salir de la sección); la marca persistente
+    // de "ya visto" vive en localStorage, no aquí.
+    introVideoReopened: false,
   },
   anam: { status: "idle", error: "", activity: "", client: null, abortController: null, lastUserMessageId: "", pendingTranscript: "" },
   activeModuleId: "modulo-01",
@@ -1294,11 +1299,15 @@ function renderOpenAssistant() {
   const liveStatus = state.anam.error || state.anam.activity || (live ? "En vivo · puedes hablar o escribir." : connecting ? "Conectando con Nora…" : "El micrófono solo se solicita al conectar.");
   const voiceLabel = state.tutor.voiceEnabled ? "Voz activada" : "Activar voz";
   const cfdiContextNotice = state.openAssistant.cfdiContext ? `<aside class="open-cfdi-context" role="status"><span>RESUMEN CFDI PREPARADO · AÚN NO ENVIADO</span><p>Nora recibirá solo conteos, importes y alertas sin identificadores cuando envíes tu pregunta.</p><button type="button" data-action="cfdi-context-clear">Quitar resumen</button></aside>` : "";
+  // Bloque 33: el vídeo de presentación solo la primera vez en este
+  // navegador (marca en localStorage) o al reabrirlo bajo demanda.
+  const showIntroVideo = resolveIntroVideoVisible({ storage: progressStorage, reopened: state.openAssistant.introVideoReopened });
   return `<main id="contenido" class="content open-assistant-content" data-open-assistant tabindex="-1">
     <header class="open-assistant-heading"><div><p class="eyebrow">CONVERSACIÓN ABIERTA · MÉXICO</p><h1>Resuelve tu duda<br/><em>con Nora.</em></h1><p>Repasa un concepto, explora un procedimiento o encuentra pasos concretos para una situación de tu entorno contable.</p></div><aside class="open-jurisdiction-card"><span>JURISDICCIÓN BASE</span><strong><i aria-hidden="true">MX</i> México</strong><small>Si tu consulta corresponde a otro país, indícalo.</small></aside></header>
     <section class="open-assistant-layout" aria-label="Chat abierto y avatar de Nora">
       <section class="open-chat-panel" aria-labelledby="open-chat-title">
-        <header class="open-chat-header"><div><p class="eyebrow">CONTABILIDAD · ASESORÍA ABIERTA</p><h2 id="open-chat-title">Conversación con Nora</h2><span class="open-chat-status" data-open-status role="status" aria-live="polite">${escapeHtml(connectionStatus)}</span></div><div class="open-chat-controls">${providerPicker}${state.openAssistant.returnSection ? `<button class="tutor-control" type="button" data-action="open-assistant-close" aria-label="Cerrar chat con Nora">Cerrar ✕</button>` : ""}<button class="tutor-control tutor-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${voiceLabel}</button></div></header>
+        <header class="open-chat-header"><div><p class="eyebrow">CONTABILIDAD · ASESORÍA ABIERTA</p><h2 id="open-chat-title">Conversación con Nora</h2><span class="open-chat-status" data-open-status role="status" aria-live="polite">${escapeHtml(connectionStatus)}</span></div><div class="open-chat-controls">${providerPicker}${showIntroVideo ? "" : introVideoReopenButtonHTML()}${state.openAssistant.returnSection ? `<button class="tutor-control" type="button" data-action="open-assistant-close" aria-label="Cerrar chat con Nora">Cerrar ✕</button>` : ""}<button class="tutor-control tutor-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${voiceLabel}</button></div></header>
+        ${showIntroVideo ? introVideoCardHTML() : ""}
         <div class="open-chat-log" data-open-log data-testid="open-assistant-log" role="log" aria-live="polite" aria-relevant="additions text">${renderOpenAssistantMessages()}</div>
         ${cfdiContextNotice}
         <div class="open-starters" aria-label="Ideas para iniciar"><button type="button" data-open-prompt="Explícame cómo revisar una conciliación bancaria y qué diferencias conviene investigar primero.">Revisar una conciliación</button><button type="button" data-open-prompt="Ayúdame a plantear un procedimiento contable para este proceso; primero pregúntame qué información necesitas.">Diseñar un procedimiento</button><button type="button" data-open-prompt="Tengo un descuadre entre estos totales. Ayúdame a calcular la diferencia y proponer verificaciones: ">Analizar un descuadre</button><button type="button" data-section="cfdi">Abrir Analizador CFDI</button></div>
@@ -3041,6 +3050,10 @@ app.addEventListener("click", (event) => {
   if (section) {
     state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"].includes(section.dataset.section) ? section.dataset.section : "course";
     if (state.section === "advisor") state.openAssistant.returnSection = "";
+    // Bloque 33: la reapertura del vídeo es transitoria a una visita al
+    // panel; al salir se resetea para que la próxima entrada dependa solo
+    // de la marca en localStorage.
+    if (state.section !== "advisor") state.openAssistant.introVideoReopened = false;
     resetTutor(state.section === "lab" ? "home" : null);
     if (state.section === "lab") state.current = "home";
     if (state.section !== "tools") state.toolsNotice = "";
@@ -3130,6 +3143,22 @@ app.addEventListener("click", (event) => {
   if (event.target.closest('[data-action="cfdi-context-clear"]')) {
     state.openAssistant.cfdiContext = null;
     state.openAssistant.draft = "";
+    render();
+    return;
+  }
+  if (event.target.closest('[data-action="assistant-intro-close"]')) {
+    // Bloque 33: cerrar marca el vídeo como visto (en localStorage, o en
+    // memoria si el storage no está disponible) y lo oculta. Si se abrió
+    // bajo demanda la marca ya existía; si se abrió sin marca, cerrarlo
+    // la crea. En ningún caso se borra nada.
+    markIntroVideoSeen(progressStorage);
+    state.openAssistant.introVideoReopened = false;
+    render();
+    return;
+  }
+  if (event.target.closest('[data-action="assistant-intro-reopen"]')) {
+    // Bloque 33: reapertura bajo demanda; no toca la marca.
+    state.openAssistant.introVideoReopened = true;
     render();
     return;
   }

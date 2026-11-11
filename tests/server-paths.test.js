@@ -84,6 +84,8 @@ test("static /src and /data routes remain inside their allowed roots", async (t)
     { name: "serves the Asistente icon video", path: "/brand/asistente-icon.mp4", status: 200 },
     { name: "serves the Asistente icon poster", path: "/brand/asistente-icon.webp", status: 200 },
     { name: "serves the Asistente icon GIF", path: "/brand/asistente-icon.gif", status: 200 },
+    { name: "serves the Asistente intro video", path: "/brand/asistente-video.mp4", status: 200 },
+    { name: "serves the Asistente intro poster", path: "/brand/asistente-video.webp", status: 200 },
     { name: "serves the Conciliación icon image", path: "/brand/conciliacion-icon.jpg", status: 200 },
     { name: "serves the Pólizas icon image", path: "/brand/polizas-icon.jpg", status: 200 },
     { name: "serves the Libro diario icon image", path: "/brand/libro-diario-icon.jpg", status: 200 },
