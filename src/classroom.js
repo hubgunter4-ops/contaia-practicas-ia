@@ -1,6 +1,9 @@
 import { noraDemoCaptionHTML, noraMascotHTML } from "./mascot/nora-mascot.js";
 import { CLASSROOM_MOMENTS, CLASSROOM_PHASE_ORDER, firstMomentNumberForPhase, momentsForPhase, momentStatus, restructuredScriptFor } from "./classroom/moments.js";
 import { latestFootprint } from "./classroom/footprints.js";
+// Bloque C (39): Nora pregunta antes de mostrar en la práctica y nombra
+// la resistencia al volver tras días (frase de «returning»).
+import { isReturningAfterDays, questionBeforeShowForStep, resistancePhraseFor } from "./tutor/nora-coaching.js";
 
 // Movimiento reducido (Bloque 11): la descripción de Nora es estática.
 // Protegido para Node (los tests importan este módulo sin matchMedia).
@@ -67,6 +70,10 @@ export function buildClassroomScene(module, phaseIndex = 0, practiceStepIndex = 
     };
     scene.previousFootprint = context.previousFootprint ?? null;
     scene.previousOpenQuestion = context.previousOpenQuestion ?? "";
+    // Bloque C (39): volver tras días no es empezar de cero; la frase
+    // de resistencia se muestra solo cuando la huella anterior tiene
+    // más de 24 horas.
+    scene.returningAfterDays = isReturningAfterDays(context.previousFootprint?.savedAt);
   } else if (phase.id === "concept") {
     scene = {
       id: phase.id,
@@ -100,6 +107,10 @@ export function buildClassroomScene(module, phaseIndex = 0, practiceStepIndex = 
       activeStep,
       stepIndex: activeStepIndex,
       stepCount: Math.max(steps.length, 1),
+      // Bloque C (39): Nora pregunta antes de mostrar. La pregunta es
+      // la guionizada del paso en la piloto; en el resto, la forma
+      // genérica, que también pregunta primero.
+      askFirst: questionBeforeShowForStep(activeStep, module.id),
       before: demonstration.before,
       after: demonstration.after,
       why: demonstration.why,
@@ -154,7 +165,12 @@ export function buildClassroomScene(module, phaseIndex = 0, practiceStepIndex = 
 
 function renderRetomaBlock(scene) {
   if (!scene.previousFootprint) return "";
-  return `<div class="classroom-retoma" data-testid="classroom-retoma" role="status"><span>LA CLASE ANTERIOR DEJASTE</span><p>“${escapeHtml(scene.previousFootprint.footprint)}”</p>${scene.previousOpenQuestion ? `<p><b>Pregunta abierta que quedó:</b> ${escapeHtml(scene.previousOpenQuestion)}</p>` : ""}</div>`;
+  // Bloque C (39): al volver tras días, Nora nombra la resistencia sin
+  // juzgar antes de retomar la huella.
+  const returning = scene.returningAfterDays
+    ? `<p class="classroom-resistance">${escapeHtml(resistancePhraseFor("returning"))}</p>`
+    : "";
+  return `<div class="classroom-retoma" data-testid="classroom-retoma" role="status">${returning}<span>LA CLASE ANTERIOR DEJASTE</span><p>“${escapeHtml(scene.previousFootprint.footprint)}”</p>${scene.previousOpenQuestion ? `<p><b>Pregunta abierta que quedó:</b> ${escapeHtml(scene.previousOpenQuestion)}</p>` : ""}</div>`;
 }
 
 function renderFaltaBlock(falta) {
@@ -237,7 +253,12 @@ function renderSceneContent(scene, module) {
     const tool = module.toolkit?.[0];
     const toolHelp = tool ? `<p class="classroom-action-tool"><b>Opción para practicar:</b> ${escapeHtml(tool.name)} · ${escapeHtml(tool.activity)} <span>${escapeHtml(tool.guardrail)}</span></p>` : "";
     const finalInstruction = scene.stepIndex + 1 >= scene.stepCount;
-    return `<section class="classroom-action-card" aria-labelledby="classroom-action-title"><p class="classroom-action-counter">ACCIÓN ${String(scene.stepIndex + 1).padStart(2, "0")} / ${String(scene.stepCount).padStart(2, "0")} · LA HACES TÚ</p><h4 id="classroom-action-title">Tu instrucción</h4><p class="classroom-action-instruction" data-testid="classroom-current-instruction">${escapeHtml(scene.activeStep)}</p><div class="classroom-action-how"><b>Cómo ejecutarla</b><ol><li>Abre una nota local o una herramienta que tú elijas.</li><li>Usa este material ficticio: ${escapeHtml(material)}</li><li>Haz la acción indicada y conserva el resultado contigo. Tu producto final será: ${escapeHtml(deliverable)}</li></ol>${toolHelp}</div><p class="classroom-action-hint">No uses datos reales. ContaIA no abre herramientas ni ejecuta la actividad por ti.</p><button type="button" class="classroom-advisor-open" data-action="tutor-open">Abrir asesoría para este paso ${module.context?.documents?.length ? "· consultar un documento" : ""}</button><button type="button" class="button button-primary classroom-action-done" data-action="classroom-practice-step-done">${finalInstruction ? "Terminé la práctica · ir a Revisión" : "Terminé esta acción · siguiente instrucción"} <span aria-hidden="true">→</span></button></section>`;
+    // Bloque C (39): la pregunta va antes que la instrucción: Nora
+    // pide primero la respuesta del alumno y muestra la suya después.
+    const askFirst = scene.askFirst
+      ? `<div class="classroom-ask-first" data-testid="classroom-ask-first"><p class="classroom-ask-first-kicker">NORA TE PREGUNTA PRIMERO</p><p>${escapeHtml(scene.askFirst.question)}</p><p class="classroom-ask-first-note">Inténtalo tú y cuéntale qué te salió en la asesoría; ella muestra la suya después.</p></div>`
+      : "";
+    return `${askFirst}<section class="classroom-action-card" aria-labelledby="classroom-action-title"><p class="classroom-action-counter">ACCIÓN ${String(scene.stepIndex + 1).padStart(2, "0")} / ${String(scene.stepCount).padStart(2, "0")} · LA HACES TÚ</p><h4 id="classroom-action-title">Tu instrucción</h4><p class="classroom-action-instruction" data-testid="classroom-current-instruction">${escapeHtml(scene.activeStep)}</p><div class="classroom-action-how"><b>Cómo ejecutarla</b><ol><li>Abre una nota local o una herramienta que tú elijas.</li><li>Usa este material ficticio: ${escapeHtml(material)}</li><li>Haz la acción indicada y conserva el resultado contigo. Tu producto final será: ${escapeHtml(deliverable)}</li></ol>${toolHelp}</div><p class="classroom-action-hint">No uses datos reales. ContaIA no abre herramientas ni ejecuta la actividad por ti.</p><button type="button" class="classroom-advisor-open" data-action="tutor-open">Abrir asesoría para este paso ${module.context?.documents?.length ? "· consultar un documento" : ""}</button><button type="button" class="button button-primary classroom-action-done" data-action="classroom-practice-step-done">${finalInstruction ? "Terminé la práctica · ir a Revisión" : "Terminé esta acción · siguiente instrucción"} <span aria-hidden="true">→</span></button></section>`;
   }
   return `<p class="classroom-guardrail">${escapeHtml(module.focus)}</p>`;
 }

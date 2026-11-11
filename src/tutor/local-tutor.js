@@ -1,3 +1,13 @@
+// Bloque C (39): las reglas de Nora como coach — pregunta antes de
+// mostrar, frases de resistencia, feedback en 3 capas y sus límites
+// programados — viven en el módulo puro `nora-coaching.js`.
+import {
+  buildClaimFeedback, buildTypicalErrorFeedback, detectClaimedResult,
+  isFearedTopicMessage, isPracticeHelpRequest, isTransferAsIncomeMessage,
+  isUnlinkedPaymentMessage, noraLimitFor, questionBeforeShowForStep,
+  resistancePhraseFor,
+} from "./nora-coaching.js";
+
 // Tutor local de ContaIA (Nora, modo sin modelo).
 //
 // Motor por reglas, 100% en el navegador: no llama a ningún modelo,
@@ -341,12 +351,71 @@ function suggestionsText(suggestions) {
 
 export function createLocalTutor() {
   let pending = null; // { intent, modo?, tasa? }
+  // Bloque C (39): errores seguidos en esta sesión. Al segundo error
+  // seguido, la corrección abre con la frase de resistencia guionizada
+  // («este es el punto donde casi todos se atoran») y el contador se
+  // reinicia para no repetirla en cada corrección.
+  let consecutiveErrors = 0;
+
+  // Corrección en 3 capas (dato, por qué, señal). Nunca
+  // «Incorrecto. La respuesta es…».
+  function correction(feedbackText, errorId) {
+    consecutiveErrors += 1;
+    let text = feedbackText;
+    if (consecutiveErrors >= 2) {
+      text = `${resistancePhraseFor("two-errors")}\n\n${feedbackText}`;
+      consecutiveErrors = 0;
+    }
+    return { text, intent: "correccion", mode: "local", errorId, feedback: true, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
+  }
 
   function answer(message, { context } = {}) {
     const text = String(message ?? "").trim();
     if (!text) {
       return { text: "Escríbeme tu pregunta, por ejemplo: resico 30000, iva 10000 o qué es el CFDI.", intent: "vacio", mode: "local", suggestions: LOCAL_TOPIC_TITLES.slice(0, 6) };
     }
+
+    // Bloque C (39): los límites de Nora se programan antes que
+    // cualquier intención — no terapia, no casos reales, no datos reales.
+    const limit = noraLimitFor(text);
+    if (limit) {
+      return { text: limit.text, intent: "limite", mode: "local", limit: limit.id, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
+    }
+    // La resistencia se nombra sin juzgar: el alumno dice que no
+    // puede, no que tiene una duda concreta.
+    if (isFearedTopicMessage(text)) {
+      return { text: resistancePhraseFor("feared-topic"), intent: "resistencia", mode: "local", resistance: "feared-topic", suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
+    }
+    // Errores típicos del plan: se desarman en 3 capas.
+    if (isTransferAsIncomeMessage(text)) {
+      const amount = extractAmount(text) ?? 2000;
+      const claimed = /iva\s+(?:es|son|me da|sale)\s*\$?\s*(\d[\d,]*(?:\.\d+)?)/i.exec(text);
+      const claimedIva = claimed ? Number(claimed[1].replace(/,/g, "")) : round2(amount * 0.16);
+      return correction(buildTypicalErrorFeedback("iva-transfer-as-income", { amount, claimedIva }), "iva-transfer-as-income");
+    }
+    if (isUnlinkedPaymentMessage(text)) {
+      const total = extractAmount(text) ?? 1160;
+      return correction(buildTypicalErrorFeedback("cfdi-payment-unlinked", { folio: "A-7", total }), "cfdi-payment-unlinked");
+    }
+    // El alumno afirma un resultado junto a una calculadora: se
+    // compara con el calculado y se celebra o se corrige en 3 capas.
+    const claim = detectClaimedResult(text);
+    if (claim) {
+      const checked = buildClaimFeedback(claim);
+      if (checked.correct) {
+        consecutiveErrors = 0;
+        return { text: checked.text, intent: "acierto", mode: "local", result: checked.result, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
+      }
+      return correction(checked.text, `reclamo-${claim.kind}`);
+    }
+    // Bloque C (39): en la práctica, Nora pregunta antes de mostrar.
+    // Solo cuando el alumno pide ayuda con el paso; una pregunta
+    // temática («qué es el IVA») sigue recibiendo su respuesta.
+    if (context?.section === "course" && context?.coursePhase === "practice" && context?.courseInstruction && isPracticeHelpRequest(text)) {
+      const { question } = questionBeforeShowForStep(context.courseInstruction, context?.moduleId);
+      return { text: question, intent: "pregunta_antes", mode: "local", askFirst: true, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
+    }
+
     const detected = detectIntent(text);
     const amount = detected.amount ?? extractAmount(text);
 
@@ -405,6 +474,8 @@ export function createLocalTutor() {
 
   function runCalculator(intent, amount, modo, tasa) {
     try {
+      // Un cálculo correcto corta la racha de errores seguidos.
+      consecutiveErrors = 0;
       if (intent === "calcular_resico") {
         const result = calcularResico(amount);
         return { text: formatResico(result), intent, mode: "local", result, suggestions: [{ id: "iva", title: "IVA" }, { id: "isr_sueldos", title: "ISR de sueldos" }] };

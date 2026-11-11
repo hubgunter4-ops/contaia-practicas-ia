@@ -1024,6 +1024,12 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 .classroom-retoma p { margin: 4px 0 0; color: #4e463d; font-size: 11px; line-height: 1.45; }
 .classroom-symptom { margin: 0 0 8px; color: #4e463d; font-size: 12px; line-height: 1.5; }
 .classroom-resistance { margin: 0 0 11px; padding: 8px 10px; background: #f0eadf; color: #6a5d4c; font-size: 11px; line-height: 1.45; }
+/* Bloque C (39): Nora pregunta antes de mostrar. La pregunta va antes
+   que la instrucción, con el mismo tono de la retoma, sin animaciones. */
+.classroom-ask-first { margin: 0 0 12px; padding: 11px; border: 1px solid #d9c6a4; border-left: 3px solid var(--green); background: #fffaf0; }
+.classroom-ask-first-kicker { margin: 0 0 6px; color: #8d7656; font: 8px var(--mono); letter-spacing: .08em; }
+.classroom-ask-first p { margin: 4px 0 0; color: #4e463d; font-size: 12px; line-height: 1.5; }
+.classroom-ask-first-note { color: #85745e !important; font-size: 11px !important; }
 .classroom-mini-case { margin-top: 12px; padding: 11px; border: 1px solid #d9c6a4; background: #fffaf1; }
 .classroom-mini-case-kicker { margin: 0 0 8px; color: #8d7656; font: 8px var(--mono); letter-spacing: .08em; }
 .classroom-table-scroll { overflow-x: auto; }
