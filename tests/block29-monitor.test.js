@@ -24,6 +24,7 @@ import { mountIsland } from "../src/monitor/island.js";
 
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 const catalog = readFileSync(new URL("../src/tools/catalog.js", import.meta.url), "utf8");
+const panel = readFileSync(new URL("../src/tools/panel.js", import.meta.url), "utf8");
 const indexHtml = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 
 function signalsWith(overrides = {}) {
@@ -273,6 +274,11 @@ test("Bloque 29: la landing ya no dice que el Monitor no existe", () => {
   assert.match(main, /el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación/);
   assert.match(main, /Pólizas, Conciliación, Libro diario, DIOT y Monitor fiscal son revisión local/);
   assert.match(main, /Monitor fiscal: alertas y vencimientos reales de esta sesión\./);
+});
+
+test("Bloque 29: la ficha del último paso tampoco dice que el Monitor sigue en preparación", () => {
+  assert.doesNotMatch(panel, /Nómina y Monitor fiscal siguen en preparación/);
+  assert.match(panel, /el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación/);
 });
 
 test("Bloque 29: la ficha de Papeles ya no se describe como una demo ficticia", () => {

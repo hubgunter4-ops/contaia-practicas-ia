@@ -128,7 +128,7 @@ export function renderToolFeatureSheet(tool) {
   const nextTool = nextToolInFlow(tool.id);
   const nextLink = nextTool
     ? `<a class="public-tool-feature-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
-    : `<p class="public-tool-feature-end">Es el último paso del flujo: Nómina y Monitor fiscal siguen en preparación.</p>`;
+    : `<p class="public-tool-feature-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación.</p>`;
   return `<section class="public-tool-feature" data-testid="tool-feature-${escapeHtml(tool.id)}" aria-label="Ficha técnica de ${escapeHtml(tool.title)}">
     <div class="public-tool-feature-head">
       <p class="public-tool-feature-count">${counts.ready} operativa · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación</p>
