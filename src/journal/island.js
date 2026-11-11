@@ -3,10 +3,12 @@ import {
   acceptBankHandoff,
   acceptCfdiHandoff,
   bindJournalWorkspace,
+  collectJournalMonitorSignals,
   journalState,
   renderJournalWorkspace,
   resetJournalWorkspace,
 } from "./workspace.js";
+import { recordMonitorSignals, shouldRecordMonitorSignals } from "../monitor/signals.js";
 
 function abortError(reason = "island-transition") {
   if (reason instanceof Error) return reason;
@@ -27,9 +29,10 @@ export async function mountIsland({ host, islandId = "journal", session = {}, si
 
   const onAssistantSend = typeof capabilities.onAssistantSend === "function" ? capabilities.onAssistantSend : () => {};
   const onAssistantCancel = typeof capabilities.onAssistantCancel === "function" ? capabilities.onAssistantCancel : () => {};
+  const getAnalysis = typeof capabilities.getAnalysis === "function" ? capabilities.getAnalysis : () => null;
   const render = () => {
     if (destroyed || localAbort.signal.aborted) return;
-    host.innerHTML = renderJournalWorkspace();
+    host.innerHTML = renderJournalWorkspace({ analysis: getAnalysis() });
   };
 
   try {
@@ -68,6 +71,11 @@ export async function mountIsland({ host, islandId = "journal", session = {}, si
     async destroy(reason = "navigation") {
       if (destroyed) return [];
       destroyed = true;
+      // El Monitor agrega los hallazgos abiertos de esta herramienta: se
+      // registran antes de que scope.run limpie el estado.
+      if (shouldRecordMonitorSignals(reason)) {
+        try { recordMonitorSignals("journal", collectJournalMonitorSignals()); } catch { /* El Monitor nunca debe romper la navegación. */ }
+      }
       const errors = await scope.run(reason);
       resetJournalWorkspace();
       host.replaceChildren();

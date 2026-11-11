@@ -1,0 +1,74 @@
+.monitor-page { width: min(100%, 1360px); margin-inline: auto; padding: 22px clamp(14px, 2.6vw, 34px) 54px; }
+.monitor-header { margin-bottom: 16px; }
+.monitor-header .tool-shell-actions { max-width: 440px; }
+.monitor-header .tool-shell-status { white-space: normal; }
+
+.monitor-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; }
+.monitor-kpi { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--fiscal-line); border-radius: 10px; background: var(--fiscal-surface, #fffefa); box-shadow: 0 5px 18px rgba(18, 59, 67, .045); }
+.monitor-kpi > span { color: #566b69; font-size: 10px; font-weight: 700; line-height: 1.35; }
+.monitor-kpi > strong { color: var(--fiscal-petroleum); font-size: 26px; line-height: 1; }
+.monitor-kpi.is-blocking > strong { color: #a43a26; }
+.monitor-kpi.is-high > strong { color: #8a5a12; }
+.monitor-kpi.is-review > strong { color: #7a6a1d; }
+.monitor-kpi.is-info > strong { color: #4f6a66; }
+
+.monitor-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 0 0 16px; }
+.monitor-field { display: grid; gap: 5px; color: #395253; font-size: 11px; font-weight: 700; }
+.monitor-field select { min-width: 150px; min-height: 38px; padding: 8px 10px; border: 1px solid #cbd5cd; border-radius: 6px; background: #fff; color: #263f42; font: inherit; font-size: 12px; }
+.monitor-field select:focus-visible, .monitor-filters .button:focus-visible { outline: 3px solid rgba(22, 134, 111, .3); outline-offset: 2px; }
+
+.monitor-empty { margin: 0 0 16px; padding: 14px 16px; border: 1px solid #d9dfd5; border-left: 4px solid var(--fiscal-jade); border-radius: 8px; background: #fffefa; color: #33494a; font-size: 12px; line-height: 1.5; }
+.monitor-empty strong { display: block; margin-bottom: 4px; color: var(--fiscal-petroleum); font-size: 13px; }
+.monitor-empty p { margin: 0; }
+
+.monitor-alerts { display: grid; gap: 10px; margin: 0 0 20px; padding: 0; list-style: none; }
+.monitor-alert { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--fiscal-line); border-left: 4px solid #8dada2; border-radius: 10px; background: var(--fiscal-surface, #fffefa); box-shadow: 0 5px 18px rgba(18, 59, 67, .045); }
+.monitor-alert.is-blocking { border-left-color: #c0452d; }
+.monitor-alert.is-high { border-left-color: #c98a1b; }
+.monitor-alert.is-review { border-left-color: #d9b84c; }
+.monitor-alert.is-info { border-left-color: #7fa3a0; }
+.monitor-alert-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.monitor-severity { padding: 3px 8px; border-radius: 999px; background: #eef6f1; color: var(--fiscal-petroleum); font: 700 9px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.monitor-alert.is-blocking .monitor-severity { background: #fbe9e4; color: #8b2f1d; }
+.monitor-alert.is-high .monitor-severity { background: #fdf3dd; color: #7a4d0c; }
+.monitor-alert.is-review .monitor-severity { background: #faf5d7; color: #6d5f15; }
+.monitor-source-badge { padding: 3px 8px; border-radius: 999px; background: #f1f4ee; color: #526968; font: 700 9px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.monitor-count { color: #566b69; font: 700 11px var(--mono); }
+.monitor-recorded { margin-left: auto; color: #6c7b78; font-size: 10px; }
+.monitor-alert > strong { color: var(--fiscal-petroleum); font-size: 14px; line-height: 1.35; }
+.monitor-alert > p { margin: 0; color: #33494a; font-size: 12px; line-height: 1.5; }
+.monitor-alert .button { justify-self: start; }
+
+.monitor-section { margin: 0 0 20px; }
+.monitor-section h2 { margin: 0 0 6px; color: var(--fiscal-petroleum); font-size: clamp(18px, 2.2vw, 24px); letter-spacing: -.025em; }
+.monitor-section-note { margin: 0 0 12px; color: #657474; font-size: 11px; line-height: 1.5; }
+
+.monitor-due-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.monitor-due { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--fiscal-line); border-radius: 10px; background: var(--fiscal-surface, #fffefa); }
+.monitor-due.is-soon { border-left: 4px solid var(--fiscal-jade); }
+.monitor-due > div:first-child { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.monitor-due strong { color: var(--fiscal-petroleum); font-size: 13px; }
+.monitor-due span { color: #657474; font-size: 11px; line-height: 1.4; }
+.monitor-due-date { display: grid; gap: 1px; text-align: right; }
+.monitor-due-date strong { font: 700 13px var(--mono); }
+.monitor-due-date span { color: #6c7b78; font-size: 10px; }
+
+.monitor-sources { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.monitor-source { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--fiscal-line); border-radius: 10px; background: var(--fiscal-surface, #fffefa); }
+.monitor-source.is-empty { border-left: 4px solid #cbd5cd; }
+.monitor-source.is-ok { border-left: 4px solid var(--fiscal-jade); }
+.monitor-source.is-alert { border-left: 4px solid #d9b84c; }
+.monitor-source > div { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.monitor-source strong { color: var(--fiscal-petroleum); font-size: 13px; }
+.monitor-source span { color: #657474; font-size: 11px; line-height: 1.4; }
+.monitor-source .button { margin-left: auto; }
+
+@media (max-width: 760px) {
+  .monitor-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .monitor-due-date { text-align: left; }
+  .monitor-recorded { margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .monitor-page * { transition: none !important; }
+}

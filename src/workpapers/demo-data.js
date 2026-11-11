@@ -13,9 +13,10 @@ export const WORKPAPER_DEMO_TYPES = Object.freeze([
 ]);
 
 const PERIOD_DATA = Object.freeze({
-  "2026-09": Object.freeze({ sales: 168420, purchases: 89480, vat: 12630, pending: 18400, invoices: 21, movements: 18, entries: 9, trend: [112, 124, 119, 138, 152, 168], quality: "1 pendiente" }),
-  "2026-10": Object.freeze({ sales: 184320, purchases: 96600, vat: 14172, pending: 23500, invoices: 24, movements: 22, entries: 11, trend: [124, 119, 138, 152, 168, 184], quality: "3 pendientes" }),
-  "2026-year": Object.freeze({ sales: 2043980, purchases: 1082120, vat: 153820, pending: 186400, invoices: 268, movements: 241, entries: 126, trend: [128, 142, 153, 165, 174, 184], quality: "12 pendientes" }),
+  // Sin `vat` fijo: el IVA neto se deriva siempre como trasladado − acreditable.
+  "2026-09": Object.freeze({ sales: 168420, purchases: 89480, pending: 18400, invoices: 21, movements: 18, entries: 9, trend: [112, 124, 119, 138, 152, 168], quality: "1 pendiente" }),
+  "2026-10": Object.freeze({ sales: 184320, purchases: 96600, pending: 23500, invoices: 24, movements: 22, entries: 11, trend: [124, 119, 138, 152, 168, 184], quality: "3 pendientes" }),
+  "2026-year": Object.freeze({ sales: 2043980, purchases: 1082120, pending: 186400, invoices: 268, movements: 241, entries: 126, trend: [128, 142, 153, 165, 174, 184], quality: "12 pendientes" }),
 });
 
 function periodFor(periodId) {
@@ -42,6 +43,8 @@ export function buildWorkpapersDemo(periodId = "2026-10") {
   const purchaseBase = Math.round(values.purchases / 1.16 * 100) / 100;
   const outputVat = Math.round((values.sales - taxableBase) * 100) / 100;
   const inputVat = Math.round((values.purchases - purchaseBase) * 100) / 100;
+  // IVA neto derivado, nunca fijo: trasladado − acreditable (cierra P1-2).
+  const netVat = Math.round((outputVat - inputVat) * 100) / 100;
 
   return Object.freeze({
     version: WORKPAPERS_DEMO_VERSION,
@@ -55,7 +58,7 @@ export function buildWorkpapersDemo(periodId = "2026-10") {
     metrics: Object.freeze([
       Object.freeze({ label: "Ventas gravadas", value: values.sales, tone: "jade" }),
       Object.freeze({ label: "Compras del periodo", value: values.purchases, tone: "petroleum" }),
-      Object.freeze({ label: "IVA neto estimado", value: values.vat, tone: "validation" }),
+      Object.freeze({ label: "IVA neto estimado", value: netVat, tone: "validation" }),
       Object.freeze({ label: "Cobro pendiente", value: values.pending, tone: "coral" }),
     ]),
     trend: Object.freeze(values.trend.map((value, index) => Object.freeze({ label: `M${index + 1}`, value }))),
@@ -89,13 +92,13 @@ export function buildWorkpapersDemo(periodId = "2026-10") {
       rows: Object.freeze([
         Object.freeze({ concept: "Ventas gravadas 16%", source: "CFDI demo", base: taxableBase, tax: outputVat, total: values.sales, formula: "=SUM(Detalle!F2:F5)" }),
         Object.freeze({ concept: "Compras gravadas 16%", source: "CFDI demo", base: purchaseBase, tax: inputVat, total: values.purchases, formula: "=SUM(Detalle!F6:F9)" }),
-        Object.freeze({ concept: "IVA neto estimado", source: "Cálculo local", base: 0, tax: values.vat, total: values.vat, formula: "=B7-B8" }),
+        Object.freeze({ concept: "IVA neto estimado", source: "Cálculo local", base: 0, tax: netVat, total: netVat, formula: "=C7-C8" }),
       ]),
     }),
     provenance: Object.freeze([
       Object.freeze({ cell: "Resumen!F7", formula: "=SUM(Detalle!F2:F5)", source: "CFDI analizados · demo", cutoff: period.cutoff, count: values.invoices, total: money(values.sales), note: values.quality }),
       Object.freeze({ cell: "Resumen!F8", formula: "=SUM(Detalle!F6:F9)", source: "CFDI analizados · demo", cutoff: period.cutoff, count: Math.max(1, values.invoices - 4), total: money(values.purchases), note: "Totales ficticios para la demostración" }),
-      Object.freeze({ cell: "Resumen!F9", formula: "=F7-F8", source: "Cálculo local de demostración", cutoff: period.cutoff, count: 2, total: money(values.vat), note: "Requiere revisión humana antes de cualquier uso contable" }),
+      Object.freeze({ cell: "Resumen!F9", formula: "=C7-C8", source: "Cálculo local de demostración", cutoff: period.cutoff, count: 2, total: money(netVat), note: "Requiere revisión humana antes de cualquier uso contable" }),
     ]),
   });
 }

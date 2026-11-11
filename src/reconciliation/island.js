@@ -1,10 +1,12 @@
 import { createCleanupScope } from "../app/cleanup-scope.js";
 import {
   bindReconciliationWorkspace,
+  collectReconciliationMonitorSignals,
   reconciliationState,
   renderReconciliationWorkspace,
   resetReconciliationWorkspace,
 } from "./workspace.js";
+import { recordMonitorSignals, shouldRecordMonitorSignals } from "../monitor/signals.js";
 import { buildBankSourceSnapshot } from "../app/source-capabilities.js";
 
 export async function mountIsland({ host, islandId = "reconciliation", session = {}, signal, capabilities = {} } = {}) {
@@ -49,6 +51,11 @@ export async function mountIsland({ host, islandId = "reconciliation", session =
     async destroy(reason = "navigation") {
       if (destroyed) return [];
       destroyed = true;
+      // El Monitor agrega las decisiones pendientes de esta herramienta: se
+      // registran antes de que scope.run limpie el estado.
+      if (shouldRecordMonitorSignals(reason)) {
+        try { recordMonitorSignals("reconciliation", collectReconciliationMonitorSignals()); } catch { /* El Monitor nunca debe romper la navegación. */ }
+      }
       const errors = await scope.run(reason);
       // `resetReconciliationWorkspace` is also registered in the scope; this call
       // guarantees cancellation if a future disposer exits early.

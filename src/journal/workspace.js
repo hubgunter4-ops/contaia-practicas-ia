@@ -1,5 +1,19 @@
 import { renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
-import { createJournalCatalog, validateCatalog } from "./catalog.js";
+import { createJournalCatalog, validateCatalog, accountMap, isAccountEligible } from "./catalog.js";
+import {
+  MAX_PROPOSALS_PER_REQUEST,
+  buildRuleProposal,
+  clearRuleGeneratorState,
+  confirmProposal,
+  createRuleMetrics,
+  getRuleGeneratorStorage,
+  loadRuleGeneratorState,
+  patternKeyForInvoice,
+  recordRuleDecision,
+  recordRuleGenerated,
+  saveRuleGeneratorState,
+  summarizeRuleMetrics,
+} from "./rule-generator.js";
 import { buildJournalSources, sourceKindLabel } from "./sources.js";
 import { cloneJournalRules, generateJournalDraft, ruleMap } from "./rules.js";
 import { formatMinor } from "./money.js";
@@ -24,6 +38,7 @@ function emptyState() {
     activeTab: "drafts", selectedRuleId: "invoice-sale-example", selectedSourceIds: [], sources: [], sourcesFingerprint: "", bankFileName: "", handoffAnalysis: null, handoffSourceIds: [], handoffNotice: "", handoffBankRows: [], handoffBankSourceIds: [], handoffBankNotice: "",
     generationMode: "lifecycle", businessRfc: "", lifecycleAccounts: emptyLifecycleAccounts(), lifecycleConfigured: false,
     catalog: createJournalCatalog(), rules: cloneJournalRules(), drafts: [], activeDraftId: "", notice: "", error: "", catalogError: "", ruleError: "",
+    ruleGenerator: { proposals: [], blocked: [], confirmedRules: [], metrics: createRuleMetrics(), loaded: false, notice: "", error: "" },
     creditNoteApplications: {}, auditFilters: createAuditFilters(), auditDecisions: {}, auditActiveFindingId: "", auditExportBusy: false, auditExportNotice: "", auditExportError: false,
     assistant: { open: false, pending: false, error: "", draft: "", requestId: 0, abortController: null, messages: [{ role: "assistant", text: INITIAL_ASSISTANT_MESSAGE }] },
   };
@@ -48,7 +63,7 @@ export function acceptCfdiHandoff(snapshot) {
   journalState.handoffNotice = `${snapshot.sourceIds.length} fuente(s) CFDI entregada(s) por acción explícita. Selecciona las que formarán esta revisión.`;
   journalState.sourcesFingerprint = "";
   journalState.selectedSourceIds = [];
-  journalState.drafts = journalState.drafts.filter((draft) => draft.status === "approved");
+  supersedeUnapprovedDrafts();
   journalState.activeTab = "drafts";
   return true;
 }
@@ -60,9 +75,20 @@ export function acceptBankHandoff(snapshot) {
   journalState.handoffBankNotice = `${snapshot.sourceIds.length} movimiento(s) bancario(s) entregado(s) por acción explícita. Selecciona la evidencia que formará esta revisión.`;
   journalState.sourcesFingerprint = "";
   journalState.selectedSourceIds = [];
-  journalState.drafts = journalState.drafts.filter((draft) => draft.status === "approved");
+  supersedeUnapprovedDrafts();
   journalState.activeTab = "drafts";
   return true;
+}
+
+function supersedeUnapprovedDrafts() {
+  let superseded = 0;
+  for (const draft of journalState.drafts) {
+    if (draft.status !== "approved" && draft.status !== "rejected" && draft.status !== "superseded") {
+      draft.status = "superseded";
+      superseded += 1;
+    }
+  }
+  return superseded;
 }
 
 function syncSources({ analysis = null, bankRows = [], bankFileName = "" } = {}) {
@@ -74,9 +100,17 @@ function syncSources({ analysis = null, bankRows = [], bankFileName = "" } = {})
   journalState.sourcesFingerprint = fingerprint;
   journalState.bankFileName = bankFileName;
   journalState.selectedSourceIds = journalState.selectedSourceIds.filter((sourceId) => validIds.has(sourceId));
+  journalState.ruleGenerator.proposals = [];
+  journalState.ruleGenerator.blocked = [];
   journalState.creditNoteApplications = Object.fromEntries(Object.entries(journalState.creditNoteApplications).filter(([sourceId]) => validIds.has(sourceId)));
-  journalState.drafts = journalState.drafts.filter((draft) => draft.status === "approved");
-  if (journalState.drafts.length) journalState.notice = "Las fuentes cambiaron. Se conservaron los snapshots aprobados; genera nuevas propuestas para revisar el lote actual.";
+  const supersededCount = supersedeUnapprovedDrafts();
+  const approvedCount = journalState.drafts.filter((draft) => draft.status === "approved").length;
+  if (supersededCount || approvedCount) {
+    journalState.notice = "Las fuentes cambiaron. "
+      + (supersededCount ? `${supersededCount} borrador(es) sin aprobar quedó(aron) como sustituido(s). ` : "")
+      + (approvedCount ? "Se conservaron los snapshots aprobados. " : "")
+      + "Genera nuevas propuestas para revisar el lote actual.";
+  }
   journalState.assistant.abortController?.abort();
   journalState.assistant = { ...emptyState().assistant, requestId: journalState.assistant.requestId + 1 };
   if (!journalState.drafts.some((draft) => draft.draftId === journalState.activeDraftId)) journalState.activeDraftId = journalState.drafts[0]?.draftId || "";
@@ -85,6 +119,65 @@ function syncSources({ analysis = null, bankRows = [], bankFileName = "" } = {})
 function selectedSources() {
   const selected = new Set(journalState.selectedSourceIds);
   return journalState.sources.filter((source) => selected.has(source.sourceId));
+}
+
+function ensureRuleGeneratorLoaded() {
+  const rg = journalState.ruleGenerator;
+  if (rg.loaded) return;
+  const stored = loadRuleGeneratorState(getRuleGeneratorStorage(), journalState.companyLocalId);
+  rg.confirmedRules = stored.confirmedRules;
+  rg.metrics = stored.metrics;
+  rg.loaded = true;
+}
+
+function persistRuleGenerator() {
+  saveRuleGeneratorState(getRuleGeneratorStorage(), journalState.companyLocalId, {
+    confirmedRules: journalState.ruleGenerator.confirmedRules,
+    metrics: journalState.ruleGenerator.metrics,
+  });
+}
+
+// Solo a petición explícita: nada en este archivo genera propuestas al
+// cargar un análisis ni al montar el workspace. Solo este botón.
+function generateRuleProposals(onUpdate) {
+  const rg = journalState.ruleGenerator;
+  const selectedInvoices = selectedSources().filter((source) => source.kind === "invoice" && source.cfdi);
+  if (!selectedInvoices.length) {
+    rg.error = "Selecciona al menos una factura CFDI para generar una regla.";
+    onUpdate();
+    return;
+  }
+  const batch = journalState.sources.filter((source) => source.kind === "invoice" && source.cfdi).map((source) => source.cfdi);
+  const seen = new Set();
+  const proposals = [];
+  const blocked = [];
+  let capped = false;
+  for (const source of selectedInvoices) {
+    const key = patternKeyForInvoice(source.cfdi);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (proposals.length + blocked.length >= MAX_PROPOSALS_PER_REQUEST) { capped = true; break; }
+    const result = buildRuleProposal({
+      invoices: batch,
+      target: source.cfdi,
+      catalog: journalState.catalog,
+      confirmedRules: rg.confirmedRules,
+      businessRfc: journalState.businessRfc,
+      companySide: journalState.companySide,
+    });
+    if (result.blocked) blocked.push(result);
+    else proposals.push(result.proposal);
+  }
+  rg.proposals = proposals;
+  rg.blocked = blocked;
+  rg.metrics = recordRuleGenerated(rg.metrics, proposals.length);
+  rg.error = "";
+  rg.notice = proposals.length
+    ? `${proposals.length} propuesta(s) generada(s) por tu petición. Revísalas y confirma solo las que correspondan.`
+    : "No se generó ninguna propuesta con las facturas seleccionadas; revisa los motivos abajo.";
+  if (capped) rg.notice += ` Solo se muestran las primeras ${MAX_PROPOSALS_PER_REQUEST}.`;
+  persistRuleGenerator();
+  onUpdate();
 }
 
 function accountOptions(selected = "") {
@@ -142,16 +235,43 @@ function renderDraftDetail() {
   if (!draft) return `<div class="journal-detail-empty"><p>Selecciona un borrador para ver sus partidas y validaciones.</p></div>`;
   const validation = getValidation(draft);
   const effectiveStatus = ["approved", "rejected", "superseded"].includes(draft.status) ? draft.status : validation.status;
+  const isTerminal = draft.status === "approved" || draft.status === "superseded";
   const errors = validation.errors.length ? `<div class="journal-validation journal-validation--error" role="alert"><b>Bloqueos de aprobación</b><ul>${validation.errors.map((error) => `<li>${escapeHtml(error)}</li>`).join("")}</ul></div>` : "";
-  const warnings = validation.warnings.length ? `<div class="journal-validation journal-validation--warning"><b>Advertencias de revisión</b><ul>${validation.warnings.map((warning) => `<li>${escapeHtml(warning)}</li>`).join("")}</ul><label class="journal-acknowledge"><input type="checkbox" data-journal-ack ${draft.warningsAcknowledged ? "checked" : ""} ${draft.status === "approved" ? "disabled" : ""}/> Confirmo que revisé estas advertencias antes de aprobar.</label></div>` : "";
+  const warnings = validation.warnings.length ? `<div class="journal-validation journal-validation--warning"><b>Advertencias de revisión</b><ul>${validation.warnings.map((warning) => `<li>${escapeHtml(warning)}</li>`).join("")}</ul><label class="journal-acknowledge"><input type="checkbox" data-journal-ack ${draft.warningsAcknowledged ? "checked" : ""} ${isTerminal ? "disabled" : ""}/> Confirmo que revisé estas advertencias antes de aprobar.</label></div>` : "";
   const totals = validation.totalsByCurrency.length ? `<div class="journal-totals">${validation.totalsByCurrency.map((total) => `<div><span>Total cargos</span><b>${escapeHtml(formatMinor({ minor: total.debit, scale: 2 }, total.currency))}</b></div><div><span>Total abonos</span><b>${escapeHtml(formatMinor({ minor: total.credit, scale: 2 }, total.currency))}</b></div><div class="${total.difference === "0" ? "is-balanced" : "is-unbalanced"}"><span>Diferencia</span><b>${escapeHtml(formatMinor({ minor: total.difference, scale: 2 }, total.currency))}</b></div>`).join("")}</div>` : "";
-  return `<article class="journal-draft-detail" aria-labelledby="journal-detail-title"><div class="journal-detail-heading"><div><p class="eyebrow">03 · REVISIÓN HUMANA · REVISIÓN ${draft.revision}</p><h3 id="journal-detail-title">${escapeHtml(draft.sources?.map((source) => source.label).join(" + ") || "Borrador local")}</h3><p>Regla ${escapeHtml(draft.ruleId)} · ${escapeHtml(draft.businessRfc || "Empresa local")} · ${escapeHtml(draft.period || "Periodo pendiente")} · ${escapeHtml(draft.eventKind || "Plantilla manual")}</p></div><span class="journal-status ${statusClass(effectiveStatus)}">${statusLabel(effectiveStatus)}</span></div><div class="journal-evidence-strip">${(draft.sources || []).map((source) => `<span>${escapeHtml(source.label)} · ${escapeHtml(source.eventKind)}</span>`).join("")}</div><div class="journal-lines-wrap"><table class="journal-lines"><thead><tr><th>Cuenta</th><th>Concepto</th><th>Cargo</th><th>Abono</th></tr></thead><tbody>${draft.lines.map((line, index) => `<tr><td><select data-journal-line-account data-draft-id="${escapeHtml(draft.draftId)}" data-line-index="${index}" ${draft.status === "approved" ? "disabled" : ""}>${accountOptions(line.accountId)}</select></td><td>${escapeHtml(line.concept)}</td><td>${line.side === "debit" ? escapeHtml(line.amount ? formatMinor(line.amount, line.amount.currency) : "—") : "—"}</td><td>${line.side === "credit" ? escapeHtml(line.amount ? formatMinor(line.amount, line.amount.currency) : "—") : "—"}</td></tr>`).join("")}</tbody></table></div>${totals}${errors}${warnings}<div class="journal-detail-actions">${draft.status !== "approved" ? `<button type="button" class="button button-primary" data-journal-approve data-draft-id="${escapeHtml(draft.draftId)}" ${validation.canApprove ? "" : "disabled"}>${effectiveStatus === "ready" ? "Aprobar esta revisión" : "Resolver bloqueos para aprobar"}</button><button type="button" class="button button-quiet" data-journal-reject data-draft-id="${escapeHtml(draft.draftId)}">Rechazar borrador</button>` : `<span class="journal-approved-note">Aprobada localmente el ${escapeHtml(new Date(draft.approvedAt).toLocaleString("es-MX"))}. No se contabilizó.</span>`}</div><p class="journal-detail-disclaimer">La aprobación solo confirma este snapshot en esta pestaña. No crea un asiento, no actualiza saldos y no se envía a un ERP.</p></article>`;
+  return `<article class="journal-draft-detail" aria-labelledby="journal-detail-title"><div class="journal-detail-heading"><div><p class="eyebrow">03 · REVISIÓN HUMANA · REVISIÓN ${draft.revision}</p><h3 id="journal-detail-title">${escapeHtml(draft.sources?.map((source) => source.label).join(" + ") || "Borrador local")}</h3><p>Regla ${escapeHtml(draft.ruleId)} · ${escapeHtml(draft.businessRfc || "Empresa local")} · ${escapeHtml(draft.period || "Periodo pendiente")} · ${escapeHtml(draft.eventKind || "Plantilla manual")}</p></div><span class="journal-status ${statusClass(effectiveStatus)}">${statusLabel(effectiveStatus)}</span></div><div class="journal-evidence-strip">${(draft.sources || []).map((source) => `<span>${escapeHtml(source.label)} · ${escapeHtml(source.eventKind)}</span>`).join("")}</div><div class="journal-lines-wrap"><table class="journal-lines"><thead><tr><th>Cuenta</th><th>Concepto</th><th>Cargo</th><th>Abono</th></tr></thead><tbody>${draft.lines.map((line, index) => `<tr><td><select data-journal-line-account data-draft-id="${escapeHtml(draft.draftId)}" data-line-index="${index}" ${isTerminal ? "disabled" : ""}>${accountOptions(line.accountId)}</select></td><td>${escapeHtml(line.concept)}</td><td>${line.side === "debit" ? escapeHtml(line.amount ? formatMinor(line.amount, line.amount.currency) : "—") : "—"}</td><td>${line.side === "credit" ? escapeHtml(line.amount ? formatMinor(line.amount, line.amount.currency) : "—") : "—"}</td></tr>`).join("")}</tbody></table></div>${totals}${errors}${warnings}<div class="journal-detail-actions">${draft.status === "approved" ? `<span class="journal-approved-note">Aprobada localmente el ${escapeHtml(new Date(draft.approvedAt).toLocaleString("es-MX"))}. No se contabilizó.</span>` : draft.status === "superseded" ? `<span class="journal-superseded-note">Borrador sustituido al cambiar las fuentes. Genera una nueva propuesta a partir de las fuentes actuales.</span>` : `<button type="button" class="button button-primary" data-journal-approve data-draft-id="${escapeHtml(draft.draftId)}" ${validation.canApprove ? "" : "disabled"}>${effectiveStatus === "ready" ? "Aprobar esta revisión" : "Resolver bloqueos para aprobar"}</button><button type="button" class="button button-quiet" data-journal-reject data-draft-id="${escapeHtml(draft.draftId)}">Rechazar borrador</button>`}</div><p class="journal-detail-disclaimer">La aprobación solo confirma este snapshot en esta pestaña. No crea un asiento, no actualiza saldos y no se envía a un ERP.</p></article>`;
+}
+
+function renderRuleProposal(proposal) {
+  const accounts = accountMap(journalState.catalog);
+  const accountLabel = (accountId) => {
+    const account = accounts.get(accountId);
+    return account ? `${account.codeText} · ${account.name}` : accountId;
+  };
+  const linesHtml = proposal.lines.map((line) => `<tr><td>${line.side === "debit" ? "Cargo" : "Abono"}</td><td>${escapeHtml(accountLabel(line.accountId))}</td><td>${escapeHtml(line.label)}</td><td>${escapeHtml(formatMinor({ minor: line.amountCents, scale: 2 }, proposal.currency))}</td></tr>`).join("");
+  const candidatesHtml = proposal.ambiguous
+    ? `<p class="journal-inline-error" role="alert">Dos cuentas empatan para este patrón; la herramienta no elige sola. Elige la cuenta de Cargo y Abono en los desplegables antes de confirmar.</p><p class="journal-inline-note">Candidatas con puntaje cercano: ${[...proposal.candidates.debit, ...proposal.candidates.credit].map((entry) => `${escapeHtml(accountLabel(entry.accountId))} (${entry.score})`).join(" · ")}</p>`
+    : "";
+  return `<form class="journal-rule-proposal" data-rule-proposal-form="${escapeHtml(proposal.proposalId)}"><div class="journal-rule-proposal-head"><div><span>PROPUESTA · SOLO A PETICIÓN</span><h3>${escapeHtml(proposal.patternLabel)}</h3><p>Confianza ${proposal.confidence}% · Cobertura ${proposal.coverage}% del lote (${proposal.coverageCount} de ${proposal.batchCount}) · Cuadra en centavos: Cargo ${escapeHtml(formatMinor({ minor: proposal.debitTotalCents, scale: 2 }, proposal.currency))} = Abono ${escapeHtml(formatMinor({ minor: proposal.creditTotalCents, scale: 2 }, proposal.currency))}</p></div><span class="journal-status ${proposal.ambiguous ? "is-review" : "is-ready"}">${proposal.ambiguous ? "Ambigua · elige la cuenta" : "Lista para confirmar"}</span></div>${proposal.basedOnConfirmedRule ? `<p class="journal-inline-note">Basada en una regla ya confirmada para este patrón · reutilizada ${proposal.reuseCount} vez/veces.</p>` : ""}${candidatesHtml}<table class="journal-rule-lines"><thead><tr><th>Lado</th><th>Cuenta</th><th>Concepto</th><th>Importe</th></tr></thead><tbody>${linesHtml}</tbody></table><div class="journal-form-grid"><label class="journal-field"><span>Cuenta de Cargo</span><select name="debitAccount">${accountOptions(proposal.debitAccountId)}</select></label><label class="journal-field"><span>Cuenta de Abono</span><select name="creditAccount">${accountOptions(proposal.creditAccountId)}</select></label></div><label class="journal-field"><span>Motivo opcional</span><input name="reason" maxlength="200" placeholder="Por qué confirmas o rechazas esta regla…"/></label><div class="journal-detail-actions"><button type="submit" name="action" value="confirm" class="button button-primary">Confirmar regla</button><button type="submit" name="action" value="reject" class="button button-quiet">Rechazar</button></div></form>`;
+}
+
+function renderRuleGeneratorSection() {
+  const rg = journalState.ruleGenerator;
+  const selectedInvoices = selectedSources().filter((source) => source.kind === "invoice" && source.cfdi);
+  const stats = summarizeRuleMetrics(rg.metrics);
+  const matchingRules = [];
+  for (const source of selectedInvoices) {
+    const key = patternKeyForInvoice(source.cfdi);
+    const rule = rg.confirmedRules.find((entry) => entry.patternKey === key);
+    if (rule && !matchingRules.some((entry) => entry.patternKey === key)) matchingRules.push(rule);
+  }
+  return `<section class="journal-rule-generator" aria-labelledby="journal-rule-generator-title"><div class="journal-section-heading"><div><p class="eyebrow">REGLAS DE CONTABILIZACIÓN · SOLO A PETICIÓN</p><h2 id="journal-rule-generator-title">Genera reglas cuando tú lo pides</h2><p>Una regla propone qué cuenta va al Debe y cuál al Haber para CFDI del mismo patrón. Solo se genera al pulsar «Generar regla»; nunca al cargar un análisis. Cada propuesta exige tu confirmación y nada se contabiliza solo.</p></div><button type="button" class="button button-primary" data-rule-generate ${selectedInvoices.length ? "" : "disabled"}>Generar regla</button></div><p class="journal-inline-note">Facturas seleccionadas: ${selectedInvoices.length}. Se genera una propuesta por patrón distinto (máx. ${MAX_PROPOSALS_PER_REQUEST}).</p>${matchingRules.length ? `<p class="journal-inline-note" role="status">Regla confirmada disponible para ${matchingRules.length} patrón(es) seleccionado(s): ${matchingRules.map((rule) => escapeHtml(rule.patternLabel)).join(" · ")}. Al generar, la propuesta usará esas cuentas.</p>` : ""}${rg.error ? `<p class="journal-inline-error" role="alert">${escapeHtml(rg.error)}</p>` : ""}${rg.notice ? `<p class="journal-inline-note" role="status">${escapeHtml(rg.notice)}</p>` : ""}${rg.blocked.map((entry) => `<p class="journal-inline-error" role="alert">${escapeHtml(entry.message)}</p>`).join("")}${rg.proposals.map(renderRuleProposal).join("")}<div class="journal-rule-stats" aria-label="Estadísticas de reglas de esta sesión"><span>Propuestas: <b>${stats.generated}</b></span><span>Confirmadas: <b>${stats.confirmed}</b></span><span>Editadas: <b>${stats.edited}</b></span><span>Rechazadas: <b>${stats.rejected}</b></span><span>Aceptación: <b>${stats.acceptanceRate === null ? "—" : `${stats.acceptanceRate}%`}</b></span><span>Precisión primera sugerencia: <b>${stats.firstSuggestionAccuracy === null ? "—" : `${stats.firstSuggestionAccuracy}%`}</b></span><span>Reutilizaciones: <b>${stats.reuseTotal}</b></span></div>${rg.confirmedRules.length ? `<div class="journal-rule-confirmed"><h3>Reglas confirmadas en esta sesión</h3>${rg.confirmedRules.map((rule) => `<article class="journal-rule-confirmed-card"><b>${escapeHtml(rule.patternLabel)}</b><span>${escapeHtml(rule.debitAccountId)} → ${escapeHtml(rule.creditAccountId)} · reutilizada ${rule.reuseCount} vez/veces · ${escapeHtml(rule.companySide === "issuer" ? "emisor" : "receptor")}</span></article>`).join("")}</div>` : `<p class="journal-inline-note">Aún no hay reglas confirmadas en esta sesión.</p>`}<p class="journal-detail-disclaimer">No valida ante el SAT, no emite dictámenes y todo queda solo en esta sesión. El motor es local y por reglas, sin modelo.</p></section>`;
 }
 
 function renderDraftsTab() {
   const modeSelector = `<label class="journal-field journal-generation-mode"><span>Modo de generación</span><select data-journal-generation-mode><option value="lifecycle" ${journalState.generationMode === "lifecycle" ? "selected" : ""}>Ciclo CFDI · PUE, PPD y complementos</option><option value="manual" ${journalState.generationMode === "manual" ? "selected" : ""}>Plantillas manuales de revisión</option></select></label>`;
   const notices = `${journalState.error ? `<p class="journal-inline-error" role="alert">${escapeHtml(journalState.error)}</p>` : ""}${journalState.notice ? `<p class="journal-inline-note" role="status">${escapeHtml(journalState.notice)}</p>` : ""}`;
-  return `${notices}${renderSourceSelector()}${modeSelector}${journalState.generationMode === "lifecycle" ? renderLifecycleConfiguration(journalState) : renderRuleSelector()}<section class="journal-review-stage" aria-labelledby="journal-review-title"><div class="journal-section-heading"><div><p class="eyebrow">03 · BORRADORES LOCALES</p><h2 id="journal-review-title">Revisa antes de aprobar</h2></div><button type="button" class="button button-primary" data-journal-generate ${journalState.selectedSourceIds.length ? "" : "disabled"}>${journalState.generationMode === "lifecycle" ? "Generar pólizas del ciclo CFDI" : "Generar borrador"}</button></div><div class="journal-review-layout"><div>${renderDraftList()}</div><div>${renderDraftDetail()}</div></div></section>`;
+  return `${notices}${renderSourceSelector()}${modeSelector}${journalState.generationMode === "lifecycle" ? renderLifecycleConfiguration(journalState) : renderRuleSelector()}<section class="journal-review-stage" aria-labelledby="journal-review-title"><div class="journal-section-heading"><div><p class="eyebrow">03 · BORRADORES LOCALES</p><h2 id="journal-review-title">Revisa antes de aprobar</h2></div><button type="button" class="button button-primary" data-journal-generate ${journalState.selectedSourceIds.length ? "" : "disabled"}>${journalState.generationMode === "lifecycle" ? "Generar pólizas del ciclo CFDI" : "Generar borrador"}</button></div><div class="journal-review-layout"><div>${renderDraftList()}</div><div>${renderDraftDetail()}</div></div></section>${renderRuleGeneratorSection()}`;
 }
 
 function auditDecisionState() {
@@ -168,6 +288,25 @@ function buildAuditView(kind = "global") {
   return {
     sources: scoped,
     audit: buildCfdiAudit({ sources: journalState.sources, scopeSourceIds: scoped.map((source) => source.sourceId), availableSourceIds: available.map((source) => source.sourceId), businessRfc: journalState.businessRfc, period: journalState.period, drafts: journalState.drafts, decisions: auditDecisionState() }),
+  };
+}
+
+/**
+ * Señal para el Monitor fiscal: hallazgos abiertos de la auditoría de
+ * Pólizas. Sin fuentes cargadas devuelve null (la fuente no aporta nada).
+ */
+export function collectJournalMonitorSignals() {
+  const { audit } = buildAuditView("global");
+  if (!audit || audit.status === "empty") return null;
+  const openFindings = (audit.findings ?? []).filter((finding) => (finding.status ?? "open") === "open");
+  return {
+    findings: openFindings.map((finding) => ({
+      code: finding.code,
+      severity: finding.severity,
+      message: finding.message,
+      recommendedAction: finding.recommendedAction ?? null,
+    })),
+    openCount: audit.summary?.openCount ?? openFindings.length,
   };
 }
 
@@ -233,7 +372,8 @@ function renderAssistantPanel() {
 }
 
 export function renderJournalWorkspace({ analysis = null, bankRows = [], bankFileName = "" } = {}) {
-  syncSources({ analysis: journalState.handoffAnalysis || analysis, bankRows: journalState.handoffBankRows.length ? journalState.handoffBankRows : bankRows, bankFileName: journalState.handoffBankRows.length ? "Selección bancaria local" : bankFileName });
+  syncSources({ analysis: analysis || journalState.handoffAnalysis, bankRows: journalState.handoffBankRows.length ? journalState.handoffBankRows : bankRows, bankFileName: journalState.handoffBankRows.length ? "Selección bancaria local" : bankFileName });
+  ensureRuleGeneratorLoaded();
   const sourceCount = journalState.sources.length;
   const draftCount = journalState.drafts.length;
   const hasSelection = journalState.selectedSourceIds.length > 0;
@@ -290,6 +430,7 @@ function generateDraft(onUpdate) {
     companySide: journalState.companySide,
     cashDirection: journalState.cashDirection,
     period: journalState.period,
+    manualTemplate: true,
   });
   journalState.drafts.push(draft);
   journalState.activeDraftId = draft.draftId;
@@ -330,7 +471,7 @@ async function downloadAuditReport(onUpdate) {
   }
 }
 
-export function bindJournalWorkspace(app, { getSources = () => ({}), onUpdate = () => {}, onAssistantSend = () => {}, onAssistantCancel = () => {}, cleanupScope = null } = {}) {
+export function bindJournalWorkspace(app, { onUpdate = () => {}, onAssistantSend = () => {}, onAssistantCancel = () => {}, cleanupScope = null } = {}) {
   const addListener = (type, handler) => cleanupScope?.addEventListener ? cleanupScope.addEventListener(app, type, handler) : app.addEventListener(type, handler);
   const clearAssistantContext = () => {
     const previousId = journalState.assistant.requestId;
@@ -361,6 +502,8 @@ export function bindJournalWorkspace(app, { getSources = () => ({}), onUpdate = 
         journalState.creditNoteApplications = {};
         journalState.auditDecisions = {};
         journalState.auditActiveFindingId = "";
+        journalState.ruleGenerator = { proposals: [], blocked: [], confirmedRules: [], metrics: createRuleMetrics(), loaded: true, notice: "", error: "" };
+        clearRuleGeneratorState(getRuleGeneratorStorage());
         if (hadCompany) {
           journalState.catalog = createJournalCatalog(journalState.companyLocalId);
           journalState.rules = cloneJournalRules();
@@ -425,6 +568,7 @@ export function bindJournalWorkspace(app, { getSources = () => ({}), onUpdate = 
     if (tab) { journalState.activeTab = tab.dataset.journalTab || "drafts"; journalState.auditActiveFindingId = ""; onUpdate(); return; }
     if (event.target.closest("[data-journal-clear-selection]")) { journalState.selectedSourceIds = []; journalState.notice = "Selección vaciada localmente; las fuentes originales no se eliminaron."; onUpdate(); return; }
     if (event.target.closest("[data-journal-generate]")) { generateDraft(onUpdate); return; }
+    if (event.target.closest("[data-rule-generate]")) { generateRuleProposals(onUpdate); return; }
     if (event.target.closest("[data-journal-generate-adjustments]")) { journalState.generationMode = "lifecycle"; journalState.activeTab = "drafts"; generateDraft(onUpdate); return; }
     if (event.target.closest("[data-audit-refresh]")) { journalState.auditExportNotice = "Auditoría reconstruida a partir de las fuentes de esta sesión."; journalState.auditExportError = false; onUpdate(); return; }
     if (event.target.closest("[data-audit-reset]")) { journalState.auditFilters = createAuditFilters(); journalState.auditActiveFindingId = ""; onUpdate(); return; }
@@ -449,6 +593,49 @@ export function bindJournalWorkspace(app, { getSources = () => ({}), onUpdate = 
     if (reject) { const draft = journalState.drafts.find((item) => item.draftId === reject.dataset.draftId); if (draft && draft.status !== "approved") { draft.status = "rejected"; draft.rejectedAt = new Date().toISOString(); journalState.notice = "Borrador marcado como rechazado en esta sesión."; onUpdate(); } }
   });
   addListener("submit", (event) => {
+    const ruleProposalForm = event.target.closest("[data-rule-proposal-form]");
+    if (ruleProposalForm) {
+      event.preventDefault();
+      const proposalId = ruleProposalForm.dataset.ruleProposalForm || "";
+      const proposal = journalState.ruleGenerator.proposals.find((entry) => entry.proposalId === proposalId);
+      if (!proposal) return;
+      const data = new FormData(ruleProposalForm);
+      const action = String(data.get("action") || "");
+      const reason = String(data.get("reason") || "").trim().slice(0, 200);
+      if (action === "reject") {
+        journalState.ruleGenerator.metrics = recordRuleDecision(journalState.ruleGenerator.metrics, { outcome: "rejected" });
+        journalState.ruleGenerator.proposals = journalState.ruleGenerator.proposals.filter((entry) => entry.proposalId !== proposalId);
+        journalState.ruleGenerator.notice = "Propuesta rechazada. No se guardó ninguna regla.";
+        persistRuleGenerator();
+        onUpdate();
+        return;
+      }
+      if (action !== "confirm") return;
+      const debitAccountId = String(data.get("debitAccount") || "");
+      const creditAccountId = String(data.get("creditAccount") || "");
+      const catalogAccounts = accountMap(journalState.catalog);
+      const debitAccount = catalogAccounts.get(debitAccountId);
+      const creditAccount = catalogAccounts.get(creditAccountId);
+      if (!debitAccount || !creditAccount || !isAccountEligible(debitAccount) || !isAccountEligible(creditAccount)) {
+        journalState.ruleGenerator.error = "Elige cuentas activas del catálogo para Cargo y Abono antes de confirmar.";
+        onUpdate();
+        return;
+      }
+      const unchanged = debitAccountId === proposal.debitAccountId && creditAccountId === proposal.creditAccountId;
+      const { rules, rule, reused } = confirmProposal(journalState.ruleGenerator.confirmedRules, proposal, { debitAccountId, creditAccountId, reason });
+      journalState.ruleGenerator.confirmedRules = rules;
+      journalState.ruleGenerator.metrics = recordRuleDecision(journalState.ruleGenerator.metrics, { outcome: unchanged ? "confirmed" : "edited", firstSuggestionKept: unchanged, reused });
+      journalState.ruleGenerator.proposals = journalState.ruleGenerator.proposals.filter((entry) => entry.proposalId !== proposalId);
+      journalState.ruleGenerator.error = "";
+      journalState.ruleGenerator.notice = reused
+        ? `Regla confirmada sin cambios. Reutilización n.º ${rule.reuseCount} para este patrón.`
+        : unchanged
+          ? "Regla confirmada para este patrón. Se sugerirá en CFDI futuros del mismo patrón dentro de la sesión."
+          : "Regla confirmada con cuentas editadas. La versión editada es la que se guardó para este patrón.";
+      persistRuleGenerator();
+      onUpdate();
+      return;
+    }
     const auditFilters = event.target.closest("[data-audit-filter-form]");
     if (auditFilters) {
       event.preventDefault();

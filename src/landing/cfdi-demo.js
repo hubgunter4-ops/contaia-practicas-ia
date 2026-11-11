@@ -46,6 +46,30 @@ export async function runCfdiDemo({ parserUrl = CFDI_PARSER_VENDOR_URL } = {}) {
   return buildCfdiAnalysis(parsed);
 }
 
+// Bandera del video de uso (Bloque 35, segunda parte): el video ya
+// existe — grabado con Playwright (screenrecord) del espacio con el
+// analizador real y datos sintéticos, con narración en español.
+// public/brand/cfdi-demo-video.mp4 (480×480, h264 + AAC, ~15 s) y su
+// póster public/brand/cfdi-demo-video.webp (cuadro del resultado).
+export const CFDI_DEMO_VIDEO_ENABLED = true;
+export const CFDI_DEMO_VIDEO_SRC = "/brand/cfdi-demo-video.mp4";
+export const CFDI_DEMO_VIDEO_POSTER = "/brand/cfdi-demo-video.webp";
+
+// Sección "Mira cómo se usa el analizador": video con controles, sin
+// autoplay, preload metadata (la duración 0:15 se muestra desde el
+// inicio sin descargar el video) y playsinline.
+export function cfdiDemoVideoHTML({ enabled = CFDI_DEMO_VIDEO_ENABLED } = {}) {
+  if (!enabled) return "";
+  return `<div class="public-demo-video" data-testid="cfdi-demo-video" data-reveal>
+    <h3 id="public-demo-video-title">Mira cómo se usa el analizador</h3>
+    <p class="public-demo-video-copy">Un recorrido corto, con datos ficticios, de qué se analiza y qué se revisa.</p>
+    <video class="public-demo-video-el" controls preload="metadata" playsinline poster="${CFDI_DEMO_VIDEO_POSTER}" aria-label="Video: cómo se usa el analizador CFDI">
+      <source src="${CFDI_DEMO_VIDEO_SRC}" type="video/mp4" />
+      Tu navegador no puede reproducir este video.
+    </video>
+  </div>`;
+}
+
 // Resumen del análisis para la landing: totales reales del ejemplo
 // (facturas, importe, IVA 16% y alertas). Nada inventado.
 export function cfdiDemoResultHTML(analysis) {

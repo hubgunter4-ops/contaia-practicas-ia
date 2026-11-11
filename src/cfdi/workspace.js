@@ -1,9 +1,11 @@
-import { buildCfdiAnalysis, buildCfdiTaxReport, buildNoraCfdiContext, buildStoredAnalysis } from "./analysis.js";
+import { buildCfdiAnalysis, buildCfdiTaxReport, buildStoredAnalysis } from "./analysis.js";
+import { isValidBusinessRfc } from "./ai/cfdi-tools.js";
 import { buildCfdiWorkbookDownload, buildCfdiWorkbookSpec } from "./exporter.js";
 import { createWorkerBridge, SessionExpiredError } from "../app/worker-bridge.js";
 import { setAuthClient, updateAuthUser } from "../auth/client.js";
 import { MAX_BATCH_FILES, addCfdiFilesToQueue, formatCfdiFileSize, reviewCfdiQueue } from "./upload-queue.js";
-import { renderNoraContextCard, renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
+import { clearMonitorSignals } from "../monitor/signals.js";
+import { renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
 import { skeletonCfdiResults, skeletonList } from "../skeleton.js";
 
 export const cfdiState = {
@@ -12,6 +14,7 @@ export const cfdiState = {
   analysis: null, fileCount: 0, queuedFiles: [], queueMessage: "", status: "empty", processingStep: 0, error: "", activeTab: "overview", pendingRequest: "", taxReportOpen: false, taxReport: null, taxReportBusinessRfc: "", exportBusy: false, exportNotice: "", exportError: false,
   savedRuns: [], historyBusy: false, saveBusy: false, operationMessage: "", operationError: false, confirmationNotice: "",
   aiQuery: "", aiBusy: false, aiResult: null, aiError: "", aiRequestId: 0, aiConfirmOpen: false, aiConfirmChecked: false, aiExplainBusy: false, aiExplainError: "",
+  aiRfcQuery: "", aiRfcValue: "", aiRfcError: "",
 };
 
 let cfdiParseEpoch = 0;
@@ -57,6 +60,24 @@ export function resetCfdiWorkspace() {
   resetCfdiAiState();
 }
 
+/**
+ * Señal para el Monitor fiscal: alertas reales del último análisis CFDI.
+ * Sin análisis cargado devuelve null (la fuente no aporta nada).
+ */
+export function collectCfdiMonitorSignals() {
+  const analysis = cfdiState.analysis;
+  if (!analysis?.summary) return null;
+  return {
+    alerts: (analysis.summary.alerts ?? []).map((alert) => ({
+      code: alert.code,
+      count: alert.count,
+      severity: alert.severity,
+    })),
+    invoiceCount: analysis.summary.invoiceCount ?? 0,
+    paymentCount: analysis.summary.paymentCount ?? 0,
+  };
+}
+
 function resetCfdiAiState() {
   cfdiState.aiRequestId += 1;
   cfdiState.aiQuery = "";
@@ -67,6 +88,9 @@ function resetCfdiAiState() {
   cfdiState.aiConfirmChecked = false;
   cfdiState.aiExplainBusy = false;
   cfdiState.aiExplainError = "";
+  cfdiState.aiRfcQuery = "";
+  cfdiState.aiRfcValue = "";
+  cfdiState.aiRfcError = "";
 }
 
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -130,6 +154,19 @@ const cfdiAiQuickQueries = [
   ["next-step", "Siguiente paso", "¿Qué debo hacer ahora?"],
 ];
 
+const cfdiAiIntentPrompts = Object.freeze({
+  "cfdi.alerts": "Muéstrame las alertas del análisis",
+  "cfdi.payment_review": "Revisa los pagos y complementos",
+  "cfdi.tax_report": "Separa ventas y compras por IVA",
+  "cfdi.summary": "Dame un resumen del análisis",
+  "cfdi.next_step": "¿Qué debo hacer ahora?",
+  "cfdi.explain_result": "Explica este resultado",
+});
+
+export function cfdiAiChoicePrompt(intentId) {
+  return cfdiAiIntentPrompts[intentId] || "";
+}
+
 function renderCfdiAiArtifact(result) {
   const artifact = result?.artifact;
   if (!artifact) {
@@ -151,6 +188,9 @@ function renderCfdiAiArtifact(result) {
     return `<dl class="cfdi-ai-stat-grid"><div><dt>Ventas</dt><dd>${artifact.sales?.invoiceCount ?? 0}</dd></div><div><dt>Compras</dt><dd>${artifact.purchases?.invoiceCount ?? 0}</dd></div><div><dt>Sin atribución</dt><dd>${artifact.unclassifiedCount ?? 0}</dd></div></dl><p class="cfdi-ai-note">El reporte conserva la separación por RFC indicada localmente y requiere revisión humana.</p>`;
   }
   if (artifact.schemaVersion === "cfdi-next-step-v1") return `<p class="cfdi-ai-next-step"><b>${escapeHtml(artifact.label || "Revisa el resultado local.")}</b></p>`;
+  if (artifact.schemaVersion === "cfdi-explanation-v1") {
+    return `<ul class="cfdi-ai-explanation">${(artifact.lines || []).map((line) => `<li>${escapeHtml(line?.text || "")}</li>`).join("")}</ul>${artifact.alerts?.length ? `<p class="cfdi-ai-note">Revisa cada alerta en la vista correspondiente antes de exportar o preparar otra herramienta.</p>` : ""}`;
+  }
   return `<p class="cfdi-ai-empty">El resultado local no tiene una vista resumida disponible.</p>`;
 }
 
@@ -164,10 +204,16 @@ function renderCfdiAiResult() {
     cancelled: "La operación fue cancelada y los datos temporales se limpiaron.",
     failed: "No se pudo completar la consulta local.",
   }[result.status] || "Consulta local procesada.";
-  const localActions = (result.nextActions || []).filter(({ id }) => ["open_alerts", "open_payments", "generate_tax_report", "export_local"].includes(id));
+  const localActions = (result.nextActions || []).filter(({ id }) => ["open_alerts", "open_payments", "generate_tax_report", "export_local", "open_cfdi"].includes(id));
   const canExplain = Boolean(result.artifact) && ["completed", "needs_review"].includes(result.status);
   const explainAction = canExplain ? `<button type="button" class="button button-primary" data-cfdi-ai-explain ${cfdiState.aiExplainBusy ? "disabled" : ""}>Pedir explicación segura a Nora</button>` : "";
-  return `<section class="cfdi-ai-result" aria-labelledby="cfdi-ai-result-title" aria-live="polite"><div class="cfdi-ai-result-head"><div><span>ARTEFACTO TRAZABLE · ${escapeHtml(result.intent?.id || "consulta")}</span><h3 id="cfdi-ai-result-title">${escapeHtml(statusCopy)}</h3></div><button type="button" class="cfdi-ai-clear" data-cfdi-ai-clear>Limpiar resultado</button></div><p class="cfdi-ai-evidence">${escapeHtml(result.evidence?.calculation || "Router determinista local")} · revisión humana requerida · sin cambiar el análisis original.</p>${result.error ? `<p class="cfdi-ai-error" role="alert">${escapeHtml(result.error.message || "Error local")}</p>` : renderCfdiAiArtifact(result)}${localActions.length || explainAction ? `<div class="cfdi-ai-actions">${explainAction}${localActions.map(({ id, label }) => `<button type="button" class="button button-quiet" data-cfdi-ai-action="${escapeHtml(id)}">${escapeHtml(label)}</button>`).join("")}</div>` : ""}${cfdiState.aiConfirmOpen ? renderCfdiAiConfirmation() : ""}</section>`;
+  const ambiguousChoices = result.intent?.id === "ambiguous" && (result.nextActions || []).length
+    ? `<div class="cfdi-ai-choices" role="group" aria-label="Elige una consulta"><p>Tu pregunta coincide con más de una consulta. Elige una:</p><div>${(result.nextActions || []).map(({ id, label }) => `<button type="button" class="button button-quiet" data-cfdi-ai-choice="${escapeHtml(id)}">${escapeHtml(label)}</button>`).join("")}</div></div>`
+    : "";
+  const rfcForm = result.missingInput === "businessRfc"
+    ? `<form class="cfdi-ai-rfc-form" data-cfdi-ai-rfc-form><label for="cfdi-ai-business-rfc">RFC de tu comercio o empresa</label><div><input id="cfdi-ai-business-rfc" name="businessRfc" maxlength="13" autocomplete="off" value="${escapeHtml(cfdiState.aiRfcValue)}" placeholder="Ej. ABC010101ABC" required/><button type="submit" class="button button-primary">Generar reporte con este RFC</button></div><small>El RFC se usa solo en este navegador para separar ventas y compras. No se envía a Nora. Si el análisis ya trae un único emisor o receptor, se usa ese RFC sin preguntar.</small>${cfdiState.aiRfcError ? `<p class="cfdi-ai-error" role="alert">${escapeHtml(cfdiState.aiRfcError)}</p>` : ""}</form>`
+    : "";
+  return `<section class="cfdi-ai-result" aria-labelledby="cfdi-ai-result-title" aria-live="polite"><div class="cfdi-ai-result-head"><div><span>ARTEFACTO TRAZABLE · ${escapeHtml(result.intent?.id || "consulta")}</span><h3 id="cfdi-ai-result-title">${escapeHtml(statusCopy)}</h3></div><button type="button" class="cfdi-ai-clear" data-cfdi-ai-clear>Limpiar resultado</button></div><p class="cfdi-ai-evidence">${escapeHtml(result.evidence?.calculation || "Router determinista local")} · revisión humana requerida · sin cambiar el análisis original.</p>${result.error ? `<p class="cfdi-ai-error" role="alert">${escapeHtml(result.error.message || "Error local")}</p>` : renderCfdiAiArtifact(result)}${ambiguousChoices}${rfcForm}${localActions.length || explainAction ? `<div class="cfdi-ai-actions">${explainAction}${localActions.map(({ id, label }) => `<button type="button" class="button button-quiet" data-cfdi-ai-action="${escapeHtml(id)}">${escapeHtml(label)}</button>`).join("")}</div>` : ""}${cfdiState.aiConfirmOpen ? renderCfdiAiConfirmation() : ""}</section>`;
 }
 
 function renderCfdiAiConfirmation() {
@@ -185,7 +231,7 @@ function renderCfdiLocalAssistant() {
 }
 
 function renderSourceHandoff() {
-  return `<section class="cfdi-source-handoff" aria-labelledby="cfdi-handoff-title"><div class="cfdi-section-title"><div><span>CONTINUAR CON ACCIÓN EXPLÍCITA</span><h2 id="cfdi-handoff-title">Usar esta lectura en otra herramienta</h2></div><span class="cfdi-workbook-badge">1 acción</span></div><p>Elige un destino para entregar una copia mínima y temporal de los CFDI seleccionados. No se comparte XML ni se publica un evento con importes; el destino debe consumir la capacidad una sola vez.</p><div class="cfdi-workbook-actions"><button type="button" class="button button-primary" data-cfdi-handoff="journal">Usar en Pólizas sugeridas</button><button type="button" class="button button-quiet" data-cfdi-handoff="ledger">Usar en Libro diario</button><button type="button" class="button button-quiet" data-cfdi-handoff="diot">Preparar DIOT asistida</button></div><small>La acción requiere tu confirmación; si cambias de sesión antes de consumirla, la capacidad expira.</small></section>`;
+  return `<section class="cfdi-source-handoff" aria-labelledby="cfdi-handoff-title"><div class="cfdi-section-title"><div><span>CONTINUAR CON ACCIÓN EXPLÍCITA</span><h2 id="cfdi-handoff-title">Usar esta lectura en otra herramienta</h2></div><span class="cfdi-workbook-badge">1 acción</span></div><p>Elige un destino para entregar una copia mínima y temporal de los CFDI seleccionados. No se comparte XML ni se publica un evento con importes; el destino debe consumir la capacidad una sola vez.</p><div class="cfdi-workbook-actions"><button type="button" class="button button-primary" data-cfdi-handoff="journal">Usar en Pólizas sugeridas</button><button type="button" class="button button-quiet" data-cfdi-handoff="ledger">Usar en Libro diario</button><button type="button" class="button button-quiet" data-cfdi-handoff="diot">Preparar DIOT asistida</button><button type="button" class="button button-quiet" data-cfdi-handoff="workpapers">Usar en Papeles</button></div><small>La acción requiere tu confirmación; si cambias de sesión antes de consumirla, la capacidad expira.</small></section>`;
 }
 
 function renderCurrencyTotals(analysis) {
@@ -258,7 +304,7 @@ export function renderCfdiWorkspace() {
   const currentTab = cfdiState.activeTab;
   const body = !analysis
     ? `<div class="cfdi-empty-state cfdi-empty-large"><span aria-hidden="true">XML</span><b>${cfdiState.queuedFiles.length ? "Lote listo para analizar" : "El análisis empieza aquí"}</b><p>${cfdiState.queuedFiles.length ? "Confirma la revisión del lote para analizarlo localmente; los resultados aparecerán aquí." : "Selecciona CFDI en XML o un ZIP con varios comprobantes. La extracción y las relaciones se calculan en este navegador."}</p></div>`
-    : `<section class="cfdi-results" aria-label="Resultados del análisis">${summaryCards(analysis)}${renderCfdiLocalAssistant()}${renderTaxReport(analysis)}${renderWorkbookExport(analysis)}${renderSourceHandoff()}${renderCurrencyTotals(analysis)}${renderAlerts(analysis)}<nav class="cfdi-result-tabs" aria-label="Vistas del resultado">${[["overview", "Resumen"], ["invoices", `Facturas (${analysis.facturas.length})`], ["payments", `Pagos (${analysis.pagos.length})`], ["concepts", `Conceptos (${analysis.conceptos.length})`]].map(([id, label]) => `<button type="button" data-cfdi-tab="${id}" class="${currentTab === id ? "is-active" : ""}" aria-current="${currentTab === id ? "page" : "false"}">${label}</button>`).join("")}</nav><section class="cfdi-tab-panel" aria-live="polite">${currentTab === "overview" ? `<div class="cfdi-overview-grid">${renderInvoices(analysis)}${renderPayments(analysis)}</div>` : currentTab === "invoices" ? renderInvoices(analysis) : currentTab === "payments" ? renderPayments(analysis) : renderConcepts(analysis)}</section>${renderNoraContextCard({ eyebrow: "NORA · ACOMPAÑAMIENTO CFDI", title: "¿Quieres interpretar una alerta o revisar una diferencia?", description: "Solo se prepara un resumen numérico sin RFC, nombres, UUID, folios, archivo ni XML. Nora lo recibe cuando pulsas esta acción y envías tu pregunta.", actionLabel: "Pedir apoyo a Nora", cfdiAction: "ask-nora", avatarState: "explaining", className: "cfdi-nora-handoff" })}<button type="button" class="cfdi-reset" data-cfdi-reset>Quitar resultado de esta sesión</button></section>`;
+    : `<section class="cfdi-results" aria-label="Resultados del análisis">${summaryCards(analysis)}${renderCfdiLocalAssistant()}${renderTaxReport(analysis)}${renderWorkbookExport(analysis)}${renderSourceHandoff()}${renderCurrencyTotals(analysis)}${renderAlerts(analysis)}<nav class="cfdi-result-tabs" aria-label="Vistas del resultado">${[["overview", "Resumen"], ["invoices", `Facturas (${analysis.facturas.length})`], ["payments", `Pagos (${analysis.pagos.length})`], ["concepts", `Conceptos (${analysis.conceptos.length})`]].map(([id, label]) => `<button type="button" data-cfdi-tab="${id}" class="${currentTab === id ? "is-active" : ""}" aria-current="${currentTab === id ? "page" : "false"}">${label}</button>`).join("")}</nav><section class="cfdi-tab-panel" aria-live="polite">${currentTab === "overview" ? `<div class="cfdi-overview-grid">${renderInvoices(analysis)}${renderPayments(analysis)}</div>` : currentTab === "invoices" ? renderInvoices(analysis) : currentTab === "payments" ? renderPayments(analysis) : renderConcepts(analysis)}</section><button type="button" class="cfdi-reset" data-cfdi-reset>Quitar resultado de esta sesión</button></section>`;
   const pending = cfdiState.pendingRequest ? `<aside class="cfdi-origin-request"><div><span>DERIVADO DESDE ASISTENTE ABIERTO</span><p>${escapeHtml(cfdiState.pendingRequest)}</p></div><button type="button" data-cfdi-dismiss-request aria-label="Quitar solicitud de origen">×</button></aside>` : "";
   const status = cfdiState.confirmationNotice ? `<p class="cfdi-operation-confirmation" role="status">${escapeHtml(cfdiState.confirmationNotice)}</p>` : cfdiState.status === "processing" ? renderProcessingStatus() : cfdiState.error ? `<div class="cfdi-parse-error" role="alert"><div><b>No se pudo completar el análisis</b><p>${escapeHtml(cfdiState.error)}</p></div><button type="button" data-cfdi-ask-error>Pedir ayuda a Nora</button></div>` : cfdiState.status === "ready" ? `<p class="cfdi-progress is-ready" role="status">Último análisis listo · ${cfdiState.fileCount} archivo(s) leídos en este navegador.</p>` : "";
   const statusLabel = cfdiState.status === "processing" ? "Analizando localmente" : cfdiState.error ? "Requiere revisión" : cfdiState.analysis ? "Análisis listo" : cfdiState.queuedFiles.length ? "Lote en revisión" : "Disponible · análisis local";
@@ -512,7 +558,7 @@ async function downloadAdvancedWorkbook(onUpdate) {
   }
 }
 
-async function runLocalAiQuery(message, onUpdate, onRunLocalAi) {
+async function runLocalAiQuery(message, onUpdate, onRunLocalAi, toolInput = {}) {
   const query = String(message || "").trim().replace(/\s+/g, " ");
   if (!query) {
     cfdiState.aiError = "Escribe una consulta para revisar el análisis.";
@@ -525,6 +571,7 @@ async function runLocalAiQuery(message, onUpdate, onRunLocalAi) {
   cfdiState.aiBusy = true;
   cfdiState.aiResult = null;
   cfdiState.aiError = "";
+  cfdiState.aiRfcError = "";
   onUpdate();
   if (typeof onRunLocalAi !== "function") {
     cfdiState.aiBusy = false;
@@ -538,9 +585,17 @@ async function runLocalAiQuery(message, onUpdate, onRunLocalAi) {
       analysisRef: "analysis:current",
       mode: "plan_and_local",
       explicitUserAction: true,
+      ...(Object.keys(toolInput).length ? { toolInput } : {}),
     });
     if (requestId !== cfdiState.aiRequestId) return;
     cfdiState.aiResult = result || null;
+    if (result?.missingInput === "businessRfc") {
+      cfdiState.aiRfcQuery = query;
+      cfdiState.aiRfcError = result.error?.code === "business_rfc_invalid" ? String(result.error.message || "") : "";
+    } else {
+      cfdiState.aiRfcQuery = "";
+      cfdiState.aiRfcError = "";
+    }
   } catch (error) {
     if (requestId !== cfdiState.aiRequestId) return;
     cfdiState.aiResult = null;
@@ -640,6 +695,12 @@ export function bindCfdiWorkspace(app, { onUpdate = () => {}, onAskNora = () => 
     if (event.target.closest("[data-cfdi-export-xlsx]")) { void downloadAdvancedWorkbook(onUpdate); return; }
     const quickAi = event.target.closest("[data-cfdi-ai-quick]");
     if (quickAi) { void runLocalAiQuery(quickAi.dataset.cfdiAiQuick, onUpdate, onRunLocalAi); return; }
+    const aiChoice = event.target.closest("[data-cfdi-ai-choice]");
+    if (aiChoice) {
+      const prompt = cfdiAiChoicePrompt(aiChoice.dataset.cfdiAiChoice);
+      if (prompt) void runLocalAiQuery(prompt, onUpdate, onRunLocalAi);
+      return;
+    }
     if (event.target.closest("[data-cfdi-ai-clear]")) { resetCfdiAiState(); onUpdate(); return; }
     if (event.target.closest("[data-cfdi-ai-explain]")) { cfdiState.aiConfirmOpen = true; cfdiState.aiConfirmChecked = false; cfdiState.aiExplainError = ""; onUpdate(); return; }
     if (event.target.closest("[data-cfdi-ai-cancel]")) { cfdiState.aiConfirmOpen = false; cfdiState.aiConfirmChecked = false; cfdiState.aiExplainError = ""; onUpdate(); return; }
@@ -650,6 +711,11 @@ export function bindCfdiWorkspace(app, { onUpdate = () => {}, onAskNora = () => 
       if (action === "open_payments") cfdiState.activeTab = "payments";
       if (action === "generate_tax_report") cfdiState.taxReportOpen = true;
       if (action === "export_local") void downloadAdvancedWorkbook(onUpdate);
+      if (action === "open_cfdi") {
+        const uploadCard = app.querySelector(".cfdi-upload-card");
+        uploadCard?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+        app.querySelector("[data-cfdi-files]")?.focus?.({ preventScroll: true });
+      }
       if (action !== "export_local") onUpdate();
       return;
     }
@@ -684,14 +750,9 @@ export function bindCfdiWorkspace(app, { onUpdate = () => {}, onAskNora = () => 
     const tab = event.target.closest("[data-cfdi-tab]");
     if (tab) { cfdiState.activeTab = tab.dataset.cfdiTab; onUpdate(); return; }
     if (event.target.closest("[data-cfdi-reset]")) {
-      resetCfdiWorkspace(); cfdiState.operationMessage = ""; cfdiState.confirmationNotice = "Resultado CFDI retirado de esta sesión local."; onUpdate(); return;
+      resetCfdiWorkspace(); clearMonitorSignals("cfdi"); cfdiState.operationMessage = ""; cfdiState.confirmationNotice = "Resultado CFDI retirado de esta sesión local."; onUpdate(); return;
     }
     if (event.target.closest("[data-cfdi-dismiss-request]")) { cfdiState.pendingRequest = ""; onUpdate(); return; }
-    if (event.target.closest("[data-cfdi-ask-nora]")) {
-      const context = buildNoraCfdiContext(cfdiState.analysis);
-      onAskNora(context, "Ayúdame a interpretar el resultado del análisis CFDI. Calcula cualquier diferencia que identifiques y dime qué debo revisar primero.");
-      return;
-    }
     if (event.target.closest("[data-cfdi-ask-error]")) {
       onAskNora({ schemaVersion: "cfdi-summary-v1", status: "parse_error", errorCode: "local_parse_failed" }, "No pude analizar este XML. Ayúdame a revisar causas comunes y qué comprobar en el archivo, sin pedir que lo envíe al chat.");
       return;
@@ -733,8 +794,23 @@ export function bindCfdiWorkspace(app, { onUpdate = () => {}, onAskNora = () => 
   app.addEventListener("input", (event) => {
     if (event.target.matches("#cfdi-email")) cfdiState.email = event.target.value;
     if (event.target.matches("#cfdi-ai-message")) cfdiState.aiQuery = event.target.value;
+    if (event.target.matches("#cfdi-ai-business-rfc")) cfdiState.aiRfcValue = event.target.value;
   }, listenerOptions);
   app.addEventListener("submit", (event) => {
+    const rfcForm = event.target.closest("[data-cfdi-ai-rfc-form]");
+    if (rfcForm) {
+      event.preventDefault();
+      const businessRfc = String(new FormData(rfcForm).get("businessRfc") || "").trim().toUpperCase();
+      cfdiState.aiRfcValue = businessRfc;
+      if (!isValidBusinessRfc(businessRfc)) {
+        cfdiState.aiRfcError = "El RFC debe tener 12 o 13 caracteres con el formato habitual (letras, fecha y homoclave).";
+        onUpdate();
+        return;
+      }
+      cfdiState.aiRfcError = "";
+      void runLocalAiQuery(cfdiState.aiRfcQuery || cfdiState.aiQuery, onUpdate, onRunLocalAi, { businessRfc });
+      return;
+    }
     const explainForm = event.target.closest("[data-cfdi-ai-explain-form]");
     if (explainForm) {
       event.preventDefault();

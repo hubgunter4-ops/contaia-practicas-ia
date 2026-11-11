@@ -229,9 +229,9 @@ test("el endpoint planner rechaza XML o identificadores antes de llamar al Gatew
 test("el endpoint planner rechaza una salida que intenta seleccionar una herramienta no callable", async () => {
   const response = new MockResponse();
   const malicious = {
-    intent: "cfdi.tax_report",
-    toolId: "cfdi.tax_report",
-    arguments: { businessRfc: "AAA010101AAA" },
+    intent: "cfdi.explain_result",
+    toolId: "cfdi.safe_context",
+    arguments: { destination: "nora-advisor" },
     missing: [],
     requiresExplicitUserAction: false,
     humanReviewRequired: true,

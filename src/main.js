@@ -4,7 +4,7 @@ import { courseModules, courseSessionFlow } from "./course.js";
 import { buildClassroomScene, CLASSROOM_PHASES, renderClassroom } from "./classroom.js";
 import { createPortfolioMarkdown, loadProgress, normalizeProgress, saveProgress } from "./progress.js";
 import { chooseNewestProgress, fetchAccountProgress, upsertAccountProgress } from "./progress-sync.js";
-import { loadTutorConfig, requestTutorReply, withLocalProvider, LOCAL_PROVIDER } from "./tutor/api.js";
+import { loadTutorConfig, requestTutorReply, withLocalProvider, LOCAL_PROVIDER, GATEWAY_PROVIDER_ID, tutorModeLabel, tutorModeBadgeHTML } from "./tutor/api.js";
 import { createSpeechSpeaker } from "./tutor/speech.js";
 import { GLOSSARY, findGlossaryEntry } from "./glossary.js";
 import { openStudyDatabase, searchStudyItems } from "./study-db.js";
@@ -12,11 +12,15 @@ import { openStudyDatabase, searchStudyItems } from "./study-db.js";
 // initializeStudyDatabase(), solo al abrir la Base de estudio,
 // para no penalizar la primera carga de la landing.
 import { cfdiState, resetCfdiWorkspace } from "./cfdi/workspace.js";
+import { buildNoraCfdiContext } from "./cfdi/analysis.js";
+import { NORA_BUBBLE_CFDI_PROMPT, renderNoraBubble, resolveNoraBubbleAction } from "./nora/nora-bubble.js";
 import { requestCfdiPlanner } from "./cfdi/ai/planner-api.js";
 import { resetReconciliationWorkspace } from "./reconciliation/workspace.js";
 import { journalState, resetJournalWorkspace } from "./journal/workspace.js";
 import { diotState, resetDiotWorkspace } from "./diot/workspace.js";
 import { resetWorkpapersWorkspace } from "./workpapers/workspace.js";
+import { resetMonitorWorkspace } from "./monitor/workspace.js";
+import { clearAllMonitorSignals } from "./monitor/signals.js";
 import { renderToolFeatureSheet, renderToolTechSheet, renderToolsPanel } from "./tools/panel.js";
 import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, openToolConnectionForm, resetToolsWorkspace, saveFiscalProfile, saveToolConnection, toolsWorkspace } from "./tools/workspace.js";
@@ -30,7 +34,9 @@ import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonPr
 import { initNoraDemoCaptions, initNoraMascots, noraDemoCaptionHTML, noraMascotHTML, playMascotVideoOnce, shouldAnimateMascot, syncMascotVideo } from "./mascot/nora-mascot.js";
 import { cfdiReactionForAnalysis, isTransientMascotState, NORA_MASCOT_SETTLE_MS, noraReactionFor } from "./tutor/nora-reactions.js";
 import { initToolImageIcons, initToolVideoIcons, toolAnimatedIconHTML } from "./landing/tool-icons.js";
+import { introVideoCardHTML, introVideoReopenButtonHTML, markIntroVideoSeen, resolveIntroVideoVisible } from "./assistant/intro-video.js";
 import { initLandingBackground, landingBackgroundHTML } from "./landing/landing-bg.js";
+import { cfdiDemoVideoHTML } from "./landing/cfdi-demo.js";
 import { renderInterestForm } from "./landing/signup-form.js";
 import { initPublicReveal } from "./landing/reveal.js";
 import { CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
@@ -62,6 +68,10 @@ const workpapersIslandRegistry = createIslandRegistry({ workpapers: () => import
 let workpapersIslandManager = null;
 let workpapersIslandHost = null;
 let workpapersIslandSyncId = 0;
+const monitorIslandRegistry = createIslandRegistry({ monitor: () => import("./monitor/island.js") });
+let monitorIslandManager = null;
+let monitorIslandHost = null;
+let monitorIslandSyncId = 0;
 const learningIslandRegistry = createIslandRegistry({
   course: () => import("./learn/island.js"),
   lab: () => import("./learn/island.js"),
@@ -74,6 +84,7 @@ let pendingJournalHandoff = null;
 let pendingJournalBankHandoff = null;
 let pendingDiotHandoff = null;
 let pendingLedgerHandoff = null;
+let pendingWorkpapersHandoff = null;
 
 async function syncReconciliationIsland() {
   const syncId = ++reconciliationIslandSyncId;
@@ -122,6 +133,7 @@ async function syncReconciliationIsland() {
 }
 
 function handleCfdiAskNora(context, prompt) {
+  state.openAssistant.returnSection = state.section;
   state.openAssistant.cfdiContext = context;
   state.openAssistant.draft = prompt;
   state.openAssistant.messages.push({ role: "assistant", text: "Preparé un resumen CFDI para esta consulta. No se ha enviado; revisa la pregunta y pulsa Enviar cuando decidas compartirlo con Nora." });
@@ -154,18 +166,21 @@ async function requestAuthenticatedCfdiPlanner(request, context) {
 }
 
 function handleCfdiSourceHandoff(target) {
-  if (!["diot", "journal", "ledger"].includes(target)) return;
+  if (!["diot", "journal", "ledger", "workpapers"].includes(target)) return;
   try {
     sourceCapabilityBroker.clear();
     pendingJournalHandoff = null;
     pendingJournalBankHandoff = null;
     pendingDiotHandoff = null;
     pendingLedgerHandoff = null;
+    pendingWorkpapersHandoff = null;
     const lease = sourceCapabilityBroker.request({ owner: "cfdi", target, explicitUserAction: true, selection: "current-analysis" });
     if (target === "journal") {
       pendingJournalHandoff = lease;
     } else if (target === "ledger") {
       pendingLedgerHandoff = lease;
+    } else if (target === "workpapers") {
+      pendingWorkpapersHandoff = lease;
     } else {
       pendingDiotHandoff = lease;
     }
@@ -288,6 +303,7 @@ async function syncJournalIsland() {
     capabilitiesFor: () => ({
       onAssistantSend: (message) => { void sendJournalAssistantMessage(message); },
       onAssistantCancel: cancelJournalAssistant,
+      getAnalysis: () => cfdiState.analysis,
       consumeSourceHandoff: () => {
         const lease = pendingJournalHandoff;
         pendingJournalHandoff = null;
@@ -400,6 +416,7 @@ async function syncDiotIsland() {
     registry: diotIslandRegistry,
     initialSessionEpoch: 0,
     capabilitiesFor: () => ({
+      getAnalysis: () => cfdiState.analysis,
       onAssistantSend: (message) => { void sendDiotAssistantMessage(message); },
       onAssistantCancel: cancelDiotAssistant,
       consumeCfdiHandoff: () => {
@@ -431,6 +448,10 @@ async function syncWorkpapersIsland() {
     const previousManager = workpapersIslandManager;
     workpapersIslandManager = null;
     workpapersIslandHost = null;
+    if (pendingWorkpapersHandoff) {
+      sourceCapabilityBroker.clear();
+      pendingWorkpapersHandoff = null;
+    }
     if (previousManager) {
       await previousManager.clearSession("route-change");
       previousManager.dispose();
@@ -446,7 +467,20 @@ async function syncWorkpapersIsland() {
     previousManager.dispose();
   }
   if (syncId !== workpapersIslandSyncId || !app.contains(host)) return;
-  const manager = createIslandManager({ host, registry: workpapersIslandRegistry, initialSessionEpoch: 0, capabilitiesFor: () => ({}) });
+  const manager = createIslandManager({
+    host,
+    registry: workpapersIslandRegistry,
+    initialSessionEpoch: 0,
+    capabilitiesFor: () => ({
+      getAnalysis: () => cfdiState.analysis,
+      consumeSourceHandoff: () => {
+        const lease = pendingWorkpapersHandoff;
+        pendingWorkpapersHandoff = null;
+        if (!lease) return null;
+        return sourceCapabilityBroker.consume(lease.token, { target: "workpapers", sessionEpoch: lease.sessionEpoch });
+      },
+    }),
+  });
   workpapersIslandManager = manager;
   workpapersIslandHost = host;
   try {
@@ -455,7 +489,7 @@ async function syncWorkpapersIsland() {
     if (workpapersIslandManager === manager) {
       workpapersIslandManager = null;
       workpapersIslandHost = null;
-      host.innerHTML = `<p class="workpapers-notice" role="alert">No se pudo montar la demo de Papeles de trabajo: ${escapeHtml(error?.message || "error de montaje")}</p>`;
+      host.innerHTML = `<p class="workpapers-notice" role="alert">No se pudo montar Papeles de trabajo: ${escapeHtml(error?.message || "error de montaje")}</p>`;
       manager.dispose();
     }
   }
@@ -463,6 +497,48 @@ async function syncWorkpapersIsland() {
 
 function isLearningSection(section = state.section) {
   return ["course", "lab", "study"].includes(section);
+}
+
+async function syncMonitorIsland() {
+  const syncId = ++monitorIslandSyncId;
+  const host = app.querySelector("[data-monitor-island-host]");
+  if (!host) {
+    const previousManager = monitorIslandManager;
+    monitorIslandManager = null;
+    monitorIslandHost = null;
+    if (previousManager) {
+      await previousManager.clearSession("route-change");
+      previousManager.dispose();
+    }
+    return;
+  }
+  if (monitorIslandManager && monitorIslandHost === host) return;
+  const previousManager = monitorIslandManager;
+  monitorIslandManager = null;
+  monitorIslandHost = null;
+  if (previousManager) {
+    await previousManager.clearSession("host-replaced");
+    previousManager.dispose();
+  }
+  if (syncId !== monitorIslandSyncId || !app.contains(host)) return;
+  const manager = createIslandManager({
+    host,
+    registry: monitorIslandRegistry,
+    initialSessionEpoch: 0,
+    capabilitiesFor: () => ({}),
+  });
+  monitorIslandManager = manager;
+  monitorIslandHost = host;
+  try {
+    await manager.navigate("monitor", { reason: "navigation" });
+  } catch (error) {
+    if (monitorIslandManager === manager) {
+      monitorIslandManager = null;
+      monitorIslandHost = null;
+      host.innerHTML = `<p class="monitor-notice" role="alert">No se pudo montar el Monitor fiscal: ${escapeHtml(error?.message || "error de montaje")}</p>`;
+      manager.dispose();
+    }
+  }
 }
 
 function renderLearningIslandContent() {
@@ -543,6 +619,7 @@ const state = {
   tutor: {
     messages: [{ role: "assistant", text: "Hola, soy Nora. Te acompañaré desde los primeros conceptos hasta el proyecto final. ¿Qué te gustaría entender hoy?" }],
     collapsed: true, voiceEnabled: false, avatarState: "idle", providers: [], defaultProvider: "", provider: "",
+    lastMode: "", lastFallback: false,
     configState: "loading", configError: "", pending: false, abortController: null,
     panelWidth: 430, panelHeight: 610, documentText: "", documentName: "", documentFile: null, documentTruncated: false,
     documentPageCount: null, documentError: "", documentLoading: false,
@@ -550,7 +627,11 @@ const state = {
   openAssistant: {
     messages: [{ role: "assistant", text: "Hola, soy Nora. Podemos repasar conceptos, explorar un procedimiento o razonar sobre una situación de tu entorno. Cuéntame qué necesitas; mi base es México y, si la duda es fiscal o normativa, dime el ejercicio o periodo." }],
     pending: false, abortController: null, documentText: "", documentName: "", documentFile: null, documentTruncated: false,
-    documentPageCount: null, documentError: "", documentLoading: false, cfdiContext: null, draft: "",
+    documentPageCount: null, documentError: "", documentLoading: false, cfdiContext: null, draft: "", returnSection: "",
+    // Bloque 33: reapertura bajo demanda del vídeo de presentación. Es
+    // transitoria (se resetea al salir de la sección); la marca persistente
+    // de "ya visto" vive en localStorage, no aquí.
+    introVideoReopened: false,
   },
   anam: { status: "idle", error: "", activity: "", client: null, abortController: null, lastUserMessageId: "", pendingTranscript: "" },
   activeModuleId: "modulo-01",
@@ -580,11 +661,11 @@ let progressStorage = null;
 try { progressStorage = window.localStorage; } catch { /* El navegador puede bloquear el almacenamiento local. */ }
 let activeStorageScope = "anonymous";
 const VIEW_STATE_KEY = "active-view.v1";
-const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "tools"]);
+const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"]);
 const VIEW_HASHES = new Map([
   ["course", "clases"], ["lab", "practicas"], ["study", "estudio"], ["advisor", "nora"],
   ["cfdi", "cfdi"], ["reconciliation", "conciliacion"], ["journal", "polizas"], ["ledger", "libro-diario"],
-  ["diot", "diot"], ["workpapers", "papeles-trabajo"], ["tools", "herramientas"],
+  ["diot", "diot"], ["workpapers", "papeles-trabajo"], ["monitor", "monitor"], ["tools", "herramientas"],
 ]);
 const SECTION_BY_VIEW_HASH = new Map([...VIEW_HASHES].map(([section, hash]) => [hash, section]));
 let accountProgressReady = false;
@@ -1139,13 +1220,19 @@ const tutorSpeaker = createSpeechSpeaker({
 
 function renderTutorPanel(context) {
   const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
+  // Bloque 20: el estado y la insignia reflejan el modo real que respondió
+  // (lastMode), no el proveedor seleccionado. Sin respuesta aún, muestran
+  // el proveedor seleccionado.
+  const effectiveMode = state.tutor.lastMode || state.tutor.provider;
+  const effectiveLabel = tutorModeLabel(effectiveMode);
   const status = state.tutor.pending ? "Nora está pensando…"
     : state.tutor.configState === "loading" ? "Conectando con la tutora…"
       : state.tutor.configError ? "Revisa la conexión de Nora"
-        : provider?.id === LOCAL_PROVIDER.id ? "Modo local · sin modelo"
+        : effectiveLabel ? effectiveLabel
         : provider ? `Tutora IA activa · ${provider.label}` : "IA sin configurar en el servidor";
-  const localBadge = provider?.id === LOCAL_PROVIDER.id
-    ? `<span class="tutor-local-badge" data-testid="nora-local-badge">Modo local · sin modelo</span>` : "";
+  const modeBadge = tutorModeBadgeHTML(effectiveMode);
+  const fallbackNote = state.tutor.lastFallback
+    ? `<p class="tutor-fallback-note" role="status">El gateway no respondió; esta respuesta es del tutor local.</p>` : "";
   const messages = state.tutor.configState === "loading" ? skeletonTutorPanel()
     : state.tutor.messages.map((message) => message.streaming && !message.text ? skeletonChatBubble()
       : `<div class="tutor-message tutor-message-${message.role}" data-testid="nora-message"><span class="tutor-message-label">${message.role === "assistant" ? "NORA · TUTORA IA" : "TÚ"}</span><p ${message.streaming ? 'data-tutor-stream="true"' : ""}>${escapeHtml(message.text || (message.streaming ? "Nora está pensando…" : ""))}</p></div>`).join("");
@@ -1164,7 +1251,7 @@ function renderTutorPanel(context) {
     : "";
   return `<section class="tutor-panel ${collapsed ? "is-collapsed" : "is-open"}" ${panelStyle} data-testid="nora-panel" aria-labelledby="tutor-heading" data-tutor-context="${escapeHtml(context.section)}">
     <header class="tutor-header">
-      <div class="tutor-identity"><div class="tutor-avatar tutor-avatar-${escapeHtml(state.tutor.avatarState)}" role="img" aria-label="${escapeHtml(tutorAvatarLabel())}">${noraMascotHTML({ state: state.tutor.avatarState })}</div><div><p class="tutor-kicker">TUTORA DEL RECORRIDO</p><h2 id="tutor-heading">Nora</h2><span class="tutor-status" data-testid="nora-status"><i aria-hidden="true"></i>${escapeHtml(status)}</span>${localBadge}</div></div>
+      <div class="tutor-identity"><div class="tutor-avatar tutor-avatar-${escapeHtml(state.tutor.avatarState)}" role="img" aria-label="${escapeHtml(tutorAvatarLabel())}">${noraMascotHTML({ state: state.tutor.avatarState })}</div><div><p class="tutor-kicker">TUTORA DEL RECORRIDO</p><h2 id="tutor-heading">Nora</h2><span class="tutor-status" data-testid="nora-status"><i aria-hidden="true"></i>${escapeHtml(status)}</span>${modeBadge}${fallbackNote}</div></div>
       <div class="tutor-controls">${providerPicker}<button class="tutor-control tutor-voice" data-testid="nora-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${state.tutor.voiceEnabled ? "Voz activa" : "Voz"}</button>${collapsed ? "" : `<button class="tutor-control tutor-resize-control" type="button" data-action="tutor-resize" data-size="smaller" aria-label="Reducir tamaño del panel">−</button><button class="tutor-control tutor-resize-control" type="button" data-action="tutor-resize" data-size="larger" aria-label="Ampliar tamaño del panel">＋</button>`}<button class="tutor-control tutor-toggle" data-testid="nora-toggle" type="button" data-action="tutor-toggle" aria-label="${collapsed ? "Abrir asesoría de Nora" : "Cerrar asesoría de Nora"}" aria-expanded="${!collapsed}" aria-controls="${bodyId}">${collapsed ? "Asesoría" : "Cerrar"}</button></div>
     </header>
     <div id="${bodyId}" class="tutor-body" ${collapsed ? "hidden" : ""}>
@@ -1198,11 +1285,14 @@ function openAssistantDocumentSummary() {
 function renderOpenAssistant() {
   const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
   const busy = tutorBusy();
+  // Bloque 20: como en el panel, el estado refleja el modo real que respondió.
+  const effectiveMode = state.tutor.lastMode || state.tutor.provider;
+  const effectiveLabel = tutorModeLabel(effectiveMode);
   const connectionStatus = busy ? "Nora está respondiendo…"
     : state.tutor.configState === "loading" ? "Conectando con Nora…"
       : state.tutor.configError ? "Revisa la conexión de Nora"
-        : provider?.id === LOCAL_PROVIDER.id ? "Modo local · sin modelo"
-        : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
+      : effectiveLabel ? effectiveLabel
+      : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
   const providerPicker = state.tutor.providers.length > 1 ? `<label class="open-provider-label" for="open-tutor-provider">Modo<select id="open-tutor-provider" data-tutor-provider>${state.tutor.providers.map((item) => `<option value="${escapeHtml(item.id)}" ${state.tutor.provider === item.id ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></label>` : "";
   const live = state.anam.status === "live";
   const connecting = state.anam.status === "connecting";
@@ -1210,11 +1300,15 @@ function renderOpenAssistant() {
   const liveStatus = state.anam.error || state.anam.activity || (live ? "En vivo · puedes hablar o escribir." : connecting ? "Conectando con Nora…" : "El micrófono solo se solicita al conectar.");
   const voiceLabel = state.tutor.voiceEnabled ? "Voz activada" : "Activar voz";
   const cfdiContextNotice = state.openAssistant.cfdiContext ? `<aside class="open-cfdi-context" role="status"><span>RESUMEN CFDI PREPARADO · AÚN NO ENVIADO</span><p>Nora recibirá solo conteos, importes y alertas sin identificadores cuando envíes tu pregunta.</p><button type="button" data-action="cfdi-context-clear">Quitar resumen</button></aside>` : "";
+  // Bloque 33: el vídeo de presentación solo la primera vez en este
+  // navegador (marca en localStorage) o al reabrirlo bajo demanda.
+  const showIntroVideo = resolveIntroVideoVisible({ storage: progressStorage, reopened: state.openAssistant.introVideoReopened });
   return `<main id="contenido" class="content open-assistant-content" data-open-assistant tabindex="-1">
     <header class="open-assistant-heading"><div><p class="eyebrow">CONVERSACIÓN ABIERTA · MÉXICO</p><h1>Resuelve tu duda<br/><em>con Nora.</em></h1><p>Repasa un concepto, explora un procedimiento o encuentra pasos concretos para una situación de tu entorno contable.</p></div><aside class="open-jurisdiction-card"><span>JURISDICCIÓN BASE</span><strong><i aria-hidden="true">MX</i> México</strong><small>Si tu consulta corresponde a otro país, indícalo.</small></aside></header>
     <section class="open-assistant-layout" aria-label="Chat abierto y avatar de Nora">
       <section class="open-chat-panel" aria-labelledby="open-chat-title">
-        <header class="open-chat-header"><div><p class="eyebrow">CONTABILIDAD · ASESORÍA ABIERTA</p><h2 id="open-chat-title">Conversación con Nora</h2><span class="open-chat-status" data-open-status role="status" aria-live="polite">${escapeHtml(connectionStatus)}</span></div><div class="open-chat-controls">${providerPicker}<button class="tutor-control tutor-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${voiceLabel}</button></div></header>
+        <header class="open-chat-header"><div><p class="eyebrow">CONTABILIDAD · ASESORÍA ABIERTA</p><h2 id="open-chat-title">Conversación con Nora</h2><span class="open-chat-status" data-open-status role="status" aria-live="polite">${escapeHtml(connectionStatus)}</span></div><div class="open-chat-controls">${providerPicker}${showIntroVideo ? "" : introVideoReopenButtonHTML()}${state.openAssistant.returnSection ? `<button class="tutor-control" type="button" data-action="open-assistant-close" aria-label="Cerrar chat con Nora">Cerrar ✕</button>` : ""}<button class="tutor-control tutor-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${voiceLabel}</button></div></header>
+        ${showIntroVideo ? introVideoCardHTML() : ""}
         <div class="open-chat-log" data-open-log data-testid="open-assistant-log" role="log" aria-live="polite" aria-relevant="additions text">${renderOpenAssistantMessages()}</div>
         ${cfdiContextNotice}
         <div class="open-starters" aria-label="Ideas para iniciar"><button type="button" data-open-prompt="Explícame cómo revisar una conciliación bancaria y qué diferencias conviene investigar primero.">Revisar una conciliación</button><button type="button" data-open-prompt="Ayúdame a plantear un procedimiento contable para este proceso; primero pregúntame qué información necesitas.">Diseñar un procedimiento</button><button type="button" data-open-prompt="Tengo un descuadre entre estos totales. Ayúdame a calcular la diferencia y proponer verificaciones: ">Analizar un descuadre</button><button type="button" data-section="cfdi">Abrir Analizador CFDI</button></div>
@@ -1246,7 +1340,9 @@ function refreshOpenAssistant() {
   const busy = tutorBusy();
   const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
   const status = panel.querySelector("[data-open-status]");
-  if (status) status.textContent = busy ? "Nora está respondiendo…" : state.tutor.configState === "loading" ? "Conectando con Nora…" : state.tutor.configError ? "Revisa la conexión de Nora" : provider?.id === LOCAL_PROVIDER.id ? "Modo local · sin modelo" : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
+  const effectiveMode = state.tutor.lastMode || state.tutor.provider;
+  const effectiveLabel = tutorModeLabel(effectiveMode);
+  if (status) status.textContent = busy ? "Nora está respondiendo…" : state.tutor.configState === "loading" ? "Conectando con Nora…" : state.tutor.configError ? "Revisa la conexión de Nora" : effectiveLabel ? effectiveLabel : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
   const input = panel.querySelector("[data-open-input]");
   if (input) input.disabled = busy || !provider || state.openAssistant.documentLoading;
   const submit = panel.querySelector("[data-open-form] button[type=submit]");
@@ -1346,6 +1442,14 @@ function rememberTutorPanelSize() {
   }
 }
 
+// Bloque 20: registra el modo que respondió de verdad (gateway, local u
+// otro proveedor) para que la insignia y el estado lo reflejen. Con
+// fallback, además, marca que la respuesta vino del tutor local.
+function recordTutorReplyMode(mode, info = {}) {
+  state.tutor.lastMode = typeof mode === "string" ? mode : "";
+  state.tutor.lastFallback = Boolean(info?.fallback);
+}
+
 async function sendTutorMessage(text, { includeDocument = false, openMode = state.section === "advisor" } = {}) {
   const question = text.trim();
   const conversation = activeTutorConversation(openMode);
@@ -1402,6 +1506,7 @@ async function sendTutorMessage(text, { includeDocument = false, openMode = stat
       provider: state.tutor.provider || state.tutor.defaultProvider,
       signal: controller.signal,
       ...remoteCredentials,
+      onMode: recordTutorReplyMode,
       onToken: (token) => {
         assistantMessage.text += token;
         if (state.section === requestSection) {
@@ -1480,6 +1585,7 @@ async function sendJournalAssistantMessage(text) {
       history,
       provider: state.tutor.provider || state.tutor.defaultProvider,
       signal: controller.signal,
+      onMode: recordTutorReplyMode,
       onToken: (token) => {
         if (journalState.assistant.requestId !== requestId) return;
         responseMessage.text += token;
@@ -1556,6 +1662,7 @@ async function sendDiotAssistantMessage(text) {
       history,
       provider: state.tutor.provider || state.tutor.defaultProvider,
       signal: controller.signal,
+      onMode: recordTutorReplyMode,
       onToken: (token) => {
         if (diotState.assistant.requestId !== requestId) return;
         responseMessage.text += token;
@@ -1741,14 +1848,14 @@ function mobileNavigation() {
     <button type="button" class="mobile-nav-item ${state.section === "lab" ? "is-active" : ""}" data-nav="home" aria-current="${state.section === "lab" ? "page" : "false"}">${uiIcon("home")}<small>Inicio</small></button>
     <button type="button" class="mobile-nav-item ${state.section === "course" ? "is-active" : ""}" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}">${uiIcon("book")}<small>Aprende</small></button>
     <button type="button" class="mobile-nav-item ${state.section === "study" ? "is-active" : ""}" data-section="study" aria-current="${state.section === "study" ? "page" : "false"}">${uiIcon("book")}<small>Estudio</small></button>
-    <button type="button" class="mobile-nav-item ${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers"].includes(state.section) ? "is-active" : ""}" data-section="tools" aria-current="${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers"].includes(state.section) ? "page" : "false"}">${uiIcon("grid")}<small>Herramientas</small></button>
+    <button type="button" class="mobile-nav-item ${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor"].includes(state.section) ? "is-active" : ""}" data-section="tools" aria-current="${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor"].includes(state.section) ? "page" : "false"}">${uiIcon("grid")}<small>Herramientas</small></button>
     <button type="button" class="mobile-nav-item ${state.section === "advisor" ? "is-active" : ""}" data-section="advisor" aria-current="${state.section === "advisor" ? "page" : "false"}">${uiIcon("nora")}<small>Nora</small></button>
   </nav>`;
 }
 
 function topbar() {
   const done = state.completed.size;
-  const pageLabel = state.section === "course" ? "ContaIA Aprende · Aula" : state.section === "advisor" ? "Nora · Asistente abierto" : state.section === "cfdi" ? "ContaIA Herramientas · CFDI" : state.section === "reconciliation" ? "ContaIA Herramientas · Conciliación" : state.section === "journal" ? "ContaIA Herramientas · Pólizas sugeridas" : state.section === "diot" ? "ContaIA Herramientas · DIOT asistida" : state.section === "workpapers" ? "ContaIA Herramientas · Papeles de trabajo IA" : state.section === "tools" ? "ContaIA Herramientas" : state.section === "study" ? "Aprende · Base de estudio" : state.current === "home" ? "Aprende · Inicio" : "Aprende · Ejercicio";
+  const pageLabel = state.section === "course" ? "ContaIA Aprende · Aula" : state.section === "advisor" ? "Nora · Asistente abierto" : state.section === "cfdi" ? "ContaIA Herramientas · CFDI" : state.section === "reconciliation" ? "ContaIA Herramientas · Conciliación" : state.section === "journal" ? "ContaIA Herramientas · Pólizas sugeridas" : state.section === "diot" ? "ContaIA Herramientas · DIOT asistida" : state.section === "workpapers" ? "ContaIA Herramientas · Papeles de trabajo IA" : state.section === "monitor" ? "ContaIA Herramientas · Monitor fiscal" : state.section === "tools" ? "ContaIA Herramientas" : state.section === "study" ? "Aprende · Base de estudio" : state.current === "home" ? "Aprende · Inicio" : "Aprende · Ejercicio";
   const activeClassIndex = Math.max(0, courseModules.findIndex(({ id }) => id === state.activeModuleId));
   const activeClassComplete = state.completedModules.has(courseModules[activeClassIndex]?.id);
   const nextClassIndex = activeClassComplete
@@ -1761,10 +1868,10 @@ function topbar() {
     const actionLabel = isActive ? isComplete ? "Revisar clase" : "Continuar clase" : "Abrir";
     return `<button type="button" class="class-menu-item ${isActive ? "is-active" : ""} ${isComplete ? "is-complete" : ""} ${index === nextClassIndex ? "is-next" : ""}" data-class-module="${escapeHtml(module.id)}" aria-current="${isActive ? "step" : "false"}"><span>${String(index + 1).padStart(2, "0")}</span><b>${escapeHtml(module.title)}</b><small class="class-menu-status">${status}</small><small class="class-menu-action">${actionLabel}</small><i aria-hidden="true">${isComplete ? "✓" : index === nextClassIndex ? "→" : ""}</i></button>`;
   }).join("");
-  const toolsActive = ["tools", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "lab", "study"].includes(state.section);
-  const isToolsProduct = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers"].includes(state.section);
+  const toolsActive = ["tools", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "lab", "study"].includes(state.section);
+  const isToolsProduct = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor"].includes(state.section);
   // Desplegable de Herramientas en orden de flujo (Bloque 5):
-  // CFDI → Pregunta a Nora → Conciliación → Pólizas → Libro diario → DIOT → Papeles.
+  // CFDI → Pregunta a Nora → Conciliación → Pólizas → Libro diario → DIOT → Papeles → Monitor.
   const tools = [
     ["tools", "ContaIA Herramientas", "grid"],
     ["cfdi", "Analizador CFDI", "file"],
@@ -1774,6 +1881,7 @@ function topbar() {
     ["ledger", "Libro diario", "book"],
     ["diot", "DIOT asistida", "file"],
     ["workpapers", "Papeles de trabajo IA", "file"],
+    ["monitor", "Monitor fiscal", "grid"],
     ["lab", "Laboratorio práctico", "check"],
     ["study", "Base de estudio", "book"],
   ].map(([section, label, icon]) => `<button class="section-tab ${state.section === section ? "is-active" : ""}" type="button" data-section="${section}" aria-current="${state.section === section ? "page" : "false"}">${uiIcon(icon)}<span>${label}</span></button>`);
@@ -1782,7 +1890,7 @@ function topbar() {
     <nav class="section-tabs" aria-label="Secciones principales">
       <button class="section-tab ${state.section === "course" ? "is-active" : ""}" type="button" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}"><b>01</b>${uiIcon("book")}<span>ContaIA Aprende</span></button>
       <details class="class-menu"><summary class="section-tab ${state.section === "course" ? "is-active" : ""}" aria-label="Abrir lista de clases"><b>02</b>${uiIcon("menu")}<span>Clases</span>${uiIcon("chevron")}</summary><div class="class-menu-popover" role="group" aria-label="Ruta de las ${courseModules.length} clases">${classOptions}<p>${state.completedModules.size} de ${courseModules.length} clases completadas · clase actual ${String(activeClassIndex + 1).padStart(2, "0")} · avance guardado localmente</p></div></details>
-      <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-controls="section-tools"><b>03</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.slice(0, 7).join("")}</section><section class="tools-menu-group" role="group" aria-label="Práctica y estudio"><p class="tools-menu-label">PRÁCTICA Y ESTUDIO</p>${tools.slice(7).join("")}${advisorToggle}</section></div></details>
+      <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-controls="section-tools"><b>03</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.slice(0, 9).join("")}</section><section class="tools-menu-group" role="group" aria-label="Práctica y estudio"><p class="tools-menu-label">PRÁCTICA Y ESTUDIO</p>${tools.slice(9).join("")}${advisorToggle}</section></div></details>
     </nav>
     <div class="topbar-right"><span class="edition"><span class="edition-dot"></span>${isToolsProduct ? "ContaIA Herramientas" : state.section === "advisor" ? "Nora · apoyo transversal" : "ContaIA Aprende"}</span>${state.section === "lab" ? `<span class="progress-mini"><b>${done}</b> / ${exercises.length} prácticas</span>` : ""}<span class="auth-controls">${renderAuthControls()}</span></div>
   </header>`;
@@ -1855,7 +1963,7 @@ function renderCookieBanner() {
 // Bloque 8: el flujo 1..7 como secciones grandes (estilo Resend), una
 // por herramienta, con su icono animado, su ficha técnica del catálogo
 // (misma fuente de verdad que el panel de Herramientas) y su enlace a
-// la siguiente herramienta. El paso 7 agrupa Nómina y Monitor fiscal.
+// la siguiente herramienta. El paso 7 agrupa Nómina (en preparación) y Monitor fiscal (revisión local).
 function renderPublicToolFlow() {
   const sections = TOOL_FLOW_STEPS.map(({ toolIds }) => toolIds
     .map((toolId) => TOOL_DEFINITIONS.find((tool) => tool.id === toolId))
@@ -1864,7 +1972,7 @@ function renderPublicToolFlow() {
     const nextTool = nextToolInFlow(tool.id);
     const nextLink = nextTool
       ? `<a class="public-flow-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
-      : `<p class="public-flow-end">Es el último paso del flujo: Nómina y Monitor fiscal siguen en preparación.</p>`;
+      : `<p class="public-flow-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación.</p>`;
     return `<section class="public-flow-section" data-reveal data-testid="public-flow-${escapeHtml(tool.id)}" aria-labelledby="public-flow-title-${escapeHtml(tool.id)}">
       <div class="public-flow-step-head">
         <span class="public-flow-icon" aria-hidden="true" data-reveal>${toolAnimatedIconHTML(tool.id)}</span>
@@ -1884,7 +1992,7 @@ function renderPublicToolFlow() {
   return `<section class="public-flow" aria-labelledby="public-flow-title" data-reveal>
     <p class="public-lead-eyebrow" data-reveal>RECORRIDO RECOMENDADO</p>
     <h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, en orden</h2>
-    <p class="public-flow-copy" data-reveal data-reveal-delay="160">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo. Nómina y Monitor fiscal quedan al final porque aún no existen como módulo.</p>
+    <p class="public-flow-copy" data-reveal data-reveal-delay="160">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo y el Monitor. Nómina queda al final porque aún no existe como módulo.</p>
     <div class="public-flow-steps">${sections}</div>
   </section>`;
 }
@@ -1912,7 +2020,23 @@ async function runPublicCfdiDemo() {
     const { runCfdiDemo, cfdiDemoResultHTML } = await import("./landing/cfdi-demo.js");
     host.innerHTML = cfdiDemoResultHTML(await runCfdiDemo());
   } catch {
-    host.innerHTML = `<p class="public-demo-empty" role="status">No se pudo analizar el ejemplo en este navegador. Puedes abrir el analizador con tus archivos.</p>`;
+    host.innerHTML = `<p class="public-demo-empty" role="status">No se pudo analizar el ejemplo en este navegador. El analizador con tus archivos se usa dentro de Herramientas, tras iniciar sesión.</p>`;
+  }
+}
+
+// Feed público de avisos (Bloque 27): carga data/feed.json y rellena
+// el hueco de la landing. Si el archivo falta o falla, la sección
+// muestra el estado vacío honesto del módulo, nunca un error.
+async function loadPublicFeed() {
+  const host = app.querySelector("[data-feed-host]");
+  if (!host || host.dataset.feedLoaded) return;
+  host.dataset.feedLoaded = "true";
+  try {
+    const { loadFeedItems, renderFeedSection } = await import("./landing/feed.js");
+    host.innerHTML = renderFeedSection(await loadFeedItems());
+    initPublicReveal(app);
+  } catch {
+    host.innerHTML = `<p class="public-feed-empty" role="status">No se pudieron cargar los avisos en este momento. Intenta recargar la página.</p>`;
   }
 }
 
@@ -1952,7 +2076,7 @@ function renderPublicLanding() {
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
           <p class="public-card-copy">Analiza CFDI XML y ZIP en tu navegador, revisa relaciones de pagos y consulta hallazgos para decidir qué verificar.</p>
-          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están disponibles después del análisis; Contabilidad requiere conexión y Nómina y Monitor fiscal siguen en preparación. Pólizas, Conciliación, Libro diario y DIOT son revisión local.</p>
+          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están disponibles después del análisis; Contabilidad requiere conexión y Nómina sigue en preparación. Pólizas, Conciliación, Libro diario, DIOT y Monitor fiscal son revisión local.</p>
           <a class="public-card-cta" href="/descripcion/cfdi">Explorar ContaIA Herramientas <span aria-hidden="true">→</span></a>
         </article>
         <article id="aprende" class="public-card public-card-course public-product-card" data-reveal data-reveal-delay="120">
@@ -1966,10 +2090,13 @@ function renderPublicLanding() {
       <section id="demo-cfdi" class="public-demo" aria-labelledby="public-demo-title" data-reveal>
         <p class="public-lead-eyebrow" data-reveal>PRUÉBALO SIN REGISTRO</p>
         <h2 id="public-demo-title" data-reveal data-reveal-delay="80">El analizador, en vivo</h2>
-        <p class="public-demo-copy" data-reveal data-reveal-delay="160">Un CFDI 4.0 ficticio, analizado aquí mismo con el mismo analizador de Herramientas. Nada se envía al servidor.</p>
+        <p class="public-demo-copy" data-reveal data-reveal-delay="160">Una demostración con un CFDI 4.0 ficticio, analizado aquí mismo con el mismo analizador de Herramientas. Nada se envía al servidor. El analizador con tus archivos se usa dentro de Herramientas, tras iniciar sesión.</p>
         <button class="public-primary-cta" type="button" data-action="cfdi-demo-run" data-reveal data-reveal-delay="240">Analizar ejemplo ficticio <span aria-hidden="true">→</span></button>
         <div data-cfdi-demo-result aria-live="polite" data-reveal data-reveal-delay="280"><p class="public-demo-empty">Pulsa el botón para ver el resultado real del análisis.</p></div>
-        <p class="public-demo-cta" data-reveal data-reveal-delay="320"><a href="/descripcion/cfdi">Abrir el analizador con tus archivos <span aria-hidden="true">→</span></a></p>
+        ${cfdiDemoVideoHTML()}
+      </section>
+      <section class="public-feed" id="avisos" aria-labelledby="public-feed-title" data-reveal>
+        <div data-feed-host><p class="public-feed-empty" role="status">Cargando avisos…</p></div>
       </section>
       ${renderPublicToolFlow()}
       <section class="public-trust" aria-labelledby="public-trust-title" data-reveal>
@@ -1994,7 +2121,7 @@ function renderPublicLanding() {
           <details class="public-faq-item" data-reveal><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. No es una validación ante el SAT ni un dictamen profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="80"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="160"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
-          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI está disponible para análisis local. Contabilidad requiere una conexión; Pólizas, Conciliación, Libro diario y DIOT son revisión local; Nómina y Monitor fiscal están en preparación. El Centro de herramientas indica la disponibilidad funcional y el estado de conexión por separado.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI está disponible para análisis local. Contabilidad requiere una conexión; Pólizas, Conciliación, Libro diario, DIOT y Monitor fiscal son revisión local; Nómina está en preparación. El Centro de herramientas indica la disponibilidad funcional y el estado de conexión por separado.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="320"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente abierto para preguntas fuera de una clase. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
         </div>
       </section>
@@ -2038,8 +2165,8 @@ const PUBLIC_FEATURES = Object.freeze({
     title: "Concilia el banco sin conectar tu cuenta.",
     summary: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI de esta sesión.",
     icon: "file",
-    bullets: ["Carga un extracto CSV o Excel y mapea sus columnas.", "Revisa sugerencias contra CFDI por importe, fecha y signo.", "El archivo no se envía ni conecta una cuenta bancaria."],
-    note: "Es revisión local: no confirma ni guarda conciliaciones. No solicita credenciales bancarias.",
+    bullets: ["Carga un extracto CSV o Excel y mapea sus columnas.", "Revisa sugerencias contra CFDI por importe, fecha y signo.", "Confirma o rechaza cada candidata y descarga las decisiones en CSV.", "El archivo no se envía ni conecta una cuenta bancaria."],
+    note: "Es revisión local: las decisiones se guardan solo en esta pestaña. No solicita credenciales bancarias.",
     cta: "Crear cuenta y abrir la conciliación",
   },
   polizas: {
@@ -2071,12 +2198,12 @@ const PUBLIC_FEATURES = Object.freeze({
   },
   "papeles-trabajo": {
     eyebrow: "CONTAIA HERRAMIENTAS · REPORTES",
-    title: "Papeles de trabajo: una demo para explorar.",
-    summary: "Explora una demostración de hojas con fórmulas, totales y procedencia sin modificar la contabilidad.",
+    title: "Papeles de trabajo: el papel de IVA ya es real.",
+    summary: "Construye el papel de IVA con tus CFDI autorizados, con cálculo en centavos y procedencia por celda; la demo ficticia sigue disponible como modo «Práctica».",
     icon: "file",
-    bullets: ["Explora hojas, fórmulas y totales de ejemplo.", "Revisa la procedencia de cada cifra.", "No toca tu contabilidad ni usa IA remota."],
-    note: "Demo local con datos ficticios: no consulta fuentes reales ni genera archivos.",
-    cta: "Crear cuenta y abrir la demo",
+    bullets: ["Construye el papel de IVA con tus CFDI autorizados.", "Cálculo en centavos con procedencia por celda.", "La demo ficticia sigue disponible como modo «Práctica», separada del papel real."],
+    note: "Papel local en sesión: no genera archivos, no guarda fuera de la sesión ni contabiliza. Falta: exportación XLSX, tipos auditoría y caja.",
+    cta: "Crear cuenta y abrir Papeles de trabajo",
   },
   nomina: {
     eyebrow: "CONTAIA HERRAMIENTAS · EN PREPARACIÓN",
@@ -2088,13 +2215,13 @@ const PUBLIC_FEATURES = Object.freeze({
     cta: "Crear cuenta y ver Herramientas",
   },
   monitor: {
-    eyebrow: "CONTAIA HERRAMIENTAS · EN PREPARACIÓN",
-    title: "Monitor fiscal: aún en preparación.",
-    summary: "La vista operativa de alertas, vencimientos y responsables todavía no está disponible.",
+    eyebrow: "CONTAIA HERRAMIENTAS · REVISIÓN LOCAL",
+    title: "Monitor fiscal: alertas y vencimientos reales de esta sesión.",
+    summary: "El Monitor agrega las alertas reales de CFDI, Pólizas, Conciliación, DIOT y Papeles, con su severidad y su herramienta de origen, más los vencimientos del calendario fiscal general.",
     icon: "file",
-    bullets: ["La vista no existe todavía.", "No hay alertas ni vencimientos mostrados.", "Puedes registrar la conexión pendiente desde Herramientas."],
-    note: "Nada genera alertas hoy: no hay vista, ni avisos, ni vencimientos.",
-    cta: "Crear cuenta y ver Herramientas",
+    bullets: ["Alertas reales de las cinco herramientas, con severidad y origen.", "Tablero de contadores por severidad y vencimientos próximos.", "Sin datos cargados muestra «Sin datos»: no inventa alertas."],
+    note: "Es revisión local: no valida ante el SAT, no presenta declaraciones, no contabiliza y no guarda fuera de la sesión.",
+    cta: "Crear cuenta y abrir el Monitor",
   },
 });
 
@@ -2422,6 +2549,7 @@ function render() {
   initToolImageIcons(app);
   initLandingBackground(app);
   initPublicReveal(app);
+  void loadPublicFeed();
   queueMicrotask(syncAuthCaptchaWidgets);
   void syncLearningIsland();
   void syncJournalIsland();
@@ -2430,6 +2558,7 @@ function render() {
   void syncCfdiIsland();
   void syncReconciliationIsland();
   void syncWorkpapersIsland();
+  void syncMonitorIsland();
   if (pageChanged && !reduceMotion) {
     const page = app.querySelector("#contenido, .auth-gate") || app.firstElementChild;
     if (page) {
@@ -2475,12 +2604,12 @@ function renderView() {
   else if (state.anam.client || state.anam.status === "connecting") void stopAnamSession({ silent: true });
   const publicInfoRoute = location.pathname.replace(/^\/+|\/+$/g, "");
   if (Object.prototype.hasOwnProperty.call(PUBLIC_INFO_PAGES, publicInfoRoute)) {
-    app.innerHTML = renderPublicInfoPage(publicInfoRoute);
+    app.innerHTML = renderPublicInfoPage(publicInfoRoute) + renderNoraBubble();
     enhancePublicNavigation();
     return;
   }
   if (publicInfoRoute === "confirmar-correo") {
-    app.innerHTML = renderEmailConfirmationGate();
+    app.innerHTML = renderEmailConfirmationGate() + renderNoraBubble();
     return;
   }
   if (!currentUser()) {
@@ -2492,7 +2621,7 @@ function renderView() {
     }
     const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor)\/?$/);
     const featureId = featureRoute?.[1] === "anam" ? "asistente" : featureRoute?.[1];
-    app.innerHTML = location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding();
+    app.innerHTML = (location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding()) + renderNoraBubble();
     enhancePublicNavigation();
     return;
   }
@@ -2516,13 +2645,14 @@ function renderView() {
       : state.section === "ledger" ? `<div data-ledger-island-host aria-live="polite">${skeletonTable()}</div>`
       : state.section === "diot" ? `<div data-diot-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "workpapers" ? `<div data-workpapers-island-host aria-live="polite">${skeletonModuleList()}</div>`
+      : state.section === "monitor" ? `<div data-monitor-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "tools" ? renderToolsPanel({ notice: state.toolsNotice, workspace: toolsWorkspace })
       : state.section === "study" ? renderStudy()
         : exercise ? renderExercise(exercise) : renderHome();
   const showSidebar = ["lab", "study"].includes(state.section);
-  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "tools"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
-  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers"].includes(state.section) ? "app-shell--fiscal" : "";
-  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>`;
+  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
+  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor"].includes(state.section) ? "app-shell--fiscal" : "";
+  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis) })}`;
   if (persistentVideo) {
     const placeholder = app.querySelector("[data-anam-video]");
     if (placeholder) placeholder.replaceWith(persistentVideo);
@@ -2919,7 +3049,12 @@ app.addEventListener("click", (event) => {
   }
   const section = event.target.closest("[data-section]");
   if (section) {
-    state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "tools"].includes(section.dataset.section) ? section.dataset.section : "course";
+    state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"].includes(section.dataset.section) ? section.dataset.section : "course";
+    if (state.section === "advisor") state.openAssistant.returnSection = "";
+    // Bloque 33: la reapertura del vídeo es transitoria a una visita al
+    // panel; al salir se resetea para que la próxima entrada dependa solo
+    // de la marca en localStorage.
+    if (state.section !== "advisor") state.openAssistant.introVideoReopened = false;
     resetTutor(state.section === "lab" ? "home" : null);
     if (state.section === "lab") state.current = "home";
     if (state.section !== "tools") state.toolsNotice = "";
@@ -2969,6 +3104,9 @@ app.addEventListener("click", (event) => {
     } else if (tool === "workpapers") {
       state.section = "workpapers";
       state.toolsNotice = "";
+    } else if (tool === "monitor") {
+      state.section = "monitor";
+      state.toolsNotice = "";
     } else if (tool === "fiscal-profile") {
       state.section = "tools";
       state.toolsNotice = "";
@@ -3009,10 +3147,38 @@ app.addEventListener("click", (event) => {
     render();
     return;
   }
+  if (event.target.closest('[data-action="assistant-intro-close"]')) {
+    // Bloque 33: cerrar marca el vídeo como visto (en localStorage, o en
+    // memoria si el storage no está disponible) y lo oculta. Si se abrió
+    // bajo demanda la marca ya existía; si se abrió sin marca, cerrarlo
+    // la crea. En ningún caso se borra nada.
+    markIntroVideoSeen(progressStorage);
+    state.openAssistant.introVideoReopened = false;
+    render();
+    return;
+  }
+  if (event.target.closest('[data-action="assistant-intro-reopen"]')) {
+    // Bloque 33: reapertura bajo demanda; no toca la marca.
+    state.openAssistant.introVideoReopened = true;
+    render();
+    return;
+  }
   const action = event.target.closest("[data-action]");
   if (!action) return;
   if (action.dataset.action === "cfdi-demo-run") {
     void runPublicCfdiDemo();
+    return;
+  }
+  if (action.dataset.action === "feed-show-all" || action.dataset.action === "feed-show-less") {
+    // Bloque 27: expande o contrae el feed en la misma página. Los
+    // ítems extra ya están en el DOM (hidden); solo se muestran.
+    const list = app.querySelector("[data-feed-list]");
+    const expanded = action.dataset.action === "feed-show-all";
+    for (const item of list?.querySelectorAll(".public-feed-item--extra") ?? []) item.hidden = !expanded;
+    const total = action.dataset.feedTotal || list?.querySelectorAll(".public-feed-item").length || "";
+    action.dataset.action = expanded ? "feed-show-less" : "feed-show-all";
+    action.setAttribute("aria-expanded", String(expanded));
+    action.textContent = expanded ? "Ver menos avisos" : `Ver todos los avisos (${total})`;
     return;
   }
   if (action.dataset.action === "hero-title-neon-toggle") {
@@ -3021,6 +3187,38 @@ app.addEventListener("click", (event) => {
     action.setAttribute("aria-pressed", String(paused));
     action.setAttribute("aria-label", paused ? "Reanudar la animación neón del título" : "Pausar la animación neón del título");
     action.textContent = paused ? "Reanudar animación ▶" : "Pausar animación ❚❚";
+    return;
+  }
+  if (action.dataset.action === "nora-bubble") {
+    // Bloque 25: la burbuja reutiliza el chat existente. Sin sesión abre
+    // el inicio de sesión; en el analizador con análisis en curso prepara
+    // el mismo resumen depurado cfdi-summary-v1 que dejaba la tarjeta
+    // inline; en el resto de páginas abre el chat normal con Nora.
+    const target = resolveNoraBubbleAction({ loggedIn: Boolean(currentUser()), section: state.section, hasCfdiAnalysis: Boolean(cfdiState.analysis) });
+    if (target === "open-auth") {
+      authState.open = true;
+      authState.message = "";
+      authState.error = false;
+      render();
+      document.querySelector("#auth-identifier")?.focus({ preventScroll: true });
+      return;
+    }
+    if (target === "open-cfdi-context") {
+      handleCfdiAskNora(buildNoraCfdiContext(cfdiState.analysis), NORA_BUBBLE_CFDI_PROMPT);
+      return;
+    }
+    state.openAssistant.returnSection = state.section === "advisor" ? state.openAssistant.returnSection : state.section;
+    state.section = "advisor";
+    render();
+    app.querySelector("[data-open-input]")?.focus({ preventScroll: true });
+    return;
+  }
+  if (action.dataset.action === "open-assistant-close") {
+    const target = state.openAssistant.returnSection && state.openAssistant.returnSection !== "advisor" ? state.openAssistant.returnSection : "course";
+    state.openAssistant.returnSection = "";
+    state.section = target;
+    render();
+    document.querySelector("#contenido")?.focus({ preventScroll: true });
     return;
   }
   if (action.dataset.action === "auth-toggle") {
@@ -3252,6 +3450,10 @@ app.addEventListener("change", (event) => {
   }
   if (event.target.matches("[data-tutor-provider]")) {
     state.tutor.provider = state.tutor.providers.some(({ id }) => id === event.target.value) ? event.target.value : state.tutor.defaultProvider;
+    // Al cambiar de modo, la insignia vuelve a reflejar la selección hasta
+    // que llegue la próxima respuesta (Bloque 20).
+    state.tutor.lastMode = "";
+    state.tutor.lastFallback = false;
     refreshTutorPanel();
     return;
   }
@@ -3306,6 +3508,8 @@ document.addEventListener("contaia:auth-updated", (event) => {
     resetJournalWorkspace();
     resetDiotWorkspace();
     resetWorkpapersWorkspace();
+    resetMonitorWorkspace();
+    clearAllMonitorSignals();
   }
   activeStorageScope = nextStorageScope;
   const appliedDestinationSection = state.publicDestinationApplied === "cfdi" ? "cfdi"

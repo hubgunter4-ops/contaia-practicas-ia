@@ -88,13 +88,16 @@ function lineAmount(line, sources) {
   return sourceAmount(sources[0]);
 }
 
-export function generateJournalDraft({ rule, selectedSources = [], companyLocalId, companySide = "unknown", cashDirection = "unknown", period = "" } = {}) {
+export function generateJournalDraft({ rule, selectedSources = [], companyLocalId, companySide = "unknown", cashDirection = "unknown", period = "", manualTemplate = false } = {}) {
   const draftId = `draft:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
   const errors = [];
   const warnings = ["Plantilla local de revisión; no es una póliza contabilizada ni una determinación fiscal."];
   const ruleErrors = validateRule(rule);
   errors.push(...ruleErrors);
-  if (selectedSources.some((source) => source.cfdi)) {
+  const hasCfdiSources = selectedSources.some((source) => source.cfdi);
+  if (hasCfdiSources && manualTemplate) {
+    warnings.push("Plantilla manual elegida explícitamente con fuentes CFDI; no aplica el ciclo PUE/PPD/REP. Revisa importe y papel de la empresa antes de aprobar.");
+  } else if (hasCfdiSources) {
     errors.push("Fuentes CFDI: utiliza el modo Ciclo CFDI. Los análisis históricos sin decimales originales deben reanalizarse; la plantilla manual no elude PUE/PPD/REP.");
   }
   for (const kind of rule?.sourceKinds || []) {
@@ -128,6 +131,7 @@ export function generateJournalDraft({ rule, selectedSources = [], companyLocalI
     ruleVersion: Number(rule?.version) || 1,
     companySide,
     cashDirection,
+    manualTemplate: Boolean(manualTemplate),
     sourceRefs: selectedSources.map((source) => source.sourceId),
     sources: selectedSources.map((source) => ({ sourceId: source.sourceId, kind: source.kind, label: source.label, eventKind: source.eventKind })),
     lines,

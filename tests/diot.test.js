@@ -80,7 +80,7 @@ test("queda lista para descarga local solo con fila clasificada y sin bloquear p
   assert.equal(result.status, "ready");
 });
 
-test("no mezcla monedas ni calidad al agrupar y conserva evidencia trazable", () => {
+test("no mezcla monedas al agrupar y conserva evidencia trazable", () => {
   const source = buildDiotSources({ analysis: analysisFixture() })[0];
   const first = completeRecord(source);
   const second = { ...completeRecord(source), sourceId: "diot-cfdi:other:2", currency: "USD", amounts: { base: normalizeMoney("20.00", "USD", { quality: "manual_confirmed" }), ivaTransferred: normalizeMoney("3.20", "USD", { quality: "manual_confirmed" }), ivaWithheld: null } };

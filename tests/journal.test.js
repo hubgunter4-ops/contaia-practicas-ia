@@ -22,16 +22,26 @@ test("convierte CFDI en fuentes locales sin guardar ni inferir el papel de la em
   assert.equal(sources[1].kind, "payment");
 });
 
-test("genera factura de ingreso con dos partidas y bloquea hasta confirmar emisor", () => {
+test("la plantilla manual elegida explícitamente con CFDI se puede aprobar si cuadra", () => {
   const [source] = buildJournalSources({ analysis: { facturas: [{ uuid: "uuid-1", serieFolio: "A-100", fecha: "2025-03-10", total: 1250, moneda: "MXN" }] } });
   const rule = DEFAULT_JOURNAL_RULES.find((item) => item.ruleId === "invoice-sale-example");
-  const draft = generateJournalDraft({ rule, selectedSources: [source], companyLocalId: "company-local", companySide: "unknown", period: "2025-03" });
+  const draft = generateJournalDraft({ rule, selectedSources: [source], companyLocalId: "company-local", companySide: "unknown", period: "2025-03", manualTemplate: true });
   assert.equal(draft.lines.length, 2);
   assert.ok(draft.errors.some((error) => /papel de la empresa/.test(error)));
+  assert.ok(!draft.errors.some((error) => /modo Ciclo CFDI/.test(error)));
   const acknowledged = { ...draft, companySide: "issuer", errors: draft.errors.filter((error) => !/papel de la empresa/.test(error)), warningsAcknowledged: true };
   const validation = validateJournalDraft(acknowledged, createJournalCatalog("company-local"));
-  assert.ok(validation.errors.some((error) => /modo Ciclo CFDI/.test(error)));
+  assert.equal(validation.errors.length, 0);
   assert.equal(validation.totalsByCurrency[0].difference, "0");
+  assert.equal(validation.canApprove, true);
+});
+
+test("sin plantilla manual explícita, las fuentes CFDI siguen exigiendo el modo Ciclo CFDI", () => {
+  const [source] = buildJournalSources({ analysis: { facturas: [{ uuid: "uuid-1", serieFolio: "A-100", fecha: "2025-03-10", total: 1250, moneda: "MXN" }] } });
+  const rule = DEFAULT_JOURNAL_RULES.find((item) => item.ruleId === "invoice-sale-example");
+  const draft = generateJournalDraft({ rule, selectedSources: [source], companyLocalId: "company-local", companySide: "issuer", period: "2025-03" });
+  assert.ok(draft.errors.some((error) => /modo Ciclo CFDI/.test(error)));
+  const validation = validateJournalDraft({ ...draft, warningsAcknowledged: true }, createJournalCatalog("company-local"));
   assert.equal(validation.canApprove, false);
 });
 

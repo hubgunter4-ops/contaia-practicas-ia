@@ -94,13 +94,15 @@ test("Bloque 15: hero, registro, productos y demo animan cada parte por separado
   // Productos: cada tarjeta por separado, escalonadas.
   assert.match(main, /<article id="herramientas" class="public-card public-card-cfdi public-product-card" data-reveal>/);
   assert.match(main, /<article id="aprende" class="public-card public-card-course public-product-card" data-reveal data-reveal-delay="120">/);
-  // Demo: epígrafe, título, descripción, botón, resultado y enlace.
+  // Demo: epígrafe, título, descripción, botón, resultado y video
+  // (Bloque 35: sin enlace de uso real desde la portada).
   assert.match(main, /<p class="public-lead-eyebrow" data-reveal>PRUÉBALO SIN REGISTRO<\/p>/);
   assert.match(main, /<h2 id="public-demo-title" data-reveal data-reveal-delay="80">El analizador, en vivo<\/h2>/);
   assert.match(main, /<p class="public-demo-copy" data-reveal data-reveal-delay="160">/);
   assert.match(main, /<button class="public-primary-cta" type="button" data-action="cfdi-demo-run" data-reveal data-reveal-delay="240">/);
   assert.match(main, /<div data-cfdi-demo-result aria-live="polite" data-reveal data-reveal-delay="280">/);
-  assert.match(main, /<p class="public-demo-cta" data-reveal data-reveal-delay="320">/);
+  assert.match(main, /\$\{cfdiDemoVideoHTML\(\)\}/);
+  assert.doesNotMatch(main, /Abrir el analizador con tus archivos/);
 });
 
 test("Bloque 15: confianza, avisos, recordatorio y cada pregunta frecuente se animan por separado", () => {

@@ -56,7 +56,7 @@
 .diot-row-issues { margin: 0; padding-left: 16px; color: #765b1b; font-size: 10px; line-height: 1.45; }
 .diot-row-issues.is-error { color: #7b322b; }
 .diot-exclude { display: flex; align-items: flex-start; gap: 7px; color: #526966; font-size: 10px; cursor: pointer; }
-.diot-exclude input, .diot-acknowledge input { accent-color: var(--fiscal-jade); }
+.diot-exclude input, .diot-acknowledge input, .diot-global-ack input { accent-color: var(--fiscal-jade); }
 .diot-review-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 13px; }
 .diot-issues, .diot-aggregates, .diot-global-card, .diot-preview { padding: 12px; border: 1px solid #dce3da; border-radius: 8px; background: #fff; }
 .diot-issues h3, .diot-aggregates h3, .diot-global-card h3, .diot-preview h3 { margin: 0 0 6px; color: var(--fiscal-petroleum); font-size: 14px; }
@@ -71,6 +71,7 @@
 .diot-global-card { grid-column: 1 / -1; border-left: 3px solid var(--fiscal-validation); background: #fff9e8; }
 .diot-global-card p { margin: 4px 0 0; color: #675a20; font-size: 11px; line-height: 1.45; }
 .diot-acknowledge { display: flex; gap: 7px; align-items: flex-start; margin-top: 11px; color: #584d1e; font-size: 11px; cursor: pointer; }
+.diot-global-ack { display: flex; gap: 7px; align-items: flex-start; margin-top: 8px; color: #584d1e; font-size: 11px; line-height: 1.45; cursor: pointer; }
 .diot-download-stage { display: grid; gap: 12px; }
 .diot-preview-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .diot-preview-grid > div { padding: 9px; border: 1px solid #e0e6df; border-radius: 6px; background: #f8faf5; }

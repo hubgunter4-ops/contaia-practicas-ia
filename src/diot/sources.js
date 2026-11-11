@@ -12,9 +12,21 @@ export function isValidRfc(value) {
   return /^(?:[A-ZÑ&]{3}|[A-ZÑ&]{4})\d{6}[A-Z0-9]{3}$/i.test(String(value || "").trim());
 }
 
-function sourceId(item, index) {
-  const key = safeText(item?.uuid || item?.serieFolio || `row-${index + 1}`, 90).replace(/[^a-zA-Z0-9:_-]/g, "");
-  return `diot-cfdi:${key || "row"}:${index + 1}`;
+function sourceId(item, duplicateUuids) {
+  // Estable por contenido, no por posición: el mismo CFDI conserva su id
+  // aunque cambie el filtro o el orden de las fuentes. Sin UUID se usa
+  // serie/folio + fecha; el índice post-filtro ya no forma parte del id.
+  const uuid = uuidKey(item?.uuid);
+  const clean = (value) => safeText(value, 90).replace(/[^a-zA-Z0-9:_-]/g, "");
+  if (uuid) {
+    const duplicated = (duplicateUuids.get(uuid) || 0) > 1;
+    const disambiguator = duplicated ? `:${clean(item?.serieFolio || "")}:${safeDate(item?.fecha) || "sin-fecha"}` : "";
+    return `diot-cfdi:${uuid}${disambiguator}`;
+  }
+  const folio = clean(item?.serieFolio || "");
+  const date = safeDate(item?.fecha);
+  if (folio) return `diot-cfdi:${folio}:${date || "sin-fecha"}`;
+  return `diot-cfdi:sin-uuid:${date || "sin-fecha"}`;
 }
 
 function derivedMoney(value, currency) {
@@ -35,7 +47,7 @@ function sourceFromInvoice(item, index, duplicateUuids) {
   if (!Number.isFinite(baseValue) || baseValue <= 0) warnings.push("La base disponible no es utilizable; confirma o captura el importe antes de revisar.");
   if (!(Number(item?.iva16 || 0) + Number(item?.iva8 || 0) > 0)) warnings.push("El análisis actual no conserva un IVA trasladado positivo verificable; no se asume cero.");
   return {
-    sourceId: sourceId(item, index),
+    sourceId: sourceId(item, duplicateUuids),
     kind: "invoice",
     label: `CFDI ${safeText(item?.serieFolio || uuid || `fila ${index + 1}`, 80)}`,
     date: safeDate(item?.fecha),

@@ -1,5 +1,5 @@
 import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, nextToolInFlow } from "./catalog.js";
-import { TOOL_IMAGE_ICON_IDS, toolAnimatedIconHTML } from "../landing/tool-icons.js";
+import { TOOL_GIF_ICON_IDS, toolAnimatedIconHTML, toolPanelIconHTML } from "../landing/tool-icons.js";
 import { renderNoraContextCard, renderToolHeader } from "./tool-shell.js";
 import { renderPremiumPlanPanel } from "./premium-ux.js";
 
@@ -26,11 +26,12 @@ const TOOL_ICON_PATHS = Object.freeze({
 
 function toolIcon(id) {
   // Bloque 13: el icono de CFDI es el micro vídeo del cubo neón (mismo
-  // marcado que en la landing). Bloque 17: Asistente, Conciliación,
-  // Pólizas, Libro diario y DIOT usan las imágenes neón del usuario
-  // (mismo marcado que en la landing, con el SVG como fallback); el
-  // resto sigue siendo SVG de línea.
-  if (id === "cfdi" || TOOL_IMAGE_ICON_IDS.includes(id)) return toolAnimatedIconHTML(id);
+  // marcado que en la landing). Bloques 30, 31 y 32: las 8 herramientas
+  // restantes usan su GIF animado en el panel (toolPanelIconHTML) y su
+  // micro vídeo en la landing; el resto sigue siendo SVG de línea
+  // (solo "folder" y los ids sin herramienta, que caen en "monitor").
+  if (TOOL_GIF_ICON_IDS.includes(id)) return toolPanelIconHTML(id);
+  if (id === "cfdi") return toolAnimatedIconHTML(id);
   const iconId = TOOL_ICON_PATHS[id] ? id : "monitor";
   return `<svg class="tools-ui-icon tools-ui-icon--${iconId}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TOOL_ICON_PATHS[iconId]}</svg>`;
 }
@@ -128,7 +129,7 @@ export function renderToolFeatureSheet(tool) {
   const nextTool = nextToolInFlow(tool.id);
   const nextLink = nextTool
     ? `<a class="public-tool-feature-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
-    : `<p class="public-tool-feature-end">Es el último paso del flujo: Nómina y Monitor fiscal siguen en preparación.</p>`;
+    : `<p class="public-tool-feature-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación.</p>`;
   return `<section class="public-tool-feature" data-testid="tool-feature-${escapeHtml(tool.id)}" aria-label="Ficha técnica de ${escapeHtml(tool.title)}">
     <div class="public-tool-feature-head">
       <p class="public-tool-feature-count">${counts.ready} operativa · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación</p>
@@ -137,6 +138,7 @@ export function renderToolFeatureSheet(tool) {
       <p class="tools-card-description">${escapeHtml(tool.description)}</p>
       <small>${escapeHtml(tool.detail)}</small>
     </div>
+    ${tool.featureHighlight ? `<p class="public-tool-feature-highlight">${escapeHtml(tool.featureHighlight)}</p>` : ""}
     ${renderToolTechSheet(tool)}
     <div class="public-tool-feature-actions">
       <a class="public-primary-cta" href="/registro?destino=${escapeHtml(tool.descriptionSlug)}">Abrir en Herramientas <span aria-hidden="true">→</span></a>
@@ -167,13 +169,17 @@ function renderToolCard(tool, workspace = {}) {
 
 function renderToolFlow(workspace, counts) {
   const steps = TOOL_FLOW_STEPS.map(({ step, title, toolIds }) => {
-    const first = TOOL_DEFINITIONS.find((tool) => tool.id === toolIds[0]);
-    const availability = TOOL_AVAILABILITY[first?.availability] ?? TOOL_AVAILABILITY.preparation;
-    return `<li><span class="tools-flow-step-number">Paso ${step}</span><b>${escapeHtml(title)}</b><small>${escapeHtml(availability.label)}</small></li>`;
+    // Un paso puede mezclar disponibilidades (Paso 7: Nómina en preparación,
+    // Monitor en revisión local): se muestran todas, sin vender una sola.
+    const labels = [...new Set(toolIds
+      .map((toolId) => TOOL_DEFINITIONS.find((tool) => tool.id === toolId)?.availability)
+      .filter(Boolean)
+      .map((availability) => TOOL_AVAILABILITY[availability]?.label ?? TOOL_AVAILABILITY.preparation.label))];
+    return `<li><span class="tools-flow-step-number">Paso ${step}</span><b>${escapeHtml(title)}</b><small>${escapeHtml(labels.join(" · "))}</small></li>`;
   }).join("");
   return `<section class="tools-flow" aria-labelledby="tools-flow-title">
     <div class="tools-section-heading tools-modules-heading"><div><p class="eyebrow">RECORRIDO RECOMENDADO · EN ORDEN</p><h2 id="tools-flow-title">Sigue el flujo, paso a paso</h2></div><span class="tools-count">${counts.ready} operativa · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación</span></div>
-    <p class="tools-flow-copy">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con los papeles de trabajo. Nómina y Monitor fiscal quedan al final porque aún no existen como módulo.</p>
+    <p class="tools-flow-copy">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo y el Monitor. Nómina queda al final porque aún no existe como módulo.</p>
     <ol class="tools-flow-steps" aria-label="Pasos del flujo de trabajo">${steps}</ol>
     <div class="tools-grid">${TOOL_DEFINITIONS.map((tool) => renderToolCard(tool, workspace)).join("")}</div>
   </section>`;

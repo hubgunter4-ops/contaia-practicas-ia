@@ -28,6 +28,7 @@ test("los artefactos demo muestran fórmulas y procedencia sin identificadores f
 
 test("el workspace representa demo, periodos, regla, hoja, procedencia y propuesta de planes", () => {
   resetWorkpapersWorkspace();
+  workpapersState.mode = "practice";
   let html = renderWorkpapersWorkspace();
   assert.match(html, /Papeles de trabajo IA/);
   assert.match(html, /DEMO INTERACTIVA · DATOS FICTICIOS/);
@@ -49,7 +50,7 @@ test("el workspace representa demo, periodos, regla, hoja, procedencia y propues
 });
 
 test("el reset borra decisiones y confirmaciones efímeras de la demo", () => {
-  Object.assign(workpapersState, { periodId: "2026-year", activeTab: "sheet", stageIndex: 4, ruleState: "accepted", refreshCount: 3, saved: true, notice: "temporal" });
+  Object.assign(workpapersState, { mode: "practice", type: "vat", periodId: "2026-year", activeTab: "sheet", stageIndex: 4, ruleState: "accepted", refreshCount: 3, saved: true, notice: "temporal" });
   resetWorkpapersWorkspace();
-  assert.deepEqual(workpapersState, { periodId: "2026-10", activeTab: "demo", stageIndex: 0, ruleState: "proposed", refreshCount: 0, saved: false, notice: "" });
+  assert.deepEqual(workpapersState, { mode: "real", type: "vat", periodId: "2026-10", activeTab: "paper", stageIndex: 0, ruleState: "proposed", refreshCount: 0, saved: false, notice: "", realPeriodId: "", realCurrency: "", businessRfc: "", rfcError: "", book: null, bookError: "", sourceSnapshot: null, sourceDescribed: null, handoffNotice: "" });
 });

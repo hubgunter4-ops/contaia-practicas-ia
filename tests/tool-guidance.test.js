@@ -5,7 +5,7 @@ import { renderCfdiWorkspace, resetCfdiWorkspace } from "../src/cfdi/workspace.j
 import { renderDiotWorkspace, resetDiotWorkspace } from "../src/diot/workspace.js";
 import { renderJournalWorkspace, resetJournalWorkspace } from "../src/journal/workspace.js";
 import { renderReconciliationWorkspace, resetReconciliationWorkspace } from "../src/reconciliation/workspace.js";
-import { renderWorkpapersWorkspace, resetWorkpapersWorkspace } from "../src/workpapers/workspace.js";
+import { renderWorkpapersWorkspace, resetWorkpapersWorkspace, workpapersState } from "../src/workpapers/workspace.js";
 
 test("la guía común anuncia estado, siguiente paso, pendientes y límites con HTML escapado", () => {
   const html = renderToolGuidance({
@@ -31,6 +31,7 @@ test("las cinco herramientas muestran progreso y límites contextuales", () => {
   resetJournalWorkspace();
   resetReconciliationWorkspace();
   resetWorkpapersWorkspace();
+  workpapersState.mode = "practice";
 
   const pages = [
     renderCfdiWorkspace(),

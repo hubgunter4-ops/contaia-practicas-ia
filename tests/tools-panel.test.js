@@ -12,19 +12,20 @@ test("el panel ofrece las herramientas fiscales con estados explícitos", () => 
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "reconciliation")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "diot")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "payroll")?.availability, "preparation");
-  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "monitor")?.availability, "preparation");
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 4);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 2);
+  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "monitor")?.availability, "local-review");
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 5);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 1);
   assert.ok(TOOL_DEFINITIONS.every((tool) => tool.description && tool.actionLabel && tool.detail));
 });
 
-test("la revisión local cuenta aparte y el botón de nómina y monitor no promete un pendiente", () => {
+test("la revisión local cuenta aparte y el botón de nómina no promete un pendiente", () => {
   const html = renderToolsPanel();
-  assert.match(html, /2 operativa · 4 revisión local · 1 demo · 2 en preparación/);
-  assert.match(html, /2 lista · 4 revisión local · 1 demo · 2 en preparación/);
+  assert.match(html, /2 operativa · 5 revisión local · 1 demo · 1 en preparación/);
+  assert.match(html, /2 lista · 5 revisión local · 1 demo · 1 en preparación/);
   assert.match(html, /Revisión local/);
-  assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias\. Falta: confirmar, exportar y guardar\./);
-  assert.match(html, /Ya puedes: preparar en 5 pasos y descargar el archivo de revisión\. Falta: formato oficial y presentación ante el SAT\./);
+  assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\. Falta: guardar fuera de la sesión\./);
+  assert.match(html, /Ya puedes: preparar en 5 pasos, reconocer proveedor global dentro de límites y descargar el archivo de revisión\. Falta: formato oficial y presentación ante el SAT\./);
+  assert.match(html, /Ya puedes: ver las alertas reales de CFDI, Pólizas, Conciliación, DIOT y Papeles con su severidad y su herramienta de origen, filtrar por severidad y origen, y consultar los vencimientos del calendario fiscal general\. Falta: guardar fuera de la sesión y validar ante el SAT\./);
   assert.match(html, /Registrar conexión pendiente/);
   assert.doesNotMatch(html, />Registrar pendiente</);
 });
@@ -106,8 +107,9 @@ test("los formularios explican el tratamiento del perfil y las conexiones pendie
 test("cada herramienta muestra un icono propio con nombre accesible (CFDI usa el micro vídeo)", () => {
   const html = renderToolsPanel();
   const cards = [...html.matchAll(/<article class="tools-card[\s\S]*?<\/article>/g)].map(([card]) => card);
-  // CFDI lleva el micro vídeo (Bloque 13) y 5 herramientas su imagen
-  // neón (Bloque 17); el resto, su SVG de línea.
+  // CFDI lleva el micro vídeo (Bloque 13), 4 herramientas su imagen
+  // neón (Bloque 17) y el Asistente su GIF animado (Bloque 30);
+  // el resto, su SVG de línea.
   const iconIds = cards.map((card) => card.match(/class="tools-ui-icon tools-ui-icon--([a-z-]+)"/)?.[1]
     ?? card.match(/data-testid="tool-animated-icon-([a-z-]+)"/)?.[1]);
   assert.deepEqual(iconIds, ["cfdi", "cfdi-ai", "reconciliation", "accounting", "ledger", "diot", "workpapers", "payroll", "monitor"]);

@@ -10,6 +10,112 @@ function count(value) {
   return Number.isFinite(number) ? Math.max(0, Math.trunc(number)) : 0;
 }
 
+function round2(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.round(number * 100) / 100 : 0;
+}
+
+function formatAmount(value) {
+  return Number(value || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+const BUSINESS_RFC_PATTERN = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
+
+export function isValidBusinessRfc(value) {
+  if (typeof value !== "string") return false;
+  return BUSINESS_RFC_PATTERN.test(value.trim().toUpperCase());
+}
+
+function distinctRfcs(invoices, field) {
+  return [...new Set(invoices.map((invoice) => String(invoice?.[field] || "").trim().toUpperCase()).filter(Boolean))];
+}
+
+export function deriveBusinessRfc(analysis) {
+  const invoices = Array.isArray(analysis?.facturas) ? analysis.facturas : [];
+  const emitters = distinctRfcs(invoices, "rfcEmisor");
+  const receivers = distinctRfcs(invoices, "rfcReceptor");
+  if (emitters.length === 1 && receivers.length !== 1) return { rfc: emitters[0], source: "emitter", candidates: [...emitters, ...receivers].slice(0, 8) };
+  if (receivers.length === 1 && emitters.length !== 1) return { rfc: receivers[0], source: "receiver", candidates: [...emitters, ...receivers].slice(0, 8) };
+  if (emitters.length === 1 && receivers.length === 1 && emitters[0] === receivers[0]) {
+    return { rfc: emitters[0], source: "emitter", candidates: [emitters[0]] };
+  }
+  return { rfc: "", source: "", candidates: [...emitters, ...receivers].slice(0, 8) };
+}
+
+const EXPLANATION_ALERT_LABELS = {
+  duplicate_uuid: "UUID de factura repetido",
+  payment_without_invoice: "Pago sin factura relacionada",
+  payment_balance_difference: "Diferencia de saldo en pago",
+  payment_exceeds_invoice: "Pago mayor al total de factura",
+  estimated_tax_unmatched: "IVA estimado sin factura vinculada",
+  payment_tax_missing: "Impuestos de complemento no disponibles",
+  amount_missing: "Importe original faltante",
+  tax_rate_unsupported: "Tasa de impuesto no contemplada",
+};
+
+export function buildCfdiExplanation(analysis) {
+  const summary = analysis?.summary;
+  if (!summary) throw new ToolRegistryError("No hay un resumen CFDI disponible.", "analysis_missing");
+  const invoices = Array.isArray(analysis.facturas) ? analysis.facturas : [];
+  const alerts = Array.isArray(summary.alerts) ? summary.alerts : [];
+  const totalsByCurrency = (summary.totalsByCurrency || []).map((item) => ({
+    currency: String(item?.currency || "Sin moneda indicada"),
+    invoiced: round2(item?.invoiced),
+    paid: round2(item?.paid),
+    remaining: round2(item?.remaining),
+  }));
+  const ivaByCurrency = [...new Set(invoices.map((item) => String(item?.moneda || "Sin moneda indicada")))].map((currency) => {
+    const rows = invoices.filter((item) => String(item?.moneda || "Sin moneda indicada") === currency);
+    return {
+      currency,
+      baseIva0: round2(rows.reduce((sum, item) => sum + (Number(item?.baseIva0) || 0), 0)),
+      baseIva8: round2(rows.reduce((sum, item) => sum + (Number(item?.baseIva8) || 0), 0)),
+      iva8: round2(rows.reduce((sum, item) => sum + (Number(item?.iva8) || 0), 0)),
+      baseIva16: round2(rows.reduce((sum, item) => sum + (Number(item?.baseIva16) || 0), 0)),
+      iva16: round2(rows.reduce((sum, item) => sum + (Number(item?.iva16) || 0), 0)),
+      ieps: round2(rows.reduce((sum, item) => sum + (Number(item?.ieps) || 0), 0)),
+      eightRateInvoices: rows.filter((item) => Number(item?.eightRateInvoices) > 0 || (item?.taxRates || []).includes("8")).length,
+    };
+  });
+  const lines = [];
+  lines.push({ kind: "counts", text: `Se analizaron ${count(summary.invoiceCount)} comprobante(s) y ${count(summary.paymentCount)} complemento(s) de pago.` });
+  for (const total of totalsByCurrency) {
+    lines.push({ kind: "totals", text: `En ${total.currency}: facturado ${formatAmount(total.invoiced)}, pagado ${formatAmount(total.paid)} y saldo pendiente reportado ${formatAmount(total.remaining)}.` });
+  }
+  for (const iva of ivaByCurrency) {
+    const parts = [`IVA trasladado al 16%: ${formatAmount(iva.iva16)} sobre base ${formatAmount(iva.baseIva16)}`];
+    if (iva.eightRateInvoices) parts.push(`al 8%: ${formatAmount(iva.iva8)} sobre base ${formatAmount(iva.baseIva8)}`);
+    if (iva.baseIva0) parts.push(`base al 0%: ${formatAmount(iva.baseIva0)}`);
+    if (iva.ieps) parts.push(`IEPS: ${formatAmount(iva.ieps)}`);
+    lines.push({ kind: "taxes", text: `En ${iva.currency}, ${parts.join("; ")}.` });
+  }
+  lines.push({ kind: "payments", text: `Pagos relacionados con facturas: ${count(summary.matchedPayments)} de ${count(summary.paymentCount)}; sin vínculo: ${count(summary.unmatchedPayments)}.` });
+  if (count(summary.balanceAlerts)) lines.push({ kind: "payments", text: `Hay ${count(summary.balanceAlerts)} pago(s) con diferencia de saldo por revisar.` });
+  if (!alerts.length) {
+    lines.push({ kind: "alerts", text: "Sin alertas en las comprobaciones disponibles." });
+  } else {
+    const detail = alerts.map((alert) => `${count(alert?.count)} × ${EXPLANATION_ALERT_LABELS[alert?.code] || "Resultado para revisar"}`).join("; ");
+    lines.push({ kind: "alerts", text: `Alertas para revisar: ${detail}.` });
+  }
+  lines.push({ kind: "scope", text: "Esto es una lectura local del lote; requiere revisión humana y no valida ante el SAT." });
+  return {
+    schemaVersion: "cfdi-explanation-v1",
+    status: "ready",
+    lines,
+    totals: {
+      invoices: count(summary.invoiceCount),
+      payments: count(summary.paymentCount),
+      matchedPayments: count(summary.matchedPayments),
+      unmatchedPayments: count(summary.unmatchedPayments),
+      byCurrency: totalsByCurrency,
+      ivaByCurrency,
+    },
+    alerts: alerts.map((alert) => ({ code: String(alert?.code || "unknown").slice(0, 80), label: EXPLANATION_ALERT_LABELS[alert?.code] || "Resultado para revisar", count: count(alert?.count) })),
+    humanReviewRequired: true,
+    evidence: evidence("buildCfdiExplanation", ["La explicación resume el análisis local en lenguaje claro; no es un dictamen fiscal."]),
+  };
+}
+
 function currentAnalysis(getAnalysis, analysisRef) {
   const raw = getAnalysis(analysisRef);
   if (!raw || typeof raw !== "object") throw new ToolRegistryError("No hay un análisis CFDI disponible en esta sesión.", "analysis_missing");
@@ -144,10 +250,38 @@ const analysisInputSchema = Object.freeze({
 
 const taxInputSchema = Object.freeze({
   type: "object",
-  required: ["analysisRef", "businessRfc"],
+  required: ["analysisRef"],
   properties: {
     analysisRef: analysisRefSchema,
     businessRfc: { type: "string", minLength: 1, maxLength: 13, pattern: "^[A-Za-zÑñ&0-9]+$" },
+  },
+  additionalProperties: false,
+});
+
+const businessRfcOutputSchema = Object.freeze({
+  type: "object",
+  required: ["schemaVersion", "rfc", "source", "candidates", "evidence"],
+  properties: {
+    schemaVersion: { type: "string", enum: ["cfdi-business-rfc-v1"] },
+    rfc: { type: "string", maxLength: 13 },
+    source: { type: "string", enum: ["emitter", "receiver", ""] },
+    candidates: { type: "array", items: { type: "string", maxLength: 13 }, maxItems: 8 },
+    evidence: { type: "object" },
+  },
+  additionalProperties: false,
+});
+
+const explanationOutputSchema = Object.freeze({
+  type: "object",
+  required: ["schemaVersion", "status", "lines", "totals", "alerts", "humanReviewRequired", "evidence"],
+  properties: {
+    schemaVersion: { type: "string", enum: ["cfdi-explanation-v1"] },
+    status: { type: "string", enum: ["ready"] },
+    lines: { type: "array", items: { type: "object" }, maxItems: 24 },
+    totals: { type: "object" },
+    alerts: { type: "array", items: { type: "object" }, maxItems: 32 },
+    humanReviewRequired: { type: "boolean" },
+    evidence: { type: "object" },
   },
   additionalProperties: false,
 });
@@ -288,11 +422,44 @@ export function createCfdiToolRegistry({ getAnalysis, buildSafeContext = buildNo
     domain: "cfdi",
     execution: "local",
     readOnly: true,
-    modelCallable: false,
+    modelCallable: true,
     requiresExplicitUserAction: true,
     inputSchema: taxInputSchema,
     outputSchema: taxOutputSchema,
-    run: ({ analysisRef, businessRfc }) => buildCfdiTaxReport(read(analysisRef), businessRfc.trim().toUpperCase()),
+    run: ({ analysisRef, businessRfc }) => buildCfdiTaxReport(read(analysisRef), String(businessRfc || "").trim().toUpperCase()),
+  });
+  registry.register({
+    id: "cfdi.business_rfc",
+    version: "1",
+    domain: "cfdi",
+    execution: "local",
+    readOnly: true,
+    modelCallable: false,
+    requiresExplicitUserAction: false,
+    inputSchema: analysisInputSchema,
+    outputSchema: businessRfcOutputSchema,
+    run: ({ analysisRef }) => {
+      const derived = deriveBusinessRfc(read(analysisRef));
+      return {
+        schemaVersion: "cfdi-business-rfc-v1",
+        rfc: derived.rfc,
+        source: derived.source,
+        candidates: derived.candidates,
+        evidence: evidence("deriveBusinessRfc", derived.rfc ? [] : ["El análisis no identifica un único RFC de empresa."]),
+      };
+    },
+  });
+  registry.register({
+    id: "cfdi.explain_result",
+    version: "1",
+    domain: "cfdi",
+    execution: "local",
+    readOnly: true,
+    modelCallable: false,
+    requiresExplicitUserAction: false,
+    inputSchema: analysisInputSchema,
+    outputSchema: explanationOutputSchema,
+    run: ({ analysisRef }) => buildCfdiExplanation(read(analysisRef)),
   });
   registry.register({
     id: "cfdi.safe_context",
@@ -325,4 +492,4 @@ export function createCfdiToolRegistry({ getAnalysis, buildSafeContext = buildNo
   return registry;
 }
 
-export const __test = { currentAnalysis, alertCount, currencies };
+export const __test = { currentAnalysis, alertCount, currencies, deriveBusinessRfc, isValidBusinessRfc, buildCfdiExplanation };

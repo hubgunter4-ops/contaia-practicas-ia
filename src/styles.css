@@ -610,6 +610,8 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 .tutor-status { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; color: #6f756c; font-size: 11px; }
 .tutor-status i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
 .tutor-local-badge { display: inline-flex; margin: 4px 0 0 6px; padding: 2px 7px; border: 1px solid #2f6f5e; border-radius: 999px; background: #e7f2ee; color: #2f6f5e; font: 10px var(--mono); letter-spacing: .04em; white-space: nowrap; }
+.tutor-gateway-badge { display: inline-flex; margin: 4px 0 0 6px; padding: 2px 7px; border: 1px solid #6d5bd0; border-radius: 999px; background: #efecfd; color: #4b3fb0; font: 10px var(--mono); letter-spacing: .04em; white-space: nowrap; }
+.tutor-fallback-note { margin: 4px 0 0; font-size: 11px; color: #6d6154; }
 .tutor-controls { display: flex; align-items: center; flex-wrap: wrap; justify-content: end; gap: 7px; }
 .tutor-control { min-height: 32px; border: 1px solid #cbbba6; padding: 6px 9px; background: transparent; color: var(--wine); font-size: 11px; cursor: pointer; }
 .tutor-control:hover:not(:disabled) { background: #fffaf2; border-color: var(--wine); }
@@ -1274,6 +1276,17 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 .open-provider-label select { max-width: 120px; padding: 5px 7px; border: 1px solid #ddd1be; background: #fffdf8; color: var(--ink); font: 10px var(--sans); }
 .open-chat-controls .tutor-voice { min-height: 32px; padding: 5px 9px; border: 1px solid #e1d5c1; background: #f9f2e8; color: var(--wine-dark); font-size: 10px; cursor: pointer; }
 .open-chat-controls button:disabled { opacity: .55; cursor: not-allowed; }
+.assistant-intro-reopen { min-height: 32px; padding: 5px 9px; border: 1px solid #e1d5c1; background: #f9f2e8; color: var(--wine-dark); font-size: 10px; cursor: pointer; }
+/* Bloque 33: tarjeta del vídeo de presentación del Asistente. Solo la
+   primera vez (marca en localStorage) o al reabrirla bajo demanda. */
+.assistant-intro-video { display: grid; gap: 10px; margin: 14px 0 4px; padding: 14px; border: 1px solid #e4d9c8; background: #faf6ee; }
+.assistant-intro-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.assistant-intro-header .eyebrow { margin: 0 0 4px; color: #987d50; font: 8px var(--mono); letter-spacing: .1em; }
+.assistant-intro-header h3 { margin: 0; color: var(--wine-dark); font-size: 16px; font-weight: 600; letter-spacing: -.015em; }
+.assistant-intro-close { flex: none; min-width: 32px; min-height: 32px; padding: 0 8px; border: 1px solid #e1d5c1; background: #f9f2e8; color: var(--wine-dark); font-size: 12px; cursor: pointer; }
+.assistant-intro-media { width: 100%; max-width: 480px; aspect-ratio: 1 / 1; background: #0a1f24; }
+.assistant-intro-note { margin: 0; color: #768071; font-size: 11px; }
+.assistant-intro-dismiss { justify-self: start; min-height: 36px; padding: 0 16px; font-size: 11px; }
 .open-chat-log { flex: 1 1 auto; min-height: 290px; max-height: 440px; display: flex; flex-direction: column; align-items: stretch; gap: 12px; margin: 14px 0 10px; padding: 15px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid #eae2d7; background: #f7f3ec; scroll-behavior: smooth; }
 .open-message { max-width: min(88%, 650px); padding: 10px 13px 11px; border: 1px solid #e8e0d4; background: #fffdf8; box-shadow: 0 2px 7px rgba(40, 30, 20, .035); }
 .open-message-assistant { align-self: flex-start; border-left: 3px solid var(--gold); }
@@ -2183,6 +2196,7 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-tool-feature-head h2 { margin: 0 0 10px; font-size: 28px; letter-spacing: -.03em; }
 .public-tool-feature-head .tools-card-description { color: #525b67; font-size: 15px; line-height: 1.5; }
 .public-tool-feature-head small { color: #737986; font-size: 12px; }
+.public-tool-feature-highlight { margin: 18px 0 0; padding: 12px 14px; border-left: 4px solid #6d28d9; border-radius: 8px; background: rgba(109,40,217,.08); color: #6d28d9; font-size: 14px; font-weight: 700; line-height: 1.5; }
 .public-tool-feature .tools-card-tech { margin-top: 18px; }
 .public-tool-feature-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 20px; }
 .public-tool-feature-next { display: inline-block; margin-top: 16px; color: #16866f; font-size: 14px; font-weight: 700; text-decoration: none; }
@@ -3081,9 +3095,37 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-landing--dark .public-demo-result-list dt { color: var(--landing-dark-jade); font-size: 13px; font-weight: 700; }
 .public-landing--dark .public-demo-result-list dd { margin: 0; color: #d8e2dc; font-size: 14px; }
 .public-landing--dark .public-demo-result-note { margin: 14px 0 0; color: #8fa39b; font-size: 12px; line-height: 1.5; }
-.public-landing--dark .public-demo-cta { margin: 20px 0 0; }
-.public-landing--dark .public-demo-cta a { color: var(--landing-dark-jade); font-size: 14px; font-weight: 700; text-decoration: none; }
-.public-landing--dark .public-demo-cta a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.public-landing--dark .public-demo-video { margin: 32px auto 0; }
+.public-landing--dark .public-demo-video h3 { margin: 0 0 8px; color: #f5f4ec; font-family: var(--font-serif); font-size: clamp(22px, 3vw, 30px); font-weight: 500; letter-spacing: -.02em; }
+.public-landing--dark .public-demo-video-copy { max-width: 620px; margin: 0 auto 18px; color: #8fa39b; font-size: 14px; line-height: 1.5; }
+.public-landing--dark .public-demo-video-el { display: block; width: 100%; max-width: 480px; margin: 0 auto; border: 1px solid var(--landing-dark-line); border-radius: 16px; background: #0a1f24; }
+
+/* Feed público de avisos (Bloque 27): misma superficie oscura que la
+   demo, tarjetas con insignia de categoría por color. */
+.public-landing--dark .public-feed { max-width: 880px; margin: 72px auto 0; }
+.public-landing--dark .public-feed h2 { margin: 6px 0 10px; color: #f5f4ec; font-family: var(--font-serif); font-size: clamp(32px, 4vw, 48px); font-weight: 500; letter-spacing: -.02em; }
+.public-feed-copy { max-width: 620px; margin: 0 auto; color: var(--landing-muted); font-size: 16px; line-height: 1.55; text-align: center; }
+.public-feed-list { display: grid; gap: 14px; margin-top: 28px; text-align: left; }
+.public-feed-item { padding: 20px 22px; border: 1px solid var(--landing-dark-line); border-radius: 18px; background: var(--landing-dark-surface); }
+.public-feed-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.public-feed-badge { padding: 4px 9px; border: 1px solid currentColor; border-radius: 999px; font: 700 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+.public-feed-badge--aviso { color: var(--landing-dark-jade); }
+.public-feed-badge--calendario { color: #d9b84c; }
+.public-feed-badge--cambio { color: #a78bfa; }
+.public-feed-badge--consejo { color: #e98268; }
+.public-feed-item time { color: #8fa39b; font: 12px var(--font-mono); }
+.public-feed-pinned { padding: 3px 8px; border: 1px solid var(--landing-dark-line); border-radius: 999px; color: #f5f4ec; font-size: 11px; font-weight: 700; }
+.public-feed-item h3 { margin: 0 0 8px; color: #f5f4ec; font-size: 18px; font-weight: 650; letter-spacing: -.01em; line-height: 1.35; }
+.public-feed-item p { margin: 0; color: #b9c9c2; font-size: 14px; line-height: 1.6; }
+.public-feed-item a { display: inline-block; margin-top: 12px; color: var(--landing-dark-jade); font-size: 14px; font-weight: 700; text-decoration: none; }
+.public-feed-item a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.public-feed-toggle { min-height: 46px; margin-top: 22px; padding: 0 22px; border: 1px solid var(--landing-dark-jade); border-radius: 999px; background: transparent; color: var(--landing-dark-jade); font-size: 14px; font-weight: 700; cursor: pointer; }
+.public-feed-toggle:hover { background: rgba(76, 195, 154, .12); }
+.public-feed-note { max-width: 620px; margin: 26px auto 0; color: #8fa39b; font-size: 12px; line-height: 1.55; text-align: center; }
+.public-feed-note a { color: var(--landing-dark-jade); font-weight: 700; text-decoration: none; }
+.public-feed-note a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.public-feed-empty { margin-top: 22px; color: #8fa39b; font-size: 14px; text-align: center; }
+@media (max-width: 640px) { .public-feed-item { padding: 16px; } }
 .public-landing--dark .public-trust { max-width: 1040px; margin: 72px auto 0; }
 .public-landing--dark .public-trust h2 { margin: 6px 0 10px; color: #f5f4ec; font-family: var(--font-serif); font-size: clamp(32px, 4vw, 48px); font-weight: 500; letter-spacing: -.02em; }
 .public-landing--dark .public-trust-count { margin: 0 0 26px; color: var(--landing-dark-jade); font: 12px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
@@ -3189,4 +3231,20 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
   .hero-title-neon::before, .hero-title-neon::after { animation: none !important; }
   .hero-title-neon::before { opacity: .55; }
   .hero-title-neon .hero-title-word { animation: none !important; background: none; color: inherit; }
+  .nora-bubble { transition: none; }
+  .nora-bubble:hover { transform: none; }
+}
+
+/* Bloque 25: burbuja flotante global de Nora. Imagen fija (sin bucles ni
+   animación, como la mascota en reposo del Bloque 19); solo un leve
+   levantamiento al pasar el cursor. En móvil queda por encima de la
+   navegación inferior; nunca tapa el diálogo de autenticación (la burbuja
+   lo abre) ni el panel lateral de Nora, que ya ocupa esa esquina en
+   Aprende y por eso no convive con la burbuja ahí. */
+.nora-bubble { position: fixed; z-index: 60; right: 20px; bottom: 20px; width: 60px; height: 60px; padding: 0; overflow: hidden; border: 2px solid var(--fiscal-jade, #16866f); border-radius: 50%; background: #fffaf2; box-shadow: 0 10px 26px rgba(18, 59, 67, .28); cursor: pointer; transition: transform .18s ease, box-shadow .18s ease; }
+.nora-bubble img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 17%; }
+.nora-bubble:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(18, 59, 67, .32); }
+.nora-bubble:focus-visible { outline: 3px solid var(--fiscal-jade, #16866f); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .nora-bubble { right: 14px; bottom: calc(var(--mobile-nav-height, 68px) + 14px + env(safe-area-inset-bottom)); width: 56px; height: 56px; }
 }
