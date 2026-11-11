@@ -3095,9 +3095,10 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-landing--dark .public-demo-result-list dt { color: var(--landing-dark-jade); font-size: 13px; font-weight: 700; }
 .public-landing--dark .public-demo-result-list dd { margin: 0; color: #d8e2dc; font-size: 14px; }
 .public-landing--dark .public-demo-result-note { margin: 14px 0 0; color: #8fa39b; font-size: 12px; line-height: 1.5; }
-.public-landing--dark .public-demo-cta { margin: 20px 0 0; }
-.public-landing--dark .public-demo-cta a { color: var(--landing-dark-jade); font-size: 14px; font-weight: 700; text-decoration: none; }
-.public-landing--dark .public-demo-cta a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.public-landing--dark .public-demo-video { margin: 32px auto 0; }
+.public-landing--dark .public-demo-video h3 { margin: 0 0 8px; color: #f5f4ec; font-family: var(--font-serif); font-size: clamp(22px, 3vw, 30px); font-weight: 500; letter-spacing: -.02em; }
+.public-landing--dark .public-demo-video-copy { max-width: 620px; margin: 0 auto 18px; color: #8fa39b; font-size: 14px; line-height: 1.5; }
+.public-landing--dark .public-demo-video-el { display: block; width: 100%; max-width: 480px; margin: 0 auto; border: 1px solid var(--landing-dark-line); border-radius: 16px; background: #0a1f24; }
 
 /* Feed público de avisos (Bloque 27): misma superficie oscura que la
    demo, tarjetas con insignia de categoría por color. */

@@ -46,6 +46,33 @@ export async function runCfdiDemo({ parserUrl = CFDI_PARSER_VENDOR_URL } = {}) {
   return buildCfdiAnalysis(parsed);
 }
 
+// Bandera del video de uso (Bloque 35): el video aún no existe — el
+// usuario lo mandará después, como hizo con el video del Asistente
+// (Bloque 33). Con la bandera en false no se renderiza nada de la
+// sección de video; al llegar el activo se pone en true y se suben
+// public/brand/cfdi-demo-video.mp4 y .webp (rutas ya en server.js).
+// Especificación esperada: h264 + AAC con narración, ~15 s,
+// optimizado a 480×480 como el video del Asistente. NO reutilizar
+// el video del Asistente ni ningún otro activo.
+export const CFDI_DEMO_VIDEO_ENABLED = false;
+export const CFDI_DEMO_VIDEO_SRC = "/brand/cfdi-demo-video.mp4";
+export const CFDI_DEMO_VIDEO_POSTER = "/brand/cfdi-demo-video.webp";
+
+// Sección "Mira cómo se usa el analizador": video con controles, sin
+// autoplay, preload none y playsinline. Apagada por la bandera hasta
+// que el video llegue; no renderiza nada mientras tanto.
+export function cfdiDemoVideoHTML({ enabled = CFDI_DEMO_VIDEO_ENABLED } = {}) {
+  if (!enabled) return "";
+  return `<div class="public-demo-video" data-testid="cfdi-demo-video" data-reveal>
+    <h3 id="public-demo-video-title">Mira cómo se usa el analizador</h3>
+    <p class="public-demo-video-copy">Un recorrido corto, con datos ficticios, de qué se analiza y qué se revisa.</p>
+    <video class="public-demo-video-el" controls preload="none" playsinline poster="${CFDI_DEMO_VIDEO_POSTER}" aria-label="Video: cómo se usa el analizador CFDI">
+      <source src="${CFDI_DEMO_VIDEO_SRC}" type="video/mp4" />
+      Tu navegador no puede reproducir este video.
+    </video>
+  </div>`;
+}
+
 // Resumen del análisis para la landing: totales reales del ejemplo
 // (facturas, importe, IVA 16% y alertas). Nada inventado.
 export function cfdiDemoResultHTML(analysis) {

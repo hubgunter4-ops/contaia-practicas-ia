@@ -36,6 +36,7 @@ import { cfdiReactionForAnalysis, isTransientMascotState, NORA_MASCOT_SETTLE_MS,
 import { initToolImageIcons, initToolVideoIcons, toolAnimatedIconHTML } from "./landing/tool-icons.js";
 import { introVideoCardHTML, introVideoReopenButtonHTML, markIntroVideoSeen, resolveIntroVideoVisible } from "./assistant/intro-video.js";
 import { initLandingBackground, landingBackgroundHTML } from "./landing/landing-bg.js";
+import { cfdiDemoVideoHTML } from "./landing/cfdi-demo.js";
 import { renderInterestForm } from "./landing/signup-form.js";
 import { initPublicReveal } from "./landing/reveal.js";
 import { CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
@@ -2019,7 +2020,7 @@ async function runPublicCfdiDemo() {
     const { runCfdiDemo, cfdiDemoResultHTML } = await import("./landing/cfdi-demo.js");
     host.innerHTML = cfdiDemoResultHTML(await runCfdiDemo());
   } catch {
-    host.innerHTML = `<p class="public-demo-empty" role="status">No se pudo analizar el ejemplo en este navegador. Puedes abrir el analizador con tus archivos.</p>`;
+    host.innerHTML = `<p class="public-demo-empty" role="status">No se pudo analizar el ejemplo en este navegador. El analizador con tus archivos se usa dentro de Herramientas, tras iniciar sesión.</p>`;
   }
 }
 
@@ -2089,10 +2090,10 @@ function renderPublicLanding() {
       <section id="demo-cfdi" class="public-demo" aria-labelledby="public-demo-title" data-reveal>
         <p class="public-lead-eyebrow" data-reveal>PRUÉBALO SIN REGISTRO</p>
         <h2 id="public-demo-title" data-reveal data-reveal-delay="80">El analizador, en vivo</h2>
-        <p class="public-demo-copy" data-reveal data-reveal-delay="160">Un CFDI 4.0 ficticio, analizado aquí mismo con el mismo analizador de Herramientas. Nada se envía al servidor.</p>
+        <p class="public-demo-copy" data-reveal data-reveal-delay="160">Una demostración con un CFDI 4.0 ficticio, analizado aquí mismo con el mismo analizador de Herramientas. Nada se envía al servidor. El analizador con tus archivos se usa dentro de Herramientas, tras iniciar sesión.</p>
         <button class="public-primary-cta" type="button" data-action="cfdi-demo-run" data-reveal data-reveal-delay="240">Analizar ejemplo ficticio <span aria-hidden="true">→</span></button>
         <div data-cfdi-demo-result aria-live="polite" data-reveal data-reveal-delay="280"><p class="public-demo-empty">Pulsa el botón para ver el resultado real del análisis.</p></div>
-        <p class="public-demo-cta" data-reveal data-reveal-delay="320"><a href="/descripcion/cfdi">Abrir el analizador con tus archivos <span aria-hidden="true">→</span></a></p>
+        ${cfdiDemoVideoHTML()}
       </section>
       <section class="public-feed" id="avisos" aria-labelledby="public-feed-title" data-reveal>
         <div data-feed-host><p class="public-feed-empty" role="status">Cargando avisos…</p></div>
