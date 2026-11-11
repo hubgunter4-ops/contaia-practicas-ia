@@ -2,11 +2,12 @@
 // demostración con datos sintéticos + un video de uso, sin vía de uso
 // real. La sección ya no enlaza al analizador con archivos del usuario;
 // el uso real vive solo dentro de la app (Herramientas, tras iniciar
-// sesión). El video aún no existe: la sección queda apagada por la
-// bandera CFDI_DEMO_VIDEO_ENABLED hasta que el usuario mande el video.
+// sesión). El video ya existe: screenrecord con Playwright del espacio
+// con el analizador real y datos sintéticos, con narración en español;
+// la bandera CFDI_DEMO_VIDEO_ENABLED está en true.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import {
   CFDI_DEMO_VIDEO_ENABLED,
   CFDI_DEMO_VIDEO_POSTER,
@@ -64,12 +65,27 @@ test("Bloque 35: la demo sintética sigue dando el mismo resultado", async () =>
   assert.match(html, /Sin alertas en este ejemplo/);
 });
 
-test("Bloque 35: la sección de video está apagada por la bandera hasta que llegue el video", () => {
-  assert.equal(CFDI_DEMO_VIDEO_ENABLED, false);
+test("Bloque 35: la sección de video está activa y sus activos existen", () => {
+  assert.equal(CFDI_DEMO_VIDEO_ENABLED, true);
   assert.equal(CFDI_DEMO_VIDEO_SRC, "/brand/cfdi-demo-video.mp4");
   assert.equal(CFDI_DEMO_VIDEO_POSTER, "/brand/cfdi-demo-video.webp");
-  assert.equal(cfdiDemoVideoHTML(), "");
+  // Con la bandera en true la sección se renderiza; en false sigue sin
+  // renderizar nada (la bandera sigue siendo el interruptor).
+  assert.match(cfdiDemoVideoHTML(), /data-testid="cfdi-demo-video"/);
   assert.equal(cfdiDemoVideoHTML({ enabled: false }), "");
+  // Activos reales en public/brand/: mp4 (ftyp) y webp (RIFF/WEBP),
+  // con tamaños razonables para un video de ~15 s a 480×480.
+  const mp4Path = new URL("../public/brand/cfdi-demo-video.mp4", import.meta.url);
+  const webpPath = new URL("../public/brand/cfdi-demo-video.webp", import.meta.url);
+  assert.ok(existsSync(mp4Path), "falta public/brand/cfdi-demo-video.mp4");
+  assert.ok(existsSync(webpPath), "falta public/brand/cfdi-demo-video.webp");
+  const mp4 = readFileSync(mp4Path);
+  assert.equal(mp4.subarray(4, 8).toString("latin1"), "ftyp");
+  assert.ok(statSync(mp4Path).size > 100_000 && statSync(mp4Path).size < 2_000_000);
+  const webp = readFileSync(webpPath);
+  assert.equal(webp.subarray(0, 4).toString("latin1"), "RIFF");
+  assert.equal(webp.subarray(8, 12).toString("latin1"), "WEBP");
+  assert.ok(statSync(webpPath).size > 5_000);
 });
 
 test("Bloque 35: con la bandera en true el video se renderiza con controles y sin autoplay", () => {

@@ -39,19 +39,61 @@ dentro de la app (Herramientas, tras inicio de sesión).
 - Estilos en `src/styles.css` (`.public-demo-video`, video a 480 px máx. en la
   superficie oscura de la landing).
 
-## Qué falta (el video)
+## El video (segunda parte, 2026-11-11)
 
-El video **aún no existe**: el usuario lo mandará después, como hizo con el video del
-Asistente (Bloque 33). Para completar la sección hacen falta:
+El video **ya existe y está integrado**: el usuario pidió generarlo a
+partir de datos sintéticos pero usando realmente las funciones del CFDI
+4.0, creando un espacio y grabando su uso desde ahí (en lugar de
+mandar él el video).
 
-1. El archivo del usuario (se espera ~15 s, con narración).
-2. Optimizarlo a `public/brand/cfdi-demo-video.mp4` (h264 + AAC con narración, 480×480,
-   CRF 28, faststart, sin crossfade de bucle) y su póster
-   `public/brand/cfdi-demo-video.webp`, como el video del Asistente.
-3. Poner `CFDI_DEMO_VIDEO_ENABLED = true` en `src/landing/cfdi-demo.js`.
-4. NO reutilizar el video del Asistente ni ningún otro activo.
+- **Espacio**: página `ContaIA · El analizador CFDI 4.0, en vivo` (slug
+  `contaia-el-analizador-cfdi-4-0-en-vivo`), publicada como artefacto
+  web. Ejecuta el analizador real del repo: bundle esbuild
+  (`parseFiles` + `buildCfdiAnalysis` + el XML ficticio de
+  `src/landing/cfdi-demo.js`), sin reescribir el parser. Pasos con
+  rótulos en pantalla: 1) Cargar el ejemplo ficticio, 2) Analizar con
+  las funciones reales, 3) Resultado (A-7, $1,160, IVA16 $160, sin
+  alertas). El espacio es también un entregable: se puede abrir y usar
+  la demo desde ahí.
+- **Grabación (screenrecord, no video generado)**: Playwright
+  (`recordVideo`, viewport 480×480) contra la página del espacio
+  servida en local (localhost; el Chromium del sandbox no llega a
+  contaia.site por el proxy). Clic real en "Analizar ejemplo", espera
+  al resultado real y plano fijo del resultado. Duración 15,4 s.
+- **Narración en español** (voz Aria, TTS del entorno, velocidad 115):
+  "El analizador CFDI 4.0 de ContaIA. Analizamos un ejemplo ficticio
+  en tu navegador, sin enviar nada al servidor. Una factura, serie A,
+  folio 7: mil ciento sesenta pesos, IVA dieciséis por ciento, ciento
+  sesenta pesos. Sin alertas." (15,14 s).
+- **Activos**: `public/brand/cfdi-demo-video.mp4` (275.120 B, 480×480,
+  h264, AAC, 15,4 s, faststart, CRF 28) y póster
+  `public/brand/cfdi-demo-video.webp` (19.290 B, cuadro del resultado,
+  t=10 s). Verificados con ffprobe (480×480, h264 + AAC) y con
+  volumedetect (narración presente: media −21,3 dB, máx. −4,2 dB).
+- **Bandera: `CFDI_DEMO_VIDEO_ENABLED = true`** en
+  `src/landing/cfdi-demo.js`: la sección "Mira cómo se usa el
+  analizador" ya se renderiza en la portada (video con controles, sin
+  autoplay, preload none, playsinline, póster).
+- Honestidad: la pausa de ~1,8 s en "Analizando…" es ritmo de
+  legibilidad para el video; el cálculo es real y tarda milisegundos.
+- **Nota sobre dónde se grabó**: el video se grabó contra la copia
+  local del espacio (misma página y mismo bundle real) mientras el
+  artefacto aún se construía, porque el Chromium del sandbox no puede
+  navegar a URLs públicas (proxy). El espacio publicado se verificó
+  después de extremo a extremo con el mismo resultado real (A-7,
+  $1,160, IVA16 $160, sin alertas). La única diferencia entre el
+  bundle local y el del espacio es una línea del polyfill heredado de
+  `setImmediate` dentro de JSZip (`new Function` sustituido por una
+  función ordinaria, porque el runtime del artefacto rechaza código
+  construido desde texto); esa rama nunca se ejecuta con el analizador
+  y el resultado verificado es idéntico.
+- El espacio local de grabación vivió en /tmp (efímero); el artefacto
+  publicado es la versión durable del espacio.
 
-Las rutas ya están en la whitelist de `server.js` para cuando el activo llegue.
+## Sin verificar en vivo
+
+La portada con el video se verifica tras el despliegue (el despliegue
+lo hace el agente principal después).
 
 ## No tocado
 
