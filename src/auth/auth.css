@@ -17,7 +17,7 @@
 .auth-recovery-link { margin: 13px 0 0; text-align: center; font-size: 12px; }
 .auth-recovery-link a { color: var(--wine); font-weight: 700; text-underline-offset: 3px; }
 .auth-note { margin: 18px 0 0; color: #968b7d; font-size: 11px; line-height: 1.4; }
-@media (max-width: 760px) { .auth-controls { gap: 5px; } .auth-user { display: none; } .auth-panel { padding: 29px 22px; } }
+@media (max-width: 760px) { .auth-controls { gap: 5px; } /* Bloque 36: el correo se recorta con puntos suspensivos en vez de ocultarse; es la única vía visible a la sesión en móvil. */ .auth-user { max-width: 32vw; } .auth-panel { padding: 29px 22px; } }
 
 /* Portada de acceso ContaIA */
 .auth-gate { position: relative; isolation: isolate; display: grid; min-height: 100svh; overflow: hidden; color: #fff; background: radial-gradient(circle at 13% 18%, rgba(43,135,148,.34), transparent 28rem), linear-gradient(120deg, #072b38, #0d4351 48%, #0a3441); }

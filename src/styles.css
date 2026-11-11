@@ -71,6 +71,14 @@ a { color: inherit; }
 .progress-mini { font-family: var(--mono); font-size: 11px; }
 .progress-mini b { color: var(--wine); font-weight: 500; }
 .content { width: min(1160px, 100%); margin: 0 auto; padding: 30px clamp(22px, 4vw, 54px) 60px; outline: none; }
+/* Bloque 36: red de seguridad. Ningún medio ni texto largo del contenido
+   real (mensajes del chat, ejercicios, nombres de archivo) puede ensanchar
+   la página más allá del viewport; lo ancho se recorta o envuelve dentro
+   de su propio contenedor. */
+.app-shell .content :is(img, video, iframe) { max-width: 100%; }
+.app-shell .content pre { max-width: 100%; overflow-x: auto; }
+.classroom-stage, .open-chat-log { overflow-wrap: break-word; }
+.classroom-heading > div:first-child { min-width: 0; }
 .hero-kicker { display: flex; align-items: center; gap: 9px; margin: 4px 0 11px 2px; color: #8b8377; font: 10px var(--mono); letter-spacing: .1em; }
 .kicker-rule { width: 22px; height: 1px; background: var(--gold); }
 .hero-panel { position: relative; min-height: 370px; padding: 42px 42px 70px; overflow: hidden; background: var(--wine); color: #fff9f0; }
@@ -305,7 +313,8 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
   .hero-copy h1 { font-size: 39px; }
   .hero-lede { max-width: 250px; }
   .module-status { max-width: 65px; text-align: right; }
-  .topbar-right { display: none; }
+  /* Bloque 36: la sesión sigue visible también aquí (correo recortado con
+     puntos suspensivos + "Cerrar sesión"); antes se ocultaba por completo. */
   .breadcrumb { font-size: 8px; }
   .exercise-heading h1 { font-size: 24px; }
 }
@@ -1216,13 +1225,29 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 .classroom-advisor-open:hover { border-color: var(--wine); background: #fffaf1; }
 .advisor-practice-button { border-color: #d8c7a8; color: var(--wine-dark); }
 
+@media (max-width: 1000px) {
+  /* Bloque 36: la barra superior colapsa en dos filas antes de que el
+     correo o "Cerrar sesión" queden fuera del viewport. En un teléfono
+     que renderiza con viewport de ~980 px (vista de escritorio) la fila
+     única no cabe: migas + pestañas + sesión suman más que el ancho. */
+  .topbar { height: auto; min-height: 59px; display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; }
+  .topbar .breadcrumb { min-width: 0; flex: 1 1 auto; }
+  .topbar .breadcrumb strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar .section-tabs { order: 2; width: 100%; flex: 1 1 100%; overflow-x: auto; scrollbar-width: thin; }
+  .topbar .topbar-right { min-width: 0; margin-left: auto; flex: none; }
+  .topbar .edition { display: none; }
+}
 @media (max-width: 760px) {
   .main-shell-live { margin-left: 0 !important; }
   .topbar { height: auto; min-height: 78px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 7px 10px; }
   .breadcrumb { display: none; }
   .section-tabs { order: 1; width: 100%; flex: 1 1 100%; overflow-x: auto; scrollbar-width: thin; }
   .section-tab { min-height: 36px; padding: 6px 8px; font-size: 10px; }
-  .topbar-right { display: none; }
+  /* Bloque 36: la sesión ya no se oculta en móvil. Antes se ocultaba por
+     completo y dejaba sin correo ni "Cerrar sesión", y la navegación
+     inferior no tiene cierre de sesión. */
+  .topbar-right { gap: 8px; }
+  .topbar-right .progress-mini { display: none; }
   .class-menu-popover { position: fixed; top: 87px; left: 10px; width: min(380px, calc(100vw - 20px)); max-height: min(65dvh, 520px); }
   .classroom-layout-live .classroom-stage { padding: 12px; }
   .tutor-panel.is-open { right: 12px; bottom: 12px; width: min(430px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); }
@@ -1249,12 +1274,13 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 }
 .open-assistant-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: end;
   justify-content: space-between;
   gap: 24px;
   margin: 0 auto 23px;
 }
-.open-assistant-heading > div { max-width: 760px; }
+.open-assistant-heading > div { min-width: 0; max-width: 760px; flex: 1 1 auto; }
 .open-assistant-heading .eyebrow { margin: 0 0 10px; color: #927747; font: 9px var(--mono); letter-spacing: .11em; }
 .open-assistant-heading h1 { margin: 0; color: var(--ink); font-size: clamp(34px, 4vw, 53px); font-weight: 500; letter-spacing: -.045em; line-height: .98; }
 .open-assistant-heading h1 em { color: var(--wine); font-weight: 500; }

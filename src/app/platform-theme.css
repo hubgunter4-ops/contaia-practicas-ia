@@ -111,7 +111,7 @@
 .app-shell--fiscal:has(.tools-page) .tools-card-description,
 .app-shell--fiscal:has(.tools-page) .tools-form-privacy,
 .app-shell--fiscal:has(.tools-page) .tools-connections-note { color: #587075; }
-.app-shell--fiscal:has(.tools-page) .tool-shell-status { border-color: var(--tools-line); background: #F4F8F2; color: var(--tools-navy); }
+.app-shell--fiscal:has(.tools-page) .tool-shell-status { border-color: var(--tools-line); background: #F4F8F2; color: var(--tools-navy); white-space: normal; }
 .app-shell--fiscal:has(.tools-page) .tools-overview-card,
 .app-shell--fiscal:has(.tools-page) .tools-card {
   border-color: var(--tools-line);
@@ -173,6 +173,10 @@
 @media (max-width: 1000px) {
   .app-shell--fiscal:has(.tools-page) .sidebar { width: 226px; }
   .app-shell--fiscal:has(.tools-page) .main-shell { margin-left: 226px; }
+  /* Bloque 36: la barra tiene altura fija de 64 px; al colapsar en dos
+     filas (styles.css) debe crecer, si no la segunda fila se superpone
+     al contenido. */
+  .app-shell--fiscal:has(.tools-page) .topbar { height: auto; }
 }
 
 @media (max-width: 760px) {
@@ -274,6 +278,13 @@
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .section-tab:hover { border-color: rgba(140, 200, 180, .35); background: rgba(22, 134, 111, .25); color: #fff; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .section-tab.is-active { border-color: #16866F; background: var(--tools-blue); color: #fff; box-shadow: 0 5px 12px rgba(18, 59, 67, .2); }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .section-tab.is-active b { color: #D8EFE6; }
+/* Bloque 36: el desplegable Herramientas tiene fondo blanco, pero la regla
+   de arriba pinta TODOS los .section-tab de la cáscara fiscal en menta
+   claro (#CFE3D6, pensado para la barra oscura). Sin esta anulación los
+   ítems inactivos del menú eran casi invisibles (contraste ~1,2:1). */
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .tools-menu-popover .section-tab { color: var(--tools-ink); }
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .tools-menu-popover .section-tab:hover,
+.app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .tools-menu-popover .section-tab.is-active { border-color: #BFD8CC; background: var(--tools-sky); color: var(--tools-navy); }
 
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content:is(.cfdi-page, .diot-page, .journal-page, .recon-page, .workpapers-page) {
   width: min(100%, 1380px);
@@ -399,6 +410,9 @@
 @media (max-width: 1000px) {
   .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .sidebar { width: 226px; }
   .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .main-shell { margin-left: 226px; }
+  /* Bloque 36: igual que en la página Herramientas: la barra de 64 px
+     debe crecer al colapsar en dos filas. */
+  .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .topbar { height: auto; }
   .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .tool-guidance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .workpapers-stage-rail { display: flex; overflow-x: auto; padding-bottom: 3px; scroll-snap-type: x proximity; }
   .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .content .workpapers-stage-rail li { flex: 0 0 132px; scroll-snap-align: start; }
@@ -583,6 +597,8 @@
 @media (max-width: 1000px) {
   .app-shell--platform:not(.app-shell--fiscal) .sidebar { width: 226px; }
   .app-shell--platform:not(.app-shell--fiscal) .main-shell:not(.main-shell-live) { margin-left: 226px; }
+  /* Bloque 36: la barra de 64 px debe crecer al colapsar en dos filas. */
+  .app-shell--platform:not(.app-shell--fiscal) .topbar { height: auto; }
   .app-shell--platform:not(.app-shell--fiscal) .section-tabs { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
 }
 @media (max-width: 760px) {

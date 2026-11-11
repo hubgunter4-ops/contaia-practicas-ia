@@ -3492,7 +3492,26 @@ document.addEventListener("contaia:nora-greet", () => {
   if (state.tutor.pending || state.tutor.avatarState !== "idle") return;
   triggerNoraReaction("greet");
 });
+// Bloque 36: la sesión puede parpadear a nulo un instante (renovación de
+// token) y este handler desmontaba toda la app para montar la portada:
+// vídeo aurora fijo + contenido con reveal oculto ≈ 1 s de pantalla oscura.
+// Con la cáscara ya montada, una pérdida no explícita espera 1,5 s; si la
+// sesión vuelve, no pasa nada; si sigue sin usuario, se aplica la pérdida.
+let pendingAuthLossTimer = null;
 document.addEventListener("contaia:auth-updated", (event) => {
+  if (pendingAuthLossTimer) {
+    window.clearTimeout(pendingAuthLossTimer);
+    pendingAuthLossTimer = null;
+  }
+  if (!event.detail?.user && !event.detail?.explicitSignOut && app.querySelector(".app-shell")) {
+    pendingAuthLossTimer = window.setTimeout(() => {
+      pendingAuthLossTimer = null;
+      if (!currentUser()) {
+        document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: null, explicitSignOut: true } }));
+      }
+    }, 1500);
+    return;
+  }
   const userId = event.detail?.user?.id;
   const nextStorageScope = userId && /^[0-9a-f-]{20,}$/i.test(userId) ? userId : "anonymous";
   const sameStorageScope = nextStorageScope === activeStorageScope;

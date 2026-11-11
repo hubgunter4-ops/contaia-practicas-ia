@@ -196,7 +196,7 @@ export function isAuthCloseClick(target) {
   return !target.closest("[data-auth-panel]");
 }
 
-function notify() { document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: currentUser() } })); }
+function notify(extraDetail = {}) { document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: currentUser(), ...extraDetail } })); }
 
 function authErrorMessage(error, fallback) {
   const message = String(error?.message || "");
@@ -410,5 +410,6 @@ export async function signOut() {
   await client.auth.signOut();
   authState.open = false;
   authState.message = "Sesión cerrada.";
-  notify();
+  // Bloque 36: cierre explícito, sin periodo de gracia (ver main.js).
+  notify({ explicitSignOut: true });
 }
