@@ -63,7 +63,7 @@ test("la landing usa el micro vídeo del orbe para el Asistente, con el mismo pa
   assert.match(html, /tool-anim-video-fallback/);
   // El CFDI sigue con su vídeo y los demás iconos no cambian.
   assert.match(toolAnimatedIconHTML("cfdi"), /cfdi-icon\.mp4/);
-  assert.deepEqual([...TOOL_VIDEO_ICON_IDS].sort(), ["cfdi", "cfdi-ai"]);
+  assert.deepEqual([...TOOL_VIDEO_ICON_IDS].sort(), ["cfdi", "cfdi-ai", "ledger"]);
   assert.equal(TOOL_VIDEO_ICONS["cfdi-ai"].video, ASSISTANT_ICON_VIDEO_URL);
   assert.equal(TOOL_VIDEO_ICONS["cfdi-ai"].poster, ASSISTANT_ICON_POSTER_URL);
 });
@@ -99,8 +99,8 @@ test("el GIF animado del panel existe, tiene más de un cuadro y está en bucle"
   const frames = countGifFrames(bytes);
   assert.ok(frames > 1, `el GIF debe tener más de un cuadro, tiene ${frames}`);
   assert.ok(statSync(gifPath).size < 1_000_000, `el GIF pesa ${statSync(gifPath).size} B, debe ser < 1 MB`);
-  assert.deepEqual({ ...TOOL_GIF_ICONS }, { "cfdi-ai": ASSISTANT_ICON_GIF_URL });
-  assert.deepEqual([...TOOL_GIF_ICON_IDS], ["cfdi-ai"]);
+  assert.deepEqual({ ...TOOL_GIF_ICONS }, { "cfdi-ai": ASSISTANT_ICON_GIF_URL, ledger: "/brand/libro-diario-icon.gif" });
+  assert.deepEqual([...TOOL_GIF_ICON_IDS].sort(), ["cfdi-ai", "ledger"]);
 });
 
 test("el panel de Herramientas usa el GIF animado para el Asistente, con la imagen fija como póster", () => {

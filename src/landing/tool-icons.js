@@ -1,5 +1,6 @@
 // ContaIA · Iconos animados de herramientas (Bloque 8, vídeo CFDI en el Bloque 13,
-// imágenes neón del usuario en el Bloque 17, vídeo del Asistente en el Bloque 30).
+// imágenes neón del usuario en el Bloque 17, vídeo del Asistente en el Bloque 30,
+// vídeo del Libro diario en el Bloque 31).
 // Cada herramienta del flujo 1..7 lleva su icono en bucle corto, como
 // "videoframe": SVG inline con animación CSS ligera, sin vídeos ni
 // librerías nuevas — salvo el CFDI, que usa el micro vídeo del cubo de
@@ -9,7 +10,11 @@
 // Asistente, que en la landing usa el micro vídeo del orbe neón que subió
 // el usuario (Bloque 30: public/brand/asistente-icon.mp4, mismo patrón
 // que el cubo; en el panel de Herramientas usa un GIF animado generado
-// desde ese vídeo, public/brand/asistente-icon.gif), y 4 herramientas
+// desde ese vídeo, public/brand/asistente-icon.gif), el Libro diario,
+// que en la landing usa el micro vídeo del libro neón que subió el
+// usuario (Bloque 31: public/brand/libro-diario-icon.mp4, mismo patrón;
+// en el panel usa un GIF animado generado desde ese vídeo,
+// public/brand/libro-diario-icon.gif), y 3 herramientas
 // que usan las imágenes neón que subió el usuario (Bloque 17:
 // public/brand/*-icon.jpg; el SVG original queda como fallback si la
 // imagen falla).
@@ -64,10 +69,17 @@ export const ASSISTANT_ICON_GIF_URL = "/brand/asistente-icon.gif";
 // La imagen fija original del usuario (Bloque 17) queda como póster
 // y fallback del GIF animado del panel.
 export const ASSISTANT_ICON_STILL_URL = "/brand/asistente-icon.jpg";
+export const LEDGER_ICON_VIDEO_URL = "/brand/libro-diario-icon.mp4";
+export const LEDGER_ICON_POSTER_URL = "/brand/libro-diario-icon.webp";
+export const LEDGER_ICON_GIF_URL = "/brand/libro-diario-icon.gif";
+// La imagen fija original del usuario (Bloque 17) queda como póster
+// y fallback del GIF animado del panel.
+export const LEDGER_ICON_STILL_URL = "/brand/libro-diario-icon.jpg";
 
 export const TOOL_VIDEO_ICONS = Object.freeze({
   cfdi: { video: CFDI_ICON_VIDEO_URL, poster: CFDI_ICON_POSTER_URL },
   "cfdi-ai": { video: ASSISTANT_ICON_VIDEO_URL, poster: ASSISTANT_ICON_POSTER_URL },
+  ledger: { video: LEDGER_ICON_VIDEO_URL, poster: LEDGER_ICON_POSTER_URL },
 });
 
 export const TOOL_VIDEO_ICON_IDS = Object.freeze(Object.keys(TOOL_VIDEO_ICONS));
@@ -81,10 +93,10 @@ export const TOOL_VIDEO_ICON_IDS = Object.freeze(Object.keys(TOOL_VIDEO_ICONS));
 // marcado (img con data-src) ya los reproduciría en bucle.
 // Bloque 30: el Asistente salió de esta lista — en la landing usa su
 // micro vídeo y en el panel su GIF animado (ver TOOL_GIF_ICONS).
+// Bloque 31: el Libro diario también salió — mismo patrón que el Asistente.
 export const TOOL_IMAGE_ICONS = Object.freeze({
   reconciliation: "/brand/conciliacion-icon.jpg",
   accounting: "/brand/polizas-icon.jpg",
-  ledger: "/brand/libro-diario-icon.jpg",
   diot: "/brand/diot-icon.jpg",
 });
 
@@ -97,8 +109,20 @@ export const TOOL_IMAGE_ICON_IDS = Object.freeze(Object.keys(TOOL_IMAGE_ICONS));
 // Se sirve con el mismo marcado de imagen diferida que las imágenes
 // neón: carga perezosa por viewport, nada con movimiento reducido y
 // la imagen fija original como póster/fallback.
+// GIF animado del Libro diario para el panel (Bloque 31): mismo patrón
+// y mismo origen (el "GIF" subido también era un JPEG de un solo
+// cuadro; el animado se generó desde su vídeo, 128×128, 10 fps,
+// 54 cuadros, en bucle).
 export const TOOL_GIF_ICONS = Object.freeze({
   "cfdi-ai": ASSISTANT_ICON_GIF_URL,
+  ledger: LEDGER_ICON_GIF_URL,
+});
+
+// Imagen fija original de cada GIF (Bloque 17): póster/fallback del
+// GIF animado en el panel.
+export const TOOL_GIF_STILL_ICONS = Object.freeze({
+  "cfdi-ai": ASSISTANT_ICON_STILL_URL,
+  ledger: LEDGER_ICON_STILL_URL,
 });
 
 export const TOOL_GIF_ICON_IDS = Object.freeze(Object.keys(TOOL_GIF_ICONS));
@@ -113,12 +137,13 @@ function toolImageIconHTML(toolId) {
 
 function toolGifIconHTML(toolId) {
   const url = TOOL_GIF_ICONS[toolId];
+  const still = TOOL_GIF_STILL_ICONS[toolId];
   // Igual que toolImageIconHTML, pero el GIF animado: la <img> no lleva
   // src inicial (la pone initToolImageIcons al entrar en viewport) y el
   // póster/fallback es la imagen fija original del usuario, no el SVG.
   // Sin loading="lazy" (regresión del Bloque 17: la <img> nace con
   // display:none y con lazy Chrome nunca la descargaría).
-  return `<span class="tool-anim-image" data-tool-image-icon data-tool-gif-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><img class="tool-anim-image-el" data-tool-image data-src="${url}" alt="" decoding="async"/><img class="tool-anim-image-fallback" src="${ASSISTANT_ICON_STILL_URL}" alt="" decoding="async"/></span>`;
+  return `<span class="tool-anim-image" data-tool-image-icon data-tool-gif-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><img class="tool-anim-image-el" data-tool-image data-src="${url}" alt="" decoding="async"/><img class="tool-anim-image-fallback" src="${still}" alt="" decoding="async"/></span>`;
 }
 
 function toolVideoIconHTML(toolId) {
@@ -138,9 +163,10 @@ export function toolAnimatedIconHTML(toolId) {
 }
 
 // Icono para el panel de Herramientas (dentro de la app): igual que la
-// landing, salvo el Asistente, que aquí usa su GIF animado en vez del
-// micro vídeo (Bloque 30). La ficha pública /descripcion/asistente no
-// usa este renderizador (no muestra icono), así que no hereda el GIF.
+// landing, salvo el Asistente y el Libro diario, que aquí usan su GIF
+// animado en vez del micro vídeo (Bloques 30 y 31). La ficha pública
+// /descripcion/libro-diario no usa este renderizador (no muestra icono),
+// así que no hereda el GIF (verificado en el Bloque 31).
 export function toolPanelIconHTML(toolId) {
   if (TOOL_GIF_ICONS[toolId]) return toolGifIconHTML(toolId);
   return toolAnimatedIconHTML(toolId);

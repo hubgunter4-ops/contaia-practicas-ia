@@ -15,10 +15,11 @@ const projectRoot = new URL("..", import.meta.url).pathname;
 // Correspondencia GIF (en realidad JPEG fijo, ver BLOCK17.md) → herramienta.
 // Bloque 30: el Asistente salió de esta lista — en la landing usa su
 // micro vídeo y en el panel su GIF animado (ver block30-assistant-icon).
+// Bloque 31: el Libro diario también salió — mismo patrón (ver
+// block31-ledger-icon).
 const EXPECTED = {
   reconciliation: "/brand/conciliacion-icon.jpg",
   accounting: "/brand/polizas-icon.jpg",
-  ledger: "/brand/libro-diario-icon.jpg",
   diot: "/brand/diot-icon.jpg",
 };
 
@@ -70,7 +71,7 @@ class FakeObserver {
 const noMotion = () => ({ matches: false });
 const reducedMotion = () => ({ matches: true });
 
-test("cada una de las 4 herramientas usa su imagen neón correcta", () => {
+test("cada una de las 3 herramientas usa su imagen neón correcta", () => {
   assert.deepEqual({ ...TOOL_IMAGE_ICONS }, EXPECTED);
   assert.deepEqual([...TOOL_IMAGE_ICON_IDS].sort(), Object.keys(EXPECTED).sort());
   for (const [id, url] of Object.entries(EXPECTED)) {
@@ -87,7 +88,7 @@ test("cada una de las 4 herramientas usa su imagen neón correcta", () => {
   }
 });
 
-test("el CFDI y el Asistente siguen con su vídeo, y Papeles, Nómina y Monitor siguen con SVG", () => {
+test("el CFDI, el Asistente y el Libro diario siguen con su vídeo, y Papeles, Nómina y Monitor siguen con SVG", () => {
   const cfdi = toolAnimatedIconHTML("cfdi");
   assert.match(cfdi, /data-tool-video-icon/);
   assert.doesNotMatch(cfdi, /data-tool-image-icon/);
@@ -96,6 +97,11 @@ test("el CFDI y el Asistente siguen con su vídeo, y Papeles, Nómina y Monitor 
   assert.match(assistant, /data-tool-video-icon/);
   assert.match(assistant, /asistente-icon\.mp4/);
   assert.doesNotMatch(assistant, /data-tool-image-icon/);
+  // Bloque 31: el Libro diario usa su micro vídeo en la landing, no la imagen.
+  const ledger = toolAnimatedIconHTML("ledger");
+  assert.match(ledger, /data-tool-video-icon/);
+  assert.match(ledger, /libro-diario-icon\.mp4/);
+  assert.doesNotMatch(ledger, /data-tool-image-icon/);
   for (const id of ["workpapers", "payroll", "monitor"]) {
     const html = toolAnimatedIconHTML(id);
     assert.match(html, /^<svg/, `${id}: sigue siendo SVG`);
@@ -118,7 +124,7 @@ test("las imágenes existen en public/brand, son JPEG de un solo cuadro y pesan 
   }
 });
 
-test("server.js sirve las 4 imágenes desde /brand/", () => {
+test("server.js sirve las 3 imágenes desde /brand/", () => {
   const server = readFileSync(`${projectRoot}server.js`, "utf8");
   for (const url of Object.values(EXPECTED)) {
     // El nombre aparece escapado en la regex de server.js (\.jpg):
@@ -128,7 +134,7 @@ test("server.js sirve las 4 imágenes desde /brand/", () => {
   }
 });
 
-test("el panel de herramientas usa las imágenes en las 4 tarjetas y el GIF para el Asistente", () => {
+test("el panel de herramientas usa las imágenes en las 3 tarjetas y el GIF para el Asistente y el Libro diario", () => {
   const html = renderToolsPanel();
   for (const [id, url] of Object.entries(EXPECTED)) {
     const card = html.split(`data-tool-card="${id}"`)[1].split("data-tool-card=")[0];
@@ -141,6 +147,12 @@ test("el panel de herramientas usa las imágenes en las 4 tarjetas y el GIF para
   assert.match(assistantCard, /data-src="\/brand\/asistente-icon\.gif"/);
   assert.match(assistantCard, /src="\/brand\/asistente-icon\.jpg"/);
   assert.doesNotMatch(assistantCard, /data-tool-video-icon/);
+  // Bloque 31: el Libro diario usa su GIF animado en el panel, no el vídeo.
+  const ledgerCard = html.split('data-tool-card="ledger"')[1].split("data-tool-card=")[0];
+  assert.match(ledgerCard, /data-tool-gif-icon/);
+  assert.match(ledgerCard, /data-src="\/brand\/libro-diario-icon\.gif"/);
+  assert.match(ledgerCard, /src="\/brand\/libro-diario-icon\.jpg"/);
+  assert.doesNotMatch(ledgerCard, /data-tool-video-icon/);
   // CFDI sigue con vídeo; Papeles, Nómina y Monitor, con SVG de línea.
   assert.match(html, /data-tool-video-icon/);
   assert.match(html, /tools-ui-icon--workpapers/);
