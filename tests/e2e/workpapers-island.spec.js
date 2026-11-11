@@ -18,6 +18,8 @@ test.describe("Papeles de trabajo IA · WP1 demo local", () => {
 
     const demo = page.locator("#workpapers-island-test-host [data-workpapers-page]");
     await expect(demo).toContainText("Papeles de trabajo IA");
+    // El modo por defecto es el papel real; la demo vive en el modo Práctica.
+    await demo.locator('[data-workpapers-mode="practice"]').click();
     await expect(demo).toContainText("Demo local y ficticia");
     await expect(demo).toContainText("no consulta CFDI, bancos, perfiles ni pólizas reales", { ignoreCase: true });
     await expect(demo.locator("[data-workpapers-stage]")).toHaveCount(5);
@@ -66,6 +68,6 @@ test.describe("Papeles de trabajo IA · WP1 demo local", () => {
         notice: workpapersState.notice,
       };
     });
-    expect(cleanup).toEqual({ hostEmpty: true, periodId: "2026-10", activeTab: "demo", stageIndex: 0, ruleState: "proposed", saved: false, notice: "" });
+    expect(cleanup).toEqual({ hostEmpty: true, periodId: "2026-10", activeTab: "paper", stageIndex: 0, ruleState: "proposed", saved: false, notice: "" });
   });
 });

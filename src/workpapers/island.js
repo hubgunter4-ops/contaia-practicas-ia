@@ -1,7 +1,7 @@
 import { createCleanupScope } from "../app/cleanup-scope.js";
-import { bindWorkpapersWorkspace, renderWorkpapersWorkspace, resetWorkpapersWorkspace, workpapersState } from "./workspace.js";
+import { bindWorkpapersWorkspace, renderWorkpapersWorkspace, resetWorkpapersWorkspace, initWorkpapersWorkspace, workpapersState } from "./workspace.js";
 
-export async function mountIsland({ host, islandId = "workpapers", session = {}, signal } = {}) {
+export async function mountIsland({ host, islandId = "workpapers", session = {}, signal, capabilities = {} } = {}) {
   if (!host?.replaceChildren) throw new TypeError("La isla de Papeles de trabajo necesita un host DOM.");
   const scope = createCleanupScope({ islandId, sessionEpoch: session.epoch ?? 0 });
   const localAbort = scope.addAbortController();
@@ -13,11 +13,17 @@ export async function mountIsland({ host, islandId = "workpapers", session = {},
     scope.add(() => signal.removeEventListener("abort", forwardAbort));
   }
 
+  const getAnalysis = typeof capabilities.getAnalysis === "function" ? capabilities.getAnalysis : () => null;
+  const consumeSourceHandoff = typeof capabilities.consumeSourceHandoff === "function"
+    ? capabilities.consumeSourceHandoff
+    : () => null;
+
   const render = () => {
     if (destroyed || localAbort.signal.aborted) return;
     host.innerHTML = renderWorkpapersWorkspace();
   };
 
+  initWorkpapersWorkspace({ sessionEpoch: session.epoch ?? 0, getAnalysis, consumeSourceHandoff });
   bindWorkpapersWorkspace(host, { onUpdate: render, cleanupScope: scope });
   scope.add(() => resetWorkpapersWorkspace());
   scope.add(() => host.replaceChildren());

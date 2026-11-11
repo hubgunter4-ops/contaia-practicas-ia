@@ -93,7 +93,7 @@ test("Bloque 5: cada tarjeta muestra su ficha técnica con fundamento legal", ()
     accounting: "Partida doble, NIF A-2; cargos = abonos en centavos",
     ledger: "Partida doble, NIF A-2; cargos = abonos en centavos",
     diot: "LIVA Art. 32, fracción VIII",
-    workpapers: "Demo con datos ficticios, fórmulas solo visuales",
+    workpapers: "Papel local en sesión; IVA neto = trasladado − acreditable",
     payroll: "No existe módulo: no se calculan ni timbran recibos",
     monitor: "No existe vista ni alertas",
   };
@@ -121,7 +121,7 @@ test("Bloque 5: la ficha técnica no promete lo que los módulos no hacen", () =
   assert.match(html, /No contabiliza, no exporta pólizas ni guarda/);
   assert.match(html, /No contabiliza, no exporta asientos ni guarda fuera de la sesión/);
   assert.match(html, /No genera el formato oficial, no presenta declaraciones ni guarda fuera de la sesión/);
-  assert.match(html, /No usa tu contabilidad ni genera archivos/);
+  assert.match(html, /No genera archivos, no guarda fuera de la sesión ni contabiliza/);
   assert.match(html, /No calcula incidencias ni timbra recibos/);
   assert.match(html, /No muestra alertas, vencimientos ni responsables/);
   // P0 del Bloque 4 intactos: conciliación compara signo y CFDI sigue en 4.0.

@@ -76,6 +76,7 @@ let pendingJournalHandoff = null;
 let pendingJournalBankHandoff = null;
 let pendingDiotHandoff = null;
 let pendingLedgerHandoff = null;
+let pendingWorkpapersHandoff = null;
 
 async function syncReconciliationIsland() {
   const syncId = ++reconciliationIslandSyncId;
@@ -157,18 +158,21 @@ async function requestAuthenticatedCfdiPlanner(request, context) {
 }
 
 function handleCfdiSourceHandoff(target) {
-  if (!["diot", "journal", "ledger"].includes(target)) return;
+  if (!["diot", "journal", "ledger", "workpapers"].includes(target)) return;
   try {
     sourceCapabilityBroker.clear();
     pendingJournalHandoff = null;
     pendingJournalBankHandoff = null;
     pendingDiotHandoff = null;
     pendingLedgerHandoff = null;
+    pendingWorkpapersHandoff = null;
     const lease = sourceCapabilityBroker.request({ owner: "cfdi", target, explicitUserAction: true, selection: "current-analysis" });
     if (target === "journal") {
       pendingJournalHandoff = lease;
     } else if (target === "ledger") {
       pendingLedgerHandoff = lease;
+    } else if (target === "workpapers") {
+      pendingWorkpapersHandoff = lease;
     } else {
       pendingDiotHandoff = lease;
     }
@@ -436,6 +440,10 @@ async function syncWorkpapersIsland() {
     const previousManager = workpapersIslandManager;
     workpapersIslandManager = null;
     workpapersIslandHost = null;
+    if (pendingWorkpapersHandoff) {
+      sourceCapabilityBroker.clear();
+      pendingWorkpapersHandoff = null;
+    }
     if (previousManager) {
       await previousManager.clearSession("route-change");
       previousManager.dispose();
@@ -451,7 +459,20 @@ async function syncWorkpapersIsland() {
     previousManager.dispose();
   }
   if (syncId !== workpapersIslandSyncId || !app.contains(host)) return;
-  const manager = createIslandManager({ host, registry: workpapersIslandRegistry, initialSessionEpoch: 0, capabilitiesFor: () => ({}) });
+  const manager = createIslandManager({
+    host,
+    registry: workpapersIslandRegistry,
+    initialSessionEpoch: 0,
+    capabilitiesFor: () => ({
+      getAnalysis: () => cfdiState.analysis,
+      consumeSourceHandoff: () => {
+        const lease = pendingWorkpapersHandoff;
+        pendingWorkpapersHandoff = null;
+        if (!lease) return null;
+        return sourceCapabilityBroker.consume(lease.token, { target: "workpapers", sessionEpoch: lease.sessionEpoch });
+      },
+    }),
+  });
   workpapersIslandManager = manager;
   workpapersIslandHost = host;
   try {
@@ -460,7 +481,7 @@ async function syncWorkpapersIsland() {
     if (workpapersIslandManager === manager) {
       workpapersIslandManager = null;
       workpapersIslandHost = null;
-      host.innerHTML = `<p class="workpapers-notice" role="alert">No se pudo montar la demo de Papeles de trabajo: ${escapeHtml(error?.message || "error de montaje")}</p>`;
+      host.innerHTML = `<p class="workpapers-notice" role="alert">No se pudo montar Papeles de trabajo: ${escapeHtml(error?.message || "error de montaje")}</p>`;
       manager.dispose();
     }
   }

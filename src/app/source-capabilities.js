@@ -1,4 +1,4 @@
-const ALLOWED_TARGETS = new Set(["diot", "journal", "ledger"]);
+const ALLOWED_TARGETS = new Set(["diot", "journal", "ledger", "workpapers"]);
 const MAX_SOURCES = 5000;
 const LEASE_TTL_MS = 30_000;
 const FORBIDDEN_KEYS = new Set(["xml", "rawxml", "rawXml", "file", "blob", "arraybuffer", "arrayBuffer", "sourcePath", "localPath"]);
@@ -62,7 +62,9 @@ function assertNoForbiddenKeys(value, path = "snapshot", seen = new Set()) {
 export function buildCfdiSourceSnapshot(analysis, target, { sourceIds = null } = {}) {
   if (!ALLOWED_TARGETS.has(target)) throw new TypeError(`Destino CFDI no permitido: ${target}`);
   const invoices = Array.isArray(analysis?.facturas) ? analysis.facturas.map((item) => pick(item, INVOICE_FIELDS)) : [];
-  const payments = target === "journal" && Array.isArray(analysis?.pagos) ? analysis.pagos.map((item) => pick(item, PAYMENT_FIELDS)) : [];
+  // Papeles recibe los pagos para el papel de caja (fase 2); el papel de IVA
+  // solo usa las facturas, pero el snapshot ya los trae autorizados.
+  const payments = (target === "journal" || target === "workpapers") && Array.isArray(analysis?.pagos) ? analysis.pagos.map((item) => pick(item, PAYMENT_FIELDS)) : [];
   const available = [
     ...invoices.map((item, index) => ({ item, sourceId: stableSourceId("invoice", item, index), kind: "invoice" })),
     ...payments.map((item, index) => ({ item, sourceId: stableSourceId("payment", item, index), kind: "payment" })),

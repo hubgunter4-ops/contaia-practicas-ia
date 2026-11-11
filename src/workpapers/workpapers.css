@@ -118,3 +118,49 @@
 @media (max-width: 900px) { .workpapers-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .workpapers-source-grid { grid-template-columns: 1fr; } .workpapers-template-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } .workpapers-template-strip .eyebrow { grid-column: 1 / -1; } .workpapers-trend { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .app-shell--fiscal .content.workpapers-page { padding: var(--island-space-5) var(--island-gutter-mobile) calc(var(--island-space-9) + var(--mobile-nav-height, 70px)); } .workpapers-period-control, .workpapers-stage-title, .workpapers-section-heading, .workpapers-sheet-heading, .workpapers-entry-heading { align-items: stretch; flex-direction: column; } .workpapers-period-control > div:last-child { justify-items: start; } .workpapers-period-control select { max-width: none; width: 100%; } .workpapers-stage-rail { display: flex; overflow-x: auto; padding-bottom: 3px; scroll-snap-type: x proximity; } .workpapers-stage-rail li { flex: 0 0 116px; scroll-snap-align: start; } .workpapers-flow-stage, .workpapers-sheet-card, .workpapers-provenance, .workpapers-plans { padding: var(--island-space-4); } .workpapers-rule-card { grid-template-columns: 1fr; padding: var(--island-space-4); } .workpapers-rule-card dl { grid-template-columns: 1fr; } .workpapers-rule-actions .button { width: 100%; } .workpapers-provenance-list dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .workpapers-save-card { grid-template-columns: 34px minmax(0, 1fr); padding: var(--island-space-4); } .workpapers-save-card > span { width: 34px; height: 34px; } .workpapers-save-card .button { grid-column: 1 / -1; width: 100%; } .workpapers-template-strip, .workpapers-plan-grid { grid-template-columns: 1fr; } .workpapers-template-strip .eyebrow { grid-column: auto; } }
 @media (prefers-reduced-motion: reduce) { .workpapers-page *, .workpapers-page *::before, .workpapers-page *::after { animation: none !important; transition: none !important; } }
+
+/* Papel real (fase 1) */
+.workpapers-mode-switch { display: flex; gap: 5px; margin: 0 0 var(--island-space-4); padding: 5px; border: 1px solid var(--fiscal-line); border-radius: 9px; background: #f3f6f1; }
+.workpapers-mode-switch button { flex: 1; min-height: 38px; padding: 8px 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--island-text-secondary); font-size: 12px; font-weight: 750; cursor: pointer; }
+.workpapers-mode-switch button[aria-pressed="true"] { border-color: #b9d2c9; background: #fff; color: var(--fiscal-petroleum); box-shadow: 0 2px 7px rgba(18, 59, 67, .07); }
+.workpapers-type-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 var(--island-space-4); }
+.workpapers-type-strip button { min-width: 0; display: grid; gap: 4px; padding: 12px; border: 1px solid var(--fiscal-line); border-radius: 8px; background: #fff; text-align: left; cursor: pointer; }
+.workpapers-type-strip button.is-selected { border-color: #8fbfac; background: #eaf5f0; }
+.workpapers-type-strip b { color: var(--fiscal-petroleum); font-size: 13px; }
+.workpapers-type-strip span { color: var(--island-text-secondary); font-size: 11px; line-height: 1.35; }
+.workpapers-unavailable, .workpapers-authorize, .workpapers-book { display: grid; gap: var(--island-space-4); padding: var(--island-space-6); border: 1px solid var(--fiscal-line); border-radius: var(--island-radius-md); background: #fff; box-shadow: var(--island-shadow); }
+.workpapers-unavailable h2, .workpapers-authorize h2 { margin: 4px 0 0; color: var(--fiscal-petroleum); font-size: clamp(20px, 2.4vw, 26px); letter-spacing: -.025em; }
+.workpapers-unavailable p, .workpapers-authorize p { max-width: 74ch; margin: 7px 0 0; color: var(--island-text-secondary); font-size: 12px; line-height: 1.5; }
+.workpapers-unavailable .button, .workpapers-authorize .button { justify-self: start; }
+.workpapers-source-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.workpapers-source-summary > div { padding: 10px; border: 1px solid var(--fiscal-line); border-radius: 8px; background: #f9fbf8; }
+.workpapers-source-summary dt { color: var(--island-text-secondary); font: 700 9px var(--mono); letter-spacing: .06em; }
+.workpapers-source-summary dd { margin: 4px 0 0; color: var(--fiscal-petroleum); font-size: 12px; line-height: 1.4; }
+.workpapers-authorize-form { display: grid; gap: 8px; max-width: 520px; }
+.workpapers-authorize-form label { color: var(--fiscal-petroleum); font-size: 13px; font-weight: 750; }
+.workpapers-authorize-form input, .workpapers-authorize-form select { min-height: 40px; padding: 8px 10px; border: 1px solid #b9d2c9; border-radius: 6px; background: #fff; color: var(--fiscal-petroleum); font: 600 13px/1.3 var(--sans); }
+.workpapers-authorize-form small { color: var(--island-text-secondary); font-size: 11px; line-height: 1.4; }
+.workpapers-authorize-form .button { justify-self: start; margin-top: 6px; }
+.workpapers-field-error { margin: 0; color: #78392e; font-size: 12px; font-weight: 700; }
+.workpapers-book-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.workpapers-book-heading h2 { margin: 4px 0 0; color: var(--fiscal-petroleum); font-size: clamp(20px, 2.4vw, 26px); letter-spacing: -.025em; }
+.workpapers-book-heading span { display: block; margin-top: 5px; color: var(--island-text-secondary); font-size: 11px; }
+.workpapers-status-chip { flex: none; padding: 6px 10px; border-radius: 999px; font: 700 10px var(--mono); }
+.workpapers-status-chip.is-draft { border: 1px solid #b9d2c9; background: #eaf5f0; color: #126a57; }
+.workpapers-status-chip.is-needs_review { border: 1px solid #e4d48f; background: #fff9df; color: #695516; }
+.workpapers-status-chip.is-ready { border: 1px solid #b7d9ce; background: #eaf5f0; color: #126a57; }
+.workpapers-book h3 { margin: var(--island-space-4) 0 0; color: var(--fiscal-petroleum); font-size: 16px; }
+.workpapers-warning-list, .workpapers-rule-list { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.workpapers-warning-list li { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid #e4d48f; border-radius: 8px; background: #fff9df; }
+.workpapers-warning-list li.is-blocking { border-color: #edc0b3; background: #fbede8; }
+.workpapers-warning-list b { color: #695516; font-size: 11px; }
+.workpapers-warning-list li.is-blocking b { color: #78392e; }
+.workpapers-warning-list span { color: var(--fiscal-petroleum); font-size: 12px; line-height: 1.45; }
+.workpapers-rule-list li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--fiscal-line); border-radius: 8px; background: #f9fbf8; }
+.workpapers-rule-list b { color: var(--fiscal-petroleum); font-size: 12px; }
+.workpapers-rule-list span { color: var(--island-text-secondary); font-size: 11px; text-align: right; }
+.workpapers-confirm-card { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: var(--island-space-5); border: 1px solid #b8d9ce; border-radius: 9px; background: #f0f8f4; }
+.workpapers-confirm-card > div { flex: 1; min-width: 220px; display: grid; gap: 4px; }
+.workpapers-confirm-card b { color: var(--fiscal-petroleum); font-size: 14px; }
+.workpapers-confirm-card small { color: var(--island-text-secondary); font-size: 11px; line-height: 1.35; }
+@media (max-width: 760px) { .workpapers-type-strip, .workpapers-source-summary { grid-template-columns: 1fr; } .workpapers-book-heading { flex-direction: column; } .workpapers-confirm-card .button { width: 100%; } }
