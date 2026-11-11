@@ -3291,7 +3291,11 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
    se ve el póster; si el vídeo falla o con movimiento reducido, queda la
    imagen fija PNG con transparencia. La marca de la cabecera mide 38 px
    (32 px en móvil). */
-.brand-logo { display: block; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; }
+/* Bloque 42: disco marfil detrás del emblema. El escudo azul marino se
+   perdía sobre la cabecera oscura (#0A1F24) porque el vídeo se generó
+   sobre ese mismo fondo oscuro; el disco claro — también detrás del PNG
+   fijo con transparencia y del póster — lo hace legible a 38–44 px. */
+.brand-logo { display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 50%; background: #F5F4EC; }
 .brand-logo video, .brand-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .brand-logo .brand-logo-video, .brand-logo .brand-logo-still { display: none; }
 .brand-logo.is-ready .brand-logo-video { display: block; }

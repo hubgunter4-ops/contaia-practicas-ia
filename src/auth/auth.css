@@ -4,6 +4,8 @@
 .auth-button:hover { background: var(--gold-pale); }
 .auth-backdrop { position: fixed; z-index: 30; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(39, 31, 27, .52); }
 .auth-panel { position: relative; width: min(440px, 100%); padding: 34px; border: 1px solid #d9c7a9; background: var(--paper-bright); box-shadow: 0 24px 70px rgba(45, 21, 25, .25); }
+/* Bloque 42: marca del logo en el diálogo de inicio de sesión. */
+.auth-panel-brand { margin-bottom: 16px; }
 .auth-close { position: absolute; top: 12px; right: 14px; border: 0; background: transparent; color: #8c7a68; font-size: 26px; line-height: 1; cursor: pointer; }
 .auth-panel h2 { max-width: 340px; margin: 0 0 9px; color: var(--wine-dark); font-size: 30px; line-height: 1.03; }
 .auth-lede { margin-bottom: 24px; color: #746b61; font-size: 14px; line-height: 1.45; }

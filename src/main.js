@@ -42,7 +42,7 @@ import { renderToolFeatureSheet, renderToolTechSheet, renderToolsPanel } from ".
 import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, openToolConnectionForm, resetToolsWorkspace, saveFiscalProfile, saveToolConnection, toolsWorkspace } from "./tools/workspace.js";
 import { downloadDocumentArtifact, processDocumentFile } from "./documents/client.js";
-import { authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
+import { authInitErrorHTML, authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, retryAuthInit, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
 import { captchaMarkup } from "./auth/captcha.js";
 import { createIslandManager } from "./app/island-manager.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
@@ -2476,7 +2476,7 @@ function renderPublicInfoPage(pageId) {
       ? `<div class="public-recovery-complete">${recoveryMessage}<a class="public-primary-cta" href="${recoveryTarget}">Continuar a ContaIA <span aria-hidden="true">→</span></a></div>`
       : authState.recoveryMode
         ? `<form class="public-recovery-form" data-recovery-update-form><p class="public-recovery-kicker">ENLACE VERIFICADO</p><label for="recovery-new-password">Nueva contraseña</label><div><input id="recovery-new-password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" ${recoveryDisabled ? "disabled" : ""}/><span aria-hidden="true"></span></div><label for="recovery-confirm-password">Confirma tu nueva contraseña</label><div><input id="recovery-confirm-password" name="passwordConfirmation" type="password" autocomplete="new-password" required minlength="8" maxlength="128" ${recoveryDisabled ? "disabled" : ""}/><button class="public-primary-cta" type="submit" ${recoveryDisabled ? "disabled" : ""}>${authState.busy ? "Guardando…" : "Actualizar contraseña"}<span aria-hidden="true">→</span></button></div><small>Usa al menos 8 caracteres. Esta contraseña reemplazará la anterior.</small>${recoveryMessage}</form>`
-        : `<form class="public-recovery-form" data-recovery-form><label for="recovery-email">Correo electrónico</label>${captchaMarkup()}<div><input id="recovery-email" name="email" type="email" autocomplete="email" placeholder="tu@correo.com" required maxlength="254" value="${escapeHtml(authState.identifier)}" ${recoveryDisabled ? "disabled" : ""}/><button class="public-primary-cta" type="submit" ${recoveryDisabled ? "disabled" : ""}>${authState.busy ? "Enviando…" : "Enviar enlace"}<span aria-hidden="true">→</span></button></div>${recoveryMessage}</form>`
+        : `<form class="public-recovery-form" data-recovery-form><label for="recovery-email">Correo electrónico</label>${captchaMarkup()}<div><input id="recovery-email" name="email" type="email" autocomplete="email" placeholder="tu@correo.com" required maxlength="254" value="${escapeHtml(authState.identifier)}" ${recoveryDisabled ? "disabled" : ""}/><button class="public-primary-cta" type="submit" ${recoveryDisabled ? "disabled" : ""}>${authState.busy ? "Enviando…" : "Enviar enlace"}<span aria-hidden="true">→</span></button></div>${recoveryMessage}${authInitErrorHTML()}</form>`
     : "";
   const sections = page.sections
     ? `<section class="public-legal-sections" aria-label="Texto completo">${page.sections.map((section) => `<article><h2>${escapeHtml(section.title)}</h2>${section.paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</article>`).join("")}</section>`
@@ -3430,6 +3430,13 @@ app.addEventListener("click", (event) => {
     void signInWithGoogle();
     return;
   }
+  if (action.dataset.action === "auth-retry-init") {
+    // Bloque 42: reintenta el inicio del cliente de auth tras un fallo.
+    // La puerta se repinta sola cuando el inicio termina (ver el
+    // manejador de contaia:auth-updated).
+    void retryAuthInit().catch(() => {});
+    return;
+  }
   if (action.dataset.action === "auth-signout") {
     void signOut();
     return;
@@ -3702,7 +3709,20 @@ document.addEventListener("contaia:auth-updated", (event) => {
   // una sesión aún no resuelta. Si se limpiara ahí, la restauración
   // de la sesión se borraría en cada recarga. Se ignora y se espera
   // el evento real; la gracia del Bloque 36 sigue intacta abajo.
-  if (!event.detail?.user && !event.detail?.explicitSignOut && !app.querySelector(".app-shell")) return;
+  // Bloque 42: pero ese mismo `return` tragaba la única notificación
+  // que debía repintar las puertas públicas: el primer `render()` del
+  // arranque dibuja /registro y /recuperar-contrasena deshabilitados
+  // («Conectando…») y nada las volvía a pintar cuando el cliente ya
+  // estaba listo. Se repinta solo en la transición a listo y solo en
+  // las rutas de auth, para no borrar lo tecleado ni la demo de la
+  // portada con notificaciones posteriores.
+  if (!event.detail?.user && !event.detail?.explicitSignOut && !app.querySelector(".app-shell")) {
+    if (authState.ready && !authState.publicGateRenderedReady && ["/registro", "/recuperar-contrasena", "/confirmar-correo"].includes(location.pathname)) {
+      authState.publicGateRenderedReady = true;
+      render();
+    }
+    return;
+  }
   if (!event.detail?.user && !event.detail?.explicitSignOut && app.querySelector(".app-shell")) {
     pendingAuthLossTimer = window.setTimeout(() => {
       pendingAuthLossTimer = null;

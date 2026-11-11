@@ -145,7 +145,8 @@ test("la cabecera pública y las puertas de auth usan el logo animado, no la «C
   assert.doesNotMatch(main, /src="\/brand\/contaia-logo\.png"/);
   assert.match(main, /initBrandLogos\(app\)/);
   const client = readFileSync(`${projectRoot}src/auth/client.js`, "utf8");
-  assert.equal((client.match(/\$\{brandLogoHTML\(\)\}/g) ?? []).length, 3, "las puertas de auth deben usar brandLogoHTML() en sus 3 variantes");
+  // Bloque 42: 4 usos — las 3 puertas de auth más el diálogo modal.
+  assert.equal((client.match(/\$\{brandLogoHTML\(\)\}/g) ?? []).length, 4, "las puertas de auth y el modal deben usar brandLogoHTML()");
   assert.doesNotMatch(client, /src="\/brand\/contaia-logo\.png"/);
   assert.ok(existsSync(brand("contaia-logo-home.jpg")), "la imagen del héroe debe existir");
 });
