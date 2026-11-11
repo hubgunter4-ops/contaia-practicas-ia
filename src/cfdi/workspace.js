@@ -4,6 +4,7 @@ import { buildCfdiWorkbookDownload, buildCfdiWorkbookSpec } from "./exporter.js"
 import { createWorkerBridge, SessionExpiredError } from "../app/worker-bridge.js";
 import { setAuthClient, updateAuthUser } from "../auth/client.js";
 import { MAX_BATCH_FILES, addCfdiFilesToQueue, formatCfdiFileSize, reviewCfdiQueue } from "./upload-queue.js";
+import { clearMonitorSignals } from "../monitor/signals.js";
 import { renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
 import { skeletonCfdiResults, skeletonList } from "../skeleton.js";
 
@@ -57,6 +58,24 @@ export function resetCfdiWorkspace() {
   cfdiState.exportNotice = "";
   cfdiState.exportError = false;
   resetCfdiAiState();
+}
+
+/**
+ * Señal para el Monitor fiscal: alertas reales del último análisis CFDI.
+ * Sin análisis cargado devuelve null (la fuente no aporta nada).
+ */
+export function collectCfdiMonitorSignals() {
+  const analysis = cfdiState.analysis;
+  if (!analysis?.summary) return null;
+  return {
+    alerts: (analysis.summary.alerts ?? []).map((alert) => ({
+      code: alert.code,
+      count: alert.count,
+      severity: alert.severity,
+    })),
+    invoiceCount: analysis.summary.invoiceCount ?? 0,
+    paymentCount: analysis.summary.paymentCount ?? 0,
+  };
 }
 
 function resetCfdiAiState() {
@@ -731,7 +750,7 @@ export function bindCfdiWorkspace(app, { onUpdate = () => {}, onAskNora = () => 
     const tab = event.target.closest("[data-cfdi-tab]");
     if (tab) { cfdiState.activeTab = tab.dataset.cfdiTab; onUpdate(); return; }
     if (event.target.closest("[data-cfdi-reset]")) {
-      resetCfdiWorkspace(); cfdiState.operationMessage = ""; cfdiState.confirmationNotice = "Resultado CFDI retirado de esta sesión local."; onUpdate(); return;
+      resetCfdiWorkspace(); clearMonitorSignals("cfdi"); cfdiState.operationMessage = ""; cfdiState.confirmationNotice = "Resultado CFDI retirado de esta sesión local."; onUpdate(); return;
     }
     if (event.target.closest("[data-cfdi-dismiss-request]")) { cfdiState.pendingRequest = ""; onUpdate(); return; }
     if (event.target.closest("[data-cfdi-ask-error]")) {

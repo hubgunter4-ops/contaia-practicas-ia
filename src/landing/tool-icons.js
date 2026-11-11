@@ -46,7 +46,7 @@ const ICONS = Object.freeze({
 export const TOOL_ANIMATED_ICON_IDS = Object.freeze(Object.keys(ICONS));
 
 // En preparación: sin animación de flujo, solo pulso suave.
-export const TOOL_ANIMATED_ICON_PREPARATION_IDS = Object.freeze(["payroll", "monitor"]);
+export const TOOL_ANIMATED_ICON_PREPARATION_IDS = Object.freeze(["payroll"]);
 
 // Icono de CFDI como micro vídeo (Bloque 13): cubo de cristal neón
 // cian/violeta del que salen archivos de código, subido por el usuario.

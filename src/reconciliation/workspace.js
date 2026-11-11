@@ -11,6 +11,7 @@ import {
   buildWithdrawalRows, withdrawalStatusLabel,
 } from "./withdrawals.js";
 import { bankSourceId } from "../app/source-capabilities.js";
+import { clearMonitorSignals } from "../monitor/signals.js";
 import { renderNoraContextCard, renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
 
 const DEFAULT_MAPPING = Object.freeze({ date: "", amount: "", reference: "", currency: "", description: "", direction: "" });
@@ -46,6 +47,21 @@ export function resetReconciliationWorkspace() {
   activeReconciliationParseController = null;
   reconciliationParserBridge.cancelAll("workspace-reset");
   Object.assign(reconciliationState, emptyState(), { loadToken: nextToken });
+}
+
+/**
+ * Señal para el Monitor fiscal: decisiones pendientes de Conciliación
+ * (movimientos y retiros sin decidir). Sin comparación ejecutada devuelve
+ * null (la fuente no aporta nada).
+ */
+export function collectReconciliationMonitorSignals() {
+  if (!reconciliationState.analyzed) return null;
+  const general = summarizeDecisions(reconciliationState.results, reconciliationState.decisions);
+  const withdrawals = summarizeDecisions(
+    reconciliationState.withdrawalRows.filter((row) => row.kind === "withdrawal"),
+    reconciliationState.decisions,
+  );
+  return { generalPending: general.pending, withdrawalsPending: withdrawals.pending };
 }
 
 function selectedRows() {
@@ -608,6 +624,7 @@ export function bindReconciliationWorkspace(app, { getAnalysis = () => null, onU
   app.addEventListener("click", (event) => {
     if (event.target.closest("[data-recon-clear-file]")) {
       resetReconciliationWorkspace();
+      clearMonitorSignals("reconciliation");
       reconciliationState.notice = "El extracto y sus resultados se retiraron de esta pestaña.";
       onUpdate();
       app.querySelector("[data-recon-file]")?.focus({ preventScroll: true });

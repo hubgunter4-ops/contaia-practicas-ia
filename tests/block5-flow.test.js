@@ -42,11 +42,11 @@ test("Bloque 5: las etiquetas de estado y el contador se mantienen correctos", (
   assert.equal(TOOL_AVAILABILITY.demo.label, "Demo disponible");
   assert.equal(TOOL_AVAILABILITY.preparation.label, "En preparación");
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "ready").length, 2);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 4);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 5);
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length, 1);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 2);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 1);
   const html = renderToolsPanel();
-  assert.match(html, /2 operativa · 4 revisión local · 1 demo · 2 en preparación/);
+  assert.match(html, /2 operativa · 5 revisión local · 1 demo · 1 en preparación/);
   assert.match(html, /Listo/);
   assert.match(html, /Revisión local/);
   assert.match(html, /Demo disponible/);
@@ -80,7 +80,7 @@ test("Bloque 5: la cabecera de flujo explica el recorrido en una línea", () => 
   const html = renderToolsPanel();
   assert.match(html, /Sigue el flujo, paso a paso/);
   assert.match(html, /Empieza por tus CFDI, pregunta a Nora, concilia el banco/);
-  assert.match(html, /Nómina y Monitor fiscal quedan al final porque aún no existen como módulo/);
+  assert.match(html, /Nómina queda al final porque aún no existe como módulo/);
   assert.match(html, /RECORRIDO RECOMENDADO/);
 });
 
@@ -95,7 +95,7 @@ test("Bloque 5: cada tarjeta muestra su ficha técnica con fundamento legal", ()
     diot: "LIVA Art. 32, fracción VIII",
     workpapers: "Papel local en sesión; IVA neto = trasladado − acreditable",
     payroll: "No existe módulo: no se calculan ni timbran recibos",
-    monitor: "No existe vista ni alertas",
+    monitor: "Señales locales en sesión: no se valida ante el SAT ni se presentan declaraciones",
   };
   for (const [id, basis] of Object.entries(expected)) {
     const card = [...html.matchAll(/<article class="tools-card[\s\S]*?<\/article>/g)]
@@ -123,7 +123,7 @@ test("Bloque 5: la ficha técnica no promete lo que los módulos no hacen", () =
   assert.match(html, /No genera el formato oficial, no presenta declaraciones ni guarda fuera de la sesión/);
   assert.match(html, /No genera archivos, no guarda fuera de la sesión ni contabiliza/);
   assert.match(html, /No calcula incidencias ni timbra recibos/);
-  assert.match(html, /No muestra alertas, vencimientos ni responsables/);
+  assert.match(html, /No valida ante el SAT, no presenta declaraciones, no contabiliza y no guarda fuera de la sesión; sin datos cargados muestra «Sin datos», no inventa alertas/);
   // P0 del Bloque 4 intactos: conciliación compara signo y CFDI sigue en 4.0.
   assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\. Falta: guardar fuera de la sesión\./);
   assert.match(html, /CFDI 4\.0/);
@@ -183,6 +183,6 @@ test("Bloque 5: se respeta prefers-reduced-motion en los estilos nuevos", () => 
 
 test("Bloque 5: los hashes y rutas de herramientas no cambian", () => {
   assert.match(main, /\["cfdi", "cfdi"\], \["reconciliation", "conciliacion"\], \["journal", "polizas"\], \["ledger", "libro-diario"\]/);
-  assert.match(main, /\["diot", "diot"\], \["workpapers", "papeles-trabajo"\], \["tools", "herramientas"\]/);
+  assert.match(main, /\["diot", "diot"\], \["workpapers", "papeles-trabajo"\], \["monitor", "monitor"\], \["tools", "herramientas"\]/);
   assert.match(main, /\["advisor", "nora"\]/);
 });

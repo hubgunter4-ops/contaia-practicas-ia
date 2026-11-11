@@ -189,6 +189,25 @@ function buildAuditView(kind = "global") {
   };
 }
 
+/**
+ * Señal para el Monitor fiscal: hallazgos abiertos de la auditoría de
+ * Pólizas. Sin fuentes cargadas devuelve null (la fuente no aporta nada).
+ */
+export function collectJournalMonitorSignals() {
+  const { audit } = buildAuditView("global");
+  if (!audit || audit.status === "empty") return null;
+  const openFindings = (audit.findings ?? []).filter((finding) => (finding.status ?? "open") === "open");
+  return {
+    findings: openFindings.map((finding) => ({
+      code: finding.code,
+      severity: finding.severity,
+      message: finding.message,
+      recommendedAction: finding.recommendedAction ?? null,
+    })),
+    openCount: audit.summary?.openCount ?? openFindings.length,
+  };
+}
+
 function auditSeverityLabel(severity) {
   return ({ blocking: "Bloqueo", high: "Alto", review: "Revisión", info: "Información" })[severity] || "Revisión";
 }

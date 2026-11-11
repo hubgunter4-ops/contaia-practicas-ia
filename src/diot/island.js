@@ -2,10 +2,12 @@ import { createCleanupScope } from "../app/cleanup-scope.js";
 import {
   acceptCfdiHandoff,
   bindDiotWorkspace,
+  collectDiotMonitorSignals,
   renderDiotWorkspace,
   resetDiotWorkspace,
   diotState,
 } from "./workspace.js";
+import { recordMonitorSignals, shouldRecordMonitorSignals } from "../monitor/signals.js";
 
 function abortError(reason = "island-transition") {
   if (reason instanceof Error) return reason;
@@ -64,6 +66,11 @@ export async function mountIsland({ host, islandId = "diot", session = {}, signa
     async destroy(reason = "navigation") {
       if (destroyed) return [];
       destroyed = true;
+      // El Monitor agrega los bloqueos de esta herramienta: se registran
+      // antes de que scope.run limpie el estado.
+      if (shouldRecordMonitorSignals(reason)) {
+        try { recordMonitorSignals("diot", collectDiotMonitorSignals()); } catch { /* El Monitor nunca debe romper la navegación. */ }
+      }
       const errors = await scope.run(reason);
       resetDiotWorkspace();
       host.replaceChildren();

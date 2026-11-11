@@ -87,14 +87,14 @@ export const TOOL_DEFINITIONS = Object.freeze([
     notDoes: "No calcula incidencias ni timbra recibos.",
   }),
   Object.freeze({
-    id: "monitor", icon: "!", group: "compliance", flowStep: 7, descriptionSlug: "monitor", section: "tools", appHash: "herramientas", eyebrow: "PASO 7 · EN PREPARACIÓN", title: "Monitor fiscal",
-    description: "La vista operativa de alertas, vencimientos y responsables todavía no está disponible.",
-    availability: "preparation", actionLabel: "Registrar conexión pendiente", detail: "No hay alertas ni vencimientos mostrados aquí.",
-    legalBasis: "No existe vista ni alertas",
-    needs: "Nada por ahora: la vista está en preparación.",
-    steps: Object.freeze(["Registra la conexión pendiente", "Consulta el estado en Herramientas", "Vuelve cuando la vista esté lista"]),
-    verifies: "Nada: no hay alertas ni vencimientos.",
-    notDoes: "No muestra alertas, vencimientos ni responsables.",
+    id: "monitor", icon: "!", group: "compliance", flowStep: 7, descriptionSlug: "monitor", section: "monitor", appHash: "monitor", eyebrow: "PASO 7 · REVISIÓN LOCAL", title: "Monitor fiscal",
+    description: "El Monitor agrega las alertas y vencimientos reales de esta sesión en una sola vista: señales del análisis CFDI, hallazgos abiertos de Pólizas, decisiones pendientes de Conciliación, bloqueos de DIOT y advertencias de Papeles, más los vencimientos del calendario fiscal general.",
+    availability: "local-review", actionLabel: "Abrir Monitor", detail: "Ya puedes: ver las alertas reales de CFDI, Pólizas, Conciliación, DIOT y Papeles con su severidad y su herramienta de origen, filtrar por severidad y origen, y consultar los vencimientos del calendario fiscal general. Falta: guardar fuera de la sesión y validar ante el SAT.",
+    legalBasis: "Señales locales en sesión: no se valida ante el SAT ni se presentan declaraciones.",
+    needs: "Señales reales registradas en esta sesión por al menos una herramienta.",
+    steps: Object.freeze(["Abre el Monitor desde Herramientas", "Revisa el tablero de contadores por severidad y los vencimientos próximos", "Filtra por severidad u origen para localizar cada alerta", "Abre cada alerta en su herramienta de origen y decide qué hacer"]),
+    verifies: "Alertas del análisis CFDI, hallazgos de Pólizas, pendientes de Conciliación, bloqueos de DIOT, advertencias de Papeles y vencimientos del calendario fiscal general.",
+    notDoes: "No valida ante el SAT, no presenta declaraciones, no contabiliza y no guarda fuera de la sesión; sin datos cargados muestra «Sin datos», no inventa alertas.",
   }),
 ]);
 
@@ -119,7 +119,7 @@ export const TOOL_AVAILABILITY = Object.freeze({
 
 // Pasos del flujo en orden, con los títulos de las herramientas de cada paso.
 // El paso 4 agrupa Pólizas sugeridas y Libro diario; el paso 7 agrupa
-// Nómina y Monitor fiscal, ambas en preparación.
+// Nómina (en preparación) y Monitor fiscal (revisión local).
 export const TOOL_FLOW_STEPS = Object.freeze(
   [...new Set(TOOL_DEFINITIONS.map((tool) => tool.flowStep))].sort((a, b) => a - b).map((flowStep) => {
     const tools = TOOL_DEFINITIONS.filter((tool) => tool.flowStep === flowStep);

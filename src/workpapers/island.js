@@ -1,5 +1,6 @@
 import { createCleanupScope } from "../app/cleanup-scope.js";
-import { bindWorkpapersWorkspace, renderWorkpapersWorkspace, resetWorkpapersWorkspace, initWorkpapersWorkspace, workpapersState } from "./workspace.js";
+import { bindWorkpapersWorkspace, collectWorkpapersMonitorSignals, renderWorkpapersWorkspace, resetWorkpapersWorkspace, initWorkpapersWorkspace, workpapersState } from "./workspace.js";
+import { recordMonitorSignals, shouldRecordMonitorSignals } from "../monitor/signals.js";
 
 export async function mountIsland({ host, islandId = "workpapers", session = {}, signal, capabilities = {} } = {}) {
   if (!host?.replaceChildren) throw new TypeError("La isla de Papeles de trabajo necesita un host DOM.");
@@ -36,6 +37,11 @@ export async function mountIsland({ host, islandId = "workpapers", session = {},
     async destroy(reason = "navigation") {
       if (destroyed) return [];
       destroyed = true;
+      // El Monitor agrega las advertencias del papel de trabajo: se
+      // registran antes de que scope.run limpie el estado.
+      if (shouldRecordMonitorSignals(reason)) {
+        try { recordMonitorSignals("workpapers", collectWorkpapersMonitorSignals()); } catch { /* El Monitor nunca debe romper la navegación. */ }
+      }
       const errors = await scope.run(reason);
       resetWorkpapersWorkspace();
       host.replaceChildren();

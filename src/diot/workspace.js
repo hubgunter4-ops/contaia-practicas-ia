@@ -109,6 +109,25 @@ function validation() {
   return validateDiotPreparation({ records: selectedRecords(), context: diotState.context, schema: diotState.schema, warningsAcknowledged: diotState.warningsAcknowledged });
 }
 
+/**
+ * Señal para el Monitor fiscal: filas que impiden descargar la DIOT y
+ * advertencias de la preparación. Sin fuentes seleccionadas devuelve null
+ * (la fuente no aporta nada).
+ */
+export function collectDiotMonitorSignals() {
+  if (!diotState.sources.length) return null;
+  if (!selectedRecords().length) return null;
+  const result = validation();
+  return {
+    issues: [...result.errors, ...result.warnings].map((issue) => ({
+      kind: issue.severity,
+      code: issue.code,
+      message: issue.message,
+    })),
+    canDownload: result.canDownload,
+  };
+}
+
 function currentStepIndex() { return Math.max(0, STEPS.findIndex((step) => step.id === diotState.activeStep)); }
 function statusClass(label) { return label === "Lista para descargar" ? "is-ready" : label === "Descargada para revisión" ? "is-ready" : label === "Requiere revisión" ? "is-review" : "is-error"; }
 

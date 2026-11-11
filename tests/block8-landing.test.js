@@ -27,9 +27,9 @@ test("Bloque 8: cada herramienta del flujo tiene su icono animado", () => {
   assert.equal(toolAnimatedIconHTML("inexistente"), "");
 });
 
-test("Bloque 8: Nómina y Monitor usan la variante en preparación, sin prometer flujo", () => {
-  assert.deepEqual([...TOOL_ANIMATED_ICON_PREPARATION_IDS], ["payroll", "monitor"]);
-  for (const id of ["payroll", "monitor"]) {
+test("Bloque 8: Nómina usa la variante en preparación, sin prometer flujo", () => {
+  assert.deepEqual([...TOOL_ANIMATED_ICON_PREPARATION_IDS], ["payroll"]);
+  for (const id of ["payroll"]) {
     const html = toolAnimatedIconHTML(id);
     assert.match(html, /tool-anim-icon--preparation/, `${id} debe marcarse en preparación`);
     assert.doesNotMatch(html, /tool-anim-(scan|draw|swap|balance|fill|stack)/, `${id} no debe animar un flujo`);

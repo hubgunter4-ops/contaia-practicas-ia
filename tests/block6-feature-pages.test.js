@@ -39,7 +39,7 @@ test("Bloque 6: la ficha pública muestra paso, estado, contador y ficha técnic
     const html = renderToolFeatureSheet(tool);
     assert.match(html, new RegExp(`data-testid="tool-feature-${tool.id}"`));
     assert.match(html, new RegExp(`Paso ${tool.flowStep} de 7`));
-    assert.match(html, /2 operativa · 4 revisión local · 1 demo · 2 en preparación/);
+    assert.match(html, /2 operativa · 5 revisión local · 1 demo · 1 en preparación/);
     assert.ok(html.includes(tool.legalBasis), `${tool.id}: falta fundamento`);
     assert.ok(html.includes(tool.needs), `${tool.id}: falta qué necesitas`);
     assert.ok(html.includes(tool.verifies), `${tool.id}: falta qué verifica`);
@@ -74,14 +74,20 @@ test("Bloque 6: la ficha encadena la siguiente herramienta y el paso 7 no tiene 
   assert.equal(renderToolFeatureSheet(null), "");
 });
 
-test("Bloque 6: Nómina y Monitor no inventan fichas: su ficha dice que no existen", () => {
-  for (const id of ["payroll", "monitor"]) {
-    const tool = TOOL_DEFINITIONS.find((item) => item.id === id);
-    const html = renderToolFeatureSheet(tool);
-    assert.match(html, /En preparación/);
-    assert.match(html, /No se calculan|No hay alertas/);
-    assert.doesNotMatch(html, /Abrir analizador|Abrir asistente/);
-  }
+test("Bloque 6: Nómina no inventa ficha: su ficha dice que no existe", () => {
+  const tool = TOOL_DEFINITIONS.find((item) => item.id === "payroll");
+  const html = renderToolFeatureSheet(tool);
+  assert.match(html, /En preparación/);
+  assert.match(html, /No se calculan|No hay alertas/);
+  assert.doesNotMatch(html, /Abrir analizador|Abrir asistente/);
+});
+
+test("Bloque 29: el Monitor ya tiene ficha de revisión local con sus alertas reales", () => {
+  const tool = TOOL_DEFINITIONS.find((item) => item.id === "monitor");
+  const html = renderToolFeatureSheet(tool);
+  assert.match(html, /Revisión local/);
+  assert.match(html, /Ya puedes: ver las alertas reales de CFDI, Pólizas, Conciliación, DIOT y Papeles/);
+  assert.doesNotMatch(html, /No hay alertas ni vencimientos mostrados aquí/);
 });
 
 test("Bloque 6: las páginas /descripcion/<herramienta> existen en rutas, servidor y SEO", () => {

@@ -2,10 +2,12 @@ import { createCleanupScope } from "../app/cleanup-scope.js";
 import {
   activateCfdiIsland,
   bindCfdiWorkspace,
+  collectCfdiMonitorSignals,
   disposeCfdiIsland,
   initializeCfdiWorkspace,
   renderCfdiWorkspace,
 } from "./workspace.js";
+import { recordMonitorSignals, shouldRecordMonitorSignals } from "../monitor/signals.js";
 import { buildCfdiSourceSnapshot } from "../app/source-capabilities.js";
 import { createCfdiAiOrchestrator } from "./ai/cfdi-ai-orchestrator.js";
 import { createCfdiToolRegistry } from "./ai/cfdi-tools.js";
@@ -81,6 +83,11 @@ export async function mountIsland({ host, islandId = "cfdi", session = {}, signa
     async destroy(reason = "navigation") {
       if (destroyed) return [];
       destroyed = true;
+      // El Monitor agrega las señales reales de esta herramienta: se
+      // registran antes de que scope.run limpie el estado.
+      if (shouldRecordMonitorSignals(reason)) {
+        try { recordMonitorSignals("cfdi", collectCfdiMonitorSignals()); } catch { /* El Monitor nunca debe romper la navegación. */ }
+      }
       const errors = await scope.run(reason);
       // The disposer clears parsed XML, queued Files and saved run snapshots.
       disposeCfdiIsland();

@@ -12,19 +12,20 @@ test("el panel ofrece las herramientas fiscales con estados explícitos", () => 
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "reconciliation")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "diot")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "payroll")?.availability, "preparation");
-  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "monitor")?.availability, "preparation");
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 4);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 2);
+  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "monitor")?.availability, "local-review");
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 5);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 1);
   assert.ok(TOOL_DEFINITIONS.every((tool) => tool.description && tool.actionLabel && tool.detail));
 });
 
-test("la revisión local cuenta aparte y el botón de nómina y monitor no promete un pendiente", () => {
+test("la revisión local cuenta aparte y el botón de nómina no promete un pendiente", () => {
   const html = renderToolsPanel();
-  assert.match(html, /2 operativa · 4 revisión local · 1 demo · 2 en preparación/);
-  assert.match(html, /2 lista · 4 revisión local · 1 demo · 2 en preparación/);
+  assert.match(html, /2 operativa · 5 revisión local · 1 demo · 1 en preparación/);
+  assert.match(html, /2 lista · 5 revisión local · 1 demo · 1 en preparación/);
   assert.match(html, /Revisión local/);
   assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\. Falta: guardar fuera de la sesión\./);
   assert.match(html, /Ya puedes: preparar en 5 pasos, reconocer proveedor global dentro de límites y descargar el archivo de revisión\. Falta: formato oficial y presentación ante el SAT\./);
+  assert.match(html, /Ya puedes: ver las alertas reales de CFDI, Pólizas, Conciliación, DIOT y Papeles con su severidad y su herramienta de origen, filtrar por severidad y origen, y consultar los vencimientos del calendario fiscal general\. Falta: guardar fuera de la sesión y validar ante el SAT\./);
   assert.match(html, /Registrar conexión pendiente/);
   assert.doesNotMatch(html, />Registrar pendiente</);
 });

@@ -69,6 +69,26 @@ export function resetWorkpapersWorkspace() {
   workpapersCapabilities = { getAnalysis: () => null, consumeSourceHandoff: () => null };
 }
 
+/**
+ * Señal para el Monitor fiscal: advertencias del papel de trabajo real.
+ * Sin papel construido devuelve null (la fuente no aporta nada). La demo
+ * del modo "Práctica" no genera señales: es ficticia.
+ */
+export function collectWorkpapersMonitorSignals() {
+  const book = workpapersState.book;
+  if (!book) return null;
+  return {
+    status: book.status,
+    warnings: (book.warnings ?? []).map((warning) => ({
+      id: warning.id,
+      severity: warning.severity,
+      message: warning.message,
+    })),
+    periodId: book.periodId ?? null,
+    type: book.type ?? null,
+  };
+}
+
 function liveAnalysis() {
   try { return workpapersCapabilities.getAnalysis?.() || null; } catch { return null; }
 }
