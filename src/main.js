@@ -15,6 +15,7 @@ import { openStudyDatabase, searchStudyItems } from "./study-db.js";
 // para no penalizar la primera carga de la landing.
 import { cfdiState, resetCfdiWorkspace, restoreCfdiSessionAnalysis } from "./cfdi/workspace.js";
 import { clearCfdiAnalysisSession } from "./cfdi/session-persistence.js";
+import { clearSatValidations } from "./cfdi/sat-validation.js";
 import { getSessionStorage, readSessionScope, writeSessionScope } from "./app/session-scope.js";
 import { clearAssistantDraft, loadAssistantDraft, saveAssistantDraft } from "./assistant/session-draft.js";
 import { clearStoredDecisions } from "./reconciliation/decisions.js";
@@ -2278,7 +2279,7 @@ function renderPublicLanding() {
       <section class="public-faq" aria-labelledby="public-faq-title" data-reveal>
         <div class="public-faq-heading" data-reveal><p class="public-lead-eyebrow">CONOCE CONTAIA</p><h2 id="public-faq-title">Preguntas frecuentes</h2><p>Qué puedes hacer y cómo empezar.</p></div>
         <div class="public-faq-list">
-          <details class="public-faq-item" data-reveal><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. No es una validación ante el SAT ni un dictamen profesional.</p></div></details>
+          <details class="public-faq-item" data-reveal><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. A petición puedes validar el estado de cada CFDI ante el SAT (Vigente o Cancelado); esa consulta confirma el estado del folio, no que los importes estén bien, y no es un dictamen profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="80"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="160"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI y su Asistente están listos. Pólizas, Conciliación, Libro diario, DIOT y Monitor fiscal son revisión local: trabajan solo en sesión, sin guardar fuera de ella. Papeles está en Fase 1 real en sesión, con etiqueta Demo hasta la Fase 2. Nómina está en preparación. El Centro de herramientas indica la disponibilidad de cada herramienta.</p></div></details>
@@ -2299,7 +2300,7 @@ const PUBLIC_FEATURES = Object.freeze({
     summary: "Lee archivos XML o ZIP, relaciona complementos de pago con facturas y localiza diferencias para revisar. El análisis se realiza localmente en tu navegador.",
     icon: "file",
     bullets: ["Analiza uno o varios XML, o un archivo ZIP, localmente en el navegador.", "Consulta resúmenes de facturas, pagos y conceptos.", "Usa el Asistente IA CFDI después del análisis para revisar alertas y siguientes pasos; otros módulos se habilitarán cuando estén listos."],
-    note: "No es una validación ante el SAT ni un dictamen profesional. El XML no se envía al servidor; si eliges guardar un resultado, algunos datos identificatorios pueden quedar en tu cuenta privada.",
+    note: "El análisis del XML es local y no es un dictamen profesional. A petición puedes validar el estado de cada CFDI ante el SAT (Vigente o Cancelado); esa consulta confirma el estado del folio, no que los importes estén bien. El XML no se envía al servidor; si eliges guardar un resultado, algunos datos identificatorios pueden quedar en tu cuenta privada.",
     cta: "Crear cuenta y explorar Herramientas",
   },
   asistente: {
@@ -2448,7 +2449,7 @@ const PUBLIC_INFO_PAGES = Object.freeze({
   privacidad: {
     eyebrow: "CONFIANZA · CONTAIA", title: "Aprende con claridad sobre tus datos.",
     summary: "ContaIA separa los casos educativos, el procesamiento local y el historial privado para que sepas qué ocurre antes de cada acción.", icon: "check",
-    cards: [["Procesamiento local", "El analizador CFDI lee XML y ZIP en tu navegador. El archivo original no se sube por el solo hecho de analizarlo."], ["Historial privado", "Si eliges guardar un resultado, se conserva en tu cuenta y puede incluir datos normalizados del análisis."], ["Tu criterio primero", "La plataforma ofrece apoyo educativo y no sustituye una validación ante el SAT ni una asesoría profesional."]],
+    cards: [["Procesamiento local", "El analizador CFDI lee XML y ZIP en tu navegador. El archivo original no se sube por el solo hecho de analizarlo."], ["Historial privado", "Si eliges guardar un resultado, se conserva en tu cuenta y puede incluir datos normalizados del análisis."], ["Tu criterio primero", "La plataforma ofrece apoyo educativo y no sustituye una asesoría profesional. La validación ante el SAT, cuando la pides, confirma el estado del folio, no que los importes estén bien."]],
     primary: ["Crear una cuenta", "/registro"], secondary: ["Volver al inicio", "/"],
   },
   ayuda: {
@@ -3924,6 +3925,9 @@ document.addEventListener("contaia:auth-updated", (event) => {
     // reseteos de cada isla solo limpian la memoria; esto limpia el
     // almacén para que nada se restaure en la sesión de otro usuario.
     clearCfdiAnalysisSession(getSessionStorage());
+    // Bloque 47: el caché de validaciones ante el SAT también se borra
+    // al cerrar sesión o cambiar de usuario.
+    clearSatValidations(getSessionStorage());
     clearReconciliationSession(getSessionStorage());
     clearStoredDecisions(getSessionStorage());
     clearJournalSession(getSessionStorage());

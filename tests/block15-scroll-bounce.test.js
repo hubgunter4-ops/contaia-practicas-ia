@@ -59,7 +59,10 @@ test("Bloque 15: cada fila de la ficha técnica se anima por separado", () => {
   // atributo en sí (seguido de espacio o de cierre de etiqueta).
   assert.equal((sheet.match(/data-reveal(?=[\s>])/g) || []).length, 6, "título + 5 filas con reveal");
   assert.ok(sheet.includes("CFF Arts. 29 y 29-A"), "el fundamento sigue intacto");
-  assert.ok(sheet.includes("No valida ante el SAT"), "el 'Qué NO hace' sigue intacto");
+  // Bloque 47: el CFDI sí valida el estado ante el SAT; lo que NO hace
+  // es validar los importes ni emitir dictámenes.
+  assert.ok(sheet.includes("No emite dictámenes"), "el 'Qué NO hace' sigue intacto");
+  assert.ok(sheet.includes("confirma el estado del folio"), "el matiz honesto de la validación sigue intacto");
 });
 
 // --- 3. Cada descripción y tarjeta de la landing tiene su reveal ---

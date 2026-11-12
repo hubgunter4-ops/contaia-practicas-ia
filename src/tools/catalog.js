@@ -9,12 +9,12 @@ export const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({
     id: "cfdi", icon: "XML", group: "documents", flowStep: 1, descriptionSlug: "cfdi", section: "cfdi", appHash: "cfdi", eyebrow: "PASO 1 · COMPROBANTES", title: "CFDI 4.0",
     description: "Importa XML o ZIP, revisa el lote y analiza comprobantes localmente antes de decidir qué hacer.",
-    availability: "ready", actionLabel: "Abrir analizador", detail: "XML y ZIP · análisis local · revisión humana",
+    availability: "ready", actionLabel: "Abrir analizador", detail: "XML y ZIP · análisis local · validación SAT a petición · revisión humana",
     legalBasis: "CFF Arts. 29 y 29-A",
     needs: "Archivos XML o ZIP de CFDI.",
-    steps: Object.freeze(["Sube tus XML o ZIP", "Revisa el lote y sus alertas", "Consulta el resumen y decide qué verificar"]),
-    verifies: "Totales, versión 4.0, IVA y relaciones de pago del lote.",
-    notDoes: "No valida ante el SAT ni emite dictámenes.",
+    steps: Object.freeze(["Sube tus XML o ZIP", "Revisa el lote y sus alertas", "Valida el estado de cada CFDI ante el SAT si lo necesitas", "Consulta el resumen y decide qué verificar"]),
+    verifies: "Totales, versión 4.0, IVA y relaciones de pago del lote; estado del CFDI ante el SAT (Vigente/Cancelado) cuando lo pides.",
+    notDoes: "No emite dictámenes; la validación ante el SAT confirma el estado del folio, no que los importes estén bien.",
   }),
   Object.freeze({
     id: "cfdi-ai", icon: "AI", group: "documents", flowStep: 2, descriptionSlug: "asistente", section: "advisor", appHash: "nora", eyebrow: "PASO 2 · ASISTENCIA", title: "Asistente IA CFDI",

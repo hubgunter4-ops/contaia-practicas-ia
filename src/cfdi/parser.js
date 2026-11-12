@@ -158,6 +158,12 @@ export function parsearXML(xmlText, fileName = "") {
   const moneda = attr(comprobante, "Moneda") || "Sin moneda indicada";
   const total = numAttr(comprobante, "Total");
   const uuid = attr(getNode(doc, "TimbreFiscalDigital"), "UUID");
+  // Bloque 47: el sello del comprobante es lo que pide el SAT para
+  // validar el estado del CFDI (su parámetro `fe` son los últimos 8
+  // caracteres). Se guarda completo solo en memoria; en la sesión solo
+  // persisten esos 8 caracteres (ver session-persistence.js).
+  const sello = attr(comprobante, "Sello");
+  const selloFin = sello ? sello.slice(-8) : "";
   const emisorEl = getNode(doc, "Emisor");
   const receptorEl = getNode(doc, "Receptor");
   const rfcEmisor = attr(emisorEl, "Rfc");
@@ -283,6 +289,7 @@ export function parsearXML(xmlText, fileName = "") {
       taxObjectCodes: getNodes(doc, "Concepto").map((concept) => attr(concept, "ObjetoImp")),
       tipoRelacion: cfdiRelations[0]?.type || "", cfdiRelations, cfdiRelacionado,
       rfcEmisor, rfcReceptor, nombreEmisor, nombreReceptor, fileName, ivaRetenido, ieps, iepsBreakdown,
+      sello, selloFin,
     });
     for (const concept of getNodes(doc, "Concepto")) {
       let conceptIva0 = 0; let conceptBaseIva0 = 0; let conceptIva8 = 0; let conceptBaseIva8 = 0; let conceptIva16 = 0; let conceptBaseIva16 = 0; let conceptIeps = 0;

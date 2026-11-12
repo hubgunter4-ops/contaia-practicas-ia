@@ -66,6 +66,10 @@ export const API_RATE_LIMITS = Object.freeze({
   // generoso de herramientas. Sin exención de piloto: la exención solo
   // aplica al tutor (/api/tutor/stream).
   usage: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 60 }),
+  // Bloque 47: la validación ante el SAT (POST /api/cfdi/validar) es
+  // 30/10 min por IP, igual que el planner: el servicio del SAT es
+  // público pero lento, y un lote grande valida de uno en uno.
+  cfdiValidar: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 30 }),
 });
 
 // Una instancia compartida por ruta; los manejadores la reutilizan para

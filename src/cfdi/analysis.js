@@ -142,7 +142,9 @@ export function buildCfdiAnalysis(parsed) {
   };
 }
 
-const omittedStorageFields = new Set(["fileName", "rawXml", "xml", "sourcePath", "localPath"]);
+const omittedStorageFields = new Set(["fileName", "rawXml", "xml", "sourcePath", "localPath", "sello"]);
+// Bloque 47: el sello completo tampoco se guarda en Supabase; solo sus
+// últimos 8 caracteres (`selloFin`), que es lo único que pide el SAT.
 function stripLocalFields(value) {
   if (Array.isArray(value)) return value.map(stripLocalFields);
   if (!value || typeof value !== "object") return value;

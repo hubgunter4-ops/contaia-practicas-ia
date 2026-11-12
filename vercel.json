@@ -68,6 +68,9 @@
     "api/cfdi/planner.js": {
       "maxDuration": 20
     },
+    "api/cfdi/validar.js": {
+      "maxDuration": 20
+    },
     "api/auth/index.js": {
       "maxDuration": 10
     },

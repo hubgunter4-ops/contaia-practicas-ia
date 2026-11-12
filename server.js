@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { handleTutorConfig, handleTutorStream, handleCfdiPlanner } from "./src/tutor/server.js";
 import { handleUsage } from "./src/usage/server.js";
 import { handleAnamSession } from "./src/tutor/anam-session.js";
-import { handleCfdiConfig } from "./src/cfdi/server.js";
+import { handleCfdiConfig, handleCfdiValidar } from "./src/cfdi/server.js";
 import { handleTools } from "./src/tools/server.js";
 import { handleDocuments } from "./src/documents/server.js";
 import { handleAuth } from "./src/auth/server.js";
@@ -117,6 +117,7 @@ const server = createServer(async (request, response) => {
   }
   if (pathname === "/api/tutor/config") return handleTutorConfig(request, response);
   if (pathname === "/api/cfdi/config") return handleCfdiConfig(request, response);
+  if (pathname === "/api/cfdi/validar") return handleCfdiValidar(request, response);
   if (pathname === "/api/cfdi/planner") return handleCfdiPlanner(request, response);
   if (pathname === "/api/tools") return handleTools(request, response);
   if (pathname === "/api/documents") return handleDocuments(request, response);

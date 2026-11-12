@@ -664,3 +664,39 @@
 @media (prefers-reduced-motion: reduce) {
   .cfdi-ai-availability { scroll-behavior: auto; }
 }
+
+/* Bloque 47: validación ante el SAT. Los estados reutilizan la paleta
+   del módulo: jade para Vigente, rojo para Cancelado, neutro para "No
+   encontrado" y ámbar para "sin respuesta". */
+.cfdi-sat-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; margin: 14px 0; padding: 13px 15px; border: 1px solid #cddbd3; border-left: 4px solid var(--fiscal-petroleum); border-radius: 9px; background: linear-gradient(110deg, #f4f8f2, #fff); }
+.cfdi-sat-toolbar > div { min-width: 0; flex: 1 1 320px; }
+.cfdi-sat-toolbar > div > span { color: var(--fiscal-jade-ink); font: 11px var(--mono); letter-spacing: .11em; }
+.cfdi-sat-toolbar > div > b { display: block; margin: 5px 0 3px; color: var(--fiscal-petroleum); font-size: 16px; letter-spacing: -.02em; }
+.cfdi-sat-toolbar > div > p { margin: 0; color: var(--fiscal-text-secondary); font-size: 12px; line-height: 1.5; }
+.cfdi-sat-toolbar > .button { flex: none; margin-top: 2px; }
+.cfdi-sat-progress, .cfdi-sat-notice { flex: 1 1 100%; margin: 2px 0 0; color: var(--fiscal-text-secondary); font-size: 12px; }
+.cfdi-sat-notice.is-error { color: #883f30; font-weight: 650; }
+.cfdi-sat-badge { display: inline-block; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 750; white-space: nowrap; }
+.cfdi-sat-badge.is-vigente { border: 1px solid #b7d9ce; background: #eaf5f0; color: #126a57; }
+.cfdi-sat-badge.is-cancelado { border: 1px solid #f0c2ba; background: #fdecea; color: #883f30; }
+.cfdi-sat-badge.is-unknown { border: 1px solid #d8d3c4; background: #f3f1ea; color: #5c5647; }
+.cfdi-sat-badge.is-error { border: 1px solid #e7d79b; background: #fbf6df; color: #695516; }
+.cfdi-sat-badge.is-pending { border: 1px solid #e7d79b; background: #fbf6df; color: #695516; }
+.cfdi-table td .cfdi-sat-badge + small, .cfdi-table td .cfdi-sat-btn + small { display: block; margin-top: 4px; max-width: 190px; color: var(--fiscal-text-secondary); font-size: 11px; line-height: 1.35; white-space: normal; }
+.cfdi-sat-btn { padding: 6px 10px; border: 1px solid var(--fiscal-petroleum); border-radius: 7px; background: transparent; color: var(--fiscal-petroleum); font: 650 12px var(--sans); cursor: pointer; white-space: nowrap; }
+.cfdi-sat-btn:hover:not(:disabled) { background: #eef5f1; }
+.cfdi-sat-btn:disabled { opacity: .5; cursor: default; }
+.cfdi-sat-btn.is-quiet { margin-top: 6px; padding: 3px 8px; font-size: 11px; }
+.app-shell--fiscal .cfdi-sat-toolbar { background: linear-gradient(110deg, rgba(232, 244, 238, .12), rgba(255, 255, 255, .03)); border-color: rgba(255, 255, 255, .14); }
+.app-shell--fiscal .cfdi-sat-toolbar > div > b { color: #e8f4ee; }
+.app-shell--fiscal .cfdi-sat-badge.is-vigente { background: #a5dbb9; color: #14251e; }
+.app-shell--fiscal .cfdi-sat-badge.is-cancelado { background: #f6a9a0; color: #3d100c; }
+.app-shell--fiscal .cfdi-sat-badge.is-unknown { background: #e6e2d4; color: #33302a; }
+.app-shell--fiscal .cfdi-sat-badge.is-error, .app-shell--fiscal .cfdi-sat-badge.is-pending { background: #edc970; color: #282318; }
+.app-shell--fiscal .cfdi-sat-btn { border-color: #a5dbb9; color: #d9efe1; }
+.app-shell--fiscal .cfdi-sat-btn:hover:not(:disabled) { background: rgba(165, 219, 185, .14); }
+.app-shell--fiscal .cfdi-sat-notice.is-error { color: #ffb9b1; }
+@media (max-width: 760px) {
+  .cfdi-sat-toolbar > .button { width: 100%; }
+  .cfdi-table td .cfdi-sat-badge + small, .cfdi-table td .cfdi-sat-btn + small { max-width: none; }
+}

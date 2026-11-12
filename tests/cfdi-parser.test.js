@@ -67,3 +67,16 @@ test("analiza un ZIP recibido como objeto File-like con arrayBuffer", async () =
   assert.equal(result.facturas.length, 1);
   assert.equal(result.facturas[0].uuid, "11111111-1111-4111-8111-111111111111");
 });
+
+test("el parser extrae el sello y sus últimos 8 caracteres para validar ante el SAT (Bloque 47)", async () => {
+  const sello = "aB3dEfGhIjKlMnOpQrStUvWxYz0123456789+/==";
+  const xml = makeXml().replace(' TipoDeComprobante="I"', ` Sello="${sello}" TipoDeComprobante="I"`);
+  const fileLike = { name: "factura-sello.xml", size: 100, async text() { return xml; } };
+  const result = await parseFiles([fileLike]);
+  assert.equal(result.facturas[0].sello, sello);
+  assert.equal(result.facturas[0].selloFin, sello.slice(-8));
+
+  const withoutSello = await parseFiles([{ name: "factura-sin-sello.xml", size: 100, async text() { return makeXml(); } }]);
+  assert.equal(withoutSello.facturas[0].sello, "");
+  assert.equal(withoutSello.facturas[0].selloFin, "");
+});

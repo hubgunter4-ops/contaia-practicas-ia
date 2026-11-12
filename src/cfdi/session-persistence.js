@@ -19,7 +19,10 @@ export const CFDI_SESSION_STORAGE_KEY = "contaia.cfdi.analysis.v1";
 export const CFDI_SESSION_SCHEMA_VERSION = "contaia.cfdi.analysis.v1";
 export const CFDI_SESSION_MAX_BYTES = 2_000_000;
 
-const OMITTED_SESSION_FIELDS = new Set(["fileName", "rawXml", "xml", "sourcePath", "localPath"]);
+const OMITTED_SESSION_FIELDS = new Set(["fileName", "rawXml", "xml", "sourcePath", "localPath", "sello"]);
+// Bloque 47: el sello completo nunca se guarda en la sesión (solo sus
+// últimos 8 caracteres, `selloFin`, que es lo único que pide el SAT y
+// no sirve para firmar nada por sí solo).
 const FORBIDDEN_SESSION_FIELDS = new Set(["rawXml", "xml", "file", "blob", "arraybuffer", "arrayBuffer"]);
 
 function fnv1a(text) {

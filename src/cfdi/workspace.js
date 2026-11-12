@@ -7,6 +7,15 @@ import { MAX_BATCH_FILES, addCfdiFilesToQueue, formatCfdiFileSize, reviewCfdiQue
 import { clearMonitorSignals } from "../monitor/signals.js";
 import { getSessionStorage, readSessionScope } from "../app/session-scope.js";
 import { clearCfdiAnalysisSession, loadCfdiAnalysisSession, saveCfdiAnalysisSession } from "./session-persistence.js";
+import {
+  SAT_BATCH_DELAY_MS,
+  clearSatValidations,
+  loadSatValidations,
+  renderSatValidationCell,
+  saveSatValidations,
+  satValidationKey,
+  selloFin,
+} from "./sat-validation.js";
 import { renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
 import { reportUsageEvent } from "../usage/client.js";
 import { skeletonCfdiResults, skeletonList } from "../skeleton.js";
@@ -16,6 +25,10 @@ export const cfdiState = {
   client: null, user: null, authBusy: false, email: "", authMessage: "", authError: false,
   analysis: null, fileCount: 0, queuedFiles: [], queueMessage: "", status: "empty", processingStep: 0, error: "", activeTab: "overview", pendingRequest: "", taxReportOpen: false, taxReport: null, taxReportBusinessRfc: "", exportBusy: false, exportNotice: "", exportError: false,
   restoredFromSession: false, restoredAt: "", sessionTooLarge: false,
+  // Bloque 47: validación ante el SAT. `satValidations` es el caché por
+  // UUID (solo resultados reales; los errores no se guardan). `satBatch`
+  // lleva el progreso del lote; `satNotice` es el aviso del lote.
+  satValidations: {}, satValidating: {}, satBatch: { busy: false, done: 0, total: 0 }, satNotice: "", satNoticeError: false,
   savedRuns: [], historyBusy: false, saveBusy: false, operationMessage: "", operationError: false, confirmationNotice: "",
   aiQuery: "", aiBusy: false, aiResult: null, aiError: "", aiRequestId: 0, aiConfirmOpen: false, aiConfirmChecked: false, aiExplainBusy: false, aiExplainError: "",
   aiRfcQuery: "", aiRfcValue: "", aiRfcError: "",
@@ -64,11 +77,24 @@ export function resetCfdiWorkspace({ clearStored = false } = {}) {
   cfdiState.restoredFromSession = false;
   cfdiState.restoredAt = "";
   cfdiState.sessionTooLarge = false;
+  // Bloque 47: el reseteo limpia el estado de validación en memoria y
+  // cancela un lote en curso. El caché de la sesión solo se borra con
+  // el borrado explícito ("Quitar resultado") o al cerrar sesión o
+  // cambiar de usuario (ver clearSatValidations en main.js).
+  satBatchToken += 1;
+  cfdiState.satValidations = {};
+  cfdiState.satValidating = {};
+  cfdiState.satBatch = { busy: false, done: 0, total: 0 };
+  cfdiState.satNotice = "";
+  cfdiState.satNoticeError = false;
   // Bloque 37: el reseteo al navegar NO borra lo guardado en la sesión
   // (eso es justo lo que permite volver sin volver a subir archivos).
   // Solo el borrado explícito ("Quitar resultado") y el cierre de sesión
   // o cambio de usuario limpian el almacén de la sesión.
-  if (clearStored) clearCfdiAnalysisSession(getSessionStorage());
+  if (clearStored) {
+    clearCfdiAnalysisSession(getSessionStorage());
+    clearSatValidations(getSessionStorage());
+  }
   resetCfdiAiState();
 }
 
@@ -89,6 +115,10 @@ export function restoreCfdiSessionAnalysis() {
   cfdiState.restoredFromSession = true;
   cfdiState.restoredAt = restored.savedAt;
   cfdiState.sessionTooLarge = false;
+  // Bloque 47: las validaciones ante el SAT de esta sesión vuelven con
+  // el análisis (el sello completo no se guardó; solo sus últimos 8
+  // caracteres, que es lo que necesita un Reintentar).
+  loadSatValidationsIntoState();
   cfdiState.operationMessage = "Análisis restaurado de esta sesión local.";
   cfdiState.operationError = false;
   return true;
@@ -108,6 +138,134 @@ function persistCfdiAnalysisSession() {
     cfdiState.operationError = false;
   }
   return result;
+}
+
+// Bloque 47: validación ante el SAT -------------------------------------
+// El caché vive en sessionStorage con el mismo ámbito por usuario que el
+// análisis (Bloque 37): un UUID ya validado en esta sesión no se vuelve
+// a consultar salvo Reintentar. El token del lote cancela un lote en
+// curso cuando se resetea el espacio o empieza otro lote.
+let satBatchToken = 0;
+
+function loadSatValidationsIntoState() {
+  cfdiState.satValidations = loadSatValidations(getSessionStorage(), readSessionScope(getSessionStorage()));
+}
+
+function persistSatValidations() {
+  saveSatValidations(getSessionStorage(), { validations: cfdiState.satValidations, scope: readSessionScope(getSessionStorage()) });
+}
+
+function satValidationFor(invoice) {
+  return cfdiState.satValidations[satValidationKey(invoice?.uuid)] || null;
+}
+
+function satValidationPayload(invoice) {
+  const body = {
+    uuid: String(invoice?.uuid || "").trim().toLowerCase(),
+    rfcEmisor: String(invoice?.rfcEmisor || "").trim().toUpperCase(),
+    rfcReceptor: String(invoice?.rfcReceptor || "").trim().toUpperCase(),
+    total: Number(invoice?.total),
+  };
+  if (invoice?.sello) body.sello = invoice.sello;
+  else if (invoice?.selloFin) body.selloFin = invoice.selloFin;
+  return body;
+}
+
+/**
+ * Valida un CFDI ante el SAT. Sin `force`, usa el caché de la sesión.
+ * Nunca lanza: cualquier fallo queda como estado "sin_respuesta" en
+ * memoria (no se cachea) y el aviso del lote explica qué pasó.
+ */
+async function validateInvoiceWithSat(invoice, { force = false, onUpdate = () => {} } = {}) {
+  const key = satValidationKey(invoice?.uuid);
+  if (!key || cfdiState.satValidating[key]) return null;
+  if (!force && satValidationFor(invoice)) return satValidationFor(invoice);
+  if (!selloFin(invoice?.sello) && !invoice?.selloFin) return null;
+  cfdiState.satValidating = { ...cfdiState.satValidating, [key]: true };
+  onUpdate();
+  try {
+    const response = await fetch("/api/cfdi/validar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(satValidationPayload(invoice)),
+    });
+    let payload = {};
+    try { payload = await response.json(); } catch { payload = {}; }
+    if (response.status === 429) {
+      cfdiState.satNotice = "Demasiadas validaciones ante el SAT desde esta conexión; espera unos minutos y vuelve a intentar.";
+      cfdiState.satNoticeError = true;
+      return null;
+    }
+    if (!response.ok) {
+      const message = payload?.message || payload?.error || "El servicio del SAT no respondió.";
+      cfdiState.satValidations = {
+        ...cfdiState.satValidations,
+        [key]: { uuid: key, estado: "sin_respuesta", codigoEstatus: "", esCancelable: "", estatusCancelacion: "", validacionEfos: "", consultadoEn: "", error: String(message) },
+      };
+      return cfdiState.satValidations[key];
+    }
+    const result = {
+      uuid: key,
+      estado: payload.estado || null,
+      codigoEstatus: payload.codigoEstatus || "",
+      esCancelable: payload.esCancelable || "",
+      estatusCancelacion: payload.estatusCancelacion || "",
+      validacionEfos: payload.validacionEfos || "",
+      consultadoEn: payload.consultadoEn || new Date().toISOString(),
+    };
+    if (!["Vigente", "Cancelado", "No encontrado"].includes(result.estado)) {
+      cfdiState.satValidations = { ...cfdiState.satValidations, [key]: { ...result, estado: "sin_respuesta" } };
+      return cfdiState.satValidations[key];
+    }
+    cfdiState.satValidations = { ...cfdiState.satValidations, [key]: result };
+    persistSatValidations();
+    return result;
+  } catch {
+    cfdiState.satValidations = {
+      ...cfdiState.satValidations,
+      [key]: { uuid: key, estado: "sin_respuesta", codigoEstatus: "", esCancelable: "", estatusCancelacion: "", validacionEfos: "", consultadoEn: "" },
+    };
+    return cfdiState.satValidations[key];
+  } finally {
+    const { [key]: _done, ...rest } = cfdiState.satValidating;
+    cfdiState.satValidating = rest;
+    onUpdate();
+  }
+}
+
+/**
+ * Valida el lote de uno en uno, con pausa entre llamadas. Solo los
+ * CFDI sin resultado y con sello; como máximo 25 por corrida, porque
+ * el límite del endpoint es 30 cada 10 minutos por IP. Muestra el
+ * progreso y, si quedan pendientes, avisa que se puede repetir.
+ */
+async function validateBatchWithSat(onUpdate = () => {}) {
+  if (cfdiState.satBatch.busy || !cfdiState.analysis?.facturas?.length) return;
+  const token = ++satBatchToken;
+  const pending = cfdiState.analysis.facturas.filter((invoice) => !satValidationFor(invoice) && (selloFin(invoice?.sello) || invoice?.selloFin));
+  const batch = pending.slice(0, 25);
+  cfdiState.satBatch = { busy: true, done: 0, total: batch.length };
+  cfdiState.satNotice = "";
+  cfdiState.satNoticeError = false;
+  onUpdate();
+  for (const invoice of batch) {
+    if (token !== satBatchToken) return;
+    await validateInvoiceWithSat(invoice, { onUpdate });
+    if (token !== satBatchToken) return;
+    cfdiState.satBatch = { busy: true, done: cfdiState.satBatch.done + 1, total: batch.length };
+    onUpdate();
+    if (invoice !== batch[batch.length - 1]) await new Promise((resolve) => setTimeout(resolve, SAT_BATCH_DELAY_MS));
+  }
+  if (token !== satBatchToken) return;
+  cfdiState.satBatch = { busy: false, done: batch.length, total: batch.length };
+  if (pending.length > batch.length) {
+    cfdiState.satNotice = `Se validaron ${batch.length} de ${pending.length} pendientes en esta corrida (límite 30 cada 10 minutos). Pulsa «Validar lote» de nuevo para seguir.`;
+    cfdiState.satNoticeError = false;
+  } else if (!cfdiState.satNotice) {
+    cfdiState.satNotice = batch.length ? `Lote validado ante el SAT: ${batch.length} comprobante(s).` : "No había comprobantes pendientes de validar con sello.";
+    cfdiState.satNoticeError = false;
+  }
+  onUpdate();
 }
 
 /**
@@ -303,9 +461,18 @@ function renderAlerts(analysis) {
   return `<section class="cfdi-alert-list" aria-label="Alertas para revisión"><div class="cfdi-section-title"><div><span>CRITERIO · NO DICTAMEN</span><h2>Conviene revisar</h2></div></div>${analysis.summary.alerts.map((alert) => `<article class="cfdi-alert cfdi-alert-${alert.severity}"><i aria-hidden="true">!</i><div><b>${escapeHtml(labels[alert.code] || "Resultado para revisar")}</b><p>${alert.count} registro(s). Confirma documentos y reglas aplicables antes de concluir.</p></div></article>`).join("")}</section>`;
 }
 
+function renderSatToolbar(analysis) {
+  const pending = analysis.facturas.filter((invoice) => !satValidationFor(invoice) && (selloFin(invoice?.sello) || invoice?.selloFin)).length;
+  const validated = analysis.facturas.length - analysis.facturas.filter((invoice) => !satValidationFor(invoice)).length;
+  const batch = cfdiState.satBatch;
+  const progress = batch.busy ? `<p class="cfdi-sat-progress" role="status">Validando lote ante el SAT: ${batch.done} de ${batch.total}…</p>` : "";
+  const notice = cfdiState.satNotice ? `<p class="cfdi-sat-notice ${cfdiState.satNoticeError ? "is-error" : ""}" role="status">${escapeHtml(cfdiState.satNotice)}</p>` : "";
+  return `<div class="cfdi-sat-toolbar" aria-label="Validación ante el SAT"><div><span>VALIDACIÓN ANTE EL SAT · SERVICIO PÚBLICO</span><b>Confirma si cada folio está vigente o cancelado.</b><p>La consulta confirma que el folio fue autorizado y su estado actual, no que los importes estén bien. ${validated ? `${validated} de ${analysis.facturas.length} ya validados en esta sesión.` : ""}</p></div><button type="button" class="button button-primary" data-cfdi-sat-validate-batch ${batch.busy || !pending ? "disabled" : ""}>${batch.busy ? "Validando lote…" : pending ? `Validar lote ante el SAT (${pending})` : "Lote validado"}</button>${progress}${notice}</div>`;
+}
+
 function renderInvoices(analysis) {
   if (!analysis.facturas.length) return `<div class="cfdi-empty-state"><b>No hay facturas de ingreso/egreso en esta carga.</b><p>El lote puede contener únicamente CFDI de pago.</p></div>`;
-  return `<div class="cfdi-table-wrap"><table class="cfdi-table"><thead><tr><th>UUID / folio</th><th>Emisor</th><th>Receptor</th><th>Fecha</th><th>Tipo</th><th>Moneda</th><th class="numeric">Total</th></tr></thead><tbody>${analysis.facturas.map((invoice) => `<tr><td><b>${abbreviate(invoice.uuid)}</b><small>${escapeHtml(invoice.serieFolio || "Sin folio")}</small></td><td>${escapeHtml(invoice.nombreEmisor || invoice.emisor || "—")}<small>${escapeHtml(invoice.rfcEmisor || "")}</small></td><td>${escapeHtml(invoice.nombreReceptor || invoice.receptor || "—")}<small>${escapeHtml(invoice.rfcReceptor || "")}</small></td><td>${escapeHtml(formatDate(invoice.fecha))}</td><td>${invoice.tipo === "E" ? "Egreso" : "Ingreso"}</td><td>${escapeHtml(invoice.moneda || "—")}</td><td class="numeric">${formatMoney(invoice.total, invoice.moneda)}</td></tr>`).join("")}</tbody></table></div>`;
+  return `${renderSatToolbar(analysis)}<div class="cfdi-table-wrap"><table class="cfdi-table"><thead><tr><th>UUID / folio</th><th>Emisor</th><th>Receptor</th><th>Fecha</th><th>Tipo</th><th>Moneda</th><th class="numeric">Total</th><th>Validación SAT</th></tr></thead><tbody>${analysis.facturas.map((invoice) => `<tr><td><b>${abbreviate(invoice.uuid)}</b><small>${escapeHtml(invoice.serieFolio || "Sin folio")}</small></td><td>${escapeHtml(invoice.nombreEmisor || invoice.emisor || "—")}<small>${escapeHtml(invoice.rfcEmisor || "")}</small></td><td>${escapeHtml(invoice.nombreReceptor || invoice.receptor || "—")}<small>${escapeHtml(invoice.rfcReceptor || "")}</small></td><td>${escapeHtml(formatDate(invoice.fecha))}</td><td>${invoice.tipo === "E" ? "Egreso" : "Ingreso"}</td><td>${escapeHtml(invoice.moneda || "—")}</td><td class="numeric">${formatMoney(invoice.total, invoice.moneda)}</td><td>${renderSatValidationCell({ invoice, validation: satValidationFor(invoice), validating: Boolean(cfdiState.satValidating[satValidationKey(invoice.uuid)]), batchBusy: cfdiState.satBatch.busy })}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
 function renderPayments(analysis) {
@@ -368,7 +535,7 @@ export function renderCfdiWorkspace() {
   const nextStep = cfdiState.status === "processing" ? "Espera a que termine el análisis en este navegador." : cfdiState.error ? "Corrige el problema indicado y vuelve a seleccionar el archivo si hace falta." : cfdiState.analysis ? "Revisa alertas, relaciones y estimaciones antes de guardar o compartir un resumen." : cfdiState.queuedFiles.length ? "Revisa el lote y confirma el análisis local." : "Selecciona XML o ZIP para comenzar la revisión.";
   const pendingItems = cfdiState.status === "processing" ? ["El análisis está en curso."] : cfdiState.error ? ["Revisar el error antes de reintentar."] : cfdiState.analysis ? ["Las alertas requieren validación humana; no equivalen a una revisión del SAT."] : cfdiState.queuedFiles.length ? ["Confirmar la revisión del lote para iniciar el análisis."] : ["Añadir al menos un archivo XML o ZIP."];
   const guidanceTone = cfdiState.error ? "error" : cfdiState.status === "processing" ? "pending" : cfdiState.analysis ? "attention" : "info";
-  const guidance = renderToolGuidance({ state: statusLabel, nextStep, pending: pendingItems, boundary: "El análisis ocurre en este navegador; no valida ante el SAT ni sustituye un dictamen profesional.", tone: guidanceTone });
+  const guidance = renderToolGuidance({ state: statusLabel, nextStep, pending: pendingItems, boundary: "El análisis ocurre en este navegador; la validación ante el SAT confirma el estado del folio, no los importes, y no sustituye un dictamen profesional.", tone: guidanceTone });
   const toolHeader = renderToolHeader({
     id: "cfdi",
     eyebrow: "DOCUMENTOS FISCALES · CFDI 4.0",
@@ -379,7 +546,7 @@ export function renderCfdiWorkspace() {
     className: "cfdi-hero",
     actions: [{ label: "Volver a Herramientas", section: "tools", arrow: false }, { label: cfdiState.status === "processing" ? "Analizando…" : "Seleccionar XML o ZIP", primary: true, cfdiAction: "choose-files", disabled: cfdiState.status === "processing" }],
   });
-  return `<main id="contenido" class="content cfdi-page" data-cfdi-page tabindex="-1">${toolHeader}${guidance}${pending}${renderCfdiAiAvailability()}<section class="cfdi-workspace" aria-label="Carga y análisis de CFDI"><div class="cfdi-workspace-main"><section class="cfdi-upload-card" aria-labelledby="cfdi-upload-title"><div class="cfdi-upload-heading"><div><span>01 · CARGA CONTROLADA</span><h2 id="cfdi-upload-title">Añade uno o varios archivos</h2></div><span class="cfdi-format-pill">.XML · .ZIP</span></div><label class="cfdi-dropzone" for="cfdi-files" data-cfdi-drop><input id="cfdi-files" type="file" data-cfdi-files multiple ${cfdiState.status === "processing" ? "disabled" : ""} accept=".xml,.zip,application/xml,text/xml,application/zip"/><span class="cfdi-upload-icon" aria-hidden="true">↑</span><b>${cfdiState.status === "processing" ? "Procesando localmente…" : cfdiState.queuedFiles.length ? "Añade más archivos al lote" : "Selecciona o arrastra XML / ZIP"}</b><small>Hasta ${MAX_BATCH_FILES.toLocaleString("es-MX")} archivos por lote · XML de hasta 5 MB · ZIP de hasta 100 MB · 1 GB XML extraídos</small></label><p class="cfdi-file-count" data-cfdi-file-count>${cfdiState.queuedFiles.length ? `${cfdiState.queuedFiles.length} archivo(s) en revisión; el análisis comienza al confirmar.` : cfdiState.fileCount ? `${cfdiState.fileCount} archivo(s) procesados en memoria` : "Los nombres solo se muestran durante la revisión; no se conservan al guardar."}</p>${renderBatchReview()}${status}<p class="cfdi-privacy-note"><b>Privacidad:</b> el XML no se envía a Nora ni a Supabase. Guardar el resultado es opcional y puede conservar RFC, nombres, UUID y folios solo en tu cuenta privada.</p></section>${analysis ? body : `<section class="cfdi-preflight">${body}</section>`}</div><aside class="cfdi-storage-column">${renderStoragePanel()}</aside></section><footer class="cfdi-disclaimer"><b>Alcance del análisis</b><p>La lógica de extracción y prorrateo replica el parser de PDFC. Un pago sin factura cargada puede mostrar una estimación de IVA al 16%; se marca como estimación. Las alertas son comprobaciones aritméticas y de relación, no una validación ante el SAT ni un dictamen profesional.</p></footer></main>`;
+  return `<main id="contenido" class="content cfdi-page" data-cfdi-page tabindex="-1">${toolHeader}${guidance}${pending}${renderCfdiAiAvailability()}<section class="cfdi-workspace" aria-label="Carga y análisis de CFDI"><div class="cfdi-workspace-main"><section class="cfdi-upload-card" aria-labelledby="cfdi-upload-title"><div class="cfdi-upload-heading"><div><span>01 · CARGA CONTROLADA</span><h2 id="cfdi-upload-title">Añade uno o varios archivos</h2></div><span class="cfdi-format-pill">.XML · .ZIP</span></div><label class="cfdi-dropzone" for="cfdi-files" data-cfdi-drop><input id="cfdi-files" type="file" data-cfdi-files multiple ${cfdiState.status === "processing" ? "disabled" : ""} accept=".xml,.zip,application/xml,text/xml,application/zip"/><span class="cfdi-upload-icon" aria-hidden="true">↑</span><b>${cfdiState.status === "processing" ? "Procesando localmente…" : cfdiState.queuedFiles.length ? "Añade más archivos al lote" : "Selecciona o arrastra XML / ZIP"}</b><small>Hasta ${MAX_BATCH_FILES.toLocaleString("es-MX")} archivos por lote · XML de hasta 5 MB · ZIP de hasta 100 MB · 1 GB XML extraídos</small></label><p class="cfdi-file-count" data-cfdi-file-count>${cfdiState.queuedFiles.length ? `${cfdiState.queuedFiles.length} archivo(s) en revisión; el análisis comienza al confirmar.` : cfdiState.fileCount ? `${cfdiState.fileCount} archivo(s) procesados en memoria` : "Los nombres solo se muestran durante la revisión; no se conservan al guardar."}</p>${renderBatchReview()}${status}<p class="cfdi-privacy-note"><b>Privacidad:</b> el XML no se envía a Nora ni a Supabase. Guardar el resultado es opcional y puede conservar RFC, nombres, UUID y folios solo en tu cuenta privada.</p></section>${analysis ? body : `<section class="cfdi-preflight">${body}</section>`}</div><aside class="cfdi-storage-column">${renderStoragePanel()}</aside></section><footer class="cfdi-disclaimer"><b>Alcance del análisis</b><p>La lógica de extracción y prorrateo replica el parser de PDFC. Un pago sin factura cargada puede mostrar una estimación de IVA al 16%; se marca como estimación. Las alertas son comprobaciones aritméticas y de relación, no un dictamen profesional. La validación ante el SAT, cuando la pides para un CFDI, confirma que el folio fue autorizado y su estado actual (Vigente o Cancelado), no que los importes estén bien.</p></footer></main>`;
 }
 
 async function loadSupabaseClient(signal) {
@@ -513,6 +680,9 @@ async function analyzeFiles(files) {
     // Bloque 37: el análisis queda guardado solo en esta sesión para
     // poder cambiar de página y volver sin volver a subir los archivos.
     persistCfdiAnalysisSession();
+    // Bloque 47: si algún UUID de este lote ya se validó en esta sesión,
+    // su resultado vuelve a mostrarse sin consultar de nuevo al SAT.
+    loadSatValidationsIntoState();
   } catch (error) {
     if (controller.signal.aborted || error instanceof SessionExpiredError || error?.name === "AbortError") return;
     cfdiState.analysis = null;
@@ -761,6 +931,22 @@ export function bindCfdiWorkspace(app, { onUpdate = () => {}, onAskNora = () => 
     if (event.target.closest("[data-cfdi-open-tax-report]")) { cfdiState.taxReportOpen = true; onUpdate(); return; }
     if (event.target.closest("[data-cfdi-close-tax-report]")) { cfdiState.taxReportOpen = false; cfdiState.taxReport = null; onUpdate(); return; }
     if (event.target.closest("[data-cfdi-export-xlsx]")) { void downloadAdvancedWorkbook(onUpdate); return; }
+    // Bloque 47: validación ante el SAT. Un clic por CFDI, o el lote
+    // completo de uno en uno. La demo pública de la landing no usa este
+    // espacio, así que el botón no aparece ahí (solo analizador real).
+    const satValidate = event.target.closest("[data-cfdi-sat-validate]");
+    if (satValidate) {
+      const invoice = cfdiState.analysis?.facturas?.find((item) => satValidationKey(item.uuid) === satValidate.dataset.cfdiSatValidate);
+      if (invoice) void validateInvoiceWithSat(invoice, { onUpdate });
+      return;
+    }
+    const satRetry = event.target.closest("[data-cfdi-sat-retry]");
+    if (satRetry) {
+      const invoice = cfdiState.analysis?.facturas?.find((item) => satValidationKey(item.uuid) === satRetry.dataset.cfdiSatRetry);
+      if (invoice) void validateInvoiceWithSat(invoice, { force: true, onUpdate });
+      return;
+    }
+    if (event.target.closest("[data-cfdi-sat-validate-batch]")) { void validateBatchWithSat(onUpdate); return; }
     const quickAi = event.target.closest("[data-cfdi-ai-quick]");
     if (quickAi) { void runLocalAiQuery(quickAi.dataset.cfdiAiQuick, onUpdate, onRunLocalAi); return; }
     const aiChoice = event.target.closest("[data-cfdi-ai-choice]");
@@ -853,6 +1039,10 @@ export function bindCfdiWorkspace(app, { onUpdate = () => {}, onAskNora = () => 
         cfdiState.operationMessage = "Análisis recuperado de tu historial. El XML original no está guardado.";
         cfdiState.operationError = false;
         persistCfdiAnalysisSession();
+        // Bloque 47: las validaciones ante el SAT de esta sesión vuelven
+        // con el análisis (el sello completo no se guardó; Reintentar usa
+        // los últimos 8 caracteres).
+        loadSatValidationsIntoState();
       } catch {
         cfdiState.operationMessage = "No se pudo abrir este análisis con la cuenta actual.";
         cfdiState.operationError = true;
