@@ -11,6 +11,8 @@ import { createConfiguredRedisRestAiUsageStore } from "../cfdi/ai/ai-distributed
 import { AiResilienceError, composeAbortSignal, createCircuitBreaker } from "../cfdi/ai/ai-resilience.js";
 import { createConfiguredAiObservability } from "../cfdi/ai/ai-observability.js";
 import { loadModelApprovalRegistry } from "../cfdi/ai/model-approval.js";
+import { applySecurityHeaders } from "../security/headers.js";
+import { rateLimiterFor } from "../security/rate-limit.js";
 
 const maxBodyBytes = 192 * 1024;
 const maxMessageChars = 2000;
@@ -332,8 +334,8 @@ function applyCors(req, res, env) {
   return true;
 }
 
-function sendJson(res, status, payload) {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+function sendJson(res, status, payload, headers = {}) {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers });
   res.end(JSON.stringify(payload));
 }
 
@@ -664,6 +666,9 @@ export async function handleCfdiPlanner(req, res, {
     capability: "tools.ai.planner.requests",
     environment: telemetry.environment,
   };
+  // Bloque 44: cabeceras en la respuesta (el límite por IP de 30/10 min
+  // que ya existía para el planner no se toca).
+  applySecurityHeaders(res);
   if (!applyCors(req, res, env)) return sendJson(res, 403, { error: "Origen no autorizado." });
   if (req.method === "OPTIONS") {
     res.writeHead(204, { "Cache-Control": "no-store" });
@@ -740,6 +745,14 @@ export async function handleCfdiPlanner(req, res, {
 }
 
 export async function handleTutorConfig(req, res, env = process.env) {
+  // Bloque 44: cabeceras en todas las respuestas y límite por IP (esta
+  // ruta no tenía ninguno). La configuración se pide al arrancar, así que
+  // el límite es generoso: 120/10 min por IP.
+  applySecurityHeaders(res);
+  const limit = rateLimiterFor("tutorConfig").check(req);
+  if (!limit.allowed) {
+    return sendJson(res, 429, { error: "Demasiadas peticiones de configuración desde esta conexión; espera un momento." }, { "Retry-After": String(limit.retryAfterSeconds) });
+  }
   if (!applyCors(req, res, env)) return sendJson(res, 403, { error: "Origen no autorizado." });
   if (req.method === "OPTIONS") {
     res.writeHead(204, { "Cache-Control": "no-store" });
@@ -761,6 +774,9 @@ export async function handleTutorStream(req, res, {
 } = {}) {
   const telemetry = observability || getDefaultAiObservability(env);
   const trace = telemetry.startRequest();
+  // Bloque 44: cabeceras en la respuesta (el límite por IP de 30/10 min
+  // que ya existía para el tutor no se toca).
+  applySecurityHeaders(res);
   if (!applyCors(req, res, env)) return sendJson(res, 403, { error: "Origen no autorizado." });
   if (req.method === "OPTIONS") {
     res.writeHead(204, { "Cache-Control": "no-store" });

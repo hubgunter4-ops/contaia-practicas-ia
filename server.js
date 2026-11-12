@@ -3,12 +3,13 @@ import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { handleTutorConfig, handleTutorStream } from "./src/tutor/server.js";
+import { handleTutorConfig, handleTutorStream, handleCfdiPlanner } from "./src/tutor/server.js";
 import { handleAnamSession } from "./src/tutor/anam-session.js";
 import { handleCfdiConfig } from "./src/cfdi/server.js";
 import { handleTools } from "./src/tools/server.js";
 import { handleDocuments } from "./src/documents/server.js";
 import { handleAuth } from "./src/auth/server.js";
+import { applySecurityHeaders } from "./src/security/headers.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const allowedRoot = path.resolve(root);
@@ -60,6 +61,7 @@ function resolvePublicPath(pathname) {
   else if (decoded === "/vendor/supabase.js") relative = "dist/vendor/supabase.js";
   else if (decoded === "/vendor/pdf.worker.mjs") relative = "dist/vendor/pdf.worker.mjs";
   else if (decoded === "/tutor-config.js") relative = "public/tutor-config.js";
+  else if (decoded === "/analytics.js") relative = "public/analytics.js";
   else if (decoded.startsWith("/assets/")) relative = `public${decoded}`;
   else if (decoded.startsWith("/videos/")) {
     const videosRoot = path.resolve(root, "public/videos");
@@ -99,8 +101,14 @@ function resolvePublicPath(pathname) {
 
 const server = createServer(async (request, response) => {
   const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
+  // Bloque 44: las cabeceras de seguridad se fijan antes de enrutar, así
+  // que cubren respuestas estáticas, API y 404. Los manejadores de /api/*
+  // las vuelven a aplicar (mismo valor) para que también viajen en Vercel,
+  // donde server.js no está en el camino.
+  applySecurityHeaders(response);
   if (pathname === "/api/tutor/config") return handleTutorConfig(request, response);
   if (pathname === "/api/cfdi/config") return handleCfdiConfig(request, response);
+  if (pathname === "/api/cfdi/planner") return handleCfdiPlanner(request, response);
   if (pathname === "/api/tools") return handleTools(request, response);
   if (pathname === "/api/documents") return handleDocuments(request, response);
   if (pathname === "/api/auth") return handleAuth(request, response);

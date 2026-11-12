@@ -1,9 +1,12 @@
+import { applySecurityHeaders } from "../security/headers.js";
+import { rateLimiterFor } from "../security/rate-limit.js";
+
 const sendJson = (response, status, payload) => {
   response.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
   });
   response.end(JSON.stringify(payload));
 };
@@ -34,6 +37,15 @@ function publicCaptchaConfig(env) {
 }
 
 export async function handleCfdiConfig(request, response, env = process.env) {
+  // Bloque 44: cabeceras en todas las respuestas y límite por IP (esta
+  // ruta no tenía ninguno). La configuración es pública y se pide al
+  // arrancar, así que el límite es generoso: 120/10 min por IP.
+  applySecurityHeaders(response);
+  const limit = rateLimiterFor("cfdiConfig").check(request);
+  if (!limit.allowed) {
+    response.setHeader("Retry-After", String(limit.retryAfterSeconds));
+    return sendJson(response, 429, { error: "Demasiadas peticiones de configuración desde esta conexión; espera un momento." });
+  }
   if (!originAllowed(request, env)) return sendJson(response, 403, { error: "Origen no autorizado." });
   if (request.method === "OPTIONS") {
     response.writeHead(204, { "Cache-Control": "no-store", "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept", "X-Content-Type-Options": "nosniff" });

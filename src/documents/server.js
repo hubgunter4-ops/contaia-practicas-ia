@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
 import { XMLBuilder, XMLParser, XMLValidator } from "fast-xml-parser";
+import { applySecurityHeaders } from "../security/headers.js";
 
 export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 export const MAX_DOCUMENT_TEXT_CHARS = 14_000;
@@ -30,7 +31,7 @@ const boundedText = (value) => {
 };
 
 function sendJson(response, status, payload) {
-  response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" });
+  response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin" });
   response.end(JSON.stringify(payload));
 }
 
@@ -255,6 +256,9 @@ function safeOutputName(name, action, extension) {
 }
 
 export async function handleDocuments(request, response, env = process.env) {
+  // Bloque 44: cabeceras en la respuesta (el límite por IP de 12/10 min
+  // que ya existía no se toca).
+  applySecurityHeaders(response);
   if (!originAllowed(request, env)) return sendJson(response, 403, { error: "Origen no autorizado." });
   if (request.method === "OPTIONS") { response.writeHead(204, { "Cache-Control": "no-store", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept" }); return response.end(); }
   if (request.method !== "POST") return sendJson(response, 405, { error: "Método no permitido." });
