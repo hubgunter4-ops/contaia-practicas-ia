@@ -121,7 +121,9 @@ test("Bloque 36: red de seguridad contra contenido real más ancho que el viewpo
   );
   assert.match(
     styles,
-    /\.classroom-heading > div:first-child \{ min-width: 0; \}/,
+    // Bloque 43: el mínimo cero cubre las dos columnas del encabezado, no
+    // solo la primera.
+    /\.classroom-heading > div \{ min-width: 0; \}/,
     "el encabezado del aula puede encogerse",
   );
 });

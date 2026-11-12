@@ -2024,11 +2024,11 @@ function topbar() {
     ["study", "Base de estudio", "book"],
   ].map(([section, label, icon]) => `<button class="section-tab ${state.section === section ? "is-active" : ""}" type="button" data-section="${section}" aria-current="${state.section === section ? "page" : "false"}">${uiIcon(icon)}<span>${label}</span></button>`);
   const advisorToggle = state.section === "advisor" ? "" : `<button class="section-tab advisor-tab" type="button" data-action="tutor-toggle" aria-expanded="${!state.tutor.collapsed}" aria-controls="tutor-panel-body">${uiIcon("nora")}<span>Asesoría</span></button>`;
-  return `<header class="topbar"><div class="breadcrumb"><img class="topbar-brand-logo" src="/brand/contaia-logo-64.png" alt="" aria-hidden="true" /><span>CONTAIA</span><i aria-hidden="true">/</i><strong>${pageLabel}</strong></div>
+  return `<header class="topbar"><div class="breadcrumb"><button type="button" class="topbar-brand" data-nav="home" aria-label="ContaIA, ir a inicio"><img class="topbar-brand-logo" src="/brand/contaia-logo-64.png" alt="" aria-hidden="true" /><span>CONTAIA</span></button><i aria-hidden="true">/</i><strong>${pageLabel}</strong></div>
     <nav class="section-tabs" aria-label="Secciones principales">
       <button class="section-tab ${state.section === "course" ? "is-active" : ""}" type="button" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}"><b>01</b>${uiIcon("book")}<span>ContaIA Aprende</span></button>
-      <details class="class-menu"><summary class="section-tab ${state.section === "course" ? "is-active" : ""}" aria-label="Abrir lista de clases"><b>02</b>${uiIcon("menu")}<span>Clases</span>${uiIcon("chevron")}</summary><div class="class-menu-popover" role="group" aria-label="Ruta de las ${courseModules.length} clases">${classOptions}<p>${state.completedModules.size} de ${courseModules.length} clases completadas · clase actual ${String(activeClassIndex + 1).padStart(2, "0")} · avance guardado localmente</p></div></details>
-      <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-controls="section-tools"><b>03</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.slice(0, 9).join("")}</section><section class="tools-menu-group" role="group" aria-label="Práctica y estudio"><p class="tools-menu-label">PRÁCTICA Y ESTUDIO</p>${tools.slice(9).join("")}${advisorToggle}</section></div></details>
+      <details class="class-menu"><summary class="section-tab ${state.section === "course" ? "is-active" : ""}" aria-label="Abrir lista de clases" aria-expanded="false" aria-controls="section-classes"><b>02</b>${uiIcon("menu")}<span>Clases</span>${uiIcon("chevron")}</summary><div class="class-menu-popover" id="section-classes" role="group" aria-label="Ruta de las ${courseModules.length} clases">${classOptions}<p>${state.completedModules.size} de ${courseModules.length} clases completadas · clase actual ${String(activeClassIndex + 1).padStart(2, "0")} · avance guardado localmente</p></div></details>
+      <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-expanded="false" aria-controls="section-tools"><b>03</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.slice(0, 9).join("")}</section><section class="tools-menu-group" role="group" aria-label="Práctica y estudio"><p class="tools-menu-label">PRÁCTICA Y ESTUDIO</p>${tools.slice(9).join("")}${advisorToggle}</section></div></details>
     </nav>
     <div class="topbar-right"><span class="edition"><span class="edition-dot"></span>${isToolsProduct ? "ContaIA Herramientas" : state.section === "advisor" ? "Nora · apoyo transversal" : "ContaIA Aprende"}</span>${state.section === "lab" ? `<span class="progress-mini"><b>${done}</b> / ${exercises.length} prácticas</span>` : ""}<span class="auth-controls">${renderAuthControls()}</span></div>
   </header>`;
@@ -2670,6 +2670,69 @@ function renderExercise(exercise) {
   </main>`;
 }
 
+// Bloque 43: menús desplegables de la barra (Clases y Herramientas).
+// Causa raíz: son <details> nativos dentro de .section-tabs, que a ≤1000 px
+// tiene overflow-x: auto; el desplegable absoluto quedaba recortado por ese
+// contenedor. Además no existía JS de cierre: Escape no cerraba, tocar fuera
+// solo cerraba de forma incidental y elegir un elemento no cerraba el menú.
+// A ≤1000 px el desplegable se ancla como fixed bajo su pestaña; a >1000 px
+// manda el CSS absoluto habitual.
+const NAV_MENU_SELECTOR = ".class-menu, .tools-menu";
+
+function anchorNavMenu(menu) {
+  const popover = menu.querySelector(":scope > div");
+  const summary = menu.querySelector("summary");
+  if (!popover || !summary || !menu.open) return;
+  if (window.innerWidth > 1000) {
+    popover.style.cssText = "";
+    return;
+  }
+  const rect = summary.getBoundingClientRect();
+  const width = Math.min(popover.offsetWidth || 360, window.innerWidth - 20);
+  let left = menu.classList.contains("tools-menu") ? rect.right - width : rect.left;
+  left = Math.max(10, Math.min(left, window.innerWidth - width - 10));
+  popover.style.position = "fixed";
+  popover.style.top = `${Math.round(rect.bottom + 7)}px`;
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.right = "auto";
+  popover.style.width = `${Math.round(width)}px`;
+  popover.style.maxHeight = `${Math.max(200, Math.round(window.innerHeight - rect.bottom - 20))}px`;
+}
+
+function closeNavMenus(focusSummary = false) {
+  document.querySelectorAll(`${NAV_MENU_SELECTOR}[open]`).forEach((menu) => {
+    menu.open = false;
+    if (focusSummary) menu.querySelector("summary")?.focus({ preventScroll: true });
+  });
+}
+
+function bindNavMenu(menu) {
+  if (menu.dataset.navMenuBound) return;
+  menu.dataset.navMenuBound = "true";
+  menu.addEventListener("toggle", () => {
+    const summary = menu.querySelector("summary");
+    summary?.setAttribute("aria-expanded", String(menu.open));
+    if (menu.open) {
+      document.querySelectorAll(`${NAV_MENU_SELECTOR}[open]`).forEach((other) => {
+        if (other !== menu) other.open = false;
+      });
+      anchorNavMenu(menu);
+    } else {
+      const popover = menu.querySelector(":scope > div");
+      if (popover) popover.style.cssText = "";
+    }
+  });
+  // Si la barra desplaza en horizontal (pestañas con scroll), el anclaje
+  // fijo queda desfasado: se reancla en vez de dejarlo flotando.
+  menu.closest(".topbar")?.addEventListener("scroll", () => {
+    if (menu.open) anchorNavMenu(menu);
+  }, { passive: true, capture: true });
+}
+
+function bindNavMenus(root = document) {
+  root.querySelectorAll(NAV_MENU_SELECTOR).forEach(bindNavMenu);
+}
+
 function render() {
   // El skeleton de arranque vive en el HTML estático (#app, aria-busy):
   // al montar la app se sustituye por el contenido real.
@@ -2681,6 +2744,7 @@ function render() {
   persistViewInUrl();
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   renderView();
+  bindNavMenus(app);
   initNoraMascots(app);
   initNoraDemoCaptions(app);
   initToolVideoIcons(app);
@@ -2699,7 +2763,13 @@ function render() {
   void syncWorkpapersIsland();
   void syncMonitorIsland();
   if (pageChanged && !reduceMotion) {
-    const page = app.querySelector("#contenido, .auth-gate") || app.firstElementChild;
+    // Bloque 43: sin respaldo a app.firstElementChild. En las secciones de
+    // aprendizaje renderView() solo deja el host del esqueleto (sin
+    // #contenido) y la isla monta después; animar todo .app-shell lo dejaba
+    // en opacidad 0 con la barra incluida, es decir, pantalla en blanco
+    // hasta que llegaba el contenido. Sin #contenido no se anima nada: la
+    // barra y el esqueleto quedan visibles durante la carga.
+    const page = app.querySelector("#contenido, .auth-gate");
     if (page) {
       page.classList.add("contaia-page-enter");
       const clearPageAnimation = (event) => {
@@ -3234,6 +3304,51 @@ app.addEventListener("click", (event) => {
     closeAuthDialog();
     return;
   }
+  // Bloque 43: los botones data-nav del shell (marca del sidebar, «Inicio»
+  // de la navegación móvil inferior y logo de la barra) no tenían manejador
+  // fuera de la isla de aprendizaje: el único data-nav vivía en
+  // handleLearningClick, que solo recibe clics dentro de la isla. Sin esta
+  // rama esos botones no hacían nada.
+  const nav = event.target.closest("[data-nav]");
+  if (nav) {
+    const destination = nav.dataset.nav;
+    if (state.section !== "lab" || state.current !== destination) resetTutor(destination);
+    state.section = "lab";
+    state.current = destination;
+    state.tutor.collapsed = true;
+    render();
+    document.querySelector("#contenido")?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
+  // Bloque 43: lo mismo vale para data-class-module del desplegable «Clases»
+  // de la barra: solo existía dentro de la isla, así que elegir una clase
+  // desde la barra no navegaba. Réplica de la rama de handleLearningClick,
+  // con render() en vez de refreshLearningIsland() porque desde el shell la
+  // sección puede no ser ya el curso.
+  const classroomModule = event.target.closest("[data-class-module]");
+  if (classroomModule) {
+    const moduleId = classroomModule.dataset.classModule;
+    if (!courseModules.some(({ id }) => id === moduleId)) return;
+    const continuingCurrentClass = moduleId === state.activeModuleId;
+    state.section = "course";
+    if (!continuingCurrentClass) {
+      resetTutor();
+      state.activeModuleId = moduleId;
+      state.coursePhaseIndex = 0;
+      state.highestUnlockedPhase = 0;
+      state.practiceStepIndex = 0;
+      // Bloque B (38): las elecciones de la micro-acción y del error
+      // pertenecen a la clase anterior.
+      state.classroomConceptChoice = null;
+      state.classroomErrorChoice = null;
+      persistProgress();
+    }
+    render();
+    if (!continuingCurrentClass) narrateClassroomInstruction();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
   const section = event.target.closest("[data-section]");
   if (section) {
     state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"].includes(section.dataset.section) ? section.dataset.section : "course";
@@ -3676,6 +3791,29 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener("scroll", syncMobileKeyboardOffset, { passive: true });
   window.addEventListener("resize", syncMobileKeyboardOffset, { passive: true });
 }
+// Bloque 43: cierre de los desplegables de la barra (Clases y Herramientas).
+// El clic fuera se escucha en captura para que corra antes que la delegación
+// de la app; los clics dentro de un menú (resumen o elemento) no cierran.
+document.addEventListener("click", (event) => {
+  const openMenu = document.querySelector(`${NAV_MENU_SELECTOR}[open]`);
+  if (!openMenu || event.target.closest?.(NAV_MENU_SELECTOR)) return;
+  closeNavMenus();
+}, true);
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (!document.querySelector(`${NAV_MENU_SELECTOR}[open]`)) return;
+  closeNavMenus(true);
+});
+window.addEventListener("resize", () => {
+  document.querySelectorAll(`${NAV_MENU_SELECTOR}[open]`).forEach(anchorNavMenu);
+}, { passive: true });
+window.addEventListener("scroll", (event) => {
+  // El desplegable es fixed y la barra no es sticky: si la página se
+  // desplaza, la barra se va con ella y el desplegable quedaría flotando.
+  // No se cierra al desplazar dentro del propio desplegable.
+  if (event.target.closest?.(NAV_MENU_SELECTOR)) return;
+  closeNavMenus();
+}, { passive: true, capture: true });
 document.addEventListener("contaia:tools-updated", () => {
   if (state.section === "tools") render();
 });

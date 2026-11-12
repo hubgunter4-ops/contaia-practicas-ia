@@ -32,7 +32,7 @@ a { color: inherit; }
 :focus-visible { outline: 3px solid var(--wine); outline-offset: 3px; }
 .skip-link { position: fixed; z-index: 20; top: 10px; left: 10px; transform: translateY(-160%); padding: 10px 14px; background: var(--ink); color: white; border-radius: 4px; }
 .skip-link:focus { transform: translateY(0); }
-.app-shell { min-height: 100vh; }
+.app-shell { min-height: 100vh; overflow-x: clip; }
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 5; width: 258px; padding: 27px 18px 19px; display: flex; flex-direction: column; background: #eee8dc; border-right: 1px solid #ddd5c8; overflow-y: auto; }
 .brand-button { display: flex; align-items: center; gap: 10px; border: 0; padding: 3px 7px 19px; background: transparent; text-align: left; cursor: pointer; }
 .brand-mark { width: 42px; height: 42px; color: var(--wine); flex: none; }
@@ -63,6 +63,11 @@ a { color: inherit; }
 .main-shell { min-height: 100vh; margin-left: 258px; }
 .topbar { height: 59px; padding: 0 clamp(22px, 4vw, 54px); display: flex; justify-content: space-between; align-items: center; background: rgba(255,252,246,.7); border-bottom: 1px solid var(--line); }
 .breadcrumb { display: flex; align-items: center; gap: 10px; color: #8a857b; font: 10px var(--mono); letter-spacing: .07em; }
+/* Bloque 43: el logo de la barra es un botón a inicio (antes era un div sin
+   acción). La marca queda visible también en móvil. */
+.topbar-brand { display: inline-flex; align-items: center; gap: 10px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.topbar-brand:focus-visible { outline: 2px solid var(--jade); outline-offset: 3px; border-radius: 2px; }
+.topbar-brand-logo { display: block; width: 38px; height: 38px; }
 .breadcrumb i { color: #c0b8aa; font-style: normal; }
 .breadcrumb strong { color: var(--ink); font-weight: 500; letter-spacing: 0; }
 .topbar-right { display: flex; align-items: center; gap: 20px; color: #77736b; font-size: 12px; }
@@ -78,7 +83,7 @@ a { color: inherit; }
 .app-shell .content :is(img, video, iframe) { max-width: 100%; }
 .app-shell .content pre { max-width: 100%; overflow-x: auto; }
 .classroom-stage, .open-chat-log { overflow-wrap: break-word; }
-.classroom-heading > div:first-child { min-width: 0; }
+.classroom-heading > div { min-width: 0; }
 .hero-kicker { display: flex; align-items: center; gap: 9px; margin: 4px 0 11px 2px; color: #8b8377; font: 10px var(--mono); letter-spacing: .1em; }
 .kicker-rule { width: 22px; height: 1px; background: var(--gold); }
 .hero-panel { position: relative; min-height: 370px; padding: 42px 42px 70px; overflow: hidden; background: var(--wine); color: #fff9f0; }
@@ -523,7 +528,10 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 }
 @media (max-width: 760px) {
   .topbar { justify-content: flex-start; gap: 7px; padding-inline: 10px; overflow-x: auto; }
-  .breadcrumb { display: none; }
+  /* Bloque 43: la marca queda visible (solo logo + CONTAIA) para ir a inicio. */
+  .breadcrumb { display: flex; }
+  .breadcrumb > i, .breadcrumb > strong { display: none; }
+  .topbar-brand-logo { width: 32px; height: 32px; }
   .section-tabs { flex: none; }
   .section-tab { min-height: 32px; gap: 5px; padding: 5px 7px; font-size: 10px; }
   .topbar-right { margin-left: auto; flex: none; }
@@ -1182,10 +1190,15 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
   .tutor-panel-embedded .tutor-body { min-height: 300px; }
 }
 @media (max-width: 1000px) {
-  .classroom-heading { grid-template-columns: 1fr; gap: 13px; }
+  .classroom-heading { grid-template-columns: minmax(0, 1fr); gap: 13px; }
   .classroom-act-cover { padding: 14px; }
   .classroom-act-module { grid-template-columns: 22px minmax(0, 1fr) auto; }
-  .classroom-course-progress { grid-template-columns: 1fr auto; align-items: center; }
+  .classroom-course-progress { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .classroom-course-progress > * { min-width: 0; }
+  /* Bloque 43: todo lo que no sea la etiqueta ni el contador ocupa la fila
+     completa; antes los párrafos y botones caían alternados en la columna
+     auto y podían forzar el ancho del grid. */
+  .classroom-course-progress > :not(span):not(b) { grid-column: 1 / -1; }
   .classroom-course-progress .progress-track { grid-column: 1 / -1; }
   .classroom-layout { grid-template-columns: 1fr; }
   .classroom-rail, .classroom-stage, .tutor-panel-embedded { grid-column: 1; grid-row: auto; }
@@ -1327,7 +1340,10 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 @media (max-width: 760px) {
   .main-shell-live { margin-left: 0 !important; }
   .topbar { height: auto; min-height: 78px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 7px 10px; }
-  .breadcrumb { display: none; }
+  /* Bloque 43: la marca queda visible (solo logo + CONTAIA) para ir a inicio. */
+  .breadcrumb { display: flex; }
+  .breadcrumb > i, .breadcrumb > strong { display: none; }
+  .topbar-brand-logo { width: 32px; height: 32px; }
   .section-tabs { order: 1; width: 100%; flex: 1 1 100%; overflow-x: auto; scrollbar-width: thin; }
   .section-tab { min-height: 36px; padding: 6px 8px; font-size: 10px; }
   /* Bloque 36: la sesión ya no se oculta en móvil. Antes se ocultaba por
@@ -1491,8 +1507,9 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
   .open-chat-panel, .open-nora-panel { padding: 11px; }
   .open-chat-header { flex-wrap: wrap; }
   .open-chat-controls { width: 100%; justify-content: space-between; }
-  .open-starters { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 3px; }
-  .open-starters button { flex: none; }
+  /* Bloque 43: las ideas para iniciar envuelven en vez de desplazarse en
+     horizontal; el último botón («Abrir Analizador CFDI») quedaba cortado
+     fuera del viewport a 390 px. */
   .open-chat-form { grid-template-columns: minmax(0,1fr) auto; gap: 5px; }
   .open-chat-form input { padding-inline: 9px; font-size: 12px; }
   .open-chat-form .button { padding-inline: 10px; }
@@ -1756,6 +1773,8 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 /* Ruta principal del Aula en vivo y accesos secundarios */
 .classroom-primary-route {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 7px;
   padding-top: 10px;
   border-top: 1px solid #d5c8b4;
@@ -1852,6 +1871,13 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
   }
   .classroom-primary-route { gap: 6px; }
   .classroom-route-cta { width: 100%; justify-content: space-between; }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  /* Bloque 43: a ≤1000 px las pestañas desplazan en horizontal y recortan
+     los desplegables absolutos; como fijos escapan del recorte. El JS los
+     ancla bajo su pestaña con precisión; estos valores son el respaldo. */
+  .class-menu-popover { position: fixed; top: 108px; left: 10px; width: min(380px, calc(100vw - 20px)); }
+  .tools-menu-popover { position: fixed; top: 108px; right: 10px; width: min(380px, calc(100vw - 20px)); }
 }
 
 
