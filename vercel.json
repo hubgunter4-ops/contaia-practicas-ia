@@ -30,6 +30,10 @@
       ]
     }
   ],
+  "redirects": [
+    { "source": "/descripcion/asistente-ia", "destination": "/descripcion/asistente", "permanent": true },
+    { "source": "/descripcion/papeles", "destination": "/descripcion/papeles-trabajo", "permanent": true }
+  ],
   "rewrites": [
     { "source": "/registro", "destination": "/" },
     { "source": "/confirmar-correo", "destination": "/" },

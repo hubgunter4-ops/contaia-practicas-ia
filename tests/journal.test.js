@@ -74,6 +74,6 @@ test("el workspace comunica revisión humana, borradores locales y ayuda sin adj
   assert.match(html, /Pólizas contables sugeridas/);
   assert.match(html, /Trabajo local de esta sesión/);
   assert.match(html, /Catálogo de cuentas/);
-  assert.match(html, /Nora · Asistente abierto/);
+  assert.match(html, /Nora · Asistente/);
   assert.equal(journalState.sources.length, 1);
 });

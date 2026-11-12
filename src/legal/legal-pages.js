@@ -23,7 +23,7 @@ export const TERMS_SECTIONS = Object.freeze([
     paragraphs: [
       "ContaIA ofrece: una ruta de aprendizaje con módulos, prácticas y glosario; un analizador local de archivos CFDI en formato XML o ZIP; y Nora, una tutora que responde preguntas de contaduría en México, con un modo local basado en reglas que no usa ningún modelo de inteligencia artificial.",
       "ContaIA NO ofrece asesoría fiscal, contable, laboral ni legal. Sus contenidos, cálculos y respuestas son educativos y orientativos: no son una validación ante el SAT, no son un dictamen profesional y no sustituyen el criterio de un contador o asesor. Los cálculos de ejemplo usan las tasas y reglas vigentes que se citan en cada caso; si la ley cambia, el contenido puede quedar desactualizado hasta su revisión.",
-      "Algunas funciones están en preparación y se indican como tales en la propia plataforma: Nómina y Monitor fiscal no calculan, timbran ni presentan nada hoy. DIOT es revisión local: prepara operaciones y descarga un archivo de revisión, sin presentar declaraciones. ContaIA no promete funciones que no estén marcadas como disponibles.",
+      "Algunas funciones están en preparación y se indican como tales en la propia plataforma: Nómina no existe todavía como módulo, así que no calcula, no timbra ni presenta nada. El Monitor fiscal es revisión local: muestra las alertas y vencimientos reales de esta sesión, sin inventar alertas, y no valida ante el SAT ni presenta declaraciones. DIOT es revisión local: prepara operaciones y descarga un archivo de revisión, sin presentar declaraciones. ContaIA no promete funciones que no estén marcadas como disponibles.",
     ],
   },
   {
@@ -72,7 +72,7 @@ export const TERMS_SECTIONS = Object.freeze([
   {
     title: "9. Contacto",
     paragraphs: [
-      "Para dudas, errores en el contenido o solicitudes sobre tu cuenta, usa el formulario de /contacto. Todavía no hay un correo oficial de soporte publicado: mientras se define, tu mensaje se guarda únicamente en tu navegador y no se envía a ningún servidor, por lo que si necesitas respuesta, revisa /contacto cuando se publique el canal oficial.",
+      "Para dudas, errores en el contenido o solicitudes sobre tu cuenta, usa el formulario de /contacto. Todavía no hay un correo oficial de soporte publicado: mientras se define, tu mensaje se guarda únicamente en tu navegador y no se envía a ningún servidor, por lo que hoy no podemos responderte; revisa /contacto cuando se publique el canal oficial.",
     ],
   },
 ]);

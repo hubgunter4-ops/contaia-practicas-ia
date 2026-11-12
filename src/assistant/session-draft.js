@@ -1,4 +1,4 @@
-// ContaIA · Borrador pendiente del Asistente abierto, solo en la sesión
+// ContaIA · Borrador pendiente del Asistente de Nora, solo en la sesión
 // (Bloque 37).
 //
 // La pregunta que el usuario escribió para Nora pero aún no envió se

@@ -50,7 +50,7 @@ test.describe("ContaIA Aprende · integración de isla", () => {
     await expect(page.locator(".open-assistant-content")).toBeVisible();
     for (const width of [390, 820, 1280]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      await expectNoHorizontalOverflow(page, `Asistente abierto ${width}px`);
+      await expectNoHorizontalOverflow(page, `Asistente de Nora ${width}px`);
     }
 
     await page.evaluate(() => document.querySelector('.mobile-nav-item[data-section="tools"]')?.click());

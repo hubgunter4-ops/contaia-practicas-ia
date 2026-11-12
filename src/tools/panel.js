@@ -71,7 +71,7 @@ function renderToolConnectionSummary(tool, workspace = {}) {
     return `<div class="tools-card-connection tools-card-connection--local tools-card-connection--ai"><span class="tools-card-connection-label">MODELO OPERATIVO</span><span class="tools-connection-status is-connected" data-connection-status="connected" aria-label="Asistente local-first con planner opcional"><span class="tools-connection-status-icon" aria-hidden="true">✓</span><span class="tools-connection-status-label">Local-first · después del análisis</span></span><small>Las reglas y resultados permanecen en el navegador; el planner remoto solo interpreta preguntas depuradas.</small></div>`;
   }
   if (tool.id === "workpapers") {
-    return `<div class="tools-card-connection tools-card-connection--local"><span class="tools-card-connection-label">ALCANCE DE LA DEMO</span><span class="tools-connection-status is-not-configured" data-connection-status="not_configured" aria-label="Demo local con datos ficticios"><span class="tools-connection-status-icon" aria-hidden="true">○</span><span class="tools-connection-status-label">Demo local · datos ficticios</span></span><small>No consulta una contabilidad, no genera un archivo y no utiliza créditos de IA.</small></div>`;
+    return `<div class="tools-card-connection tools-card-connection--local"><span class="tools-card-connection-label">FASE 1 REAL · SOLO EN SESIÓN</span><span class="tools-connection-status is-not-configured" data-connection-status="not_configured" aria-label="Papel de IVA real, solo en sesión"><span class="tools-connection-status-icon" aria-hidden="true">○</span><span class="tools-connection-status-label">Papel de IVA real · solo en sesión</span></span><small>Construye el papel de IVA con tus CFDI autorizados; sin XLSX, sin auditoría ni caja, y sin guardar fuera de la sesión. La demo con datos ficticios sigue como modo «Práctica».</small></div>`;
   }
   if (tool.id === "reconciliation") {
     return `<div class="tools-card-connection tools-card-connection--local"><span class="tools-card-connection-label">CONEXIÓN BANCARIA</span><span class="tools-connection-status is-not-configured" data-connection-status="not_configured" aria-label="Sin conexión bancaria"><span class="tools-connection-status-icon" aria-hidden="true">○</span><span class="tools-connection-status-label">Sin conexión · archivos locales</span></span><small>Este módulo no solicita credenciales ni accede a cuentas bancarias.</small></div>`;
@@ -129,10 +129,12 @@ export function renderToolFeatureSheet(tool) {
   const nextTool = nextToolInFlow(tool.id);
   const nextLink = nextTool
     ? `<a class="public-tool-feature-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
-    : `<p class="public-tool-feature-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación.</p>`;
+    : tool.id === "payroll"
+      ? `<p class="public-tool-feature-end">Es el último paso del flujo: Nómina sigue en preparación.</p>`
+      : `<p class="public-tool-feature-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación.</p>`;
   return `<section class="public-tool-feature" data-testid="tool-feature-${escapeHtml(tool.id)}" aria-label="Ficha técnica de ${escapeHtml(tool.title)}">
     <div class="public-tool-feature-head">
-      <p class="public-tool-feature-count">${counts.ready} operativa · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación</p>
+      <p class="public-tool-feature-count">${counts.ready} Listo · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación</p>
       <p><span class="tools-card-step">Paso ${escapeHtml(tool.flowStep)} de 7</span> <span class="tools-card-status ${availability.className}">${escapeHtml(availability.label)}</span></p>
       <h2>${escapeHtml(tool.title)}</h2>
       <p class="tools-card-description">${escapeHtml(tool.description)}</p>
@@ -178,8 +180,8 @@ function renderToolFlow(workspace, counts) {
     return `<li><span class="tools-flow-step-number">Paso ${step}</span><b>${escapeHtml(title)}</b><small>${escapeHtml(labels.join(" · "))}</small></li>`;
   }).join("");
   return `<section class="tools-flow" aria-labelledby="tools-flow-title">
-    <div class="tools-section-heading tools-modules-heading"><div><p class="eyebrow">RECORRIDO RECOMENDADO · EN ORDEN</p><h2 id="tools-flow-title">Sigue el flujo, paso a paso</h2></div><span class="tools-count">${counts.ready} operativa · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación</span></div>
-    <p class="tools-flow-copy">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo y el Monitor. Nómina queda al final porque aún no existe como módulo.</p>
+    <div class="tools-section-heading tools-modules-heading"><div><p class="eyebrow">RECORRIDO RECOMENDADO · EN ORDEN</p><h2 id="tools-flow-title">Sigue el flujo, paso a paso</h2></div><span class="tools-count">${counts.ready} Listo · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación</span></div>
+    <p class="tools-flow-copy">El flujo empieza en tus CFDI y termina en el Monitor, pasando por la conciliación, las pólizas, el libro diario y la DIOT. Nómina queda al final porque aún no existe como módulo.</p>
     <ol class="tools-flow-steps" aria-label="Pasos del flujo de trabajo">${steps}</ol>
     <div class="tools-grid">${TOOL_DEFINITIONS.map((tool) => renderToolCard(tool, workspace)).join("")}</div>
   </section>`;
@@ -329,7 +331,7 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
     eyebrow: "CONTAIA HERRAMIENTAS · CENTRO OPERATIVO",
     title: "Herramientas fiscales con claridad.",
     description: "Configura tu perfil, revisa el estado de cada herramienta y decide el siguiente paso. Las operaciones sensibles requieren aprobación.",
-    statusLabel: `${readyCount} lista · ${localReviewCount} revisión local · ${demoCount} demo · ${preparationCount} en preparación`,
+    statusLabel: `${readyCount} Listo · ${localReviewCount} revisión local · ${demoCount} demo · ${preparationCount} en preparación`,
     statusKind: "info",
     className: "tools-dashboard-header",
     actions: [

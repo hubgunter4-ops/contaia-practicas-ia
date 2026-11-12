@@ -264,7 +264,7 @@ export function validateTutorInput(body, env = process.env) {
   const rawContext = body.context && typeof body.context === "object" && !Array.isArray(body.context) ? body.context : {};
   const section = ["course", "lab", "study", "advisor"].includes(rawContext.section) ? rawContext.section : "";
   if (!section) throw fail("Indica una sección válida del curso.");
-  if (body.cfdiContext !== undefined && section !== "advisor") throw fail("El resumen CFDI solo puede compartirse con Nora desde Asistente abierto.");
+  if (body.cfdiContext !== undefined && section !== "advisor") throw fail("El resumen CFDI solo puede compartirse con Nora desde el Asistente de Nora.");
   const cfdiContext = body.cfdiContext === undefined ? null : sanitizeCfdiContext(body.cfdiContext);
   const module = section === "advisor" ? null : selectModule(rawContext.moduleId);
   if (section !== "advisor" && rawContext.moduleId && !module) throw fail("El módulo indicado no existe en el programa.");

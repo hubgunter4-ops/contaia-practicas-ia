@@ -13,7 +13,7 @@ test.describe("Experiencia pública de ContaIA", () => {
     await expect(page.locator(".public-header .public-nav")).toHaveCount(1);
     await expect(page.getByRole("link", { name: /Explorar ContaIA Herramientas/ })).toHaveAttribute("href", "/descripcion/cfdi");
     await expect(page.getByRole("link", { name: /Explorar ContaIA Aprende/ })).toHaveAttribute("href", "/descripcion/curso");
-    await expect(page.getByRole("link", { name: /Conoce el Asistente abierto/ })).toHaveAttribute("href", "/descripcion/asistente");
+    await expect(page.getByRole("link", { name: /Conoce el Asistente de Nora/ })).toHaveAttribute("href", "/descripcion/asistente");
     await expect(page.locator(".public-card")).toHaveCount(2);
     await expect(page.locator(".public-card").filter({ hasText: "PRODUCTO 01 · OPERACIÓN" })).toContainText("Asistente IA local-first");
     await expect(page.locator(".public-card").filter({ hasText: "PRODUCTO 02 · FORMACIÓN" })).toContainText("diez módulos semanales");
@@ -111,7 +111,7 @@ test.describe("Experiencia pública de ContaIA", () => {
     }
   });
 
-  test("la ruta histórica de Anam redirige su descripción al Asistente abierto", async ({ page }) => {
+  test("la ruta histórica de Anam redirige su descripción al Asistente de Nora", async ({ page }) => {
     await page.goto("/descripcion/anam");
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Conversa con Nora sobre tus dudas contables.");

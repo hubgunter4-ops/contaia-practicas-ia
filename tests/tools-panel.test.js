@@ -20,8 +20,8 @@ test("el panel ofrece las herramientas fiscales con estados explícitos", () => 
 
 test("la revisión local cuenta aparte y el botón de nómina no promete un pendiente", () => {
   const html = renderToolsPanel();
-  assert.match(html, /2 operativa · 5 revisión local · 1 demo · 1 en preparación/);
-  assert.match(html, /2 lista · 5 revisión local · 1 demo · 1 en preparación/);
+  assert.match(html, /2 Listo · 5 revisión local · 1 demo · 1 en preparación/);
+  assert.match(html, /2 Listo · 5 revisión local · 1 demo · 1 en preparación/);
   assert.match(html, /Revisión local/);
   assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\. Falta: guardar fuera de la sesión\./);
   assert.match(html, /Ya puedes: preparar en 5 pasos, reconocer proveedor global dentro de límites y descargar el archivo de revisión\. Falta: formato oficial y presentación ante el SAT\./);
@@ -42,7 +42,7 @@ test("el panel renderiza el perfil fiscal, las tarjetas y el aviso de control", 
   assert.match(html, /data-tool-action="cfdi"/);
   assert.match(html, /data-tool-action="cfdi-ai"/);
   assert.match(html, /data-tool-action="workpapers"/);
-  assert.match(html, /Demo disponible/);
+  assert.match(html, /Demo/);
   assert.match(html, /Selecciona un perfil/);
   assert.match(html, /Leer archivos de apoyo/);
   assert.match(html, /data-section="advisor"/);
@@ -149,8 +149,8 @@ test("cada herramienta distingue los cinco estados de conexión por ambiente", (
       const isDiot = card.includes('data-tool-card="diot"');
       const isWorkpapers = card.includes('data-tool-card="workpapers"');
       const isCfdiAi = card.includes('data-tool-card="cfdi-ai"');
-      assert.match(card, isDiot ? /PREPARACIÓN DIOT/ : isWorkpapers ? /ALCANCE DE LA DEMO/ : isCfdiAi ? /MODELO OPERATIVO/ : /CONEXIÓN BANCARIA/);
-      assert.match(card, isDiot ? /No conecta al SAT/ : isWorkpapers ? /Demo local · datos ficticios/ : isCfdiAi ? /Local-first · después del análisis/ : /Sin conexión · archivos locales/);
+      assert.match(card, isDiot ? /PREPARACIÓN DIOT/ : isWorkpapers ? /FASE 1 REAL · SOLO EN SESIÓN/ : isCfdiAi ? /MODELO OPERATIVO/ : /CONEXIÓN BANCARIA/);
+      assert.match(card, isDiot ? /No conecta al SAT/ : isWorkpapers ? /Papel de IVA real · solo en sesión/ : isCfdiAi ? /Local-first · después del análisis/ : /Sin conexión · archivos locales/);
       if (!isCfdiAi) assert.doesNotMatch(card, /data-environment="production"|data-connection-status="connected"/);
       else assert.doesNotMatch(card, /data-environment="sandbox"|data-environment="production"/);
       continue;

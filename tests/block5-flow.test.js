@@ -39,17 +39,17 @@ test("Bloque 5: el siguiente paso del flujo encadena 1..6 y el paso 7 no tiene s
 test("Bloque 5: las etiquetas de estado y el contador se mantienen correctos", () => {
   assert.equal(TOOL_AVAILABILITY.ready.label, "Listo");
   assert.equal(TOOL_AVAILABILITY["local-review"].label, "Revisión local");
-  assert.equal(TOOL_AVAILABILITY.demo.label, "Demo disponible");
+  assert.equal(TOOL_AVAILABILITY.demo.label, "Demo");
   assert.equal(TOOL_AVAILABILITY.preparation.label, "En preparación");
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "ready").length, 2);
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 5);
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length, 1);
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 1);
   const html = renderToolsPanel();
-  assert.match(html, /2 operativa · 5 revisión local · 1 demo · 1 en preparación/);
+  assert.match(html, /2 Listo · 5 revisión local · 1 demo · 1 en preparación/);
   assert.match(html, /Listo/);
   assert.match(html, /Revisión local/);
-  assert.match(html, /Demo disponible/);
+  assert.match(html, /Demo/);
   assert.match(html, /En preparación/);
 });
 
@@ -79,7 +79,7 @@ test("Bloque 5: cada tarjeta muestra su paso del flujo y el enlace al siguiente"
 test("Bloque 5: la cabecera de flujo explica el recorrido en una línea", () => {
   const html = renderToolsPanel();
   assert.match(html, /Sigue el flujo, paso a paso/);
-  assert.match(html, /Empieza por tus CFDI, pregunta a Nora, concilia el banco/);
+  assert.match(html, /El flujo empieza en tus CFDI y termina en el Monitor/);
   assert.match(html, /Nómina queda al final porque aún no existe como módulo/);
   assert.match(html, /RECORRIDO RECOMENDADO/);
 });
@@ -167,7 +167,7 @@ test("Bloque 5: un solo sistema visual en Herramientas y sin azul CFDI", () => {
 test("Bloque 5: la landing muestra el recorrido en orden y el menú sigue el flujo", () => {
   assert.match(main, /renderPublicToolFlow\(\)/);
   assert.match(main, /TOOL_FLOW_STEPS\.map/);
-  assert.match(main, /Siete pasos, en orden/);
+  assert.match(main, /Siete pasos, nueve herramientas/);
   const dropdown = main.slice(main.indexOf('["tools", "ContaIA Herramientas"'), main.indexOf('].map(([section, label, icon])'));
   const order = ["cfdi", "advisor", "reconciliation", "journal", "ledger", "diot", "workpapers"];
   const positions = order.map((section) => dropdown.indexOf(`["${section}",`));

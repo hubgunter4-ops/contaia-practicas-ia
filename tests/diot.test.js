@@ -110,7 +110,7 @@ test("el workspace comunica cinco etapas, privacidad local y Nora sin fuentes au
   assert.match(html, /DIOT asistida/);
   assert.match(html, /Prepara, revisa y descarga; no presenta declaraciones/);
   assert.match(html, /01.*Contexto/);
-  assert.match(html, /Nora · Asistente abierto · DIOT asistida/);
+  assert.match(html, /Nora · Asistente · DIOT asistida/);
   assert.match(html, /no comparte tus fuentes al abrir/i);
   assert.equal(diotState.sources.length, 1);
 });

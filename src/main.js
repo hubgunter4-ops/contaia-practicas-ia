@@ -170,7 +170,7 @@ function handleCfdiAskNora(context, prompt) {
   app.querySelector("[data-open-input]")?.focus({ preventScroll: true });
 }
 
-/** Guarda el borrador pendiente del Asistente abierto en la sesión. */
+/** Guarda el borrador pendiente del Asistente de Nora en la sesión. */
 function persistOpenAssistantDraft(draft = state.openAssistant.draft) {
   saveAssistantDraft(getSessionStorage(), {
     draft,
@@ -1993,7 +1993,7 @@ function mobileNavigation() {
 
 function topbar() {
   const done = state.completed.size;
-  const pageLabel = state.section === "course" ? "ContaIA Aprende · Aula" : state.section === "advisor" ? "Nora · Asistente abierto" : state.section === "cfdi" ? "ContaIA Herramientas · CFDI" : state.section === "reconciliation" ? "ContaIA Herramientas · Conciliación" : state.section === "journal" ? "ContaIA Herramientas · Pólizas sugeridas" : state.section === "diot" ? "ContaIA Herramientas · DIOT asistida" : state.section === "workpapers" ? "ContaIA Herramientas · Papeles de trabajo IA" : state.section === "monitor" ? "ContaIA Herramientas · Monitor fiscal" : state.section === "tools" ? "ContaIA Herramientas" : state.section === "study" ? "Aprende · Base de estudio" : state.current === "home" ? "Aprende · Inicio" : "Aprende · Ejercicio";
+  const pageLabel = state.section === "course" ? "ContaIA Aprende · Aula" : state.section === "advisor" ? "Nora · Asistente" : state.section === "cfdi" ? "ContaIA Herramientas · CFDI" : state.section === "reconciliation" ? "ContaIA Herramientas · Conciliación" : state.section === "journal" ? "ContaIA Herramientas · Pólizas sugeridas" : state.section === "diot" ? "ContaIA Herramientas · DIOT asistida" : state.section === "workpapers" ? "ContaIA Herramientas · Papeles de trabajo IA" : state.section === "monitor" ? "ContaIA Herramientas · Monitor fiscal" : state.section === "tools" ? "ContaIA Herramientas" : state.section === "study" ? "Aprende · Base de estudio" : state.current === "home" ? "Aprende · Inicio" : "Aprende · Ejercicio";
   const activeClassIndex = Math.max(0, courseModules.findIndex(({ id }) => id === state.activeModuleId));
   const activeClassComplete = state.completedModules.has(courseModules[activeClassIndex]?.id);
   const nextClassIndex = activeClassComplete
@@ -2110,7 +2110,9 @@ function renderPublicToolFlow() {
     const nextTool = nextToolInFlow(tool.id);
     const nextLink = nextTool
       ? `<a class="public-flow-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
-      : `<p class="public-flow-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación.</p>`;
+      : tool.id === "payroll"
+        ? `<p class="public-flow-end">Es el último paso del flujo: Nómina sigue en preparación.</p>`
+        : `<p class="public-flow-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación.</p>`;
     return `<section class="public-flow-section" data-reveal data-testid="public-flow-${escapeHtml(tool.id)}" aria-labelledby="public-flow-title-${escapeHtml(tool.id)}">
       <div class="public-flow-step-head">
         <span class="public-flow-icon" aria-hidden="true" data-reveal>${toolAnimatedIconHTML(tool.id)}</span>
@@ -2129,8 +2131,8 @@ function renderPublicToolFlow() {
   }).join("");
   return `<section class="public-flow" aria-labelledby="public-flow-title" data-reveal>
     <p class="public-lead-eyebrow" data-reveal>RECORRIDO RECOMENDADO</p>
-    <h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, en orden</h2>
-    <p class="public-flow-copy" data-reveal data-reveal-delay="160">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo y el Monitor. Nómina queda al final porque aún no existe como módulo.</p>
+    <h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, nueve herramientas</h2>
+    <p class="public-flow-copy" data-reveal data-reveal-delay="160">Nueve herramientas en siete pasos: el paso 4 reúne Pólizas y Libro diario, y el paso 7 reúne Nómina y Monitor. Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo y el Monitor. El Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación.</p>
     <div class="public-flow-steps">${sections}</div>
   </section>`;
 }
@@ -2144,7 +2146,7 @@ function renderPublicToolCounts() {
     demo: TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length,
     preparation: TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length,
   };
-  return `${counts.ready} operativa · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación`;
+  return `${counts.ready} Listo · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación`;
 }
 
 // Demo CFDI en vivo de la landing (Bloque 8): ejecuta el analizador
@@ -2178,11 +2180,30 @@ async function loadPublicFeed() {
   }
 }
 
+// Bloque 45: un visitante que llega con #cfdi, #nora, #clases o
+// #herramientas veía solo la portada, sin saber que esa sección vive
+// dentro de la app y requiere iniciar sesión. El aviso lo explica sin
+// muro agresivo y enlaza a la ficha pública de esa sección.
+const PUBLIC_HASH_TARGETS = Object.freeze({
+  cfdi: ["el analizador CFDI", "/descripcion/cfdi"],
+  nora: ["el Asistente de Nora", "/descripcion/asistente"],
+  clases: ["las clases de Aprende", "/descripcion/curso"],
+  herramientas: ["las herramientas", "/descripcion/cfdi"],
+});
+
+function renderPublicHashNotice() {
+  const hash = (location.hash || "").replace(/^#/, "").toLowerCase();
+  const target = PUBLIC_HASH_TARGETS[hash];
+  if (!target) return "";
+  const [label, href] = target;
+  return `<p class="public-hash-notice" role="status">Buscabas ${escapeHtml(label)}: esa sección vive dentro de la app y requiere iniciar sesión. Puedes ver <a href="${href}">su ficha pública</a> o <a href="/registro">crear una cuenta</a>.</p>`;
+}
+
 function renderPublicLanding() {
   // Bloque 8: landing oscura estilo Resend (petróleo casi negro, serif
   // grande, secciones con reveal). Solo la landing cambia: las páginas
   // /descripcion/* y la app interna mantienen el sistema claro.
-  const trustDoes = TOOL_DEFINITIONS.filter((tool) => ["ready", "local-review"].includes(tool.availability))
+  const trustDoes = TOOL_DEFINITIONS.filter((tool) => ["ready", "local-review"].includes(tool.availability) || tool.id === "workpapers")
     .map((tool) => `<li><b>${escapeHtml(tool.title)}:</b> ${escapeHtml(tool.verifies)}</li>`).join("");
   const trustNot = TOOL_DEFINITIONS
     .map((tool) => `<li><b>${escapeHtml(tool.title)}:</b> ${escapeHtml(tool.notDoes)}</li>`).join("");
@@ -2194,6 +2215,7 @@ function renderPublicLanding() {
       <button class="public-login" type="button" data-action="auth-toggle">Iniciar sesión</button>
     </header>
     <main id="contenido" class="public-main" tabindex="-1">
+      ${renderPublicHashNotice()}
       <section class="public-hero" aria-labelledby="public-title" data-reveal>
         <p class="public-kicker" data-reveal><i aria-hidden="true"></i> CONTAIA · APRENDIZAJE Y HERRAMIENTAS FISCALES</p>
         <div class="hero-title-neon" data-testid="hero-title-neon" data-reveal data-reveal-delay="80"><h1 id="public-title"><span class="hero-title-word">Dos maneras</span> de avanzar con <span class="hero-title-word hero-title-word--late">ContaIA</span>.</h1></div>
@@ -2214,7 +2236,7 @@ function renderPublicLanding() {
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
           <p class="public-card-copy">Analiza CFDI XML y ZIP en tu navegador, revisa relaciones de pagos y consulta hallazgos para decidir qué verificar.</p>
-          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están disponibles después del análisis; Contabilidad requiere conexión y Nómina sigue en preparación. Pólizas, Conciliación, Libro diario, DIOT y Monitor fiscal son revisión local.</p>
+          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están listos. Pólizas, Conciliación, Libro diario, DIOT y Monitor son revisión local y solo viven en sesión. Papeles está en Fase 1 real en sesión. Nómina sigue en preparación.</p>
           <a class="public-card-cta" href="/descripcion/cfdi">Explorar ContaIA Herramientas <span aria-hidden="true">→</span></a>
         </article>
         <article id="aprende" class="public-card public-card-course public-product-card" data-reveal data-reveal-delay="120">
@@ -2246,12 +2268,12 @@ function renderPublicLanding() {
           <div data-reveal data-reveal-delay="280"><h3>Qué NO hace</h3><ul>${trustNot}</ul></div>
         </div>
       </section>
-      <p class="public-product-support" id="nora" data-reveal>Nora acompaña el aprendizaje y también puede responder preguntas abiertas. <a href="/descripcion/asistente">Conoce el Asistente abierto <span aria-hidden="true">↗</span></a></p>
+      <p class="public-product-support" id="nora" data-reveal>Nora acompaña el aprendizaje y también puede responder preguntas abiertas. <a href="/descripcion/asistente">Conoce el Asistente de Nora <span aria-hidden="true">↗</span></a></p>
       <p class="public-privacy-note" data-reveal>Aprende y prueba con responsabilidad. Usa ejemplos ficticios y revisa los resultados antes de aplicarlos a tu trabajo.</p>
       <aside class="public-disclaimer" role="note" aria-label="Aviso importante" data-reveal><strong>ContaIA es un proyecto educativo.</strong> Su contenido, cálculos y respuestas de Nora <strong>no son asesoría fiscal, contable ni legal</strong>: son orientación para practicar con casos ficticios. Verifica siempre en las fuentes oficiales, como el SAT, antes de aplicar algo a una situación real. <a href="/terminos">Lee los Términos de uso</a></aside>
       <section class="public-lead-reminder" aria-label="Crear una cuenta" data-reveal>
-        <p data-reveal><b>¿Ya sabes por dónde empezar?</b> Crea tu cuenta gratis y elige tu ruta.</p>
-        <a class="public-primary-cta" href="#crear-cuenta" data-reveal data-reveal-delay="120">Crear tu cuenta gratis <span aria-hidden="true">→</span></a>
+        <p data-reveal><b>¿Ya sabes por dónde empezar?</b> Crea tu cuenta y elige tu ruta.</p>
+        <a class="public-primary-cta" href="#crear-cuenta" data-reveal data-reveal-delay="120">Crear tu cuenta <span aria-hidden="true">→</span></a>
       </section>
       <section class="public-faq" aria-labelledby="public-faq-title" data-reveal>
         <div class="public-faq-heading" data-reveal><p class="public-lead-eyebrow">CONOCE CONTAIA</p><h2 id="public-faq-title">Preguntas frecuentes</h2><p>Qué puedes hacer y cómo empezar.</p></div>
@@ -2259,8 +2281,8 @@ function renderPublicLanding() {
           <details class="public-faq-item" data-reveal><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. No es una validación ante el SAT ni un dictamen profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="80"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="160"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
-          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI está disponible para análisis local. Contabilidad requiere una conexión; Pólizas, Conciliación, Libro diario, DIOT y Monitor fiscal son revisión local; Nómina está en preparación. El Centro de herramientas indica la disponibilidad funcional y el estado de conexión por separado.</p></div></details>
-          <details class="public-faq-item" data-reveal data-reveal-delay="320"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente abierto para preguntas fuera de una clase. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI y su Asistente están listos. Pólizas, Conciliación, Libro diario, DIOT y Monitor fiscal son revisión local: trabajan solo en sesión, sin guardar fuera de ella. Papeles está en Fase 1 real en sesión, con etiqueta Demo hasta la Fase 2. Nómina está en preparación. El Centro de herramientas indica la disponibilidad de cada herramienta.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="320"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente de Nora para preguntas fuera de una clase. Requiere cuenta. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
         </div>
       </section>
     </main>
@@ -2281,9 +2303,9 @@ const PUBLIC_FEATURES = Object.freeze({
     cta: "Crear cuenta y explorar Herramientas",
   },
   asistente: {
-    eyebrow: "ASISTENTE ABIERTO · NORA",
+    eyebrow: "ASISTENTE · NORA",
     title: "Conversa con Nora sobre tus dudas contables.",
-    summary: "Usa el espacio abierto para explorar preguntas de contabilidad y temas fiscales con México como contexto, sin seguir una práctica predeterminada.",
+    summary: "Usa este espacio para explorar preguntas de contabilidad y temas fiscales con México como contexto, sin seguir una práctica predeterminada. Requiere cuenta.",
     icon: "nora",
     bullets: ["Plantea preguntas abiertas de contabilidad y fiscalidad.", "Pide explicaciones, ejemplos y puntos que conviene verificar.", "Usa respuestas como orientación; conserva tu propio criterio profesional."],
     note: "Las preguntas se procesan mediante el proveedor de IA configurado. No incluyas información personal, fiscal ni confidencial.",
@@ -2337,10 +2359,10 @@ const PUBLIC_FEATURES = Object.freeze({
   "papeles-trabajo": {
     eyebrow: "CONTAIA HERRAMIENTAS · REPORTES",
     title: "Papeles de trabajo: el papel de IVA ya es real.",
-    summary: "Construye el papel de IVA con tus CFDI autorizados, con cálculo en centavos y procedencia por celda; la demo ficticia sigue disponible como modo «Práctica».",
+    summary: "Construye el papel de IVA con tus CFDI autorizados, con cálculo en centavos y procedencia por celda, solo en sesión; la demo ficticia sigue disponible como modo «Práctica». Sigue con etiqueta Demo hasta la Fase 2: aún no hay exportación XLSX, ni auditoría ni caja.",
     icon: "file",
     bullets: ["Construye el papel de IVA con tus CFDI autorizados.", "Cálculo en centavos con procedencia por celda.", "La demo ficticia sigue disponible como modo «Práctica», separada del papel real."],
-    note: "Papel local en sesión: no genera archivos, no guarda fuera de la sesión ni contabiliza. Falta: exportación XLSX, tipos auditoría y caja.",
+    note: "Fase 1 real en sesión: no genera archivos, no guarda fuera de la sesión ni contabiliza. Falta: exportación XLSX, tipos auditoría y caja. Etiqueta Demo hasta la Fase 2.",
     cta: "Crear cuenta y abrir Papeles de trabajo",
   },
   nomina: {
@@ -2401,7 +2423,7 @@ function renderPublicFeaturePage(featureId) {
       ${courseLink}
       <p class="public-description-bottom"><a href="/">Explora ambos productos de ContaIA</a></p>
     </main>
-    <footer class="public-footer"><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/registro?destino=${destination}">Crear una cuenta</a></footer>
+    <footer class="public-footer"><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/ayuda">Ayuda</a><a href="/registro?destino=${destination}">Crear una cuenta</a></footer>
     ${renderCookieBanner()}
     ${renderAuthPanel()}
   </div>`;
@@ -2432,7 +2454,7 @@ const PUBLIC_INFO_PAGES = Object.freeze({
   ayuda: {
     eyebrow: "CENTRO DE AYUDA · CONTAIA", title: "Una ruta clara cuando algo no sale como esperabas.",
     summary: "Encuentra el siguiente paso para entrar, practicar, analizar CFDI o entender el alcance de Nora y Anam.", icon: "nora",
-    cards: [["No puedes entrar", "Comprueba tu correo o alias, revisa que la contraseña tenga al menos 8 caracteres y usa la recuperación si la olvidaste."], ["Tu CFDI no aparece", "Usa XML o ZIP válidos, revisa el estado del análisis y confirma que los complementos de pago estén dentro de la selección."], ["Necesitas orientación", "Abre a Nora desde el Asistente abierto. Comparte solo casos ficticios o información previamente anonimizada."]],
+    cards: [["No puedes entrar", "Comprueba tu correo o alias, revisa que la contraseña tenga al menos 8 caracteres y usa la recuperación si la olvidaste."], ["Tu CFDI no aparece", "Usa XML o ZIP válidos, revisa el estado del análisis y confirma que los complementos de pago estén dentro de la selección."], ["Necesitas orientación", "Abre a Nora desde el Asistente de Nora. Comparte solo casos ficticios o información previamente anonimizada."]],
     primary: ["Recuperar contraseña", "/recuperar-contrasena"], secondary: ["Explorar el CFDI", "/descripcion/cfdi"],
   },
   "recuperar-contrasena": {
@@ -2485,7 +2507,7 @@ function renderPublicInfoPage(pageId) {
     ? `<section class="public-cookie-choice" aria-label="Tu elección de cookies"><h2>Tu elección actual: ${cookieConsentStored() ? (readCookieConsent() === "accepted" ? "aceptada" : "rechazada") : "aún no elegiste"}</h2><p>Cambiarla solo afecta a este navegador.</p><div class="cookie-banner-actions"><button type="button" class="cookie-banner-accept" data-cookie-choice="accepted">Aceptar</button><button type="button" class="cookie-banner-reject" data-cookie-choice="rejected">Rechazar</button></div></section>`
     : "";
   const contactForm = page.contactForm
-    ? `<section class="public-contact-section" aria-labelledby="contact-title"><h2 id="contact-title">Formulario de contacto</h2><p>Tu mensaje se guarda únicamente en este navegador. Todavía no hay un correo oficial de soporte: cuando se publique, este formulario enviará tu mensaje a ese canal.</p><form class="public-contact-form" data-contact-form><label for="contact-name">Nombre</label><input id="contact-name" name="name" type="text" autocomplete="name" required maxlength="120" placeholder="Tu nombre" /><label for="contact-email">Correo electrónico</label><input id="contact-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="tu@correo.com" /><label for="contact-topic">Tema</label><select id="contact-topic" name="topic" required>${CONTACT_TOPICS.map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`).join("")}</select><label for="contact-message">Mensaje</label><textarea id="contact-message" name="message" rows="6" required minlength="10" maxlength="2000" placeholder="Cuéntanos qué necesitas…"></textarea><p class="public-contact-warning">No escribas datos reales, personales o fiscales: ni RFC, ni contraseñas, ni XML con datos reales.</p><button class="public-primary-cta" type="submit">Guardar mensaje <span aria-hidden="true">→</span></button><p class="public-contact-status" data-contact-status role="status" hidden></p></form></section>`
+    ? `<section class="public-contact-section" aria-labelledby="contact-title"><h2 id="contact-title">Formulario de contacto</h2><p>Tu mensaje se guarda únicamente en este navegador. Todavía no hay un correo oficial de soporte, así que hoy no podemos responderte por correo; cuando se publique un canal oficial, se avisará en esta página.</p><form class="public-contact-form" data-contact-form><label for="contact-name">Nombre</label><input id="contact-name" name="name" type="text" autocomplete="name" required maxlength="120" placeholder="Tu nombre" /><label for="contact-email">Correo electrónico</label><input id="contact-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="tu@correo.com" /><label for="contact-topic">Tema</label><select id="contact-topic" name="topic" required>${CONTACT_TOPICS.map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`).join("")}</select><label for="contact-message">Mensaje</label><textarea id="contact-message" name="message" rows="6" required minlength="10" maxlength="2000" placeholder="Cuéntanos qué necesitas…"></textarea><p class="public-contact-warning">No escribas datos reales, personales o fiscales: ni RFC, ni contraseñas, ni XML con datos reales.</p><button class="public-primary-cta" type="submit">Guardar mensaje <span aria-hidden="true">→</span></button><p class="public-contact-status" data-contact-status role="status" hidden></p></form></section>`
     : "";
   return `<div class="public-landing public-info-page public-info-${escapeHtml(pageId)}"><header class="public-header"><a class="public-brand" href="/" aria-label="ContaIA, inicio">${brandLogoHTML()}<span>Conta<span>IA</span></span></a><nav class="public-nav" aria-label="Productos de ContaIA"><a href="/descripcion/curso">Aprende</a><a href="/descripcion/cfdi">Herramientas</a><a href="/descripcion/asistente">Nora</a></nav><button class="public-login" type="button" data-action="auth-toggle">Iniciar sesión</button></header><main id="contenido" class="public-main public-info-main" tabindex="-1"><a class="public-back-link" href="/">← Volver a ContaIA</a><section class="public-info-hero"><div class="public-info-icon" aria-hidden="true">${uiIcon(page.icon)}</div><p class="public-kicker">${escapeHtml(page.eyebrow)}</p><h1>${escapeHtml(page.title)}</h1><p class="public-lede">${escapeHtml(page.summary)}</p>${recovery}<div class="public-info-actions"><a class="public-primary-cta" href="${page.primary[1]}">${escapeHtml(page.primary[0])}<span aria-hidden="true">→</span></a><a class="public-secondary-cta" href="${page.secondary[1]}">${escapeHtml(page.secondary[0])}</a></div></section><section class="public-info-grid" aria-label="Información de ContaIA">${cards}</section>${sections}${cookieChoice}${contactForm}</main><footer class="public-footer"><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/ayuda">Ayuda</a></footer>${renderCookieBanner()}${renderAuthPanel()}</div>`;
 }
@@ -2811,6 +2833,11 @@ function renderView() {
   const persistentVideo = keepAnamVideo ? app.querySelector("[data-anam-video]") : null;
   if (persistentVideo) persistentVideo.remove();
   else if (state.anam.client || state.anam.status === "connecting") void stopAnamSession({ silent: true });
+  // Bloque 45: alias históricos de fichas que devolvían 404; se
+  // normalizan a la ruta real antes de enrutar (Vercel y el servidor
+  // local además devuelven 301 para estos dos alias).
+  const descriptionAlias = { "/descripcion/asistente-ia": "/descripcion/asistente", "/descripcion/papeles": "/descripcion/papeles-trabajo" }[location.pathname.replace(/\/+$/, "")];
+  if (descriptionAlias) window.history.replaceState(null, "", descriptionAlias);
   const publicInfoRoute = location.pathname.replace(/^\/+|\/+$/g, "");
   if (Object.prototype.hasOwnProperty.call(PUBLIC_INFO_PAGES, publicInfoRoute)) {
     app.innerHTML = renderPublicInfoPage(publicInfoRoute) + renderNoraBubble();
@@ -3642,7 +3669,7 @@ app.addEventListener("submit", (event) => {
       contactForm.reset();
       if (status) {
         status.hidden = false;
-        status.textContent = "Mensaje guardado en este navegador. Todavía no hay correo oficial de soporte: cuando se publique el canal, vuelve a escribirnos por aquí.";
+        status.textContent = "Mensaje guardado solo en este navegador. Todavía no hay correo oficial de soporte, así que aún no podemos responderte por correo.";
       }
     } catch (error) {
       if (status) {
@@ -3660,7 +3687,7 @@ app.addEventListener("submit", (event) => {
     const destination = String(formData.get("destino") || "");
     if (!email || !["cfdi", "asistente", "curso"].includes(destination)) return;
     try { sessionStorage.setItem("contaia.signup.prefill-email", email); } catch { /* Si el almacenamiento falla, el registro permite escribirlo manualmente. */ }
-    const destinationLabels = { cfdi: "ContaIA Herramientas", asistente: "Nora · Asistente abierto", curso: "ContaIA Aprende" };
+    const destinationLabels = { cfdi: "ContaIA Herramientas", asistente: "Nora · Asistente", curso: "ContaIA Aprende" };
     const toast = interestForm.querySelector("[data-lead-toast]");
     const toastMessage = interestForm.querySelector("[data-lead-toast-message]");
     const submitButton = interestForm.querySelector(".public-lead-submit");

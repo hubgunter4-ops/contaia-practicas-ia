@@ -46,7 +46,7 @@ test("el workspace representa demo, periodos, regla, hoja, procedencia y propues
   workpapersState.activeTab = "plans";
   html = renderWorkpapersWorkspace();
   assert.match(html, /Sin pagos en esta fase/);
-  assert.match(html, /Requiere E2–E6 y WP2–WP5/);
+  assert.match(html, /Llega con la Fase 2/);
 });
 
 test("el reset borra decisiones y confirmaciones efímeras de la demo", () => {

@@ -15,7 +15,7 @@ export function renderInterestForm() {
           <input id="public-lead-email" name="email" type="email" autocomplete="email" placeholder="tu@correo.com" required />
           <fieldset><legend>Me interesa:</legend>
             <label class="public-interest-option"><input type="radio" name="destino" value="cfdi" required /><span>ContaIA Herramientas</span></label>
-            <label class="public-interest-option"><input type="radio" name="destino" value="asistente" /><span>Nora · Asistente abierto</span></label>
+            <label class="public-interest-option"><input type="radio" name="destino" value="asistente" /><span>Nora · Asistente de Nora</span></label>
             <label class="public-interest-option"><input type="radio" name="destino" value="curso" /><span>ContaIA Aprende</span></label>
           </fieldset>
           <button class="public-lead-submit" type="submit">Continuar con mi correo <span aria-hidden="true">→</span></button>

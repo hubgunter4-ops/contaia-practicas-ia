@@ -106,6 +106,14 @@ const server = createServer(async (request, response) => {
   // las vuelven a aplicar (mismo valor) para que también viajen en Vercel,
   // donde server.js no está en el camino.
   applySecurityHeaders(response);
+  // Bloque 45: alias históricos de fichas que devolvían 404; redirección
+  // permanente a la ruta real (igual que en vercel.json).
+  const descriptionAlias = { "/descripcion/asistente-ia": "/descripcion/asistente", "/descripcion/papeles": "/descripcion/papeles-trabajo" }[pathname.replace(/\/+$/, "")];
+  if (descriptionAlias) {
+    response.writeHead(301, { Location: descriptionAlias });
+    response.end();
+    return;
+  }
   if (pathname === "/api/tutor/config") return handleTutorConfig(request, response);
   if (pathname === "/api/cfdi/config") return handleCfdiConfig(request, response);
   if (pathname === "/api/cfdi/planner") return handleCfdiPlanner(request, response);

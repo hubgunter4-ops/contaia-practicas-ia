@@ -39,7 +39,7 @@ test("Bloque 6: la ficha pública muestra paso, estado, contador y ficha técnic
     const html = renderToolFeatureSheet(tool);
     assert.match(html, new RegExp(`data-testid="tool-feature-${tool.id}"`));
     assert.match(html, new RegExp(`Paso ${tool.flowStep} de 7`));
-    assert.match(html, /2 operativa · 5 revisión local · 1 demo · 1 en preparación/);
+    assert.match(html, /2 Listo · 5 revisión local · 1 demo · 1 en preparación/);
     assert.ok(html.includes(tool.legalBasis), `${tool.id}: falta fundamento`);
     assert.ok(html.includes(tool.needs), `${tool.id}: falta qué necesitas`);
     assert.ok(html.includes(tool.verifies), `${tool.id}: falta qué verifica`);

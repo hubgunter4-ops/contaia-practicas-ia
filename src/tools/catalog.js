@@ -39,7 +39,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({
     id: "accounting", icon: "P", group: "operations", flowStep: 4, descriptionSlug: "polizas", section: "journal", appHash: "polizas", eyebrow: "PASO 4 · CONTABILIDAD", title: "Pólizas sugeridas",
     description: "Genera borradores locales desde CFDI y movimientos seleccionados, configura cuentas y revisa cargos = abonos antes de aprobar.",
-    availability: "local-review", actionLabel: "Abrir borradores locales", detail: "Ya puedes: generar borradores del ciclo CFDI o con plantillas manuales, auditar el ciclo CFDI en esta sesión y generar reglas de contabilización solo cuando tú lo pides, con confirmación. Cada regla propuesta muestra sus cuentas al Debe y al Haber, su confianza, su cobertura del lote y su cuadre en centavos; una regla confirmada se reutiliza como sugerencia en CFDI del mismo patrón dentro de la sesión. Falta: contabilizar, exportar pólizas y guardar.",
+    availability: "local-review", actionLabel: "Abrir borradores locales", detail: "Ya puedes: generar borradores del ciclo CFDI o con plantillas manuales, auditar el ciclo CFDI en esta sesión y generar reglas de contabilización solo cuando tú lo pides. Cada regla propuesta muestra sus cuentas al Debe y al Haber, su confianza, su cobertura del lote y su cuadre en centavos; una confirmada se reutiliza como sugerencia en CFDI del mismo patrón dentro de la sesión. Falta: contabilizar, exportar pólizas y guardar fuera de la sesión.",
     featureHighlight: "Nuevo · Generar regla: solo cuando tú lo pides. Cada propuesta muestra sus cuentas, su confianza, su cobertura y su cuadre, y exige tu confirmación.",
     legalBasis: "Partida doble, NIF A-2; cargos = abonos en centavos",
     needs: "CFDI y movimientos seleccionados en la sesión.",
@@ -50,7 +50,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({
     id: "ledger", icon: "▤", group: "operations", flowStep: 4, descriptionSlug: "libro-diario", section: "ledger", appHash: "libro-diario", eyebrow: "PASO 4 · CONTABILIDAD", title: "Libro diario",
     description: "Crea asientos de diario a mano, línea por línea, con la balanza Debe = Haber en vivo y cuentas T antes de guardar el borrador.",
-    availability: "local-review", actionLabel: "Abrir creador local", detail: "Ya puedes: crear asientos manuales o desde CFDI y guardar borradores en sesión. Falta: persistencia, exportación y contabilización real.",
+    availability: "local-review", actionLabel: "Abrir creador local", detail: "Ya puedes: crear asientos manuales o desde CFDI y guardar borradores en sesión. Falta: guardar fuera de la sesión, exportar asientos y contabilizar.",
     legalBasis: "Partida doble, NIF A-2; cargos = abonos en centavos",
     needs: "Cuentas del catálogo y, si es desde CFDI, un lote analizado en esta sesión.",
     steps: Object.freeze(["Elige origen manual o un CFDI analizado", "Agrega líneas de debe y haber con cuentas del catálogo", "Revisa la balanza y las cuentas T", "Confirma y guarda el borrador en sesión"]),
@@ -69,12 +69,12 @@ export const TOOL_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     id: "workpapers", icon: "▤", group: "reports", flowStep: 6, descriptionSlug: "papeles-trabajo", section: "workpapers", appHash: "papeles-trabajo", eyebrow: "PASO 6 · REPORTES", title: "Papeles de trabajo IA",
-    description: "Construye el papel de IVA con tus CFDI autorizados, con cálculo en centavos y procedencia por celda; o explora la demo con datos ficticios.",
-    availability: "demo", actionLabel: "Abrir Papeles de trabajo", detail: "Ya puedes: construir el papel de IVA con tus CFDI (fuentes autorizadas, cálculo en centavos y procedencia por celda). Falta: exportación XLSX, tipos auditoría y caja, y guardar fuera de la sesión.",
+    description: "Construye el papel de IVA con tus CFDI autorizados, con cálculo en centavos y procedencia por celda. Es Fase 1 real en el navegador, solo en sesión; la demo con datos ficticios sigue como modo «Práctica».",
+    availability: "demo", actionLabel: "Abrir Papeles de trabajo", detail: "Ya puedes: construir el papel de IVA con tus CFDI (fuentes autorizadas, cálculo en centavos y procedencia por celda). Falta: exportación XLSX, tipos auditoría y caja, y guardar fuera de la sesión. Sigue con etiqueta Demo hasta la Fase 2.",
     legalBasis: "Papel local en sesión; IVA neto = trasladado − acreditable",
     needs: "CFDI analizados en esta sesión y tu RFC para separar ventas y compras.",
     steps: Object.freeze(["Autoriza tus CFDI", "Elige periodo y RFC", "Revisa el papel de IVA y su procedencia", "Confirma el papel en la sesión"]),
-    verifies: "IVA por tasa (0/8/16%), IVA neto derivado y procedencia por celda.",
+    verifies: "Papel de IVA en Fase 1 real: IVA por tasa (0/8/16%), IVA neto derivado y procedencia por celda, solo en sesión.",
     notDoes: "No genera archivos, no guarda fuera de la sesión ni contabiliza.",
   }),
   Object.freeze({
@@ -84,7 +84,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
     legalBasis: "No existe módulo: no se calculan ni timbran recibos",
     needs: "Nada por ahora: el módulo está en preparación.",
     steps: Object.freeze(["Registra la conexión pendiente", "Consulta el estado en Herramientas", "Vuelve cuando el módulo esté listo"]),
-    verifies: "Nada: no hay cálculo ni revisión de nómina.",
+    verifies: "Nada todavía: no hay cálculo ni revisión de nómina.",
     notDoes: "No calcula incidencias ni timbra recibos.",
   }),
   Object.freeze({
@@ -111,7 +111,7 @@ export const TOOL_GROUPS = Object.freeze([
 export const TOOL_AVAILABILITY = Object.freeze({
   ready: Object.freeze({ label: "Listo", className: "is-ready" }),
   "local-review": Object.freeze({ label: "Revisión local", className: "is-local-review" }),
-  demo: Object.freeze({ label: "Demo disponible", className: "is-demo" }),
+  demo: Object.freeze({ label: "Demo", className: "is-demo" }),
   requires_setup: Object.freeze({ label: "Requiere configuración", className: "is-setup" }),
   preparation: Object.freeze({ label: "En preparación", className: "is-preparation" }),
   review: Object.freeze({ label: "Requiere revisión", className: "is-review" }),
