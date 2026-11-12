@@ -8,6 +8,7 @@ import { clearMonitorSignals } from "../monitor/signals.js";
 import { getSessionStorage, readSessionScope } from "../app/session-scope.js";
 import { clearCfdiAnalysisSession, loadCfdiAnalysisSession, saveCfdiAnalysisSession } from "./session-persistence.js";
 import { renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
+import { reportUsageEvent } from "../usage/client.js";
 import { skeletonCfdiResults, skeletonList } from "../skeleton.js";
 
 export const cfdiState = {
@@ -580,6 +581,9 @@ async function saveAnalysis(form) {
     const { error } = await cfdiState.client.from("cfdi_analysis_runs").insert({ title, schema_version: "pdfc-compatible-1", analysis_data: analysisData });
     if (error) throw error;
     cfdiState.operationMessage = "Resultado guardado en el historial privado. El XML no se conservó.";
+    // Bloque 46: medición del piloto (fire-and-forget: nunca bloquea ni
+    // rompe el guardado). Solo cuenta archivos guardados, sin contenido.
+    void reportUsageEvent({ toolKey: "cfdi", action: "analysis_saved", quantity: Math.max(1, cfdiState.fileCount || 1) });
     await loadHistory();
   } catch {
     cfdiState.operationError = true;

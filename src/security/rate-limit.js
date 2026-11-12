@@ -62,6 +62,10 @@ export const API_RATE_LIMITS = Object.freeze({
   tutorConfig: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 120 }),
   cfdiConfig: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 120 }),
   tools: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 60 }),
+  // Bloque 46: el registro de uso (POST /api/usage) comparte el límite
+  // generoso de herramientas. Sin exención de piloto: la exención solo
+  // aplica al tutor (/api/tutor/stream).
+  usage: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 60 }),
 });
 
 // Una instancia compartida por ruta; los manejadores la reutilizan para

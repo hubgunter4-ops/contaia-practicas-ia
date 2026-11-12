@@ -70,6 +70,9 @@
     },
     "api/auth/index.js": {
       "maxDuration": 10
+    },
+    "api/usage/index.js": {
+      "maxDuration": 5
     }
   }
 }

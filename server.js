@@ -4,6 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { handleTutorConfig, handleTutorStream, handleCfdiPlanner } from "./src/tutor/server.js";
+import { handleUsage } from "./src/usage/server.js";
 import { handleAnamSession } from "./src/tutor/anam-session.js";
 import { handleCfdiConfig } from "./src/cfdi/server.js";
 import { handleTools } from "./src/tools/server.js";
@@ -121,6 +122,7 @@ const server = createServer(async (request, response) => {
   if (pathname === "/api/documents") return handleDocuments(request, response);
   if (pathname === "/api/auth") return handleAuth(request, response);
   if (pathname === "/api/tutor/stream") return handleTutorStream(request, response);
+  if (pathname === "/api/usage") return handleUsage(request, response);
   if (pathname === "/api/tutor/anam-session") return handleAnamSession(request, response);
   const filePath = resolvePublicPath(pathname);
   if (!filePath || !["GET", "HEAD"].includes(request.method ?? "GET")) {

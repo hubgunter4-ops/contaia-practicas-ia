@@ -13,6 +13,7 @@ import { createConfiguredAiObservability } from "../cfdi/ai/ai-observability.js"
 import { loadModelApprovalRegistry } from "../cfdi/ai/model-approval.js";
 import { applySecurityHeaders } from "../security/headers.js";
 import { rateLimiterFor } from "../security/rate-limit.js";
+import { createUsageRecorder, isPilotExemptUserId } from "../usage/usage.js";
 
 const maxBodyBytes = 192 * 1024;
 const maxMessageChars = 2000;
@@ -406,7 +407,7 @@ function supabaseAuthConfig(env) {
   return { url, key };
 }
 
-async function resolveAiAccount(req, env, { createClientImpl = createClient } = {}) {
+export async function resolveAiAccount(req, env, { createClientImpl = createClient } = {}) {
   const token = getBearerToken(req);
   if (!token) throw new AiAdmissionError("Inicia sesión para usar una consulta remota de IA. Las herramientas locales siguen disponibles.", { code: "ai_auth_required", status: 401 });
   const { url, key } = supabaseAuthConfig(env);
@@ -503,6 +504,60 @@ function mapSdkError(error) {
   return fail("Vercel AI Gateway no pudo responder. Inténtalo de nuevo.", 502);
 }
 
+// Bloque 46: medición de uso del tutor. Best-effort: si el registro
+// falla, la respuesta al usuario sigue igual. El user_id siempre sale del
+// token de Supabase Auth, nunca del cuerpo. Los tokens son los reales que
+// devuelve el AI SDK (result.usage); si el proveedor no los expone, quedan
+// en null. fallback_to_local=false significa que el servidor entregó por
+// gateway; gateway_failed=true significa que el gateway falló y el cliente
+// cae al tutor local (solo proveedor gateway) — esa respuesta local no se
+// registra desde el servidor.
+function usageTokens(value) {
+  const number = Number(value);
+  return Number.isInteger(number) && number >= 0 ? number : null;
+}
+
+async function readGatewayUsage(result) {
+  try {
+    const usage = await (result?.usage ?? result?.totalUsage);
+    if (!usage || typeof usage !== "object") return { tokensIn: null, tokensOut: null };
+    return { tokensIn: usageTokens(usage.inputTokens), tokensOut: usageTokens(usage.outputTokens) };
+  } catch { return { tokensIn: null, tokensOut: null }; }
+}
+
+async function resolveUsageAccountId(req, env, { resolvedAccountId, resolveAccount, createClientImpl }) {
+  if (resolvedAccountId) return resolvedAccountId;
+  try {
+    const { accountId } = await resolveAccount(req, env, { createClientImpl });
+    return accountId;
+  } catch { return null; }
+}
+
+async function recordTutorUsage({ req, env, createClientImpl, usageRecorderFactory, accountId, input, gatewayUsage, durationMs, rateLimitExempt, failed }) {
+  if (!accountId) return { recorded: false };
+  try {
+    const recorder = usageRecorderFactory
+      ? usageRecorderFactory({ env, token: getBearerToken(req), createClientImpl })
+      : createUsageRecorder({ env, token: getBearerToken(req), createClientImpl });
+    return await recorder.record({
+      userId: accountId,
+      toolKey: input.section === "advisor" ? "asistente" : "nora",
+      action: failed ? "gateway_failed" : "reply",
+      quantity: 1,
+      tokensIn: gatewayUsage?.tokensIn ?? null,
+      tokensOut: gatewayUsage?.tokensOut ?? null,
+      model: gatewayUsage?.model ?? null,
+      provider: "gateway",
+      durationMs,
+      metadata: {
+        section: input.section,
+        rate_limit_exempt: Boolean(rateLimitExempt),
+        ...(failed ? { gateway_failed: true } : { fallback_to_local: false }),
+      },
+    });
+  } catch { return { recorded: false }; }
+}
+
 // Bloque 20: la conversación de Nora con el proveedor de gateway usa el
 // AI SDK (streamText) con el modelo gratuito fijado en código. La clave se
 // lee del entorno (AI_GATEWAY_API_KEY) como hace el SDK por defecto.
@@ -533,6 +588,9 @@ async function callGatewayWithSdk(input, res, signal, settings, streamTextImpl =
   if (!emittedText) throw fail("Vercel AI Gateway terminó sin devolver texto.", 502);
   sendSse(res, "done", {});
   res.end();
+  // Bloque 46: tokens reales del AI SDK (null si el SDK no los expone).
+  const { tokensIn, tokensOut } = await readGatewayUsage(result);
+  return { provider: "gateway", model: settings.model, tokensIn, tokensOut };
 }
 
 async function callGateway(input, res, signal, env, fetchImpl, streamTextImpl = streamText) {
@@ -598,6 +656,8 @@ async function callGateway(input, res, signal, env, fetchImpl, streamTextImpl = 
   } finally {
     await upstream.body.cancel().catch(() => {});
   }
+  // Bloque 46: la ruta HTTP directa no expone tokens del proveedor.
+  return { provider: "gateway", model: provider.model, tokensIn: null, tokensOut: null };
 }
 
 function validateCfdiPlannerInput(body) {
@@ -771,9 +831,17 @@ export async function handleTutorStream(req, res, {
   createClientImpl = createClient,
   circuitBreaker,
   observability,
+  // Bloque 46: fábrica de registrador de uso, inyectable en tests. Sin
+  // ella se construye con el token Bearer de la petición.
+  usageRecorderFactory,
 } = {}) {
   const telemetry = observability || getDefaultAiObservability(env);
   const trace = telemetry.startRequest();
+  const startedAt = Date.now();
+  // Bloque 46: cuenta resuelta en esta petición (admisión CFDI o exención
+  // del límite) para registrar el uso sin resolverla dos veces.
+  let resolvedAccountId = null;
+  let rateLimitExemptApplied = false;
   // Bloque 44: cabeceras en la respuesta (el límite por IP de 30/10 min
   // que ya existía para el tutor no se toca).
   applySecurityHeaders(res);
@@ -794,8 +862,24 @@ export async function handleTutorStream(req, res, {
     return sendJson(res, error.status || 400, { error: error.message });
   }
   if (!withinRateLimit(req)) {
-    if (input.cfdiContext) observe(telemetry, "ai.explanation.failed", { requestId: trace.requestId, errorCode: "ai_rate_limited", outcome: "failed", environment: telemetry.environment });
-    return sendJson(res, 429, { error: "Hay muchas preguntas desde esta conexión; espera unos minutos y vuelve a intentar." });
+    // Bloque 46: exención del límite SOLO para el tutor y SOLO si el
+    // usuario autenticado está en PILOT_EXEMPT_USER_IDS. Se comprueba solo
+    // cuando el límite por IP ya bloquearía, así que no añade latencia a
+    // las peticiones normales. Sin token o con sesión inválida, no hay
+    // exención. La exención queda registrada en el evento de uso.
+    let exempt = false;
+    try {
+      const { accountId } = await resolveAccount(req, env, { createClientImpl });
+      exempt = isPilotExemptUserId(accountId, env);
+      if (exempt) {
+        resolvedAccountId = accountId;
+        rateLimitExemptApplied = true;
+      }
+    } catch { /* Sin exención: se aplica el 429 de abajo. */ }
+    if (!exempt) {
+      if (input.cfdiContext) observe(telemetry, "ai.explanation.failed", { requestId: trace.requestId, errorCode: "ai_rate_limited", outcome: "failed", environment: telemetry.environment });
+      return sendJson(res, 429, { error: "Hay muchas preguntas desde esta conexión; espera unos minutos y vuelve a intentar." });
+    }
   }
   const effectiveAdmissionService = admissionService || getDefaultAiAdmissionService(env);
   const admissions = [];
@@ -803,6 +887,7 @@ export async function handleTutorStream(req, res, {
     observe(telemetry, "ai.explanation.sanitized", { requestId: trace.requestId, schemaVersion: "cfdi-summary-v1", environment: telemetry.environment });
     try {
       const { accountId } = await resolveAccount(req, env, { createClientImpl });
+      resolvedAccountId = accountId;
       const idempotencyKey = getIdempotencyKey(req);
       const snapshotAdmission = await effectiveAdmissionService.admit({
         accountId,
@@ -835,15 +920,25 @@ export async function handleTutorStream(req, res, {
   res.on?.("close", () => { if (!res.writableEnded) controller.abort(); });
   const timeout = composeAbortSignal(controller.signal, gatewayTimeoutMs(env));
   const breaker = effectiveCircuitBreaker(circuitBreaker, fetchImpl, input.provider, env);
+  let gatewayUsage = null;
   try {
-    await breaker.run((signal) => callGateway(input, res, signal, env, fetchImpl, streamTextImpl), { signal: timeout.signal });
+    gatewayUsage = await breaker.run((signal) => callGateway(input, res, signal, env, fetchImpl, streamTextImpl), { signal: timeout.signal });
     await Promise.all(admissions.map((admission) => effectiveAdmissionService.complete(admission, { delivered: true })));
+    // Bloque 46: registro best-effort; nunca interrumpe la respuesta
+    // (el SSE ya terminó). Sin sesión no se registra nada.
+    const accountId = await resolveUsageAccountId(req, env, { resolvedAccountId, resolveAccount, createClientImpl });
+    await recordTutorUsage({ req, env, createClientImpl, usageRecorderFactory, accountId, input, gatewayUsage, durationMs: Date.now() - startedAt, rateLimitExempt: rateLimitExemptApplied, failed: false });
   } catch (error) {
     await Promise.allSettled(admissions.map((admission) => effectiveAdmissionService.release(admission)));
     if (controller.signal.aborted || res.destroyed) {
       if (input.cfdiContext) observe(telemetry, "ai.lifecycle.cancelled", { requestId: trace.requestId, errorCode: "ai_request_cancelled", environment: telemetry.environment });
       return;
     }
+    // Bloque 46: el gateway falló y el cliente cae al tutor local. Se
+    // registra el fallo (sin tokens); la respuesta local del navegador no
+    // se registra desde el servidor.
+    const accountId = await resolveUsageAccountId(req, env, { resolvedAccountId, resolveAccount, createClientImpl });
+    await recordTutorUsage({ req, env, createClientImpl, usageRecorderFactory, accountId, input, gatewayUsage: null, durationMs: Date.now() - startedAt, rateLimitExempt: rateLimitExemptApplied, failed: true });
     const safeError = timeout.timedOut()
       ? new AiResilienceError("La respuesta excedió el tiempo permitido. Puedes continuar con las herramientas locales y volver a intentarlo.", { code: "ai_gateway_timeout", status: 504, retryAfter: 2 })
       : error;
