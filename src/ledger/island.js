@@ -10,8 +10,12 @@ import {
   renderLedgerWorkspace,
   resetLedgerWorkspace,
 } from "./workspace.js";
-import { loadLedgerSession, saveLedgerSession } from "./session-persistence.js";
+import { LEDGER_SESSION_SCHEMA_VERSION, loadLedgerSession, pickLedgerState, saveLedgerSession } from "./session-persistence.js";
 import { applySavedSessionState, getSessionStorage, readSessionScope } from "../app/session-scope.js";
+import {
+  cancelToolStateSaves, getToolStateClient, getToolStateUserId,
+  loadNewerToolState, scheduleToolStateSave,
+} from "../app/tool-state-store.js";
 
 function abortError(reason = "island-transition") {
   if (reason instanceof Error) return reason;
@@ -37,17 +41,42 @@ export async function mountIsland({ host, islandId = "ledger", session = {}, sig
     host.innerHTML = renderLedgerWorkspace({ hasSavedAnalysis: Boolean(getAnalysis()) });
     // Bloque 37: guarda el asiento en curso y los borradores en la sesión.
     saveLedgerSession(getSessionStorage(), ledgerState, { scope: readSessionScope(getSessionStorage()) });
+    // Bloque 53: con sesión, guarda una copia fuera de ella (debounce
+    // de 1 s); sin sesión no se programa nada y la sesión sigue bastando.
+    scheduleToolStateSave(getToolStateClient(), {
+      toolKey: "ledger",
+      userId: getToolStateUserId(),
+      state: pickLedgerState(ledgerState),
+      schemaVersion: LEDGER_SESSION_SCHEMA_VERSION,
+    });
   };
 
   // Bloque 37: asiento en curso y borradores restaurados antes del
   // handoff; las fuentes CFDI no se guardan aquí, se reconstruyen con
   // la re-autorización en un clic.
-  applySavedSessionState(ledgerState, loadLedgerSession(getSessionStorage(), { scope: readSessionScope(getSessionStorage()) }));
+  const sessionSaved = loadLedgerSession(getSessionStorage(), { scope: readSessionScope(getSessionStorage()) });
+  const localSavedAt = sessionSaved?.savedAt ?? "";
+  applySavedSessionState(ledgerState, sessionSaved);
+
+  // Bloque 53: si la copia del servidor es más reciente que la de la
+  // sesión, se aplica encima al montar. Un handoff fresco tiene
+  // prioridad: no se restaura nada del servidor en ese caso.
+  let freshHandoffApplied = false;
+  const restoreFromServer = async () => {
+    if (freshHandoffApplied || destroyed || localAbort.signal.aborted) return;
+    const client = getToolStateClient();
+    if (!client || !getToolStateUserId()) return;
+    const server = await loadNewerToolState(client, "ledger", { localSavedAt, schemaVersion: LEDGER_SESSION_SCHEMA_VERSION });
+    if (!server || destroyed || localAbort.signal.aborted) return;
+    if (applySavedSessionState(ledgerState, server.state)) render();
+  };
 
   try {
     const handoff = typeof capabilities.consumeSourceHandoff === "function" ? capabilities.consumeSourceHandoff() : null;
     if (handoff && !acceptLedgerCfdiHandoff(handoff)) {
       ledgerState.error = "La entrega CFDI no es válida para Libro diario; selecciona las fuentes desde CFDI otra vez.";
+    } else if (handoff) {
+      freshHandoffApplied = true;
     }
   } catch (error) {
     ledgerState.error = error instanceof Error ? error.message : "La capacidad CFDI expiró antes de montar Libro diario.";
@@ -61,6 +90,7 @@ export async function mountIsland({ host, islandId = "ledger", session = {}, sig
   scope.add(() => resetLedgerWorkspace());
   scope.add(() => host.replaceChildren());
   render();
+  void restoreFromServer();
 
   if (signal?.aborted || localAbort.signal.aborted) {
     await scope.run("mount-aborted");
@@ -75,6 +105,7 @@ export async function mountIsland({ host, islandId = "ledger", session = {}, sig
     async destroy(reason = "navigation") {
       if (destroyed) return [];
       destroyed = true;
+      cancelToolStateSaves("ledger");
       const errors = await scope.run(reason);
       resetLedgerWorkspace();
       host.replaceChildren();

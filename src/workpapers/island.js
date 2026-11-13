@@ -1,5 +1,5 @@
 import { createCleanupScope } from "../app/cleanup-scope.js";
-import { bindWorkpapersWorkspace, collectWorkpapersMonitorSignals, renderWorkpapersWorkspace, resetWorkpapersWorkspace, initWorkpapersWorkspace, workpapersState } from "./workspace.js";
+import { bindWorkpapersWorkspace, collectWorkpapersMonitorSignals, renderWorkpapersWorkspace, resetWorkpapersWorkspace, initWorkpapersWorkspace, restoreWorkpaperBookFromServer, workpapersState } from "./workspace.js";
 import { recordMonitorSignals, shouldRecordMonitorSignals } from "../monitor/signals.js";
 
 export async function mountIsland({ host, islandId = "workpapers", session = {}, signal, capabilities = {} } = {}) {
@@ -29,6 +29,11 @@ export async function mountIsland({ host, islandId = "workpapers", session = {},
   scope.add(() => resetWorkpapersWorkspace());
   scope.add(() => host.replaceChildren());
   render();
+  // Bloque 53: si el papel guardado en el servidor corresponde al
+  // análisis vigente, se restaura encima y se repinta.
+  void restoreWorkpaperBookFromServer().then((applied) => {
+    if (applied && !destroyed && !localAbort.signal.aborted) render();
+  });
 
   return {
     update() {

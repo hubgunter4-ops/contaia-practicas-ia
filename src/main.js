@@ -2231,7 +2231,7 @@ function renderPublicLanding() {
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
           <p class="public-card-copy">Analiza CFDI XML y ZIP en tu navegador, revisa relaciones de pagos y consulta hallazgos para decidir qué verificar.</p>
-          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están listos. Pólizas, Conciliación, Libro diario, DIOT, Papeles y Monitor son revisión local y solo viven en sesión. Nómina sigue en preparación.</p>
+          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local y se guardan en tu cuenta con sesión. El Monitor agrega las señales de esta sesión. Nómina sigue en preparación.</p>
           <a class="public-card-cta" href="/descripcion/cfdi">Explorar ContaIA Herramientas <span aria-hidden="true">→</span></a>
         </article>
         <article id="aprende" class="public-card public-card-course public-product-card" data-reveal data-reveal-delay="120">
@@ -2276,7 +2276,7 @@ function renderPublicLanding() {
           <details class="public-faq-item" data-reveal><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. A petición puedes validar el estado de cada CFDI ante el SAT (Vigente o Cancelado); esa consulta confirma el estado del folio, no que los importes estén bien, y no es un dictamen profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="80"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="160"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
-          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI y su Asistente están listos. Pólizas, Conciliación, Libro diario, DIOT, Papeles y Monitor fiscal son revisión local: trabajan solo en sesión, sin guardar fuera de ella. Papeles está en Fase 2 real en sesión, con exportación XLSX. Nómina está en preparación. El Centro de herramientas indica la disponibilidad de cada herramienta.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI y su Asistente están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local: con sesión se guardan en tu cuenta y sin sesión solo viven en esta pestaña. El Monitor fiscal agrega las señales de esta sesión. Papeles está en Fase 2 real, con exportación XLSX. Nómina está en preparación. El Centro de herramientas indica la disponibilidad de cada herramienta.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="320"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente de Nora para preguntas fuera de una clase. Requiere cuenta. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
         </div>
       </section>
@@ -2354,10 +2354,10 @@ const PUBLIC_FEATURES = Object.freeze({
   "papeles-trabajo": {
     eyebrow: "CONTAIA HERRAMIENTAS · REPORTES",
     title: "Papeles de trabajo: IVA, auditoría y caja ya son reales.",
-    summary: "Construye papeles de IVA, auditoría y caja con tus CFDI autorizados, con cálculo en centavos, fórmulas reales y exportación XLSX, solo en sesión; la demo ficticia sigue disponible como modo «Práctica».",
+    summary: "Construye papeles de IVA, auditoría y caja con tus CFDI autorizados, con cálculo en centavos, fórmulas reales y exportación XLSX; la demo ficticia sigue disponible como modo «Práctica».",
     icon: "file",
-    bullets: ["Construye papeles de IVA, auditoría y caja con tus CFDI autorizados.", "Cálculo en centavos con procedencia por celda y fórmulas reales.", "Descarga el XLSX y confirma el papel en la sesión. La demo ficticia sigue disponible como modo «Práctica», separada del papel real."],
-    note: "Fase 2 real en sesión: no guarda fuera de la sesión ni contabiliza. Guardar fuera de la sesión llega en la Fase 3.",
+    bullets: ["Construye papeles de IVA, auditoría y caja con tus CFDI autorizados.", "Cálculo en centavos con procedencia por celda y fórmulas reales.", "Descarga el XLSX y confirma el papel en tu cuenta. La demo ficticia sigue disponible como modo «Práctica», separada del papel real."],
+    note: "Fase 2 real con guardado en tu cuenta: no contabiliza.",
     cta: "Crear cuenta y abrir Papeles de trabajo",
   },
   nomina: {

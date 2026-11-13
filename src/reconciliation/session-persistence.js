@@ -32,16 +32,13 @@ function validInputs(payload) {
 }
 
 /**
- * Guarda las entradas de la comparación. Devuelve `{ ok: true, bytes }`
- * o `{ ok: false, reason }` ("no_inputs" | "too_large" | "unavailable").
- * Nunca lanza.
+ * Recorta las entradas a lo que se guarda. Bloque 53: se exporta para
+ * reutilizarlo en el guardado fuera de la sesión. Devuelve null si las
+ * entradas no son válidas.
  */
-export function saveReconciliationSession(storage, inputs, { scope = null } = {}) {
-  if (!validInputs(inputs)) return { ok: false, reason: "no_inputs" };
-  const payload = {
-    schemaVersion: RECON_SESSION_SCHEMA_VERSION,
-    scope: scope || readSessionScope(storage) || ANONYMOUS_SCOPE,
-    savedAt: new Date().toISOString(),
+export function pickReconciliationInputs(inputs) {
+  if (!validInputs(inputs)) return null;
+  return {
     fileName: String(inputs.fileName || ""),
     fileSize: Number(inputs.fileSize) || 0,
     fileKind: String(inputs.fileKind || ""),
@@ -52,6 +49,22 @@ export function saveReconciliationSession(storage, inputs, { scope = null } = {}
     rawRows: inputs.rawRows,
     mapping: inputs.mapping,
     settings: inputs.settings,
+  };
+}
+
+/**
+ * Guarda las entradas de la comparación. Devuelve `{ ok: true, bytes }`
+ * o `{ ok: false, reason }` ("no_inputs" | "too_large" | "unavailable").
+ * Nunca lanza.
+ */
+export function saveReconciliationSession(storage, inputs, { scope = null } = {}) {
+  const picked = pickReconciliationInputs(inputs);
+  if (!picked) return { ok: false, reason: "no_inputs" };
+  const payload = {
+    schemaVersion: RECON_SESSION_SCHEMA_VERSION,
+    scope: scope || readSessionScope(storage) || ANONYMOUS_SCOPE,
+    savedAt: new Date().toISOString(),
+    ...picked,
   };
   const serialized = JSON.stringify(payload);
   const bytes = byteLength(serialized);

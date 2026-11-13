@@ -93,7 +93,7 @@ test("Bloque 5: cada tarjeta muestra su ficha técnica con fundamento legal", ()
     accounting: "Partida doble, NIF A-2; cargos = abonos en centavos",
     ledger: "Partida doble, NIF A-2; cargos = abonos en centavos",
     diot: "LIVA Art. 32, fracción VIII",
-    workpapers: "Papel local en sesión; IVA neto = trasladado − acreditable",
+    workpapers: "Papel local en tu cuenta; IVA neto = trasladado − acreditable",
     payroll: "No existe módulo: no se calculan ni timbran recibos",
     monitor: "Señales locales en sesión: no se valida ante el SAT ni se presentan declaraciones",
   };
@@ -117,15 +117,15 @@ test("Bloque 5: cada tarjeta muestra su ficha técnica con fundamento legal", ()
 test("Bloque 5: la ficha técnica no promete lo que los módulos no hacen", () => {
   const html = renderToolsPanel();
   assert.match(html, /No valida ante el SAT/);
-  assert.match(html, /No conecta al banco, no valida pagos ante el SAT ni guarda conciliaciones fuera de la sesión/);
-  assert.match(html, /No contabiliza, no exporta pólizas, no genera reglas automáticamente, no contabiliza solo, no usa un modelo para decidir cuentas, no valida ante el SAT ni guarda fuera de la sesión/);
-  assert.match(html, /No contabiliza, no exporta asientos ni guarda fuera de la sesión/);
-  assert.match(html, /No presenta declaraciones, no valida el archivo ante el SAT ni guarda fuera de la sesión/);
-  assert.match(html, /No guarda fuera de la sesión ni contabiliza/);
+  assert.match(html, /No conecta al banco ni valida pagos ante el SAT/);
+  assert.match(html, /No contabiliza, no exporta pólizas, no genera reglas automáticamente, no contabiliza solo, no usa un modelo para decidir cuentas, no valida ante el SAT/);
+  assert.match(html, /No contabiliza ni exporta asientos/);
+  assert.match(html, /No presenta declaraciones ni valida el archivo ante el SAT/);
+  assert.match(html, /No contabiliza\./);
   assert.match(html, /No calcula incidencias ni timbra recibos/);
   assert.match(html, /No valida ante el SAT, no presenta declaraciones, no contabiliza y no guarda fuera de la sesión; sin datos cargados muestra «Sin datos», no inventa alertas/);
   // P0 del Bloque 4 intactos: conciliación compara signo y CFDI sigue en 4.0.
-  assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\. Falta: guardar fuera de la sesión\./);
+  assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\./);
   assert.match(html, /CFDI 4\.0/);
 });
 

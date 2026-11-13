@@ -53,9 +53,10 @@ test("Bloque 45: la tarjeta de Nómina no menciona al Monitor; el cierre del flu
   assert.match(main, /Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión/);
 });
 
-test("Bloque 45: Papeles dice Fase 2 real en sesión con XLSX, sin códigos internos", () => {
+test("Bloque 45: Papeles dice Fase 2 real con XLSX, sin códigos internos", () => {
   const workpapersTool = TOOL_DEFINITIONS.find((tool) => tool.id === "workpapers");
-  assert.match(workpapersTool.description, /Fase 2 real en el navegador, solo en sesión/);
+  assert.match(workpapersTool.description, /Fase 2 real en el navegador/);
+  assert.doesNotMatch(workpapersTool.description, /solo en sesión/);
   assert.match(workpapersTool.verifies, /Fase 2 real/);
   assert.match(workpapersTool.detail, /descargar el XLSX/i);
   assert.doesNotMatch(workpapers, /WP[0-9]/);
@@ -111,5 +112,5 @@ test("Bloque 45: el visitante con #cfdi, #nora, #clases o #herramientas recibe e
 test("Bloque 45: ni la landing ni la FAQ dicen que Contabilidad requiere conexión", () => {
   assert.doesNotMatch(main, /Contabilidad requiere conexión/);
   assert.doesNotMatch(main, /Contabilidad requiere una conexión/);
-  assert.match(main, /Pólizas, Conciliación, Libro diario, DIOT, Papeles y Monitor son revisión local/);
+  assert.match(main, /Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local/);
 });

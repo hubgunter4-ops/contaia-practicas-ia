@@ -10,6 +10,29 @@ import { buildWorkpaperWorkbookSpec, buildWorkpaperWorkbookDownload } from "./xl
 import { buildWorkpaperBook, confirmWorkpaperBook } from "./book.js";
 import { saveWorkpaperBook, loadWorkpaperBook, clearWorkpaperBook } from "./store.js";
 import { formatMinor } from "../journal/money.js";
+import {
+  cancelToolStateSaves, deleteToolState, getToolStateClient, getToolStateUserId,
+  loadNewerToolState, scheduleToolStateSave,
+} from "../app/tool-state-store.js";
+
+// Bloque 53 (Fase 3 de Papeles): el papel confirmado se guarda fuera de
+// la sesión, en la cuenta del usuario. Una fila por usuario en
+// `tool_states`; el libro solo trae agregados y referencias opacas,
+// nunca XML ni extractos.
+const WORKPAPERS_TOOL_KEY = "workpapers";
+const WORKPAPERS_STATE_SCHEMA_VERSION = "contaia.workpapers.book.v1";
+
+/** Programa el guardado del papel en el servidor (debounce de 1 s).
+ *  Sin sesión no se programa nada; sin huella no hay nada que guardar. */
+function scheduleWorkpaperBookServerSave(book) {
+  if (!book?.fingerprint) return false;
+  return scheduleToolStateSave(getToolStateClient(), {
+    toolKey: WORKPAPERS_TOOL_KEY,
+    userId: getToolStateUserId(),
+    state: { fingerprint: book.fingerprint, book },
+    schemaVersion: WORKPAPERS_STATE_SCHEMA_VERSION,
+  });
+}
 
 // Pestañas de la demo (modo Práctica) y del papel real.
 const PRACTICE_TABS = Object.freeze([
@@ -69,6 +92,7 @@ const money = (value) => new Intl.NumberFormat("es-MX", { style: "currency", cur
 const moneyCents = (cents, currency = "MXN") => formatMinor(String(cents ?? "0"), currency);
 
 export function resetWorkpapersWorkspace() {
+  cancelToolStateSaves(WORKPAPERS_TOOL_KEY);
   Object.assign(workpapersState, emptyState());
   workpapersCapabilities = { getAnalysis: () => null, consumeSourceHandoff: () => null };
 }
@@ -117,6 +141,29 @@ function restoreBookFromSession() {
   if (!book || !isRestorableWorkpaperBook(book)) return false;
   workpapersState.book = book;
   workpapersState.type = book.type || "vat";
+  workpapersState.mode = "real";
+  workpapersState.activeTab = "paper";
+  return true;
+}
+
+/**
+ * Bloque 53: restaura el papel guardado en el servidor, si lo hay.
+ * Solo se aplica si el análisis CFDI vigente tiene la misma huella que
+ * el papel guardado (las fuentes son las mismas); sin análisis vigente
+ * no se puede verificar la procedencia y no se restaura nada. La isla
+ * la llama al montar, después de `initWorkpapersWorkspace`, y repinta
+ * si devuelve true. Nunca lanza.
+ */
+export async function restoreWorkpaperBookFromServer() {
+  if (workpapersState.book) return false;
+  const client = getToolStateClient();
+  if (!client || !getToolStateUserId()) return false;
+  const server = await loadNewerToolState(client, WORKPAPERS_TOOL_KEY, { localSavedAt: "", schemaVersion: WORKPAPERS_STATE_SCHEMA_VERSION });
+  if (!server?.state?.book || !isRestorableWorkpaperBook(server.state.book)) return false;
+  const fingerprint = liveAnalysisFingerprint();
+  if (!fingerprint || server.state.fingerprint !== fingerprint) return false;
+  workpapersState.book = server.state.book;
+  workpapersState.type = server.state.book.type || "vat";
   workpapersState.mode = "real";
   workpapersState.activeTab = "paper";
   return true;
@@ -217,6 +264,7 @@ function buildBookFromSnapshot(snapshot) {
     fingerprint,
   });
   saveWorkpaperBook(book, { sessionEpoch: workpapersSessionEpoch });
+  scheduleWorkpaperBookServerSave(book);
   workpapersState.book = book;
   workpapersState.bookError = "";
   workpapersState.activeTab = "paper";
@@ -376,17 +424,17 @@ function renderRealMode() {
   const guidance = renderToolGuidance({
     state: statusLabel,
     nextStep: book
-      ? book.status === "ready" ? "El papel está confirmado en esta sesión; descárgalo en XLSX con fórmulas desde el papel." : "Revisa las advertencias y confirma el papel cuando estés listo."
+      ? book.status === "ready" ? "El papel está confirmado; descárgalo en XLSX con fórmulas desde el papel." : "Revisa las advertencias y confirma el papel cuando estés listo."
       : described ? `Captura tu RFC, elige el periodo y construye el papel de ${typeLabel}.` : "Autoriza tus CFDI desde el analizador para construir el papel.",
     pending: book && book.status !== "ready" ? [`Revisar ${book.warnings.length} advertencia(s) abierta(s).`] : [],
-    boundary: "Papel local en sesión: se descarga en XLSX con fórmulas, no se guarda fuera de la sesión, no se contabiliza ni se presenta ante el SAT.",
+    boundary: "Papel en tu cuenta con sesión (solo en esta pestaña sin sesión): se descarga en XLSX con fórmulas, no se contabiliza ni se presenta ante el SAT.",
     tone: book?.status === "ready" ? "ready" : "info",
   });
   const header = renderToolHeader({
     id: "workpapers",
-    eyebrow: "CONTAIA HERRAMIENTAS · PAPEL REAL EN SESIÓN",
+    eyebrow: "CONTAIA HERRAMIENTAS · PAPEL REAL",
     title: "Papeles de trabajo IA",
-    description: "Construye papeles de IVA, auditoría y caja con tus CFDI autorizados: cálculo en centavos, fórmulas evaluadas y procedencia por celda. Solo lectura, solo en esta sesión.",
+    description: "Construye papeles de IVA, auditoría y caja con tus CFDI autorizados: cálculo en centavos, fórmulas evaluadas y procedencia por celda. Solo lectura; con sesión se guarda en tu cuenta.",
     statusLabel,
     statusKind: book?.status === "ready" ? "ready" : "info",
     className: "workpapers-header",
@@ -399,14 +447,14 @@ function renderRealMode() {
       ? renderRealUnavailable({ described, expired })
       : renderRealAuthorize(described);
   return `<main id="contenido" class="content workpapers-page" data-workpapers-page tabindex="-1">${header}${guidance}
-    <section class="workpapers-privacy-banner" aria-label="Alcance del papel real"><span aria-hidden="true">◉</span><p><b>Papel local y en sesión.</b> El cálculo se hace en tu navegador con los CFDI que autorices; no se envía XML ni extractos a ningún servidor. Al cerrar el navegador el papel se pierde; guardar fuera de la sesión llega en la Fase 3.</p></section>
+    <section class="workpapers-privacy-banner" aria-label="Alcance del papel real"><span aria-hidden="true">◉</span><p><b>Papel guardado en tu cuenta.</b> El cálculo se hace en tu navegador con los CFDI que autorices; no se envía XML ni extractos a ningún servidor. Con sesión iniciada, el papel confirmado se guarda en tu cuenta y sigue ahí al volver; sin sesión, solo vive en esta pestaña.</p></section>
     ${renderModeSwitch()}
     ${renderRealTypeSelector()}
     <nav class="workpapers-tabs" role="tablist" aria-label="Vistas del papel real">${REAL_TABS.map((item) => `<button type="button" role="tab" id="workpapers-tab-${item.id}" aria-selected="${tab === item.id}" aria-controls="workpapers-panel-${item.id}" tabindex="${tab === item.id ? "0" : "-1"}" data-workpapers-tab="${item.id}">${escapeHtml(item.label)}</button>`).join("")}</nav>
     <section class="workpapers-tab-panel" id="workpapers-panel-${tab}" role="tabpanel" aria-labelledby="workpapers-tab-${tab}">${tabContent}</section>
     ${workpapersState.notice ? `<p class="workpapers-notice" role="status">${escapeHtml(workpapersState.notice)}</p>` : ""}
     ${renderNoraContextCard({ eyebrow: "NORA · ORIENTACIÓN", title: "Conoce el alcance antes de usar fuentes reales", description: "Puedes consultar cómo revisar una regla o una diferencia. Abrir Nora desde aquí no adjunta datos, hojas ni procedencia de este papel.", actionLabel: "Preguntar a Nora", avatarState: "ready", className: "workpapers-nora-card" })}
-    <footer class="workpapers-disclaimer"><b>Alcance de la fase 2.</b><p>Los papeles de IVA, auditoría y caja son reales en sesión, con exportación XLSX. Guardar fuera de la sesión llega en la Fase 3. El papel no timbra, no cancela, no captura movimientos, no modifica contabilidad y no es una declaración ni un formato oficial.</p></footer>
+    <footer class="workpapers-disclaimer"><b>Alcance de la fase 2.</b><p>Los papeles de IVA, auditoría y caja son reales, con exportación XLSX y guardado en tu cuenta cuando hay sesión. El papel no timbra, no cancela, no captura movimientos, no modifica contabilidad y no es una declaración ni un formato oficial.</p></footer>
   </main>`;
 }
 
@@ -440,7 +488,7 @@ function renderProvenance(demo) {
 }
 
 function renderPlans() {
-  return `<section class="workpapers-plans" aria-labelledby="workpapers-plans-title"><div class="workpapers-section-heading"><div><p class="eyebrow">ALCANCE DE PRODUCTO · PROPUESTA</p><h2 id="workpapers-plans-title">Demo para conocer el flujo; Fase 2 para operar con volumen</h2><p>Estos límites describen la propuesta. En Fase 2 no hay cobros, créditos ni bloqueos.</p></div></div><div class="workpapers-plan-grid"><article><p>FREE</p><h3>Explora el formato</h3><ul><li>Demo con datos ficticios.</li><li>Un papel local en la propuesta.</li><li>Hasta 500 filas por ejecución futura.</li><li>Exportación XLSX con fórmulas en el papel real.</li></ul><b>Sin pagos en esta fase</b></article><article class="is-premium"><p>PREMIUM</p><h3>Repite y profundiza</h3><ul><li>Múltiples papeles y periodos.</li><li>Hasta 5,000 filas por ejecución futura.</li><li>Guardar fuera de la sesión.</li><li>Créditos IA separados del volumen local.</li></ul><b>Llega con la Fase 3</b></article></div></section>`;
+  return `<section class="workpapers-plans" aria-labelledby="workpapers-plans-title"><div class="workpapers-section-heading"><div><p class="eyebrow">ALCANCE DE PRODUCTO · PROPUESTA</p><h2 id="workpapers-plans-title">Demo para conocer el flujo; Fase 2 para operar con volumen</h2><p>Estos límites describen la propuesta. En Fase 2 no hay cobros, créditos ni bloqueos.</p></div></div><div class="workpapers-plan-grid"><article><p>FREE</p><h3>Explora el formato</h3><ul><li>Demo con datos ficticios.</li><li>Un papel local en la propuesta.</li><li>Hasta 500 filas por ejecución futura.</li><li>Exportación XLSX con fórmulas en el papel real.</li></ul><b>Sin pagos en esta fase</b></article><article class="is-premium"><p>PREMIUM</p><h3>Repite y profundiza</h3><ul><li>Múltiples papeles y periodos.</li><li>Hasta 5,000 filas por ejecución futura.</li><li>Créditos IA separados del volumen local.</li></ul><b>En preparación</b></article></div></section>`;
 }
 
 function renderFlowPanel(demo) {
@@ -496,7 +544,7 @@ function renderPracticeMode() {
     ${workpapersState.notice ? `<p class="workpapers-notice" role="status">${escapeHtml(workpapersState.notice)}</p>` : ""}
     <section class="workpapers-template-strip" aria-label="Tipos de papel de trabajo futuros"><p class="eyebrow">PLANTILLAS PROPUESTAS</p>${WORKPAPER_DEMO_TYPES.map((type) => `<article><b>${escapeHtml(type.label)}</b><span>${escapeHtml(type.description)}</span></article>`).join("")}</section>
     ${renderNoraContextCard({ eyebrow: "NORA · ORIENTACIÓN", title: "Conoce el alcance antes de usar fuentes reales", description: "Puedes consultar cómo revisar una regla o una diferencia. Abrir Nora desde aquí no adjunta datos, hojas ni procedencia de esta demo.", actionLabel: "Preguntar a Nora", avatarState: "ready", className: "workpapers-nora-card" })}
-    <footer class="workpapers-disclaimer"><b>Alcance de la demo.</b><p>El asistente de la demo organiza un ejemplo visual; no timbra, no cancela, no captura movimientos, no modifica contabilidad y no crea un archivo XLSX. El papel real ya tiene snapshots autorizados, motor de fórmulas, exportación XLSX y procedencia en sesión; guardar fuera de la sesión y la asistencia IA controlada llegan después.</p></footer>
+    <footer class="workpapers-disclaimer"><b>Alcance de la demo.</b><p>El asistente de la demo organiza un ejemplo visual; no timbra, no cancela, no captura movimientos, no modifica contabilidad y no crea un archivo XLSX. El papel real ya tiene snapshots autorizados, motor de fórmulas, exportación XLSX y procedencia por celda; la asistencia IA controlada llega después.</p></footer>
   </main>`;
 }
 
@@ -582,17 +630,20 @@ export function bindWorkpapersWorkspace(host, { onUpdate = () => {}, cleanupScop
       if (workpapersState.book) {
         const confirmed = confirmWorkpaperBook(workpapersState.book);
         saveWorkpaperBook(confirmed, { sessionEpoch: workpapersSessionEpoch });
+        scheduleWorkpaperBookServerSave(confirmed);
         workpapersState.book = confirmed;
         workpapersState.notice = confirmed.status === "ready"
-          ? "Papel confirmado en esta sesión, sin advertencias abiertas."
+          ? "Papel confirmado y guardado en tu cuenta, sin advertencias abiertas."
           : "Papel confirmado con advertencias: sigue en Revisión pendiente hasta resolverlas.";
       }
     } else if (action === "discard-book") {
       clearWorkpaperBook();
+      cancelToolStateSaves(WORKPAPERS_TOOL_KEY);
+      void deleteToolState(getToolStateClient(), WORKPAPERS_TOOL_KEY);
       workpapersState.book = null;
       workpapersState.sourceSnapshot = null;
       workpapersState.sourceDescribed = null;
-      workpapersState.notice = "Papel quitado de esta sesión. Puedes autorizar las fuentes de nuevo.";
+      workpapersState.notice = "Papel quitado de tu cuenta y de esta sesión. Puedes autorizar las fuentes de nuevo.";
     } else return;
     update();
   });

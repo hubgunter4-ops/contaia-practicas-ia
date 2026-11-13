@@ -207,7 +207,7 @@ export function renderLedgerWorkspace({ hasSavedAnalysis = false } = {}) {
     id: "ledger",
     eyebrow: "LIBRO DIARIO · CREACIÓN VISUAL",
     title: "Crea asientos de diario, línea por línea",
-    description: "Elige el origen, agrega partidas de debe y haber, revisa la balanza y las cuentas T, y guarda el borrador en esta sesión. La validación es la misma de Pólizas: cargos = abonos en centavos.",
+    description: "Elige el origen, agrega partidas de debe y haber, revisa la balanza y las cuentas T, y guarda el borrador en tu cuenta. La validación es la misma de Pólizas: cargos = abonos en centavos.",
     statusLabel,
     statusKind,
     className: "tools-module-header",
@@ -216,9 +216,9 @@ export function renderLedgerWorkspace({ hasSavedAnalysis = false } = {}) {
   })}
   ${renderToolGuidance({
     state: `Paso ${ledgerState.step} de 4 · ${["Origen", "Líneas", "Revisión", "Confirmación"][ledgerState.step - 1]}`,
-    nextStep: ledgerState.step === 1 ? "Elige el origen y los datos del asiento." : ledgerState.step === 2 ? "Agrega líneas hasta que cargos = abonos." : ledgerState.step === 3 ? "Revisa la balanza, las cuentas T y la página de diario." : "Confirma para guardar el borrador en sesión.",
+    nextStep: ledgerState.step === 1 ? "Elige el origen y los datos del asiento." : ledgerState.step === 2 ? "Agrega líneas hasta que cargos = abonos." : ledgerState.step === 3 ? "Revisa la balanza, las cuentas T y la página de diario." : "Confirma para guardar el borrador en tu cuenta.",
     pending: validation.errors,
-    boundary: "Todo ocurre en tu navegador. El borrador no se contabiliza, no se exporta y no se guarda fuera de la sesión.",
+    boundary: "Todo ocurre en tu navegador. El borrador no se contabiliza ni se exporta; con sesión se guarda en tu cuenta.",
     tone: validation.errors.length ? "attention" : "ready",
   })}
   ${ledgerState.error ? `<p class="journal-inline-error" role="alert">${escapeHtml(ledgerState.error)}</p>` : ""}

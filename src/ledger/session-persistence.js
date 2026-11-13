@@ -20,7 +20,9 @@ function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function pickState(state) {
+/** Recorta el estado a lo que se guarda. Bloque 53: se exporta para
+ *  reutilizarlo en el guardado fuera de la sesión. */
+export function pickLedgerState(state) {
   if (!state || typeof state !== "object") return null;
   return {
     companyLocalId: String(state.companyLocalId || ""),
@@ -39,7 +41,7 @@ function pickState(state) {
  * `{ ok: false, reason }` ("no_state" | "too_large" | "unavailable").
  */
 export function saveLedgerSession(storage, state, { scope = null } = {}) {
-  const picked = pickState(state);
+  const picked = pickLedgerState(state);
   if (!picked) return { ok: false, reason: "no_state" };
   const payload = {
     schemaVersion: LEDGER_SESSION_SCHEMA_VERSION,
@@ -62,7 +64,7 @@ export function loadLedgerSession(storage, { scope = null } = {}) {
   try { parsed = JSON.parse(storage?.getItem(LEDGER_SESSION_STORAGE_KEY) || ""); } catch { return null; }
   if (!parsed || typeof parsed !== "object" || parsed.schemaVersion !== LEDGER_SESSION_SCHEMA_VERSION) return null;
   if (scope !== null && parsed.scope !== scope) return null;
-  const picked = pickState(parsed.state);
+  const picked = pickLedgerState(parsed.state);
   if (!picked) return null;
   return { ...picked, savedAt: typeof parsed.savedAt === "string" ? parsed.savedAt : "" };
 }

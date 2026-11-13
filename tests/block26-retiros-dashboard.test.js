@@ -276,7 +276,7 @@ test("Bloque 26: la ficha de Conciliación menciona el tablero de retiros y lo q
   assert.equal(tool?.flowStep, 3);
   assert.match(tool.detail, /tablero de Retiros/);
   assert.match(tool.detail, /complementos de pago \(tipo P\)/);
-  assert.match(tool.notDoes, /no valida pagos ante el SAT/);
-  assert.match(tool.notDoes, /ni guarda conciliaciones fuera de la sesión/);
+  assert.match(tool.notDoes, /No conecta al banco ni valida pagos ante el SAT/);
+  assert.doesNotMatch(tool.notDoes, /guarda conciliaciones fuera de la sesión/);
   assert.equal(tool.availability, "local-review");
 });

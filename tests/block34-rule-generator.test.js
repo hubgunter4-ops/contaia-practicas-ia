@@ -280,7 +280,7 @@ test("la ficha de Pólizas explica el uso y los términos del generador de regla
   assert.match(accounting.notDoes, /no contabiliza solo/);
   assert.match(accounting.notDoes, /no usa un modelo para decidir cuentas/);
   assert.match(accounting.notDoes, /no valida ante el SAT/);
-  assert.match(accounting.notDoes, /ni guarda fuera de la sesión/);
+  assert.doesNotMatch(accounting.notDoes, /guarda fuera de la sesión/);
   assert.ok(accounting.steps.some((step) => /Pulsa «Generar regla» solo cuando la necesites/.test(step)));
   assert.ok(accounting.steps.some((step) => /Confirma, rechaza o edita la regla/.test(step)));
   assert.match(accounting.verifies, /confianza, cobertura y cuadre/);

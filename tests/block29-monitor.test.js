@@ -272,7 +272,7 @@ test("Bloque 29: la landing ya no dice que el Monitor no existe", () => {
   assert.doesNotMatch(main, /Nómina y Monitor fiscal quedan al final porque aún no existen como módulo/);
   assert.doesNotMatch(main, /Nómina y Monitor fiscal están en preparación/);
   assert.match(main, /el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación/);
-  assert.match(main, /Pólizas, Conciliación, Libro diario, DIOT, Papeles y Monitor fiscal son revisión local/);
+  assert.match(main, /Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local/);
   assert.match(main, /Monitor fiscal: alertas y vencimientos reales de esta sesión\./);
 });
 

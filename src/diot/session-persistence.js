@@ -21,7 +21,9 @@ function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function pickState(state) {
+/** Recorta el estado a lo que se guarda. Bloque 53: se exporta para
+ *  reutilizarlo en el guardado fuera de la sesión. */
+export function pickDiotState(state) {
   if (!state || typeof state !== "object") return null;
   return {
     context: isPlainObject(state.context)
@@ -43,7 +45,7 @@ function pickState(state) {
  * `{ ok: false, reason }` ("no_state" | "too_large" | "unavailable").
  */
 export function saveDiotSession(storage, state, { scope = null } = {}) {
-  const picked = pickState(state);
+  const picked = pickDiotState(state);
   if (!picked) return { ok: false, reason: "no_state" };
   const payload = {
     schemaVersion: DIOT_SESSION_SCHEMA_VERSION,
@@ -66,7 +68,7 @@ export function loadDiotSession(storage, { scope = null } = {}) {
   try { parsed = JSON.parse(storage?.getItem(DIOT_SESSION_STORAGE_KEY) || ""); } catch { return null; }
   if (!parsed || typeof parsed !== "object" || parsed.schemaVersion !== DIOT_SESSION_SCHEMA_VERSION) return null;
   if (scope !== null && parsed.scope !== scope) return null;
-  const picked = pickState(parsed.state);
+  const picked = pickDiotState(parsed.state);
   if (!picked) return null;
   return { ...picked, savedAt: typeof parsed.savedAt === "string" ? parsed.savedAt : "" };
 }

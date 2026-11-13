@@ -12,6 +12,7 @@
 // completo aquí (eso lo hace el almacén CFDI) ni XML.
 
 import { ANONYMOUS_SCOPE, readSessionScope } from "../app/session-scope.js";
+import { stripForbiddenStateKeys } from "../app/tool-state-store.js";
 
 export const JOURNAL_SESSION_STORAGE_KEY = "contaia.journal.drafts.v1";
 export const JOURNAL_SESSION_SCHEMA_VERSION = "contaia.journal.drafts.v1";
@@ -25,9 +26,17 @@ function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function pickState(state) {
+/**
+ * Recorta el estado a lo que se guarda (fuentes, borradores, decisiones).
+ * Bloque 53: quita las claves prohibidas (el sello completo del CFDI,
+ * restos de XML) en cualquier profundidad: las fuentes traen el CFDI
+ * completo de la memoria y el sello nunca se guarda, ni en la sesión
+ * ni en el servidor; solo selloFin, que es lo único que pide el SAT.
+ * Devuelve null si no hay estado.
+ */
+export function pickJournalState(state) {
   if (!state || typeof state !== "object") return null;
-  return {
+  return stripForbiddenStateKeys({
     companyLocalId: String(state.companyLocalId || ""),
     companyName: String(state.companyName || ""),
     period: String(state.period || ""),
@@ -46,7 +55,7 @@ function pickState(state) {
     activeDraftId: String(state.activeDraftId || ""),
     creditNoteApplications: isPlainObject(state.creditNoteApplications) ? state.creditNoteApplications : {},
     auditDecisions: isPlainObject(state.auditDecisions) ? state.auditDecisions : {},
-  };
+  });
 }
 
 /**
@@ -54,7 +63,7 @@ function pickState(state) {
  * `{ ok: false, reason }` ("no_state" | "too_large" | "unavailable").
  */
 export function saveJournalSession(storage, state, { scope = null } = {}) {
-  const picked = pickState(state);
+  const picked = pickJournalState(state);
   if (!picked) return { ok: false, reason: "no_state" };
   const payload = {
     schemaVersion: JOURNAL_SESSION_SCHEMA_VERSION,
@@ -77,7 +86,7 @@ export function loadJournalSession(storage, { scope = null } = {}) {
   try { parsed = JSON.parse(storage?.getItem(JOURNAL_SESSION_STORAGE_KEY) || ""); } catch { return null; }
   if (!parsed || typeof parsed !== "object" || parsed.schemaVersion !== JOURNAL_SESSION_SCHEMA_VERSION) return null;
   if (scope !== null && parsed.scope !== scope) return null;
-  const picked = pickState(parsed.state);
+  const picked = pickJournalState(parsed.state);
   if (!picked) return null;
   return { ...picked, savedAt: typeof parsed.savedAt === "string" ? parsed.savedAt : "" };
 }
