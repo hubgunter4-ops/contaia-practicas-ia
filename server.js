@@ -10,7 +10,9 @@ import { handleCfdiConfig, handleCfdiValidar } from "./src/cfdi/server.js";
 import { handleTools } from "./src/tools/server.js";
 import { handleDocuments } from "./src/documents/server.js";
 import { handleAuth } from "./src/auth/server.js";
+import { handleHealth } from "./src/health/server.js";
 import { applySecurityHeaders } from "./src/security/headers.js";
+import { withApiLogging } from "./src/observability/request-log.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const allowedRoot = path.resolve(root);
@@ -115,16 +117,28 @@ const server = createServer(async (request, response) => {
     response.end();
     return;
   }
-  if (pathname === "/api/tutor/config") return handleTutorConfig(request, response);
-  if (pathname === "/api/cfdi/config") return handleCfdiConfig(request, response);
-  if (pathname === "/api/cfdi/validar") return handleCfdiValidar(request, response);
-  if (pathname === "/api/cfdi/planner") return handleCfdiPlanner(request, response);
-  if (pathname === "/api/tools") return handleTools(request, response);
-  if (pathname === "/api/documents") return handleDocuments(request, response);
-  if (pathname === "/api/auth") return handleAuth(request, response);
-  if (pathname === "/api/tutor/stream") return handleTutorStream(request, response);
-  if (pathname === "/api/usage") return handleUsage(request, response);
-  if (pathname === "/api/tutor/anam-session") return handleAnamSession(request, response);
+  // Bloque 52: todas las /api/* pasan por withApiLogging, incluidas
+  // las desconocidas (su 404 también queda registrado). El log
+  // estructurado es una línea JSON por petición API; en local cubre
+  // todas las rutas, y en Vercel cada api/* lo hace en su propio
+  // envoltorio, porque server.js no está en el camino.
+  if (pathname.startsWith("/api/")) {
+    return withApiLogging(request, response, (apiRequest, apiResponse) => {
+      if (pathname === "/api/tutor/config") return handleTutorConfig(apiRequest, apiResponse);
+      if (pathname === "/api/cfdi/config") return handleCfdiConfig(apiRequest, apiResponse);
+      if (pathname === "/api/cfdi/validar") return handleCfdiValidar(apiRequest, apiResponse);
+      if (pathname === "/api/cfdi/planner") return handleCfdiPlanner(apiRequest, apiResponse);
+      if (pathname === "/api/tools") return handleTools(apiRequest, apiResponse);
+      if (pathname === "/api/documents") return handleDocuments(apiRequest, apiResponse);
+      if (pathname === "/api/auth") return handleAuth(apiRequest, apiResponse);
+      if (pathname === "/api/tutor/stream") return handleTutorStream(apiRequest, apiResponse);
+      if (pathname === "/api/usage") return handleUsage(apiRequest, apiResponse);
+      if (pathname === "/api/tutor/anam-session") return handleAnamSession(apiRequest, apiResponse);
+      if (pathname === "/api/health") return handleHealth(apiRequest, apiResponse);
+      apiResponse.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" });
+      apiResponse.end("No encontrado");
+    });
+  }
   const filePath = resolvePublicPath(pathname);
   if (!filePath || !["GET", "HEAD"].includes(request.method ?? "GET")) {
     response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" });

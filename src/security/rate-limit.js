@@ -70,6 +70,10 @@ export const API_RATE_LIMITS = Object.freeze({
   // 30/10 min por IP, igual que el planner: el servicio del SAT es
   // público pero lento, y un lote grande valida de uno en uno.
   cfdiValidar: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 30 }),
+  // Bloque 52: la salud (GET /api/health) es pública y se consulta al
+  // arrancar cada vista y desde monitores externos: mismo límite
+  // generoso que las otras configuraciones públicas, 120/10 min por IP.
+  health: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 120 }),
 });
 
 // Una instancia compartida por ruta; los manejadores la reutilizan para

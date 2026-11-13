@@ -71,6 +71,10 @@
     "api/cfdi/validar.js": {
       "maxDuration": 20
     },
+    "api/health/index.js": {
+      "maxDuration": 5,
+      "includeFiles": "ASSET_VERSION"
+    },
     "api/auth/index.js": {
       "maxDuration": 10
     },
