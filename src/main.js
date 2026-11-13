@@ -40,7 +40,7 @@ import { resetWorkpapersWorkspace } from "./workpapers/workspace.js";
 import { resetMonitorWorkspace } from "./monitor/workspace.js";
 import { clearAllMonitorSignals } from "./monitor/signals.js";
 import { renderToolFeatureSheet, renderToolTechSheet, renderToolsPanel } from "./tools/panel.js";
-import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
+import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, formatToolCounts, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, openToolConnectionForm, resetToolsWorkspace, saveFiscalProfile, saveToolConnection, toolsWorkspace } from "./tools/workspace.js";
 import { downloadDocumentArtifact, processDocumentFile } from "./documents/client.js";
 import { authInitErrorHTML, authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, retryAuthInit, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
@@ -2141,13 +2141,7 @@ function renderPublicToolFlow() {
 // Contador de herramientas por estado, desde el catálogo (misma fuente
 // que el panel de Herramientas y las fichas de /descripcion/*).
 function renderPublicToolCounts() {
-  const counts = {
-    ready: TOOL_DEFINITIONS.filter((tool) => tool.availability === "ready").length,
-    localReview: TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length,
-    demo: TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length,
-    preparation: TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length,
-  };
-  return `${counts.ready} Listo · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación`;
+  return formatToolCounts();
 }
 
 // Demo CFDI en vivo de la landing (Bloque 8): ejecuta el analizador
@@ -2204,7 +2198,7 @@ function renderPublicLanding() {
   // Bloque 8: landing oscura estilo Resend (petróleo casi negro, serif
   // grande, secciones con reveal). Solo la landing cambia: las páginas
   // /descripcion/* y la app interna mantienen el sistema claro.
-  const trustDoes = TOOL_DEFINITIONS.filter((tool) => ["ready", "local-review"].includes(tool.availability) || tool.id === "workpapers")
+  const trustDoes = TOOL_DEFINITIONS.filter((tool) => ["ready", "local-review"].includes(tool.availability))
     .map((tool) => `<li><b>${escapeHtml(tool.title)}:</b> ${escapeHtml(tool.verifies)}</li>`).join("");
   const trustNot = TOOL_DEFINITIONS
     .map((tool) => `<li><b>${escapeHtml(tool.title)}:</b> ${escapeHtml(tool.notDoes)}</li>`).join("");
@@ -2237,7 +2231,7 @@ function renderPublicLanding() {
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
           <p class="public-card-copy">Analiza CFDI XML y ZIP en tu navegador, revisa relaciones de pagos y consulta hallazgos para decidir qué verificar.</p>
-          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están listos. Pólizas, Conciliación, Libro diario, DIOT y Monitor son revisión local y solo viven en sesión. Papeles está en Fase 1 real en sesión. Nómina sigue en preparación.</p>
+          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están listos. Pólizas, Conciliación, Libro diario, DIOT, Papeles y Monitor son revisión local y solo viven en sesión. Nómina sigue en preparación.</p>
           <a class="public-card-cta" href="/descripcion/cfdi">Explorar ContaIA Herramientas <span aria-hidden="true">→</span></a>
         </article>
         <article id="aprende" class="public-card public-card-course public-product-card" data-reveal data-reveal-delay="120">
@@ -2282,7 +2276,7 @@ function renderPublicLanding() {
           <details class="public-faq-item" data-reveal><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. A petición puedes validar el estado de cada CFDI ante el SAT (Vigente o Cancelado); esa consulta confirma el estado del folio, no que los importes estén bien, y no es un dictamen profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="80"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="160"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
-          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI y su Asistente están listos. Pólizas, Conciliación, Libro diario, DIOT y Monitor fiscal son revisión local: trabajan solo en sesión, sin guardar fuera de ella. Papeles está en Fase 1 real en sesión, con etiqueta Demo hasta la Fase 2. Nómina está en preparación. El Centro de herramientas indica la disponibilidad de cada herramienta.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI y su Asistente están listos. Pólizas, Conciliación, Libro diario, DIOT, Papeles y Monitor fiscal son revisión local: trabajan solo en sesión, sin guardar fuera de ella. Papeles está en Fase 2 real en sesión, con exportación XLSX. Nómina está en preparación. El Centro de herramientas indica la disponibilidad de cada herramienta.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="320"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente de Nora para preguntas fuera de una clase. Requiere cuenta. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
         </div>
       </section>
@@ -2351,19 +2345,19 @@ const PUBLIC_FEATURES = Object.freeze({
   diot: {
     eyebrow: "CONTAIA HERRAMIENTAS · IVA",
     title: "Prepara tu DIOT en 5 pasos, en local.",
-    summary: "Prepara localmente operaciones con terceros e IVA desde CFDI seleccionados, señala faltantes y descarga un archivo de revisión.",
+    summary: "Prepara localmente operaciones con terceros e IVA desde CFDI seleccionados y descarga el archivo oficial en formato del SAT para presentarlo en su portal.",
     icon: "file",
-    bullets: ["Selecciona CFDI con IVA de operaciones con terceros.", "Clasifica y revisa faltantes en 5 pasos.", "Descarga un archivo de revisión CSV o JSON."],
-    note: "No genera el formato oficial ni presenta declaraciones ante el SAT.",
+    bullets: ["Selecciona CFDI con IVA de operaciones con terceros.", "Clasifica y revisa faltantes en 5 pasos.", "Descarga el archivo oficial .txt (54 campos) para el portal del SAT."],
+    note: "Genera el archivo; la presentación la haces tú en el portal del SAT. No valida el archivo ante el SAT ni presenta la declaración por ti.",
     cta: "Crear cuenta y preparar la DIOT",
   },
   "papeles-trabajo": {
     eyebrow: "CONTAIA HERRAMIENTAS · REPORTES",
-    title: "Papeles de trabajo: el papel de IVA ya es real.",
-    summary: "Construye el papel de IVA con tus CFDI autorizados, con cálculo en centavos y procedencia por celda, solo en sesión; la demo ficticia sigue disponible como modo «Práctica». Sigue con etiqueta Demo hasta la Fase 2: aún no hay exportación XLSX, ni auditoría ni caja.",
+    title: "Papeles de trabajo: IVA, auditoría y caja ya son reales.",
+    summary: "Construye papeles de IVA, auditoría y caja con tus CFDI autorizados, con cálculo en centavos, fórmulas reales y exportación XLSX, solo en sesión; la demo ficticia sigue disponible como modo «Práctica».",
     icon: "file",
-    bullets: ["Construye el papel de IVA con tus CFDI autorizados.", "Cálculo en centavos con procedencia por celda.", "La demo ficticia sigue disponible como modo «Práctica», separada del papel real."],
-    note: "Fase 1 real en sesión: no genera archivos, no guarda fuera de la sesión ni contabiliza. Falta: exportación XLSX, tipos auditoría y caja. Etiqueta Demo hasta la Fase 2.",
+    bullets: ["Construye papeles de IVA, auditoría y caja con tus CFDI autorizados.", "Cálculo en centavos con procedencia por celda y fórmulas reales.", "Descarga el XLSX y confirma el papel en la sesión. La demo ficticia sigue disponible como modo «Práctica», separada del papel real."],
+    note: "Fase 2 real en sesión: no guarda fuera de la sesión ni contabiliza. Guardar fuera de la sesión llega en la Fase 3.",
     cta: "Crear cuenta y abrir Papeles de trabajo",
   },
   nomina: {

@@ -42,11 +42,11 @@ test("Bloque 5: las etiquetas de estado y el contador se mantienen correctos", (
   assert.equal(TOOL_AVAILABILITY.demo.label, "Demo");
   assert.equal(TOOL_AVAILABILITY.preparation.label, "En preparación");
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "ready").length, 2);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 5);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length, 1);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 6);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length, 0);
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 1);
   const html = renderToolsPanel();
-  assert.match(html, /2 Listo · 5 revisión local · 1 demo · 1 en preparación/);
+  assert.match(html, /2 Listo · 6 revisión local · 1 en preparación/);
   assert.match(html, /Listo/);
   assert.match(html, /Revisión local/);
   assert.match(html, /Demo/);
@@ -120,8 +120,8 @@ test("Bloque 5: la ficha técnica no promete lo que los módulos no hacen", () =
   assert.match(html, /No conecta al banco, no valida pagos ante el SAT ni guarda conciliaciones fuera de la sesión/);
   assert.match(html, /No contabiliza, no exporta pólizas, no genera reglas automáticamente, no contabiliza solo, no usa un modelo para decidir cuentas, no valida ante el SAT ni guarda fuera de la sesión/);
   assert.match(html, /No contabiliza, no exporta asientos ni guarda fuera de la sesión/);
-  assert.match(html, /No genera el formato oficial, no presenta declaraciones ni guarda fuera de la sesión/);
-  assert.match(html, /No genera archivos, no guarda fuera de la sesión ni contabiliza/);
+  assert.match(html, /No presenta declaraciones, no valida el archivo ante el SAT ni guarda fuera de la sesión/);
+  assert.match(html, /No guarda fuera de la sesión ni contabiliza/);
   assert.match(html, /No calcula incidencias ni timbra recibos/);
   assert.match(html, /No valida ante el SAT, no presenta declaraciones, no contabiliza y no guarda fuera de la sesión; sin datos cargados muestra «Sin datos», no inventa alertas/);
   // P0 del Bloque 4 intactos: conciliación compara signo y CFDI sigue en 4.0.

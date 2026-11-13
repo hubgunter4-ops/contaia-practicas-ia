@@ -108,7 +108,7 @@ test("el workspace comunica cinco etapas, privacidad local y Nora sin fuentes au
   resetDiotWorkspace();
   const html = renderDiotWorkspace({ analysis: analysisFixture() });
   assert.match(html, /DIOT asistida/);
-  assert.match(html, /Prepara, revisa y descarga; no presenta declaraciones/);
+  assert.match(html, /Prepara, revisa y descarga el archivo oficial; la presentación la haces en el portal del SAT/);
   assert.match(html, /01.*Contexto/);
   assert.match(html, /Nora · Asistente · DIOT asistida/);
   assert.match(html, /no comparte tus fuentes al abrir/i);

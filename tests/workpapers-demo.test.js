@@ -46,11 +46,11 @@ test("el workspace representa demo, periodos, regla, hoja, procedencia y propues
   workpapersState.activeTab = "plans";
   html = renderWorkpapersWorkspace();
   assert.match(html, /Sin pagos en esta fase/);
-  assert.match(html, /Llega con la Fase 2/);
+  assert.match(html, /Llega con la Fase 3/);
 });
 
 test("el reset borra decisiones y confirmaciones efímeras de la demo", () => {
   Object.assign(workpapersState, { mode: "practice", type: "vat", periodId: "2026-year", activeTab: "sheet", stageIndex: 4, ruleState: "accepted", refreshCount: 3, saved: true, notice: "temporal" });
   resetWorkpapersWorkspace();
-  assert.deepEqual(workpapersState, { mode: "real", type: "vat", periodId: "2026-10", activeTab: "paper", stageIndex: 0, ruleState: "proposed", refreshCount: 0, saved: false, notice: "", realPeriodId: "", realCurrency: "", businessRfc: "", rfcError: "", book: null, bookError: "", sourceSnapshot: null, sourceDescribed: null, handoffNotice: "" });
+  assert.deepEqual(workpapersState, { mode: "real", type: "vat", periodId: "2026-10", activeTab: "paper", stageIndex: 0, ruleState: "proposed", refreshCount: 0, saved: false, notice: "", realPeriodId: "", realCurrency: "", businessRfc: "", rfcError: "", book: null, bookError: "", sourceSnapshot: null, sourceDescribed: null, handoffNotice: "", xlsxBusy: false });
 });

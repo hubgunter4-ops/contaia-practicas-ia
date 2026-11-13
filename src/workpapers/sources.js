@@ -132,6 +132,9 @@ export function normalizeCfdiSnapshot(snapshot, { businessRfc }) {
 
   const rows = [];
   const incompleteRows = [];
+  // Hallazgos de revisión (Fase 2, papel de auditoría): las filas que no
+  // entran en los totales se listan con su identidad, nunca se rellenan.
+  const findings = { duplicates: [], unclassified: [], adjustments: [], incomplete: incompleteRows };
   const seenUuids = new Set();
   let duplicateCount = 0;
   let unclassifiedCount = 0;
@@ -142,19 +145,20 @@ export function normalizeCfdiSnapshot(snapshot, { businessRfc }) {
     const uuid = String(invoice?.uuid || "").trim().toLowerCase();
     const periodId = monthOf(invoice?.fecha);
     const currency = String(invoice?.moneda || "").trim().toUpperCase() || "MXN";
+    const findingIdentity = { uuid, serieFolio: String(invoice?.serieFolio || ""), fecha: String(invoice?.fecha || ""), currency };
     if (uuid) {
-      if (seenUuids.has(uuid)) { duplicateCount += 1; continue; }
+      if (seenUuids.has(uuid)) { duplicateCount += 1; findings.duplicates.push(findingIdentity); continue; }
       seenUuids.add(uuid);
     }
     const tipo = String(invoice?.tipo || "").trim().toUpperCase();
-    if (tipo === "E") { adjustmentCount += 1; continue; }
-    if (tipo !== "I") { unclassifiedCount += 1; continue; }
+    if (tipo === "E") { adjustmentCount += 1; findings.adjustments.push(findingIdentity); continue; }
+    if (tipo !== "I") { unclassifiedCount += 1; findings.unclassified.push({ ...findingIdentity, reason: "tipo_no_I" }); continue; }
     const emitterMatches = String(invoice?.rfcEmisor || "").trim().toUpperCase() === rfc;
     const receiverMatches = String(invoice?.rfcReceptor || "").trim().toUpperCase() === rfc;
     let side = null;
     if (emitterMatches && !receiverMatches) side = "sale";
     else if (receiverMatches && !emitterMatches) side = "purchase";
-    else { unclassifiedCount += 1; continue; }
+    else { unclassifiedCount += 1; findings.unclassified.push({ ...findingIdentity, reason: "lado_no_determinable" }); continue; }
 
     const baseByRate = { 0: "0", 8: "0", 16: "0" };
     const ivaByRate = { 0: "0", 8: "0", 16: "0" };
@@ -208,6 +212,7 @@ export function normalizeCfdiSnapshot(snapshot, { businessRfc }) {
     businessRfc: rfc,
     rows,
     incompleteRows,
+    findings,
     periods: sortedPeriods,
     currencies: described.currencies,
     counts: {
@@ -228,11 +233,51 @@ export function normalizeCfdiSnapshot(snapshot, { businessRfc }) {
 /** Huella estable de un análisis para invalidar un papel guardado. */
 export function fingerprintForSnapshot(snapshot) {
   const invoices = Array.isArray(snapshot?.analysis?.facturas) ? snapshot.analysis.facturas : [];
+  const payments = Array.isArray(snapshot?.analysis?.pagos) ? snapshot.analysis.pagos : [];
   const totals = invoices.map((item) => String(item?.total ?? "")).join(",");
   const uuids = invoices.map((item) => String(item?.uuid ?? "")).join(",");
+  // Los pagos también invalidan el papel: el papel de caja depende de ellos.
+  const paymentKeys = payments.map((item) => `${item?.uuid || ""}:${item?.docRelacionado || ""}:${item?.impPagado ?? ""}`).join(",");
   let hash = 2166136261;
-  for (const character of `${invoices.length}|${uuids}|${totals}`) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619) >>> 0;
+  for (const character of `${invoices.length}|${uuids}|${totals}|${payments.length}|${paymentKeys}`) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619) >>> 0;
   return hash.toString(16).padStart(8, "0");
+}
+
+/**
+ * Normaliza los complementos de pago (REP) de un snapshot para el papel de
+ * caja. El lado se determina por el RFC de la empresa: emisor del REP =
+ * quien cobra (cobro), receptor del REP = quien paga (pago). Los pagos sin
+ * lado determinable se listan aparte y no entran en los totales.
+ */
+export function normalizePayments(snapshot, { businessRfc }) {
+  const rfc = normalizeBusinessRfc(businessRfc);
+  if (!rfc) return { ok: false, error: "falta_rfc_empresa", rows: [], unclassified: [], excludedCurrencies: [] };
+  const payments = Array.isArray(snapshot?.analysis?.pagos) ? snapshot.analysis.pagos : [];
+  const rows = [];
+  const unclassified = [];
+  const excludedCurrencies = [];
+  for (const [index, payment] of payments.entries()) {
+    const emitterMatches = String(payment?.rfcEmisor || "").trim().toUpperCase() === rfc;
+    const receiverMatches = String(payment?.rfcReceptor || "").trim().toUpperCase() === rfc;
+    let side = null;
+    if (emitterMatches && !receiverMatches) side = "inflow";
+    else if (receiverMatches && !emitterMatches) side = "outflow";
+    const importe = decimalToCents(payment?.impPagado ?? 0);
+    const saldo = decimalToCents(payment?.saldoInsoluto ?? 0);
+    const identity = {
+      uuid: String(payment?.uuid || "").trim(),
+      docRelacionado: String(payment?.docRelacionado || "").trim(),
+      fecha: String(payment?.fechaPago || payment?.fecha || "").slice(0, 10),
+      formaPago: String(payment?.formaPago || ""),
+      currency: String(payment?.moneda || "").trim().toUpperCase() || "MXN",
+      importeCents: importe ? importe.cents : "0",
+      saldoInsolutoCents: saldo ? saldo.cents : "0",
+      matched: payment?.relationStatus === "matched",
+    };
+    if (!side) { unclassified.push(identity); continue; }
+    rows.push({ ...identity, side, sourceId: `cfdi-pago:${index}` });
+  }
+  return { ok: true, rows, unclassified, counts: { payments: payments.length, rows: rows.length, unclassified: unclassified.length } };
 }
 
 export const __test = { monthOf, monthLabel, lastDayOfMonth };

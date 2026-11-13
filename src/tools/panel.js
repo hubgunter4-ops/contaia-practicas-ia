@@ -1,4 +1,4 @@
-import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, nextToolInFlow } from "./catalog.js";
+import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, formatToolCounts, nextToolInFlow } from "./catalog.js";
 import { TOOL_GIF_ICON_IDS, toolAnimatedIconHTML, toolPanelIconHTML } from "../landing/tool-icons.js";
 import { renderNoraContextCard, renderToolHeader } from "./tool-shell.js";
 import { renderPremiumPlanPanel } from "./premium-ux.js";
@@ -120,12 +120,6 @@ export function renderToolTechSheet(tool) {
 export function renderToolFeatureSheet(tool) {
   if (!tool) return "";
   const availability = TOOL_AVAILABILITY[tool.availability] ?? TOOL_AVAILABILITY.preparation;
-  const counts = {
-    ready: TOOL_DEFINITIONS.filter((item) => item.availability === "ready").length,
-    localReview: TOOL_DEFINITIONS.filter((item) => item.availability === "local-review").length,
-    demo: TOOL_DEFINITIONS.filter((item) => item.availability === "demo").length,
-    preparation: TOOL_DEFINITIONS.filter((item) => item.availability === "preparation").length,
-  };
   const nextTool = nextToolInFlow(tool.id);
   const nextLink = nextTool
     ? `<a class="public-tool-feature-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
@@ -134,7 +128,7 @@ export function renderToolFeatureSheet(tool) {
       : `<p class="public-tool-feature-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación.</p>`;
   return `<section class="public-tool-feature" data-testid="tool-feature-${escapeHtml(tool.id)}" aria-label="Ficha técnica de ${escapeHtml(tool.title)}">
     <div class="public-tool-feature-head">
-      <p class="public-tool-feature-count">${counts.ready} Listo · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación</p>
+      <p class="public-tool-feature-count">${escapeHtml(formatToolCounts())}</p>
       <p><span class="tools-card-step">Paso ${escapeHtml(tool.flowStep)} de 7</span> <span class="tools-card-status ${availability.className}">${escapeHtml(availability.label)}</span></p>
       <h2>${escapeHtml(tool.title)}</h2>
       <p class="tools-card-description">${escapeHtml(tool.description)}</p>
@@ -169,7 +163,7 @@ function renderToolCard(tool, workspace = {}) {
   </article>`;
 }
 
-function renderToolFlow(workspace, counts) {
+function renderToolFlow(workspace) {
   const steps = TOOL_FLOW_STEPS.map(({ step, title, toolIds }) => {
     // Un paso puede mezclar disponibilidades (Paso 7: Nómina en preparación,
     // Monitor en revisión local): se muestran todas, sin vender una sola.
@@ -180,7 +174,7 @@ function renderToolFlow(workspace, counts) {
     return `<li><span class="tools-flow-step-number">Paso ${step}</span><b>${escapeHtml(title)}</b><small>${escapeHtml(labels.join(" · "))}</small></li>`;
   }).join("");
   return `<section class="tools-flow" aria-labelledby="tools-flow-title">
-    <div class="tools-section-heading tools-modules-heading"><div><p class="eyebrow">RECORRIDO RECOMENDADO · EN ORDEN</p><h2 id="tools-flow-title">Sigue el flujo, paso a paso</h2></div><span class="tools-count">${counts.ready} Listo · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación</span></div>
+    <div class="tools-section-heading tools-modules-heading"><div><p class="eyebrow">RECORRIDO RECOMENDADO · EN ORDEN</p><h2 id="tools-flow-title">Sigue el flujo, paso a paso</h2></div><span class="tools-count">${escapeHtml(formatToolCounts())}</span></div>
     <p class="tools-flow-copy">El flujo empieza en tus CFDI y termina en el Monitor, pasando por la conciliación, las pólizas, el libro diario y la DIOT. Nómina queda al final porque aún no existe como módulo.</p>
     <ol class="tools-flow-steps" aria-label="Pasos del flujo de trabajo">${steps}</ol>
     <div class="tools-grid">${TOOL_DEFINITIONS.map((tool) => renderToolCard(tool, workspace)).join("")}</div>
@@ -313,10 +307,6 @@ function renderWorkspaceSignals(workspace, selectedProfile) {
 export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
   const profiles = Array.isArray(workspace.profiles) ? workspace.profiles : [];
   const selectedProfile = profiles.find((profile) => profile.id === workspace.selectedProfileId) || null;
-  const readyCount = TOOL_DEFINITIONS.filter((tool) => tool.availability === "ready").length;
-  const localReviewCount = TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length;
-  const demoCount = TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length;
-  const preparationCount = TOOL_DEFINITIONS.length - readyCount - localReviewCount - demoCount;
   const currentNotice = workspace.notice || notice;
   const currentError = workspace.error || "";
   const profileSelect = profiles.length
@@ -331,7 +321,7 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
     eyebrow: "CONTAIA HERRAMIENTAS · CENTRO OPERATIVO",
     title: "Herramientas fiscales con claridad.",
     description: "Configura tu perfil, revisa el estado de cada herramienta y decide el siguiente paso. Las operaciones sensibles requieren aprobación.",
-    statusLabel: `${readyCount} Listo · ${localReviewCount} revisión local · ${demoCount} demo · ${preparationCount} en preparación`,
+    statusLabel: formatToolCounts(),
     statusKind: "info",
     className: "tools-dashboard-header",
     actions: [
@@ -349,7 +339,7 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
     ${forms}
     ${renderPremiumPlanPanel({ snapshot: workspace.planSnapshot, notice: currentNotice })}
     <section class="tools-connections" aria-labelledby="tools-connections-title"><div class="tools-section-heading"><div><p class="eyebrow">ESTADO POR AMBIENTE</p><h2 id="tools-connections-title">Conexiones por perfil</h2></div><button type="button" class="button button-quiet" data-tools-ui="refresh" ${workspace.loading || workspace.saving ? "disabled" : ""}>Actualizar</button></div><p class="tools-connections-note">El estado es un registro administrativo: solo una verificación externa confirma una conexión. «Pendiente» no significa que exista una conexión real.</p><div class="tools-status-legend" aria-label="Leyenda de estados de conexión"><span class="tools-status-legend-label">Estados:</span>${CONNECTION_LEGEND_STATES.map((status) => renderConnectionStatusBadge(status)).join("")}</div>${renderConnections(workspace)}</section>
-    ${renderToolFlow(workspace, { ready: readyCount, localReview: localReviewCount, demo: demoCount, preparation: preparationCount })}
+    ${renderToolFlow(workspace)}
     <section class="tools-resources" aria-label="Acompañamiento y estudio"><article class="tools-resource-card"><span class="tools-resource-mark" aria-hidden="true">${toolIcon("diot")}</span><div><p class="eyebrow">BASE DE ESTUDIO</p><h2>Repasa antes de actuar</h2><p>Consulta conceptos, procedimientos y materiales educativos disponibles.</p></div><button type="button" class="button button-quiet" data-section="study">Abrir estudio <span aria-hidden="true">→</span></button></article><article class="tools-resource-card"><span class="tools-resource-mark" aria-hidden="true">${toolIcon("folder")}</span><div><p class="eyebrow">DOCUMENTOS CON NORA</p><h2>Leer archivos de apoyo</h2><p>Desde el asistente puedes adjuntar XML, CSV, XLSX, PDF, DOCX o TXT. Evita compartir datos fiscales identificables; el archivo solo se envía a la ruta documental cuando la instrucción solicita una operación.</p></div><button type="button" class="button button-quiet" data-section="advisor">Abrir documentos <span aria-hidden="true">→</span></button></article>${renderNoraContextCard({ title: "Nora te acompaña con contexto", description: "Pregunta sobre el uso de ContaIA o pide orientación educativa. No se comparte el perfil ni los archivos al abrir el asistente.", actionLabel: "Abrir Nora", avatarState: "ready", className: "tools-nora-card" })}</section>
     <footer class="tools-disclaimer"><span aria-hidden="true">!</span><p><b>Control antes de enviar.</b> Las herramientas pueden preparar, validar y explicar información. El timbrado, la cancelación, la nómina y cualquier presentación fiscal requieren conexión autorizada y confirmación humana.</p></footer>
   </main>`;

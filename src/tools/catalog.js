@@ -59,23 +59,23 @@ export const TOOL_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     id: "diot", icon: "IVA", group: "compliance", flowStep: 5, descriptionSlug: "diot", section: "diot", appHash: "diot", eyebrow: "PASO 5 · IVA", title: "DIOT",
-    description: "Prepara localmente operaciones con terceros e IVA desde CFDI seleccionados, señala faltantes y descarga un archivo de revisión.",
-    availability: "local-review", actionLabel: "Abrir preparación local", detail: "Ya puedes: preparar en 5 pasos, reconocer proveedor global dentro de límites y descargar el archivo de revisión. Falta: formato oficial y presentación ante el SAT.",
+    description: "Prepara localmente operaciones con terceros e IVA desde CFDI seleccionados y descarga el archivo oficial en formato del SAT para presentarlo en su portal.",
+    availability: "local-review", actionLabel: "Abrir preparación local", detail: "Ya puedes: preparar en 5 pasos, reconocer proveedor global dentro de límites y descargar el archivo oficial (.txt, 54 campos) para el portal del SAT. Falta: presentación ante el SAT y guardar fuera de la sesión.",
     legalBasis: "LIVA Art. 32, fracción VIII",
     needs: "CFDI seleccionados con IVA de operaciones con terceros.",
-    steps: Object.freeze(["Selecciona los CFDI", "Revisa operaciones con terceros e IVA", "Descarga el archivo de revisión"]),
-    verifies: "Operaciones con terceros, IVA y datos faltantes.",
-    notDoes: "No genera el formato oficial, no presenta declaraciones ni guarda fuera de la sesión.",
+    steps: Object.freeze(["Selecciona los CFDI", "Revisa operaciones con terceros e IVA", "Descarga el archivo oficial para el portal del SAT"]),
+    verifies: "Operaciones con terceros, IVA y datos faltantes; el archivo oficial sigue el layout de 54 campos del instructivo del SAT.",
+    notDoes: "No presenta declaraciones, no valida el archivo ante el SAT ni guarda fuera de la sesión.",
   }),
   Object.freeze({
     id: "workpapers", icon: "▤", group: "reports", flowStep: 6, descriptionSlug: "papeles-trabajo", section: "workpapers", appHash: "papeles-trabajo", eyebrow: "PASO 6 · REPORTES", title: "Papeles de trabajo IA",
-    description: "Construye el papel de IVA con tus CFDI autorizados, con cálculo en centavos y procedencia por celda. Es Fase 1 real en el navegador, solo en sesión; la demo con datos ficticios sigue como modo «Práctica».",
-    availability: "demo", actionLabel: "Abrir Papeles de trabajo", detail: "Ya puedes: construir el papel de IVA con tus CFDI (fuentes autorizadas, cálculo en centavos y procedencia por celda). Falta: exportación XLSX, tipos auditoría y caja, y guardar fuera de la sesión. Sigue con etiqueta Demo hasta la Fase 2.",
+    description: "Construye papeles de IVA, auditoría y caja con tus CFDI autorizados, con cálculo en centavos, fórmulas reales y exportación XLSX. Es Fase 2 real en el navegador, solo en sesión; la demo con datos ficticios sigue como modo «Práctica».",
+    availability: "local-review", actionLabel: "Abrir Papeles de trabajo", detail: "Ya puedes: construir papeles de IVA, auditoría y caja con tus CFDI (fuentes autorizadas, cálculo en centavos, fórmulas reales y procedencia por celda) y descargar el XLSX. Falta: guardar fuera de la sesión.",
     legalBasis: "Papel local en sesión; IVA neto = trasladado − acreditable",
     needs: "CFDI analizados en esta sesión y tu RFC para separar ventas y compras.",
-    steps: Object.freeze(["Autoriza tus CFDI", "Elige periodo y RFC", "Revisa el papel de IVA y su procedencia", "Confirma el papel en la sesión"]),
-    verifies: "Papel de IVA en Fase 1 real: IVA por tasa (0/8/16%), IVA neto derivado y procedencia por celda, solo en sesión.",
-    notDoes: "No genera archivos, no guarda fuera de la sesión ni contabiliza.",
+    steps: Object.freeze(["Autoriza tus CFDI", "Elige periodo, tipo de papel y RFC", "Revisa el papel y su procedencia", "Descarga el XLSX con fórmulas y confirma el papel en la sesión"]),
+    verifies: "Papeles de IVA, auditoría y caja en Fase 2 real: IVA por tasa (0/8/16%), IVA neto derivado, hallazgos de revisión, cobros y pagos, y procedencia por celda, solo en sesión.",
+    notDoes: "No guarda fuera de la sesión ni contabiliza.",
   }),
   Object.freeze({
     id: "payroll", icon: "N", group: "operations", flowStep: 7, descriptionSlug: "nomina", section: "tools", appHash: "herramientas", eyebrow: "PASO 7 · EN PREPARACIÓN", title: "Nómina",
@@ -144,6 +144,19 @@ export function nextToolInFlow(toolId) {
 // Página pública /descripcion/<slug> de cada herramienta y sección in-app
 // a la que lleva el destino tras el registro (destino = descriptionSlug).
 export const TOOL_DESCRIPTION_SLUGS = Object.freeze(TOOL_DEFINITIONS.map((tool) => tool.descriptionSlug));
+
+// Contador de herramientas por estado, desde el catálogo (misma fuente
+// que el panel de Herramientas, las fichas de /descripcion/* y la
+// portada). Las categorías en cero se omiten, para no anunciar «0 demo».
+export function formatToolCounts() {
+  const parts = [
+    [TOOL_DEFINITIONS.filter((tool) => tool.availability === "ready").length, "Listo"],
+    [TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, "revisión local"],
+    [TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length, "demo"],
+    [TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, "en preparación"],
+  ].filter(([count]) => count > 0);
+  return parts.map(([count, label]) => `${count} ${label}`).join(" · ");
+}
 
 export function toolById(toolId) {
   return TOOL_DEFINITIONS.find((tool) => tool.id === toolId) ?? null;

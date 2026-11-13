@@ -34,6 +34,7 @@ function pickState(state) {
       : { period: "", taxpayerType: "", companyRole: "unknown", currency: "MXN" },
     selectedSourceIds: Array.isArray(state.selectedSourceIds) ? [...state.selectedSourceIds] : [],
     overrides: isPlainObject(state.overrides) ? state.overrides : {},
+    manifiesto: ["01", "02"].includes(String(state.manifiesto || "")) ? String(state.manifiesto) : "",
   };
 }
 

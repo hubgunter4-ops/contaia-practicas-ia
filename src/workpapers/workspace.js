@@ -1,9 +1,12 @@
 import { renderNoraContextCard, renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
 import { buildWorkpapersDemo, WORKPAPER_DEMO_PERIODS, WORKPAPER_DEMO_TYPES } from "./demo-data.js";
 import { buildCfdiSourceSnapshot } from "../app/source-capabilities.js";
-import { normalizeCfdiSnapshot, describeCfdiSnapshot, isValidBusinessRfc, fingerprintForSnapshot } from "./sources.js";
+import { normalizeCfdiSnapshot, normalizePayments, describeCfdiSnapshot, isValidBusinessRfc, fingerprintForSnapshot } from "./sources.js";
 import { applyVatRules } from "./rules.js";
 import { buildVatSheet } from "./engine.js";
+import { buildAuditSheet } from "./audit.js";
+import { buildCashSheet } from "./cash.js";
+import { buildWorkpaperWorkbookSpec, buildWorkpaperWorkbookDownload } from "./xlsx.js";
 import { buildWorkpaperBook, confirmWorkpaperBook } from "./book.js";
 import { saveWorkpaperBook, loadWorkpaperBook, clearWorkpaperBook } from "./store.js";
 import { formatMinor } from "../journal/money.js";
@@ -28,8 +31,8 @@ const STAGES = Object.freeze([
 ]);
 const REAL_TYPES = Object.freeze([
   Object.freeze({ id: "vat", label: "IVA y ventas", description: "Papel real en esta fase.", available: true }),
-  Object.freeze({ id: "audit", label: "Revisión de pólizas", description: "En preparación (fase 2).", available: false }),
-  Object.freeze({ id: "cash", label: "Cobros y pagos", description: "En preparación (fase 2).", available: false }),
+  Object.freeze({ id: "audit", label: "Revisión de pólizas", description: "Papel real en esta fase.", available: true }),
+  Object.freeze({ id: "cash", label: "Cobros y pagos", description: "Papel real en esta fase.", available: true }),
 ]);
 
 const emptyState = () => ({
@@ -42,7 +45,7 @@ const emptyState = () => ({
   refreshCount: 0,
   saved: false,
   notice: "",
-  // Papel real (fase 1).
+  // Papel real (fase 2).
   realPeriodId: "",
   realCurrency: "",
   businessRfc: "",
@@ -52,6 +55,7 @@ const emptyState = () => ({
   sourceSnapshot: null,
   sourceDescribed: null,
   handoffNotice: "",
+  xlsxBusy: false,
 });
 
 export const workpapersState = emptyState();
@@ -99,12 +103,20 @@ function liveAnalysisFingerprint() {
   return fingerprintForSnapshot({ analysis });
 }
 
+// Un papel guardado por la Fase 1 no trae las columnas, etiquetas ni
+// métricas que la Fase 2 necesita para renderizar y exportar: se descarta
+// y se reconstruye en un clic, sin mostrar ceros engañosos.
+export function isRestorableWorkpaperBook(book) {
+  return Boolean(book?.sheet?.valueLabels && Array.isArray(book.sheet?.detailColumns) && Array.isArray(book.sheet?.metrics));
+}
+
 function restoreBookFromSession() {
   const fingerprint = liveAnalysisFingerprint();
   if (!fingerprint) return false;
   const book = loadWorkpaperBook({ sessionEpoch: workpapersSessionEpoch, fingerprint });
-  if (!book) return false;
+  if (!book || !isRestorableWorkpaperBook(book)) return false;
   workpapersState.book = book;
+  workpapersState.type = book.type || "vat";
   workpapersState.mode = "real";
   workpapersState.activeTab = "paper";
   return true;
@@ -167,17 +179,40 @@ function buildBookFromSnapshot(snapshot) {
   const period = normalized.periods.find((item) => item.id === periodId);
   const cutoff = period ? period.cutoff : normalized.periods.at(-1)?.cutoff || "";
   const currency = workpapersState.realCurrency || (normalized.currencies.includes("MXN") ? "MXN" : normalized.currencies[0] || "MXN");
-  const { rows, warnings, ruleStates } = applyVatRules(normalized.rows, { counts: normalized.counts });
-  const sheetResult = buildVatSheet({ rows, periodId, cutoff, currency, businessRfc: rfc });
+  const type = workpapersState.type === "audit" || workpapersState.type === "cash" ? workpapersState.type : "vat";
+  const typeLabel = type === "audit" ? "auditoría" : type === "cash" ? "caja" : "IVA";
+  const { rows, warnings, ruleStates: vatRuleStates } = applyVatRules(normalized.rows, { counts: normalized.counts });
+  let sheetResult;
+  let ruleStates = vatRuleStates;
+  let sheetWarnings = warnings;
+  if (type === "audit") {
+    sheetResult = buildAuditSheet({ normalized, annotated: rows, periodId, cutoff, currency, businessRfc: rfc });
+    if (sheetResult.ok) { ruleStates = sheetResult.ruleStates; sheetWarnings = sheetResult.warnings; }
+  } else if (type === "cash") {
+    const normalizedPayments = normalizePayments(snapshot, { businessRfc: rfc });
+    if (!normalizedPayments.ok) {
+      workpapersState.notice = "No se pudieron normalizar los complementos de pago.";
+      return false;
+    }
+    const excludedCurrencyCount = normalizedPayments.rows.filter((row) => row.currency !== currency).length;
+    sheetResult = buildCashSheet({ payments: normalizedPayments.rows, unclassified: normalizedPayments.unclassified, excludedCurrencyCount, periodId, cutoff, currency, businessRfc: rfc });
+    if (sheetResult.ok) { ruleStates = sheetResult.ruleStates; sheetWarnings = sheetResult.warnings; }
+  } else {
+    sheetResult = buildVatSheet({ rows, periodId, cutoff, currency, businessRfc: rfc });
+  }
   if (!sheetResult.ok) {
-    workpapersState.notice = "No hay comprobantes de IVA en ese periodo y moneda. Elige otro periodo.";
+    workpapersState.notice = type === "cash"
+      ? "No hay complementos de pago en ese periodo y moneda. Elige otro periodo."
+      : type === "audit"
+        ? "No se pudo construir el papel de auditoría para ese periodo."
+        : "No hay comprobantes de IVA en ese periodo y moneda. Elige otro periodo.";
     return false;
   }
   const fingerprint = fingerprintForSnapshot(snapshot);
   const book = buildWorkpaperBook({
-    type: "vat", periodId, cutoff, currency, businessRfc: rfc,
+    type, periodId, cutoff, currency, businessRfc: rfc,
     sheet: sheetResult.sheet, totals: sheetResult.totals,
-    warnings: [...warnings, ...sheetResult.warnings], ruleStates,
+    warnings: [...sheetWarnings, ...(type === "vat" ? sheetResult.warnings : [])], ruleStates,
     sourceSummary: { counts: normalized.counts, periods: normalized.periods.length, sourceIds: Array.isArray(snapshot.sourceIds) ? snapshot.sourceIds.length : 0 },
     fingerprint,
   });
@@ -187,7 +222,7 @@ function buildBookFromSnapshot(snapshot) {
   workpapersState.activeTab = "paper";
   workpapersState.notice = book.status === "needs_review"
     ? "Papel construido con advertencias: revísalas antes de confirmar; no se presentará como cerrado."
-    : "Papel de IVA construido. Revisa la hoja y su procedencia, y confirma cuando estés listo.";
+    : `Papel de ${typeLabel} construido. Revisa la hoja y su procedencia, y confirma cuando estés listo.`;
   return true;
 }
 
@@ -204,7 +239,7 @@ function bookStatusLabel(book) {
 
 function renderModeSwitch() {
   const real = workpapersState.mode === "real";
-  return `<div class="workpapers-mode-switch" role="group" aria-label="Modo de Papeles de trabajo"><button type="button" data-workpapers-mode="real" aria-pressed="${real}">Papel real · IVA</button><button type="button" data-workpapers-mode="practice" aria-pressed="${!real}">Práctica · demo</button></div>`;
+  return `<div class="workpapers-mode-switch" role="group" aria-label="Modo de Papeles de trabajo"><button type="button" data-workpapers-mode="real" aria-pressed="${real}">Papel real</button><button type="button" data-workpapers-mode="practice" aria-pressed="${!real}">Práctica · demo</button></div>`;
 }
 
 function renderRealTypeSelector() {
@@ -216,7 +251,7 @@ function renderRealUnavailable({ described, expired }) {
     return `<section class="workpapers-unavailable" aria-label="Fuentes expiradas"><h2>La autorización expiró</h2><p>La capacidad de fuentes dura 30 segundos y se consume una sola vez. Vuelve al Analizador CFDI y pulsa «Usar en Papeles» para reautorizarla.</p><button type="button" class="button button-primary" data-section="cfdi">Volver al Analizador CFDI</button></section>`;
   }
   if (!described) {
-    return `<section class="workpapers-unavailable" aria-label="Sin fuentes autorizadas"><h2>Sin fuentes autorizadas</h2><p>Para construir el papel de IVA necesitas autorizar tus CFDI. No se muestra ningún total hasta que elijas explícitamente las fuentes.</p><p>Analiza tus CFDI y usa «Usar en Papeles», o abre el analizador desde aquí.</p><button type="button" class="button button-primary" data-section="cfdi">Ir al Analizador CFDI</button></section>`;
+    return `<section class="workpapers-unavailable" aria-label="Sin fuentes autorizadas"><h2>Sin fuentes autorizadas</h2><p>Para construir un papel necesitas autorizar tus CFDI. No se muestra ningún total hasta que elijas explícitamente las fuentes.</p><p>Analiza tus CFDI y usa «Usar en Papeles», o abre el analizador desde aquí.</p><button type="button" class="button button-primary" data-section="cfdi">Ir al Analizador CFDI</button></section>`;
   }
   return "";
 }
@@ -226,8 +261,9 @@ function renderRealAuthorize(described) {
   const selectedPeriod = workpapersState.realPeriodId || periods.at(-1)?.id || "all";
   const currencies = described.currencies;
   const selectedCurrency = workpapersState.realCurrency || (currencies.includes("MXN") ? "MXN" : currencies[0] || "MXN");
-  return `<section class="workpapers-authorize" aria-labelledby="workpapers-authorize-title"><div class="workpapers-section-heading"><div><p class="eyebrow">FUENTES AUTORIZADAS · ACCIÓN EXPLÍCITA</p><h2 id="workpapers-authorize-title">Construye el papel de IVA</h2><p>El papel se construye solo con los CFDI que autorices aquí. Sin tu confirmación no se lee ninguna fuente.</p></div></div>
-  <dl class="workpapers-source-summary"><div><dt>Comprobantes</dt><dd>${described.invoiceCount.toLocaleString("es-MX")} (${described.typeCounts.I} ingreso(s) · ${described.typeCounts.E} egreso(s))</dd></div><div><dt>Complementos de pago</dt><dd>${described.paymentCount.toLocaleString("es-MX")} (se usan en el papel de caja, fase 2)</dd></div><div><dt>Monedas</dt><dd>${currencies.map(escapeHtml).join(", ") || "—"}</dd></div><div><dt>Periodos</dt><dd>${periods.length ? periods.map((period) => escapeHtml(period.label)).join(" · ") : "Sin fecha en los comprobantes"}</dd></div></dl>
+  const typeLabel = workpapersState.type === "audit" ? "auditoría" : workpapersState.type === "cash" ? "caja" : "IVA";
+  return `<section class="workpapers-authorize" aria-labelledby="workpapers-authorize-title"><div class="workpapers-section-heading"><div><p class="eyebrow">FUENTES AUTORIZADAS · ACCIÓN EXPLÍCITA</p><h2 id="workpapers-authorize-title">Construye el papel de ${escapeHtml(typeLabel)}</h2><p>El papel se construye solo con los CFDI que autorices aquí. Sin tu confirmación no se lee ninguna fuente.</p></div></div>
+  <dl class="workpapers-source-summary"><div><dt>Comprobantes</dt><dd>${described.invoiceCount.toLocaleString("es-MX")} (${described.typeCounts.I} ingreso(s) · ${described.typeCounts.E} egreso(s))</dd></div><div><dt>Complementos de pago</dt><dd>${described.paymentCount.toLocaleString("es-MX")} (se usan en el papel de caja)</dd></div><div><dt>Monedas</dt><dd>${currencies.map(escapeHtml).join(", ") || "—"}</dd></div><div><dt>Periodos</dt><dd>${periods.length ? periods.map((period) => escapeHtml(period.label)).join(" · ") : "Sin fecha en los comprobantes"}</dd></div></dl>
   ${workpapersState.handoffNotice ? `<p class="workpapers-inline-note" role="status">${escapeHtml(workpapersState.handoffNotice)}</p>` : ""}
   <form class="workpapers-authorize-form" data-workpapers-authorize-form>
     <label for="workpapers-business-rfc">RFC de tu comercio o empresa</label>
@@ -236,7 +272,7 @@ function renderRealAuthorize(described) {
     <label for="workpapers-real-period">Periodo</label>
     <select id="workpapers-real-period" data-workpapers-real-period>${periods.map((period) => `<option value="${period.id}" ${period.id === selectedPeriod ? "selected" : ""}>${escapeHtml(period.label)} · corte ${escapeHtml(period.cutoff)}</option>`).join("")}<option value="all" ${selectedPeriod === "all" ? "selected" : ""}>Todo el análisis</option></select>
     ${currencies.length > 1 ? `<label for="workpapers-real-currency">Moneda del papel</label><select id="workpapers-real-currency" data-workpapers-real-currency>${currencies.map((currency) => `<option value="${currency}" ${currency === selectedCurrency ? "selected" : ""}>${escapeHtml(currency)}</option>`).join("")}</select><small>Un papel, una moneda: nunca se mezclan divisas en los totales.</small>` : ""}
-    <button type="button" class="button button-primary" data-workpapers-action="build-book">Construir papel de IVA</button>
+    <button type="button" class="button button-primary" data-workpapers-action="build-book">Construir papel de ${escapeHtml(typeLabel)}</button>
   </form></section>`;
 }
 
@@ -246,33 +282,79 @@ function renderRealWarnings(book) {
 }
 
 function renderRealBook(book) {
-  const totals = book.totals;
   const currency = book.currency;
   const confirmed = book.status === "ready";
+  const typeLabel = book.type === "audit" ? "auditoría" : book.type === "cash" ? "caja" : "IVA";
+  const typeEyebrow = book.type === "audit" ? "PAPEL REAL · AUDITORÍA · SOLO SESIÓN" : book.type === "cash" ? "PAPEL REAL · CAJA · SOLO SESIÓN" : "PAPEL REAL · IVA Y VENTAS · SOLO SESIÓN";
+  const detailUnit = book.type === "audit" ? "hallazgo(s)" : book.type === "cash" ? "pago(s)" : "comprobante(s)";
+  const detailHeading = book.type === "audit" ? "Detalle por hallazgo" : book.type === "cash" ? "Detalle por complemento de pago" : "Detalle por comprobante";
+  const summaryNote = book.type === "audit"
+    ? "Cada total se evaluó con el motor de fórmulas y coincide con su fórmula. Los casos suman hallazgos de revisión del análisis autorizado."
+    : book.type === "cash"
+      ? "Cada total se evaluó con el motor de fórmulas y coincide con su fórmula. El flujo neto es cobros − pagos, derivado de los complementos autorizados."
+      : "Cada total se evaluó con el motor de fórmulas y coincide con su fórmula. El IVA neto es trasladado − acreditable, derivado de los CFDI autorizados.";
+  const labels = book.sheet.valueLabels || { base: "Base", iva: "IVA", total: "Total" };
+  const kinds = book.sheet.valueKinds || { base: "money", iva: "money", total: "money" };
+  const columns = Array.isArray(book.sheet.detailColumns) ? book.sheet.detailColumns : [];
+  const metrics = Array.isArray(book.sheet.metrics) ? book.sheet.metrics : [];
+  const metricClasses = ["is-jade", "is-petroleum", "is-validation", "is-coral"];
+  const formatSummaryValue = (value, kind) => kind === "count" ? Number(BigInt(String(value ?? "0"))).toLocaleString("es-MX") : moneyCents(value, currency);
+  const formatMetric = (metric) => metric.isCount ? Number(BigInt(String(metric.valueCents ?? "0"))).toLocaleString("es-MX") : moneyCents(metric.valueCents, currency);
+  const formatDetailCell = (row, column) => {
+    const raw = row?.[column.key];
+    if (column.kind === "money") return moneyCents(raw, currency);
+    if (column.kind === "number") return Number(BigInt(String(raw ?? "0"))).toLocaleString("es-MX");
+    if (column.kind === "date") return escapeHtml(String(raw || "").slice(0, 10));
+    return escapeHtml(raw === null || raw === undefined || raw === "" ? "—" : String(raw));
+  };
   const detailRows = book.sheet.detail.slice(0, 50);
-  return `<section class="workpapers-book" aria-label="Papel de IVA construido">
-  <div class="workpapers-book-heading"><div><p class="eyebrow">PAPEL REAL · IVA Y VENTAS · SOLO SESIÓN</p><h2>Papel de IVA · ${escapeHtml(book.periodId === "all" ? "Todo el análisis" : book.periodId)} · ${escapeHtml(currency)}</h2><span>Corte ${escapeHtml(book.cutoff || "—")} · RFC ${escapeHtml(book.businessRfc)} · ${book.sheet.detail.length} comprobante(s)</span></div><span class="workpapers-status-chip is-${book.status}">${escapeHtml(bookStatusLabel(book))}</span></div>
+  return `<section class="workpapers-book" aria-label="Papel de ${escapeHtml(typeLabel)} construido">
+  <div class="workpapers-book-heading"><div><p class="eyebrow">${typeEyebrow}</p><h2>Papel de ${escapeHtml(typeLabel)} · ${escapeHtml(book.periodId === "all" ? "Todo el análisis" : book.periodId)} · ${escapeHtml(currency)}</h2><span>Corte ${escapeHtml(book.cutoff || "—")} · RFC ${escapeHtml(book.businessRfc)} · ${book.sheet.detail.length} ${detailUnit}</span></div><span class="workpapers-status-chip is-${book.status}">${escapeHtml(bookStatusLabel(book))}</span></div>
   <div class="workpapers-metric-grid">
-    <article class="is-jade"><span>IVA trasladado</span><b>${moneyCents(totals.outputVat, currency)}</b><small>Ventas · IVA cobrado</small></article>
-    <article class="is-petroleum"><span>IVA acreditable</span><b>${moneyCents(totals.inputVat, currency)}</b><small>Compras · IVA acreditable</small></article>
-    <article class="is-validation"><span>IVA neto</span><b>${moneyCents(totals.netVat, currency)}</b><small>Trasladado − acreditable</small></article>
-    <article class="is-coral"><span>Total ventas</span><b>${moneyCents(totals.salesTotal, currency)}</b><small>${totals.salesCount} venta(s) · ${totals.purchasesCount} compra(s)</small></article>
+    ${metrics.map((metric, index) => `<article class="${metricClasses[index % metricClasses.length]}"><span>${escapeHtml(metric.label)}</span><b>${formatMetric(metric)}</b><small>${escapeHtml(metric.hint || "")}</small></article>`).join("")}
   </div>
-  <div class="workpapers-table-wrap"><table class="workpapers-sheet-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Base</th><th scope="col">IVA</th><th scope="col">Total</th><th scope="col">Fórmula</th><th scope="col">Verificación</th></tr></thead><tbody>${book.sheet.summary.map((row) => `<tr><td>${escapeHtml(row.concept)}</td><td>${moneyCents(row.values.base, currency)}</td><td>${moneyCents(row.values.iva, currency)}</td><td>${moneyCents(row.values.total, currency)}</td><td><code>${escapeHtml(row.formulas.total)}</code></td><td>${row.matches ? "✓ Cuadra" : "⚠ Revisar"}</td></tr>`).join("")}</tbody></table></div>
-  <p class="workpapers-inline-note">Cada total se evaluó con el motor de fórmulas y coincide con su fórmula. El IVA neto es trasladado − acreditable, derivado de los CFDI autorizados.</p>
-  <h3>Detalle por comprobante</h3>
-  <div class="workpapers-table-wrap"><table class="workpapers-sheet-table"><thead><tr><th scope="col">Fecha</th><th scope="col">Comprobante</th><th scope="col">Lado</th><th scope="col">Base</th><th scope="col">IVA</th><th scope="col">Total</th></tr></thead><tbody>${detailRows.map((row) => `<tr><td>${escapeHtml(String(row.fecha || "").slice(0, 10))}</td><td>${escapeHtml(row.serieFolio || "Sin folio")}</td><td>${row.side === "sale" ? "Venta" : "Compra"}</td><td>${moneyCents(addMinorCents([row.baseByRate["0"], row.baseByRate["8"], row.baseByRate["16"]]), currency)}</td><td>${moneyCents(addMinorCents([row.ivaByRate["0"], row.ivaByRate["8"], row.ivaByRate["16"]]), currency)}</td><td>${moneyCents(row.totalCents, currency)}</td></tr>`).join("")}</tbody></table></div>
+  <div class="workpapers-table-wrap"><table class="workpapers-sheet-table"><thead><tr><th scope="col">Concepto</th><th scope="col">${escapeHtml(labels.base)}</th><th scope="col">${escapeHtml(labels.iva)}</th><th scope="col">${escapeHtml(labels.total)}</th><th scope="col">Fórmula</th><th scope="col">Verificación</th></tr></thead><tbody>${book.sheet.summary.map((row) => `<tr><td>${escapeHtml(row.concept)}</td><td>${formatSummaryValue(row.values.base, kinds.base)}</td><td>${formatSummaryValue(row.values.iva, kinds.iva)}</td><td>${formatSummaryValue(row.values.total, kinds.total)}</td><td><code>${escapeHtml(row.formulas.total)}</code></td><td>${row.matches ? "✓ Cuadra" : "⚠ Revisar"}</td></tr>`).join("")}</tbody></table></div>
+  <p class="workpapers-inline-note">${summaryNote}</p>
+  <h3>${detailHeading}</h3>
+  <div class="workpapers-table-wrap"><table class="workpapers-sheet-table"><thead><tr>${columns.map((column) => `<th scope="col">${escapeHtml(column.label)}</th>`).join("")}</tr></thead><tbody>${detailRows.map((row) => `<tr>${columns.map((column) => `<td>${formatDetailCell(row, column)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
   ${book.sheet.detail.length > 50 ? `<p class="workpapers-inline-note">Se muestran las primeras 50 filas de ${book.sheet.detail.length}.</p>` : ""}
   <h3>Reglas aplicadas</h3>
   <ul class="workpapers-rule-list">${book.ruleStates.map((rule) => `<li><b>${escapeHtml(rule.title)}</b><span>${escapeHtml(rule.version)} · Aplicada · ${rule.affectedCount} fila(s) afectada(s)</span></li>`).join("")}</ul>
   <h3>Advertencias</h3>
   ${renderRealWarnings(book)}
+  <div class="workpapers-download-actions"><button type="button" class="button button-primary" data-workpapers-action="download-xlsx" ${workpapersState.xlsxBusy ? "disabled" : ""}>${workpapersState.xlsxBusy ? "Preparando XLSX…" : "Descargar XLSX con fórmulas"}</button><small>Archivo .xlsx válido: Resumen con fórmulas reales, Detalle y Procedencia. Se genera en este navegador; no es declaración ni presentación ante el SAT.</small></div>
   <div class="workpapers-confirm-card"><div><b>${confirmed ? "Papel confirmado" : book.status === "needs_review" ? "Revisión pendiente" : "Confirma el papel"}</b><small>${confirmed ? "Confirmado en esta sesión, sin advertencias abiertas. No se creó archivo ni se escribió en una contabilidad." : book.status === "needs_review" ? "Hay advertencias abiertas: puedes confirmar, pero el papel seguirá en Revisión pendiente hasta resolverlas." : "La confirmación solo vive en esta sesión; al cerrar el navegador el papel se pierde."}</small></div><button type="button" class="button button-primary" data-workpapers-action="confirm-book" ${confirmed ? "disabled" : ""}>${confirmed ? "Papel confirmado" : "Confirmar papel"}</button><button type="button" class="button button-quiet" data-workpapers-action="discard-book">Quitar papel de la sesión</button></div>
   </section>`;
 }
 
-function addMinorCents(values) {
-  return values.reduce((sum, value) => sum + BigInt(String(value ?? "0")), 0n).toString();
+function triggerWorkpaperXlsxDownload(bytes, filename) {
+  const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const href = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+  return true;
+}
+
+async function downloadWorkpaperXlsx(onUpdate) {
+  if (!workpapersState.book || workpapersState.xlsxBusy) return;
+  workpapersState.xlsxBusy = true;
+  workpapersState.notice = "Preparando el XLSX en este navegador…";
+  onUpdate();
+  try {
+    const xlsx = await import("/vendor/reconciliation-xlsx.js");
+    const spec = buildWorkpaperWorkbookSpec(workpapersState.book);
+    const bytes = buildWorkpaperWorkbookDownload(xlsx, spec);
+    triggerWorkpaperXlsxDownload(bytes, spec.fileName);
+    workpapersState.notice = `XLSX descargado localmente con ${spec.sheets.length} hojas y fórmulas reales. No es una declaración ni se envió al SAT.`;
+  } catch (error) {
+    workpapersState.notice = error instanceof Error ? error.message : "No se pudo generar el XLSX local.";
+  } finally {
+    workpapersState.xlsxBusy = false;
+    onUpdate();
+  }
 }
 
 function renderRealProvenance(book) {
@@ -290,20 +372,21 @@ function renderRealMode() {
     }
   }
   const statusLabel = bookStatusLabel(book);
+  const typeLabel = workpapersState.type === "audit" ? "auditoría" : workpapersState.type === "cash" ? "caja" : "IVA";
   const guidance = renderToolGuidance({
     state: statusLabel,
     nextStep: book
-      ? book.status === "ready" ? "El papel está confirmado en esta sesión; la exportación XLSX llega en la fase 2." : "Revisa las advertencias y confirma el papel cuando estés listo."
-      : described ? "Captura tu RFC, elige el periodo y construye el papel de IVA." : "Autoriza tus CFDI desde el analizador para construir el papel.",
+      ? book.status === "ready" ? "El papel está confirmado en esta sesión; descárgalo en XLSX con fórmulas desde el papel." : "Revisa las advertencias y confirma el papel cuando estés listo."
+      : described ? `Captura tu RFC, elige el periodo y construye el papel de ${typeLabel}.` : "Autoriza tus CFDI desde el analizador para construir el papel.",
     pending: book && book.status !== "ready" ? [`Revisar ${book.warnings.length} advertencia(s) abierta(s).`] : [],
-    boundary: "Papel local en sesión: no se descarga archivo, no se guarda fuera de la sesión, no se contabiliza ni se presenta ante el SAT.",
+    boundary: "Papel local en sesión: se descarga en XLSX con fórmulas, no se guarda fuera de la sesión, no se contabiliza ni se presenta ante el SAT.",
     tone: book?.status === "ready" ? "ready" : "info",
   });
   const header = renderToolHeader({
     id: "workpapers",
     eyebrow: "CONTAIA HERRAMIENTAS · PAPEL REAL EN SESIÓN",
     title: "Papeles de trabajo IA",
-    description: "Construye el papel de IVA con tus CFDI autorizados: cálculo en centavos, fórmulas evaluadas y procedencia por celda. Solo lectura, solo en esta sesión.",
+    description: "Construye papeles de IVA, auditoría y caja con tus CFDI autorizados: cálculo en centavos, fórmulas evaluadas y procedencia por celda. Solo lectura, solo en esta sesión.",
     statusLabel,
     statusKind: book?.status === "ready" ? "ready" : "info",
     className: "workpapers-header",
@@ -316,14 +399,14 @@ function renderRealMode() {
       ? renderRealUnavailable({ described, expired })
       : renderRealAuthorize(described);
   return `<main id="contenido" class="content workpapers-page" data-workpapers-page tabindex="-1">${header}${guidance}
-    <section class="workpapers-privacy-banner" aria-label="Alcance del papel real"><span aria-hidden="true">◉</span><p><b>Papel local y en sesión.</b> El cálculo se hace en tu navegador con los CFDI que autorices; no se envía XML ni extractos a ningún servidor. Al cerrar el navegador el papel se pierde; la exportación XLSX llega en la fase 2.</p></section>
+    <section class="workpapers-privacy-banner" aria-label="Alcance del papel real"><span aria-hidden="true">◉</span><p><b>Papel local y en sesión.</b> El cálculo se hace en tu navegador con los CFDI que autorices; no se envía XML ni extractos a ningún servidor. Al cerrar el navegador el papel se pierde; guardar fuera de la sesión llega en la Fase 3.</p></section>
     ${renderModeSwitch()}
     ${renderRealTypeSelector()}
     <nav class="workpapers-tabs" role="tablist" aria-label="Vistas del papel real">${REAL_TABS.map((item) => `<button type="button" role="tab" id="workpapers-tab-${item.id}" aria-selected="${tab === item.id}" aria-controls="workpapers-panel-${item.id}" tabindex="${tab === item.id ? "0" : "-1"}" data-workpapers-tab="${item.id}">${escapeHtml(item.label)}</button>`).join("")}</nav>
     <section class="workpapers-tab-panel" id="workpapers-panel-${tab}" role="tabpanel" aria-labelledby="workpapers-tab-${tab}">${tabContent}</section>
     ${workpapersState.notice ? `<p class="workpapers-notice" role="status">${escapeHtml(workpapersState.notice)}</p>` : ""}
     ${renderNoraContextCard({ eyebrow: "NORA · ORIENTACIÓN", title: "Conoce el alcance antes de usar fuentes reales", description: "Puedes consultar cómo revisar una regla o una diferencia. Abrir Nora desde aquí no adjunta datos, hojas ni procedencia de este papel.", actionLabel: "Preguntar a Nora", avatarState: "ready", className: "workpapers-nora-card" })}
-    <footer class="workpapers-disclaimer"><b>Alcance de la fase 1.</b><p>Solo el papel de IVA es real; auditoría y caja siguen en preparación y no hay exportación de archivos. El papel no timbra, no cancela, no captura movimientos, no modifica contabilidad y no es una declaración ni un formato oficial.</p></footer>
+    <footer class="workpapers-disclaimer"><b>Alcance de la fase 2.</b><p>Los papeles de IVA, auditoría y caja son reales en sesión, con exportación XLSX. Guardar fuera de la sesión llega en la Fase 3. El papel no timbra, no cancela, no captura movimientos, no modifica contabilidad y no es una declaración ni un formato oficial.</p></footer>
   </main>`;
 }
 
@@ -349,7 +432,7 @@ function renderEntry(demo) {
 }
 
 function renderSheet(demo, { compact = false } = {}) {
-  return `<section class="workpapers-sheet-card ${compact ? "is-compact" : ""}" aria-label="Vista previa de hoja de cálculo"><div class="workpapers-sheet-heading"><div><p class="eyebrow">LIBRO XLSX · DEMOSTRACIÓN</p><h3>${escapeHtml(demo.workbook.title)}</h3><span>${demo.workbook.sheets.map((sheet) => escapeHtml(sheet.name)).join(" · ")}</span></div><span class="workpapers-sheet-badge">Fórmulas visibles</span></div><div class="workpapers-table-wrap"><table class="workpapers-sheet-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Fuente</th><th scope="col">Base</th><th scope="col">IVA</th><th scope="col">Total</th><th scope="col">Fórmula</th></tr></thead><tbody>${demo.workbook.rows.map((row) => `<tr><td>${escapeHtml(row.concept)}</td><td>${escapeHtml(row.source)}</td><td>${money(row.base)}</td><td>${money(row.tax)}</td><td>${money(row.total)}</td><td><code>${escapeHtml(row.formula)}</code></td></tr>`).join("")}</tbody></table></div><p class="workpapers-inline-note">En Fase 1 no se descarga ni se recalcula un XLSX real; la tabla ilustra el formato que construirá la Fase 2.</p></section>`;
+  return `<section class="workpapers-sheet-card ${compact ? "is-compact" : ""}" aria-label="Vista previa de hoja de cálculo"><div class="workpapers-sheet-heading"><div><p class="eyebrow">LIBRO XLSX · DEMOSTRACIÓN</p><h3>${escapeHtml(demo.workbook.title)}</h3><span>${demo.workbook.sheets.map((sheet) => escapeHtml(sheet.name)).join(" · ")}</span></div><span class="workpapers-sheet-badge">Fórmulas visibles</span></div><div class="workpapers-table-wrap"><table class="workpapers-sheet-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Fuente</th><th scope="col">Base</th><th scope="col">IVA</th><th scope="col">Total</th><th scope="col">Fórmula</th></tr></thead><tbody>${demo.workbook.rows.map((row) => `<tr><td>${escapeHtml(row.concept)}</td><td>${escapeHtml(row.source)}</td><td>${money(row.base)}</td><td>${money(row.tax)}</td><td>${money(row.total)}</td><td><code>${escapeHtml(row.formula)}</code></td></tr>`).join("")}</tbody></table></div><p class="workpapers-inline-note">La demo no descarga un XLSX real; el papel real (IVA, auditoría o caja) sí lo descarga con fórmulas reales.</p></section>`;
 }
 
 function renderProvenance(demo) {
@@ -357,7 +440,7 @@ function renderProvenance(demo) {
 }
 
 function renderPlans() {
-  return `<section class="workpapers-plans" aria-labelledby="workpapers-plans-title"><div class="workpapers-section-heading"><div><p class="eyebrow">ALCANCE DE PRODUCTO · PROPUESTA</p><h2 id="workpapers-plans-title">Demo para conocer el flujo; Fase 2 para operar con volumen</h2><p>Estos límites describen la propuesta. En Fase 1 no hay cobros, créditos ni bloqueos.</p></div></div><div class="workpapers-plan-grid"><article><p>FREE</p><h3>Explora el formato</h3><ul><li>Demo con datos ficticios.</li><li>Un papel local en la propuesta.</li><li>Hasta 500 filas por ejecución futura.</li><li>Exportación CSV básica futura.</li></ul><b>Sin pagos en esta fase</b></article><article class="is-premium"><p>PREMIUM</p><h3>Repite y profundiza</h3><ul><li>Múltiples papeles y periodos.</li><li>Hasta 5,000 filas por ejecución futura.</li><li>XLSX con fórmulas y procedencia.</li><li>Créditos IA separados del volumen local.</li></ul><b>Llega con la Fase 2</b></article></div></section>`;
+  return `<section class="workpapers-plans" aria-labelledby="workpapers-plans-title"><div class="workpapers-section-heading"><div><p class="eyebrow">ALCANCE DE PRODUCTO · PROPUESTA</p><h2 id="workpapers-plans-title">Demo para conocer el flujo; Fase 2 para operar con volumen</h2><p>Estos límites describen la propuesta. En Fase 2 no hay cobros, créditos ni bloqueos.</p></div></div><div class="workpapers-plan-grid"><article><p>FREE</p><h3>Explora el formato</h3><ul><li>Demo con datos ficticios.</li><li>Un papel local en la propuesta.</li><li>Hasta 500 filas por ejecución futura.</li><li>Exportación XLSX con fórmulas en el papel real.</li></ul><b>Sin pagos en esta fase</b></article><article class="is-premium"><p>PREMIUM</p><h3>Repite y profundiza</h3><ul><li>Múltiples papeles y periodos.</li><li>Hasta 5,000 filas por ejecución futura.</li><li>Guardar fuera de la sesión.</li><li>Créditos IA separados del volumen local.</li></ul><b>Llega con la Fase 3</b></article></div></section>`;
 }
 
 function renderFlowPanel(demo) {
@@ -372,7 +455,7 @@ function renderFlowPanel(demo) {
         ? `<div class="workpapers-flow-copy"><p class="eyebrow">03 · VISTA DE PÓLIZA</p><h2>Revisa antes de guardar</h2><p>${ruleAccepted ? "La demo muestra el resultado de la regla que aceptaste. Sigue siendo un borrador ficticio." : "La póliza se muestra como ejemplo; acepta una regla en el paso anterior para simular la decisión."}</p></div>${renderEntry(demo)}`
         : stage === 3
           ? `<div class="workpapers-flow-copy"><p class="eyebrow">04 · LIBRO CON FÓRMULAS</p><h2>Visualiza el papel de trabajo</h2><p>Los encabezados, fórmulas y totales son visibles para su revisión. Cambiar el periodo actualiza los valores demostrativos.</p></div>${renderSheet(demo)}`
-          : `<div class="workpapers-flow-copy"><p class="eyebrow">05 · CONFIRMACIÓN</p><h2>${workpapersState.saved ? "Papel de demostración listo" : "Confirma el papel de demostración"}</h2><p>${workpapersState.saved ? "La confirmación solo vive en esta isla y se borrará al salir. No se creó ningún archivo ni se escribió en una contabilidad." : "En una fase posterior, esta acción guardará solo el papel de trabajo local y su procedencia. En Fase 1 simula el resultado sin persistir información."}</p></div><div class="workpapers-save-card"><span aria-hidden="true">${workpapersState.saved ? "✓" : "↓"}</span><div><b>${workpapersState.saved ? "Confirmación de demostración" : "Guardado local simulado"}</b><small>Periodo ${escapeHtml(demo.period.label)} · datos ficticios · procedencia visible</small></div><button type="button" class="button button-primary" data-workpapers-action="save-paper" ${workpapersState.saved ? "disabled" : ""}>${workpapersState.saved ? "Demo confirmada" : "Confirmar demostración"}</button></div>`;
+          : `<div class="workpapers-flow-copy"><p class="eyebrow">05 · CONFIRMACIÓN</p><h2>${workpapersState.saved ? "Papel de demostración listo" : "Confirma el papel de demostración"}</h2><p>${workpapersState.saved ? "La confirmación solo vive en esta isla y se borrará al salir. No se creó ningún archivo ni se escribió en una contabilidad." : "En una fase posterior, esta acción guardará el papel fuera de la sesión. La demo simula el resultado sin persistir información."}</p></div><div class="workpapers-save-card"><span aria-hidden="true">${workpapersState.saved ? "✓" : "↓"}</span><div><b>${workpapersState.saved ? "Confirmación de demostración" : "Guardado local simulado"}</b><small>Periodo ${escapeHtml(demo.period.label)} · datos ficticios · procedencia visible</small></div><button type="button" class="button button-primary" data-workpapers-action="save-paper" ${workpapersState.saved ? "disabled" : ""}>${workpapersState.saved ? "Demo confirmada" : "Confirmar demostración"}</button></div>`;
   const previous = stage > 0 ? `<button type="button" class="button button-quiet" data-workpapers-action="previous-stage">Anterior</button>` : "";
   const next = stage < STAGES.length - 1 ? `<button type="button" class="button button-primary" data-workpapers-action="next-stage">${stage === 0 ? "Ver regla" : stage === 1 ? "Ver póliza" : stage === 2 ? "Ver hoja" : "Ver confirmación"} <span aria-hidden="true">→</span></button>` : "";
   return `<section class="workpapers-flow-stage" aria-labelledby="workpapers-flow-title"><div class="workpapers-stage-title"><div><p class="eyebrow">DEMO INTERACTIVA · DATOS FICTICIOS</p><h2 id="workpapers-flow-title">${escapeHtml(STAGES[stage].label)} · ${stage + 1} de ${STAGES.length}</h2></div><span>Sin fuentes reales ni IA remota</span></div>${panel}<div class="workpapers-flow-actions">${previous}${next}</div></section>`;
@@ -389,7 +472,7 @@ function renderPracticeMode() {
     state: statusLabel,
     nextStep: tab !== "demo" ? "Explora el flujo guiado para recorrer una demostración completa." : workpapersState.saved ? "Continúa explorando la hoja y su procedencia; la confirmación se borra al salir." : stageIndex < STAGES.length - 1 ? `Continúa con la etapa «${STAGES[stageIndex + 1].label}» del recorrido.` : "Revisa la confirmación de demostración; no se creará un archivo ni se escribirá en una contabilidad.",
     pending: tab === "demo" && !workpapersState.saved && stageIndex < STAGES.length - 1 ? [`Recorrer la etapa «${STAGES[stageIndex + 1].label}» si deseas completar la demo.`] : [],
-    boundary: "La demo de Fase 1 usa cifras ficticias en memoria; no consulta fuentes reales, no usa IA remota y no persiste ni modifica contabilidad.",
+    boundary: "La demo usa cifras ficticias en memoria; no consulta fuentes reales, no usa IA remota y no persiste ni modifica contabilidad.",
     tone: workpapersState.saved ? "ready" : "info",
   });
   const header = renderToolHeader({
@@ -413,7 +496,7 @@ function renderPracticeMode() {
     ${workpapersState.notice ? `<p class="workpapers-notice" role="status">${escapeHtml(workpapersState.notice)}</p>` : ""}
     <section class="workpapers-template-strip" aria-label="Tipos de papel de trabajo futuros"><p class="eyebrow">PLANTILLAS PROPUESTAS</p>${WORKPAPER_DEMO_TYPES.map((type) => `<article><b>${escapeHtml(type.label)}</b><span>${escapeHtml(type.description)}</span></article>`).join("")}</section>
     ${renderNoraContextCard({ eyebrow: "NORA · ORIENTACIÓN", title: "Conoce el alcance antes de usar fuentes reales", description: "Puedes consultar cómo revisar una regla o una diferencia. Abrir Nora desde aquí no adjunta datos, hojas ni procedencia de esta demo.", actionLabel: "Preguntar a Nora", avatarState: "ready", className: "workpapers-nora-card" })}
-    <footer class="workpapers-disclaimer"><b>Alcance de la Fase 1.</b><p>El asistente de la demo organiza un ejemplo visual; no timbra, no cancela, no captura movimientos, no modifica contabilidad y no crea un archivo XLSX. La Fase 2 definirá snapshots locales autorizados, motor de fórmulas, exportación, procedencia persistible y asistencia IA controlada.</p></footer>
+    <footer class="workpapers-disclaimer"><b>Alcance de la demo.</b><p>El asistente de la demo organiza un ejemplo visual; no timbra, no cancela, no captura movimientos, no modifica contabilidad y no crea un archivo XLSX. El papel real ya tiene snapshots autorizados, motor de fórmulas, exportación XLSX y procedencia en sesión; guardar fuera de la sesión y la asistencia IA controlada llegan después.</p></footer>
   </main>`;
 }
 
@@ -440,13 +523,14 @@ export function bindWorkpapersWorkspace(host, { onUpdate = () => {}, cleanupScop
     const typeButton = event.target.closest?.("[data-workpapers-type]");
     if (typeButton) {
       const type = typeButton.dataset.workpapersType;
-      if (type === "vat") {
-        workpapersState.type = "vat";
-        update();
+      const available = REAL_TYPES.some((item) => item.id === type && item.available);
+      if (available) {
+        workpapersState.type = type;
+        workpapersState.notice = "";
       } else {
-        workpapersState.notice = "Ese tipo de papel está en preparación (fase 2); en esta fase solo el papel de IVA es real.";
-        update();
+        workpapersState.notice = "Ese tipo de papel está en preparación; en esta fase los papeles reales son IVA, auditoría y caja.";
       }
+      update();
       return;
     }
     const stage = event.target.closest?.("[data-workpapers-stage]");
@@ -485,6 +569,8 @@ export function bindWorkpapersWorkspace(host, { onUpdate = () => {}, cleanupScop
     } else if (action === "save-paper") {
       workpapersState.saved = true;
       workpapersState.notice = "Confirmación demostrativa lista en esta isla. No se creó ningún archivo ni se guardó información.";
+    } else if (action === "download-xlsx") {
+      void downloadWorkpaperXlsx(update);
     } else if (action === "build-book") {
       const snapshot = workpapersState.sourceSnapshot || snapshotFromLiveAnalysis();
       if (!snapshot) {

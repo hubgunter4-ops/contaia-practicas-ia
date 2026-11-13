@@ -260,7 +260,7 @@ test("Bloque 29: el catálogo pone al Monitor en revisión local, con pasos real
   assert.match(monitor.detail, /Ya puedes:.*Falta:/);
   assert.match(monitor.notDoes, /No valida ante el SAT/);
   assert.match(monitor.notDoes, /no inventa alertas/);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 5);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 6);
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 1);
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation")[0].id, "payroll");
   assert.deepEqual([...TOOL_ANIMATED_ICON_PREPARATION_IDS], ["payroll"]);
@@ -272,7 +272,7 @@ test("Bloque 29: la landing ya no dice que el Monitor no existe", () => {
   assert.doesNotMatch(main, /Nómina y Monitor fiscal quedan al final porque aún no existen como módulo/);
   assert.doesNotMatch(main, /Nómina y Monitor fiscal están en preparación/);
   assert.match(main, /el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación/);
-  assert.match(main, /Pólizas, Conciliación, Libro diario, DIOT y Monitor fiscal son revisión local/);
+  assert.match(main, /Pólizas, Conciliación, Libro diario, DIOT, Papeles y Monitor fiscal son revisión local/);
   assert.match(main, /Monitor fiscal: alertas y vencimientos reales de esta sesión\./);
 });
 
@@ -284,7 +284,7 @@ test("Bloque 29: la ficha del último paso tampoco dice que el Monitor sigue en 
 test("Bloque 29: la ficha de Papeles ya no se describe como una demo ficticia", () => {
   assert.doesNotMatch(main, /Papeles de trabajo: una demo para explorar\./);
   assert.doesNotMatch(main, /Demo local con datos ficticios: no consulta fuentes reales ni genera archivos\./);
-  assert.match(main, /Papeles de trabajo: el papel de IVA ya es real\./);
+  assert.match(main, /Papeles de trabajo: IVA, auditoría y caja ya son reales\./);
   assert.match(main, /la demo ficticia sigue disponible como modo «Práctica»/);
 });
 
