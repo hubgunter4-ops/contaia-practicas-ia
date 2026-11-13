@@ -97,6 +97,10 @@ const monitorIslandRegistry = createIslandRegistry({ monitor: () => import("./mo
 let monitorIslandManager = null;
 let monitorIslandHost = null;
 let monitorIslandSyncId = 0;
+const payrollIslandRegistry = createIslandRegistry({ payroll: () => import("./payroll/island.js") });
+let payrollIslandManager = null;
+let payrollIslandHost = null;
+let payrollIslandSyncId = 0;
 const learningIslandRegistry = createIslandRegistry({
   course: () => import("./learn/island.js"),
   lab: () => import("./learn/island.js"),
@@ -640,6 +644,48 @@ async function syncMonitorIsland() {
   }
 }
 
+async function syncPayrollIsland() {
+  const syncId = ++payrollIslandSyncId;
+  const host = app.querySelector("[data-payroll-island-host]");
+  if (!host) {
+    const previousManager = payrollIslandManager;
+    payrollIslandManager = null;
+    payrollIslandHost = null;
+    if (previousManager) {
+      await previousManager.clearSession("route-change");
+      previousManager.dispose();
+    }
+    return;
+  }
+  if (payrollIslandManager && payrollIslandHost === host) return;
+  const previousManager = payrollIslandManager;
+  payrollIslandManager = null;
+  payrollIslandHost = null;
+  if (previousManager) {
+    await previousManager.clearSession("host-replaced");
+    previousManager.dispose();
+  }
+  if (syncId !== payrollIslandSyncId || !app.contains(host)) return;
+  const manager = createIslandManager({
+    host,
+    registry: payrollIslandRegistry,
+    initialSessionEpoch: 0,
+    capabilitiesFor: () => ({}),
+  });
+  payrollIslandManager = manager;
+  payrollIslandHost = host;
+  try {
+    await manager.navigate("payroll", { reason: "navigation" });
+  } catch (error) {
+    if (payrollIslandManager === manager) {
+      payrollIslandManager = null;
+      payrollIslandHost = null;
+      host.innerHTML = `<p class="payroll-issue is-error" role="alert">No se pudo montar Nómina: ${escapeHtml(error?.message || "error de montaje")}</p>`;
+      manager.dispose();
+    }
+  }
+}
+
 function renderLearningIslandContent() {
   if (state.section === "course") return renderCourse();
   if (state.section === "study") return renderStudy();
@@ -778,7 +824,7 @@ const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi"
 const VIEW_HASHES = new Map([
   ["course", "clases"], ["lab", "practicas"], ["study", "estudio"], ["advisor", "nora"],
   ["cfdi", "cfdi"], ["reconciliation", "conciliacion"], ["journal", "polizas"], ["ledger", "libro-diario"],
-  ["diot", "diot"], ["workpapers", "papeles-trabajo"], ["monitor", "monitor"], ["tools", "herramientas"],
+  ["diot", "diot"], ["workpapers", "papeles-trabajo"], ["monitor", "monitor"], ["payroll", "nomina"], ["tools", "herramientas"],
 ]);
 const SECTION_BY_VIEW_HASH = new Map([...VIEW_HASHES].map(([section, hash]) => [hash, section]));
 let accountProgressReady = false;
@@ -1987,7 +2033,7 @@ function mobileNavigation() {
     <button type="button" class="mobile-nav-item ${state.section === "lab" ? "is-active" : ""}" data-nav="home" aria-current="${state.section === "lab" ? "page" : "false"}">${uiIcon("home")}<small>Inicio</small></button>
     <button type="button" class="mobile-nav-item ${state.section === "course" ? "is-active" : ""}" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}">${uiIcon("book")}<small>Aprende</small></button>
     <button type="button" class="mobile-nav-item ${state.section === "study" ? "is-active" : ""}" data-section="study" aria-current="${state.section === "study" ? "page" : "false"}">${uiIcon("book")}<small>Estudio</small></button>
-    <button type="button" class="mobile-nav-item ${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor"].includes(state.section) ? "is-active" : ""}" data-section="tools" aria-current="${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor"].includes(state.section) ? "page" : "false"}">${uiIcon("grid")}<small>Herramientas</small></button>
+    <button type="button" class="mobile-nav-item ${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor", "payroll"].includes(state.section) ? "is-active" : ""}" data-section="tools" aria-current="${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor", "payroll"].includes(state.section) ? "page" : "false"}">${uiIcon("grid")}<small>Herramientas</small></button>
     <button type="button" class="mobile-nav-item ${state.section === "advisor" ? "is-active" : ""}" data-section="advisor" aria-current="${state.section === "advisor" ? "page" : "false"}">${uiIcon("nora")}<small>Nora</small></button>
   </nav>`;
 }
@@ -2102,7 +2148,8 @@ function renderCookieBanner() {
 // Bloque 8: el flujo 1..7 como secciones grandes (estilo Resend), una
 // por herramienta, con su icono animado, su ficha técnica del catálogo
 // (misma fuente de verdad que el panel de Herramientas) y su enlace a
-// la siguiente herramienta. El paso 7 agrupa Nómina (en preparación) y Monitor fiscal (revisión local).
+// la siguiente herramienta. El paso 7 agrupa Nómina y Monitor fiscal
+// (ambos en revisión local).
 function renderPublicToolFlow() {
   const sections = TOOL_FLOW_STEPS.map(({ toolIds }) => toolIds
     .map((toolId) => TOOL_DEFINITIONS.find((tool) => tool.id === toolId))
@@ -2112,8 +2159,8 @@ function renderPublicToolFlow() {
     const nextLink = nextTool
       ? `<a class="public-flow-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
       : tool.id === "payroll"
-        ? `<p class="public-flow-end">Es el último paso del flujo: Nómina sigue en preparación.</p>`
-        : `<p class="public-flow-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación.</p>`;
+        ? `<p class="public-flow-end">Es el último paso del flujo: Nómina ya calcula ISR e IMSS en revisión local.</p>`
+        : `<p class="public-flow-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina ya calcula ISR e IMSS en revisión local.</p>`;
     return `<section class="public-flow-section" data-reveal data-testid="public-flow-${escapeHtml(tool.id)}" aria-labelledby="public-flow-title-${escapeHtml(tool.id)}">
       <div class="public-flow-step-head">
         <span class="public-flow-icon" aria-hidden="true" data-reveal>${toolAnimatedIconHTML(tool.id)}</span>
@@ -2133,7 +2180,7 @@ function renderPublicToolFlow() {
   return `<section class="public-flow" aria-labelledby="public-flow-title" data-reveal>
     <p class="public-lead-eyebrow" data-reveal>RECORRIDO RECOMENDADO</p>
     <h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, nueve herramientas</h2>
-    <p class="public-flow-copy" data-reveal data-reveal-delay="160">Nueve herramientas en siete pasos: el paso 4 reúne Pólizas y Libro diario, y el paso 7 reúne Nómina y Monitor. Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo y el Monitor. El Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación.</p>
+    <p class="public-flow-copy" data-reveal data-reveal-delay="160">Nueve herramientas en siete pasos: el paso 4 reúne Pólizas y Libro diario, y el paso 7 reúne Nómina y Monitor. Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo y el Monitor. El Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina ya calcula ISR e IMSS en revisión local.</p>
     <div class="public-flow-steps">${sections}</div>
   </section>`;
 }
@@ -2231,7 +2278,7 @@ function renderPublicLanding() {
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
           <p class="public-card-copy">Analiza CFDI XML y ZIP en tu navegador, revisa relaciones de pagos y consulta hallazgos para decidir qué verificar.</p>
-          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local y se guardan en tu cuenta con sesión. El Monitor agrega las señales de esta sesión. Nómina sigue en preparación.</p>
+          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local y se guardan en tu cuenta con sesión. El Monitor agrega las señales de esta sesión. Nómina ya calcula ISR e IMSS en revisión local.</p>
           <a class="public-card-cta" href="/descripcion/cfdi">Explorar ContaIA Herramientas <span aria-hidden="true">→</span></a>
         </article>
         <article id="aprende" class="public-card public-card-course public-product-card" data-reveal data-reveal-delay="120">
@@ -2276,7 +2323,7 @@ function renderPublicLanding() {
           <details class="public-faq-item" data-reveal><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. A petición puedes validar el estado de cada CFDI ante el SAT (Vigente o Cancelado); esa consulta confirma el estado del folio, no que los importes estén bien, y no es un dictamen profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="80"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="160"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
-          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI y su Asistente están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local: con sesión se guardan en tu cuenta y sin sesión solo viven en esta pestaña. El Monitor fiscal agrega las señales de esta sesión. Papeles está en Fase 2 real, con exportación XLSX. Nómina está en preparación. El Centro de herramientas indica la disponibilidad de cada herramienta.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI y su Asistente están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local: con sesión se guardan en tu cuenta y sin sesión solo viven en esta pestaña. El Monitor fiscal agrega las señales de esta sesión. Papeles está en Fase 2 real, con exportación XLSX. Nómina ya calcula el neto mensual con ISR, subsidio e IMSS en revisión local, y su borrador se guarda en tu cuenta con sesión. El Centro de herramientas indica la disponibilidad de cada herramienta.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="320"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente de Nora para preguntas fuera de una clase. Requiere cuenta. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
         </div>
       </section>
@@ -2361,13 +2408,13 @@ const PUBLIC_FEATURES = Object.freeze({
     cta: "Crear cuenta y abrir Papeles de trabajo",
   },
   nomina: {
-    eyebrow: "CONTAIA HERRAMIENTAS · EN PREPARACIÓN",
-    title: "Nómina: aún en preparación.",
-    summary: "El flujo guiado, el cálculo de incidencias y la revisión de nómina siguen en preparación. No se calculan ni timbran recibos.",
+    eyebrow: "CONTAIA HERRAMIENTAS · REVISIÓN LOCAL",
+    title: "Nómina: el neto mensual ya se calcula en revisión local.",
+    summary: "Calcula el neto mensual de un trabajador: ISR con la tarifa 2026, subsidio para el empleo y cuota obrera IMSS, con el desglose completo y el borrador guardado en tu cuenta.",
     icon: "file",
-    bullets: ["El módulo no existe todavía.", "No se calculan incidencias ni se timbran recibos.", "Puedes registrar la conexión pendiente desde Herramientas."],
-    note: "No hay cálculo ni revisión de nómina. La calculadora educativa de ISR de sueldos vive en el tutor local de Nora.",
-    cta: "Crear cuenta y ver Herramientas",
+    bullets: ["Calcula ISR, subsidio para el empleo y cuota obrera IMSS en centavos.", "Muestra el desglose por renglón de la tarifa y por ramo del IMSS, con el neto a pagar.", "Guarda el borrador en tu cuenta; sin sesión solo vive en esta pestaña."],
+    note: "Solo cálculo: no timbra recibos ni genera CFDI de nómina, y no aplica las exenciones de ley a prima vacacional ni a horas extras.",
+    cta: "Crear cuenta y calcular la nómina",
   },
   monitor: {
     eyebrow: "CONTAIA HERRAMIENTAS · REVISIÓN LOCAL",
@@ -2779,6 +2826,7 @@ function render() {
   void syncReconciliationIsland();
   void syncWorkpapersIsland();
   void syncMonitorIsland();
+  void syncPayrollIsland();
   if (pageChanged && !reduceMotion) {
     // Bloque 43: sin respaldo a app.firstElementChild. En las secciones de
     // aprendizaje renderView() solo deja el host del esqueleto (sin
@@ -2877,12 +2925,13 @@ function renderView() {
       : state.section === "diot" ? `<div data-diot-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "workpapers" ? `<div data-workpapers-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "monitor" ? `<div data-monitor-island-host aria-live="polite">${skeletonModuleList()}</div>`
+      : state.section === "payroll" ? `<div data-payroll-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "tools" ? renderToolsPanel({ notice: state.toolsNotice, workspace: toolsWorkspace })
       : state.section === "study" ? renderStudy()
         : exercise ? renderExercise(exercise) : renderHome();
   const showSidebar = ["lab", "study"].includes(state.section);
-  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
-  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor"].includes(state.section) ? "app-shell--fiscal" : "";
+  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "tools"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
+  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll"].includes(state.section) ? "app-shell--fiscal" : "";
   app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis) })}`;
   if (persistentVideo) {
     const placeholder = app.querySelector("[data-anam-video]");
@@ -3430,6 +3479,9 @@ app.addEventListener("click", (event) => {
       state.toolsNotice = "";
     } else if (tool === "monitor") {
       state.section = "monitor";
+      state.toolsNotice = "";
+    } else if (tool === "payroll") {
+      state.section = "payroll";
       state.toolsNotice = "";
     } else if (tool === "fiscal-profile") {
       state.section = "tools";

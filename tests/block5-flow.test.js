@@ -42,15 +42,18 @@ test("Bloque 5: las etiquetas de estado y el contador se mantienen correctos", (
   assert.equal(TOOL_AVAILABILITY.demo.label, "Demo");
   assert.equal(TOOL_AVAILABILITY.preparation.label, "En preparación");
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "ready").length, 2);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 6);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 7);
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length, 0);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 1);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 0);
   const html = renderToolsPanel();
-  assert.match(html, /2 Listo · 6 revisión local · 1 en preparación/);
+  assert.match(html, /2 Listo · 7 revisión local/);
   assert.match(html, /Listo/);
   assert.match(html, /Revisión local/);
-  assert.match(html, /Demo/);
-  assert.match(html, /En preparación/);
+  // Desde el Bloque 55 ninguna herramienta es Demo ni está en preparación:
+  // el plan Free menciona «Demo local» en un medidor, pero ninguna tarjeta
+  // lleva la insignia de Demo ni la de En preparación.
+  assert.doesNotMatch(html, /is-demo/);
+  assert.doesNotMatch(html, /is-preparation/);
 });
 
 test("Bloque 5: cada tarjeta muestra su paso del flujo y el enlace al siguiente", () => {
@@ -80,7 +83,7 @@ test("Bloque 5: la cabecera de flujo explica el recorrido en una línea", () => 
   const html = renderToolsPanel();
   assert.match(html, /Sigue el flujo, paso a paso/);
   assert.match(html, /El flujo empieza en tus CFDI y termina en el Monitor/);
-  assert.match(html, /Nómina queda al final porque aún no existe como módulo/);
+  assert.match(html, /Nómina queda al final porque calcula el neto después de tener los comprobantes y las pólizas/);
   assert.match(html, /RECORRIDO RECOMENDADO/);
 });
 
@@ -94,7 +97,7 @@ test("Bloque 5: cada tarjeta muestra su ficha técnica con fundamento legal", ()
     ledger: "Partida doble, NIF A-2; cargos = abonos en centavos",
     diot: "LIVA Art. 32, fracción VIII",
     workpapers: "Papel local en tu cuenta; IVA neto = trasladado − acreditable",
-    payroll: "No existe módulo: no se calculan ni timbran recibos",
+    payroll: "LISR Art. 96 (tarifa mensual 2026) y Art. 93; LSS Arts. 25, 28, 36, 106, 107, 147 y 168; decreto de subsidio para el empleo (DOF 31-12-2025)",
     monitor: "Señales locales en sesión: no se valida ante el SAT ni se presentan declaraciones",
   };
   for (const [id, basis] of Object.entries(expected)) {
@@ -122,7 +125,7 @@ test("Bloque 5: la ficha técnica no promete lo que los módulos no hacen", () =
   assert.match(html, /No contabiliza ni exporta asientos/);
   assert.match(html, /No presenta declaraciones ni valida el archivo ante el SAT/);
   assert.match(html, /No contabiliza\./);
-  assert.match(html, /No calcula incidencias ni timbra recibos/);
+  assert.match(html, /No timbra recibos, no genera CFDI de nómina/);
   assert.match(html, /No valida ante el SAT, no presenta declaraciones, no contabiliza y no guarda fuera de la sesión; sin datos cargados muestra «Sin datos», no inventa alertas/);
   // P0 del Bloque 4 intactos: conciliación compara signo y CFDI sigue en 4.0.
   assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata, guardar lo cargado en tu cuenta y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\./);
@@ -183,6 +186,6 @@ test("Bloque 5: se respeta prefers-reduced-motion en los estilos nuevos", () => 
 
 test("Bloque 5: los hashes y rutas de herramientas no cambian", () => {
   assert.match(main, /\["cfdi", "cfdi"\], \["reconciliation", "conciliacion"\], \["journal", "polizas"\], \["ledger", "libro-diario"\]/);
-  assert.match(main, /\["diot", "diot"\], \["workpapers", "papeles-trabajo"\], \["monitor", "monitor"\], \["tools", "herramientas"\]/);
+  assert.match(main, /\["diot", "diot"\], \["workpapers", "papeles-trabajo"\], \["monitor", "monitor"\], \["payroll", "nomina"\], \["tools", "herramientas"\]/);
   assert.match(main, /\["advisor", "nora"\]/);
 });

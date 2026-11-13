@@ -194,7 +194,7 @@ test("Bloque 9: la ficha de Libro diario encadena Pólizas → Libro diario → 
   const ledger = toolByDescriptionSlug("libro-diario");
   const html = renderToolFeatureSheet(ledger);
   assert.match(html, /Paso 4 de 7/);
-  assert.match(html, /6 revisión local/);
+  assert.match(html, /7 revisión local/);
   assert.match(html, /Siguiente herramienta: DIOT/);
   assert.match(html, /href="\/descripcion\/diot"/);
   assert.match(renderToolFeatureSheet(toolByDescriptionSlug("polizas")), /Siguiente herramienta: Libro diario/);

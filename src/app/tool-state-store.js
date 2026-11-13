@@ -28,7 +28,7 @@
 
 export const TOOL_STATE_TABLE = "tool_states";
 export const TOOL_STATE_MAX_BYTES = 900000;
-export const TOOL_STATE_KEYS = Object.freeze(["journal", "ledger", "reconciliation", "diot", "workpapers"]);
+export const TOOL_STATE_KEYS = Object.freeze(["journal", "ledger", "reconciliation", "diot", "workpapers", "payroll"]);
 
 /** Claves que nunca salen del navegador: el sello completo del CFDI
  *  (solo selloFin, que es lo único que pide el SAT) y restos de XML. */

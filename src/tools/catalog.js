@@ -1,6 +1,6 @@
 // Orden de presentación = flujo de trabajo recomendado (Bloque 5).
-// Paso 1..6: recorrido disponible. Paso 7: Nómina y Monitor fiscal, al final
-// y claramente no disponibles (no existen como módulo).
+// Paso 1..6: recorrido disponible. Paso 7: Nómina (revisión local desde
+// el Bloque 55) y Monitor fiscal (revisión local).
 // El paso 4 agrupa Pólizas sugeridas y Libro diario (Bloque 9): el creador
 // manual de asientos es la continuación del paso contable, con el mismo
 // motor de validación y el mismo catálogo; por eso comparte paso en vez de
@@ -78,14 +78,14 @@ export const TOOL_DEFINITIONS = Object.freeze([
     notDoes: "No contabiliza.",
   }),
   Object.freeze({
-    id: "payroll", icon: "N", group: "operations", flowStep: 7, descriptionSlug: "nomina", section: "tools", appHash: "herramientas", eyebrow: "PASO 7 · EN PREPARACIÓN", title: "Nómina",
-    description: "El flujo guiado, el cálculo de incidencias y la revisión de nómina siguen en preparación.",
-    availability: "preparation", actionLabel: "Registrar conexión pendiente", detail: "No se calculan ni timbran recibos.",
-    legalBasis: "No existe módulo: no se calculan ni timbran recibos",
-    needs: "Nada por ahora: el módulo está en preparación.",
-    steps: Object.freeze(["Registra la conexión pendiente", "Consulta el estado en Herramientas", "Vuelve cuando el módulo esté listo"]),
-    verifies: "Nada todavía: no hay cálculo ni revisión de nómina.",
-    notDoes: "No calcula incidencias ni timbra recibos.",
+    id: "payroll", icon: "N", group: "operations", flowStep: 7, descriptionSlug: "nomina", section: "payroll", appHash: "nomina", eyebrow: "PASO 7 · REVISIÓN LOCAL", title: "Nómina",
+    description: "Calcula el neto mensual de un trabajador: ISR con la tarifa 2026, subsidio para el empleo y cuota obrera IMSS, con el desglose completo.",
+    availability: "local-review", actionLabel: "Abrir calculadora", detail: "Ya puedes: calcular el neto mensual con ISR (tarifa 2026), subsidio para el empleo y cuota obrera IMSS, ver el desglose por ramo y guardar el borrador en tu cuenta. Falta: exenciones de prima vacacional y horas extras, periodos menores a un mes prorrateados, recibos y timbrado.",
+    legalBasis: "LISR Art. 96 (tarifa mensual 2026) y Art. 93; LSS Arts. 25, 28, 36, 106, 107, 147 y 168; decreto de subsidio para el empleo (DOF 31-12-2025)",
+    needs: "Salario diario o mensual y días trabajados; horas extras y prima vacacional son opcionales.",
+    steps: Object.freeze(["Captura el salario diario o mensual y los días trabajados", "Agrega horas extras, prima vacacional y otras deducciones", "Calcula y revisa el desglose de ISR, subsidio e IMSS", "El borrador se guarda en tu cuenta al calcular"]),
+    verifies: "ISR por renglón de la tarifa mensual 2026, subsidio para el empleo hasta $11,492.66 de base, cuotas obreras IMSS por ramo sobre el SBC y neto a pagar en centavos.",
+    notDoes: "No timbra recibos, no genera CFDI de nómina, no presenta nada ante el SAT ni el IMSS, y no aplica las exenciones de ley a prima vacacional ni a horas extras.",
   }),
   Object.freeze({
     id: "monitor", icon: "!", group: "compliance", flowStep: 7, descriptionSlug: "monitor", section: "monitor", appHash: "monitor", eyebrow: "PASO 7 · REVISIÓN LOCAL", title: "Monitor fiscal",
@@ -103,7 +103,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
 // para ordenar (el orden lo da flowStep), se conserva por compatibilidad.
 export const TOOL_GROUPS = Object.freeze([
   Object.freeze({ id: "documents", eyebrow: "DOCUMENTOS Y ANÁLISIS", title: "Empieza por tus comprobantes", description: "Revisa archivos en el navegador y consulta hallazgos antes de continuar." }),
-  Object.freeze({ id: "operations", eyebrow: "OPERACIÓN CONTABLE Y PERSONAS", title: "Preparación de operaciones", description: "Estos módulos muestran su alcance y estado; aún no ejecutan procesos contables o de nómina." }),
+  Object.freeze({ id: "operations", eyebrow: "OPERACIÓN CONTABLE Y PERSONAS", title: "Preparación de operaciones", description: "Estos módulos muestran su alcance y estado; Nómina ya calcula ISR e IMSS en revisión local y el resto aún no contabiliza." }),
   Object.freeze({ id: "compliance", eyebrow: "CUMPLIMIENTO Y SEGUIMIENTO", title: "Revisión fiscal", description: "La disponibilidad se actualizará cuando haya flujos y datos verificables." }),
   Object.freeze({ id: "reports", eyebrow: "REPORTES Y TRAZABILIDAD", title: "Convierte revisiones en papeles de trabajo", description: "Explora el formato de hoja, la procedencia y las reglas antes de conectar fuentes locales autorizadas." }),
 ]);
@@ -120,7 +120,7 @@ export const TOOL_AVAILABILITY = Object.freeze({
 
 // Pasos del flujo en orden, con los títulos de las herramientas de cada paso.
 // El paso 4 agrupa Pólizas sugeridas y Libro diario; el paso 7 agrupa
-// Nómina (en preparación) y Monitor fiscal (revisión local).
+// Nómina (revisión local desde el Bloque 55) y Monitor fiscal (revisión local).
 export const TOOL_FLOW_STEPS = Object.freeze(
   [...new Set(TOOL_DEFINITIONS.map((tool) => tool.flowStep))].sort((a, b) => a - b).map((flowStep) => {
     const tools = TOOL_DEFINITIONS.filter((tool) => tool.flowStep === flowStep);

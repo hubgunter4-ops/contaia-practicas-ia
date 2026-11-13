@@ -36,7 +36,7 @@ test("Bloque 45: una sola taxonomía de estados en insignias y contadores", () =
   assert.equal(TOOL_AVAILABILITY.demo.label, "Demo");
   assert.equal(TOOL_AVAILABILITY.preparation.label, "En preparación");
   const html = renderToolsPanel();
-  assert.match(html, /2 Listo · 6 revisión local · 1 en preparación/);
+  assert.match(html, /2 Listo · 7 revisión local/);
   assert.doesNotMatch(main, /Demo disponible/);
   assert.doesNotMatch(catalog, /Demo disponible/);
   assert.doesNotMatch(html, /operativa ·/);
@@ -45,11 +45,11 @@ test("Bloque 45: una sola taxonomía de estados en insignias y contadores", () =
 
 test("Bloque 45: la tarjeta de Nómina no menciona al Monitor; el cierre del flujo es por herramienta", () => {
   const payroll = TOOL_DEFINITIONS.find((tool) => tool.id === "payroll");
-  assert.match(payroll.description, /en preparación/);
+  assert.match(payroll.description, /Calcula el neto mensual/);
   assert.doesNotMatch(payroll.description, /Monitor/);
   assert.doesNotMatch(payroll.verifies, /Monitor/);
   assert.match(main, /tool\.id === "payroll"/);
-  assert.match(main, /Es el último paso del flujo: Nómina sigue en preparación/);
+  assert.match(main, /Es el último paso del flujo: Nómina ya calcula ISR e IMSS en revisión local/);
   assert.match(main, /Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión/);
 });
 
@@ -76,7 +76,7 @@ test("Bloque 45: el Asistente de Nora ya no se vende como abierto y exige cuenta
 test("Bloque 45: Términos §2 separa Nómina del Monitor con su estado real", () => {
   const section2 = TERMS_SECTIONS.find((section) => section.title.startsWith("2."));
   assert.ok(section2, "falta la sección 2 de términos");
-  assert.match(section2.paragraphs.join(" "), /Nómina no existe todavía como módulo/);
+  assert.match(section2.paragraphs.join(" "), /Nómina es revisión local: calcula el neto mensual con ISR, subsidio para el empleo y cuota obrera IMSS/);
   assert.match(section2.paragraphs.join(" "), /El Monitor fiscal es revisión local: muestra las alertas y vencimientos reales de esta sesión, sin inventar alertas/);
   assert.doesNotMatch(legal, /Nómina y Monitor fiscal no calculan, timbran ni presentan nada hoy/);
 });

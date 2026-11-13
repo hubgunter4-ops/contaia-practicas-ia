@@ -45,8 +45,8 @@ const projectRoot = new URL("..", import.meta.url).pathname;
 // y el libro — micro vídeo en la landing, GIF animado en el panel.
 // Papeles, Nómina y Monitor no tenían imagen fija (Bloque 17): su icono
 // era el SVG de líneas; su póster/fallback del GIF es el cuadro del
-// propio vídeo (webp). Nómina sigue en preparación (el módulo no
-// existe); solo cambió su icono.
+// propio vídeo (webp). Nómina ya es revisión local (Bloque 55);
+// solo cambió su icono.
 const ICONS = [
   { id: "reconciliation", slug: "conciliacion", file: "conciliacion", video: RECONCILIATION_ICON_VIDEO_URL, poster: RECONCILIATION_ICON_POSTER_URL, gif: RECONCILIATION_ICON_GIF_URL, still: RECONCILIATION_ICON_STILL_URL, flowClass: "tool-anim-swap" },
   { id: "accounting", slug: "polizas", file: "polizas", video: ACCOUNTING_ICON_VIDEO_URL, poster: ACCOUNTING_ICON_POSTER_URL, gif: ACCOUNTING_ICON_GIF_URL, still: ACCOUNTING_ICON_STILL_URL, flowClass: "tool-anim-balance" },
@@ -109,8 +109,9 @@ test("la landing usa el micro vídeo para los 6, con el mismo patrón que el cub
     assert.equal(TOOL_VIDEO_ICONS[icon.id].video, icon.video, `${icon.id}: vídeo en el mapa`);
     assert.equal(TOOL_VIDEO_ICONS[icon.id].poster, icon.poster, `${icon.id}: póster en el mapa`);
   }
-  // Nómina sigue en preparación: su SVG de fallback lleva la variante.
-  assert.match(toolAnimatedIconHTML("payroll"), /tool-anim-icon--preparation/);
+  // Nómina ya es revisión local (Bloque 55): su SVG de fallback conserva
+  // el anillo de pulso suave, sin la variante en preparación.
+  assert.doesNotMatch(toolAnimatedIconHTML("payroll"), /tool-anim-icon--preparation/);
   assert.match(toolAnimatedIconHTML("payroll"), /tool-anim-ring/);
 });
 

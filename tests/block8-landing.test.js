@@ -27,13 +27,13 @@ test("Bloque 8: cada herramienta del flujo tiene su icono animado", () => {
   assert.equal(toolAnimatedIconHTML("inexistente"), "");
 });
 
-test("Bloque 8: Nómina usa la variante en preparación, sin prometer flujo", () => {
-  assert.deepEqual([...TOOL_ANIMATED_ICON_PREPARATION_IDS], ["payroll"]);
+test("Bloque 8: Nómina ya es revisión local: sin variante en preparación, sin prometer flujo", () => {
+  assert.deepEqual([...TOOL_ANIMATED_ICON_PREPARATION_IDS], []);
   for (const id of ["payroll"]) {
     const html = toolAnimatedIconHTML(id);
-    assert.match(html, /tool-anim-icon--preparation/, `${id} debe marcarse en preparación`);
+    assert.doesNotMatch(html, /tool-anim-icon--preparation/, `${id} ya no se marca en preparación`);
     assert.doesNotMatch(html, /tool-anim-(scan|draw|swap|balance|fill|stack)/, `${id} no debe animar un flujo`);
-    assert.match(html, /tool-anim-ring/, `${id} usa solo el pulso suave`);
+    assert.match(html, /tool-anim-ring/, `${id} conserva solo el pulso suave`);
   }
   // Las operativas sí animan su flujo: escaneo, balanza, filas, apilado.
   assert.match(toolAnimatedIconHTML("cfdi"), /tool-anim-scan/);

@@ -260,25 +260,24 @@ test("Bloque 29: el catálogo pone al Monitor en revisión local, con pasos real
   assert.match(monitor.detail, /Ya puedes:.*Falta:/);
   assert.match(monitor.notDoes, /No valida ante el SAT/);
   assert.match(monitor.notDoes, /no inventa alertas/);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 6);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 1);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation")[0].id, "payroll");
-  assert.deepEqual([...TOOL_ANIMATED_ICON_PREPARATION_IDS], ["payroll"]);
-  assert.match(catalog, /Nómina \(en preparación\) y Monitor fiscal \(revisión local\)/);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 7);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 0);
+  assert.deepEqual([...TOOL_ANIMATED_ICON_PREPARATION_IDS], []);
+  assert.match(catalog, /Nómina \(revisión local desde el Bloque 55\) y Monitor fiscal \(revisión local\)/);
 });
 
 test("Bloque 29: la landing ya no dice que el Monitor no existe", () => {
   assert.doesNotMatch(main, /Nómina y Monitor fiscal siguen en preparación/);
   assert.doesNotMatch(main, /Nómina y Monitor fiscal quedan al final porque aún no existen como módulo/);
   assert.doesNotMatch(main, /Nómina y Monitor fiscal están en preparación/);
-  assert.match(main, /el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación/);
+  assert.match(main, /el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina ya calcula ISR e IMSS en revisión local/);
   assert.match(main, /Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local/);
   assert.match(main, /Monitor fiscal: alertas y vencimientos reales de esta sesión\./);
 });
 
 test("Bloque 29: la ficha del último paso tampoco dice que el Monitor sigue en preparación", () => {
   assert.doesNotMatch(panel, /Nómina y Monitor fiscal siguen en preparación/);
-  assert.match(panel, /el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación/);
+  assert.match(panel, /el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina ya calcula ISR e IMSS en revisión local/);
 });
 
 test("Bloque 29: la ficha de Papeles ya no se describe como una demo ficticia", () => {

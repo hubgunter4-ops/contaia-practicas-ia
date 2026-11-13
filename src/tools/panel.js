@@ -124,8 +124,8 @@ export function renderToolFeatureSheet(tool) {
   const nextLink = nextTool
     ? `<a class="public-tool-feature-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
     : tool.id === "payroll"
-      ? `<p class="public-tool-feature-end">Es el último paso del flujo: Nómina sigue en preparación.</p>`
-      : `<p class="public-tool-feature-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación.</p>`;
+      ? `<p class="public-tool-feature-end">Es el último paso del flujo: Nómina ya calcula ISR e IMSS en revisión local.</p>`
+      : `<p class="public-tool-feature-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina ya calcula ISR e IMSS en revisión local.</p>`;
   return `<section class="public-tool-feature" data-testid="tool-feature-${escapeHtml(tool.id)}" aria-label="Ficha técnica de ${escapeHtml(tool.title)}">
     <div class="public-tool-feature-head">
       <p class="public-tool-feature-count">${escapeHtml(formatToolCounts())}</p>
@@ -165,8 +165,8 @@ function renderToolCard(tool, workspace = {}) {
 
 function renderToolFlow(workspace) {
   const steps = TOOL_FLOW_STEPS.map(({ step, title, toolIds }) => {
-    // Un paso puede mezclar disponibilidades (Paso 7: Nómina en preparación,
-    // Monitor en revisión local): se muestran todas, sin vender una sola.
+    // Un paso puede mezclar disponibilidades (Paso 7: Nómina y Monitor en
+    // revisión local): se muestran todas, sin vender una sola.
     const labels = [...new Set(toolIds
       .map((toolId) => TOOL_DEFINITIONS.find((tool) => tool.id === toolId)?.availability)
       .filter(Boolean)
@@ -175,7 +175,7 @@ function renderToolFlow(workspace) {
   }).join("");
   return `<section class="tools-flow" aria-labelledby="tools-flow-title">
     <div class="tools-section-heading tools-modules-heading"><div><p class="eyebrow">RECORRIDO RECOMENDADO · EN ORDEN</p><h2 id="tools-flow-title">Sigue el flujo, paso a paso</h2></div><span class="tools-count">${escapeHtml(formatToolCounts())}</span></div>
-    <p class="tools-flow-copy">El flujo empieza en tus CFDI y termina en el Monitor, pasando por la conciliación, las pólizas, el libro diario y la DIOT. Nómina queda al final porque aún no existe como módulo.</p>
+    <p class="tools-flow-copy">El flujo empieza en tus CFDI y termina en el Monitor, pasando por la conciliación, las pólizas, el libro diario y la DIOT. Nómina queda al final porque calcula el neto después de tener los comprobantes y las pólizas.</p>
     <ol class="tools-flow-steps" aria-label="Pasos del flujo de trabajo">${steps}</ol>
     <div class="tools-grid">${TOOL_DEFINITIONS.map((tool) => renderToolCard(tool, workspace)).join("")}</div>
   </section>`;
