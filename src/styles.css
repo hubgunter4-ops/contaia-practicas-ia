@@ -1468,6 +1468,9 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 .open-anam-button:disabled { opacity: .65; cursor: wait; }
 .open-anam-button span { color: #f0d49d; font-size: 14px; }
 .open-anam-status { min-height: 28px; margin: 7px 1px 0; color: #62715f; font-size: 10px; line-height: 1.4; }
+/* Bloque 56: el error de inicio de Anam se ve a simple vista (rojo
+   oscuro del sitio, negrita y ⚠ al inicio del texto). */
+.open-anam-status.is-error, .classroom-live-status.is-error { color: #8a423d !important; font-weight: 700; }
 .open-anam-privacy { margin: 0 1px 12px; color: #817969; font-size: 9px; line-height: 1.4; }
 .open-sources { margin-top: auto; border-top: 1px solid #e9e0d3; padding-top: 10px; }
 .open-sources summary { color: #786442; font-size: 10px; font-weight: 650; cursor: pointer; }
@@ -3406,4 +3409,44 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .nora-bubble:focus-visible { outline: 3px solid var(--fiscal-jade, #16866f); outline-offset: 3px; }
 @media (max-width: 760px) {
   .nora-bubble { right: 14px; bottom: calc(var(--mobile-nav-height, 68px) + 14px + env(safe-area-inset-bottom)); width: 56px; height: 56px; }
+}
+
+/* Bloque 56: panel flotante del Asistente de Nora. Montado en la
+   cáscara (fuera del contenido de cada vista), sobrevive a la navegación
+   dentro de la app. Reutiliza los estilos de mensaje de la página
+   completa (.open-message) y la figura Anam (.open-anam-screen) en
+   variante compacta: la figura alta de la página completa (4/4.8, mín.
+   300 px) no cabe en un flotante. En móvil queda por encima de la
+   navegación inferior, como la burbuja. Sin animación de entrada: el
+   panel aparece y desaparece con el render. */
+.floating-assistant { position: fixed; z-index: 70; right: 20px; bottom: 20px; display: flex; flex-direction: column; width: min(420px, calc(100vw - 28px)); height: min(640px, calc(100dvh - 40px)); overflow: hidden; border: 1px solid #e9e0d3; border-radius: 14px; background: #fffaf2; box-shadow: 0 18px 44px rgba(18, 59, 67, .32); }
+.floating-assistant-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 14px 14px 10px; border-bottom: 1px solid #eae2d7; }
+.floating-assistant-header .eyebrow { margin: 0; }
+.floating-assistant-header h2 { margin: 2px 0; font-size: 19px; line-height: 1.2; }
+.floating-assistant-status { display: block; color: #62715f; font-size: 10px; line-height: 1.4; }
+.floating-assistant-close { flex: none; width: 32px; height: 32px; border: 1px solid #d9cdbb; border-radius: 50%; background: #fffdf8; color: var(--wine-dark); font-size: 13px; line-height: 1; cursor: pointer; }
+.floating-assistant-close:hover { background: #f1e9db; }
+.floating-assistant-close:focus-visible { outline: 3px solid var(--fiscal-jade, #16866f); outline-offset: 2px; }
+.floating-assistant-anam { padding: 12px 14px 0; border-bottom: 1px solid #eae2d7; }
+.floating-assistant-anam .open-anam-screen { aspect-ratio: 16 / 10; min-height: 170px; max-height: 230px; }
+.floating-assistant-anam .open-anam-placeholder { gap: 8px; padding: 12px; }
+.floating-assistant-anam .open-anam-mark { width: 84px; height: 84px; }
+.floating-assistant-anam .open-anam-mark span { top: 12px; font-size: 7px; }
+.floating-assistant-anam .open-anam-mark b { font-size: 40px; }
+.floating-assistant-anam .open-anam-placeholder > strong { font-size: 14px; }
+.floating-assistant-anam .open-anam-button { width: 100%; }
+.floating-assistant-anam .open-anam-privacy { margin-bottom: 10px; }
+.floating-assistant-log { flex: 1 1 auto; min-height: 120px; display: flex; flex-direction: column; gap: 10px; padding: 14px; overflow-y: auto; overscroll-behavior: contain; background: #f7f3ec; scroll-behavior: smooth; }
+.floating-assistant .open-cfdi-context { margin: 0 14px; }
+.floating-assistant-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 12px 14px 4px; }
+.floating-assistant-form input { min-width: 0; height: 43px; padding: 0 12px; border: 1px solid #d9cdbb; background: #fffdf8; color: var(--ink); font-size: 13px; }
+.floating-assistant-form input::placeholder { color: #958b7a; }
+.floating-assistant-form input:disabled { background: #f1ede6; }
+.floating-assistant-form .button { min-height: 43px; padding: 0 15px; font-size: 11px; }
+.floating-assistant .floating-stop { align-self: flex-start; margin: 6px 14px 0; }
+.floating-assistant-privacy { margin: 8px 14px 12px; color: #817969; font-size: 9px; line-height: 1.4; }
+.floating-assistant [hidden] { display: none !important; }
+@media (max-width: 760px) {
+  .floating-assistant { right: 14px; bottom: calc(var(--mobile-nav-height, 68px) + 14px + env(safe-area-inset-bottom)); width: calc(100vw - 28px); height: min(620px, calc(100dvh - var(--mobile-nav-height, 68px) - 28px - env(safe-area-inset-bottom))); }
+  .floating-assistant-anam .open-anam-screen { min-height: 150px; }
 }

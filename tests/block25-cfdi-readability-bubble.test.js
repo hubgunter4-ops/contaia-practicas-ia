@@ -32,6 +32,9 @@ test("la burbuja se muestra en páginas públicas y herramientas, no donde ya ha
   for (const section of ["course", "lab", "study"]) {
     assert.equal(shouldShowNoraBubble(section), false, section);
   }
+  // Bloque 56: con el panel flotante abierto no hay burbuja.
+  assert.equal(shouldShowNoraBubble("cfdi", { assistantOpen: true }), false);
+  assert.equal(shouldShowNoraBubble("", { assistantOpen: true }), false);
 });
 
 test("la burbuja es un botón con la imagen fija de Nora, sin vídeo ni bucle", () => {
@@ -57,9 +60,12 @@ test("en el analizador con análisis en curso la burbuja ofrece el acompañamien
 test("el destino del clic depende de sesión y análisis, sin inventar otro chat", () => {
   assert.equal(resolveNoraBubbleAction({ loggedIn: false, section: "cfdi", hasCfdiAnalysis: true }), "open-auth");
   assert.equal(resolveNoraBubbleAction({ loggedIn: false, section: "", hasCfdiAnalysis: false }), "open-auth");
-  assert.equal(resolveNoraBubbleAction({ loggedIn: true, section: "cfdi", hasCfdiAnalysis: true }), "open-cfdi-context");
-  assert.equal(resolveNoraBubbleAction({ loggedIn: true, section: "cfdi", hasCfdiAnalysis: false }), "open-advisor");
-  assert.equal(resolveNoraBubbleAction({ loggedIn: true, section: "diot", hasCfdiAnalysis: false }), "open-advisor");
+  // Bloque 56: con sesión, la burbuja abre el panel flotante en el mismo
+  // lugar, sin navegar (el contexto CFDI lo prepara el manejador).
+  assert.equal(resolveNoraBubbleAction({ loggedIn: true, section: "cfdi", hasCfdiAnalysis: true }), "open-panel");
+  assert.equal(resolveNoraBubbleAction({ loggedIn: true, section: "cfdi", hasCfdiAnalysis: false }), "open-panel");
+  assert.equal(resolveNoraBubbleAction({ loggedIn: true, section: "diot", hasCfdiAnalysis: false }), "open-panel");
+  assert.equal(resolveNoraBubbleAction({ loggedIn: true, section: "diot", assistantOpen: true }), "none");
   assert.match(NORA_BUBBLE_CFDI_PROMPT, /interpretar el resultado del análisis CFDI/);
 });
 
@@ -134,8 +140,8 @@ test("la burbuja flota abajo a la derecha, respeta movimiento reducido y es enfo
 test("main.js monta la burbuja en páginas públicas y en la app, y cablea su clic", () => {
   assert.match(main, /import \{[^}]*renderNoraBubble[^}]*\} from "\.\/nora\/nora-bubble\.js"/);
   assert.match(main, /import \{ buildNoraCfdiContext \} from "\.\/cfdi\/analysis\.js"/);
-  assert.match(main, /renderPublicLanding\(\)\) \+ renderNoraBubble\(\)/);
-  assert.match(main, /renderNoraBubble\(\{ section: state\.section, hasCfdiAnalysis: state\.section === "cfdi" && Boolean\(cfdiState\.analysis\) \}\)/);
+  assert.match(main, /renderPublicLanding\(\)\) \+ renderNoraBubble\(\{ assistantOpen: isAssistantPanelOpen\(\) \}\) \+ renderFloatingAssistant\(\)/);
+  assert.match(main, /renderNoraBubble\(\{ section: state\.section, hasCfdiAnalysis: state\.section === "cfdi" && Boolean\(cfdiState\.analysis\), assistantOpen: isAssistantPanelOpen\(\) \}\)/);
   assert.match(main, /action\.dataset\.action === "nora-bubble"/);
   assert.match(main, /handleCfdiAskNora\(buildNoraCfdiContext\(cfdiState\.analysis\), NORA_BUBBLE_CFDI_PROMPT\)/);
   assert.match(main, /state\.openAssistant\.returnSection = state\.section;/);
