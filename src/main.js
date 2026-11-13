@@ -2318,10 +2318,10 @@ const PUBLIC_FEATURES = Object.freeze({
   conciliacion: {
     eyebrow: "CONTAIA HERRAMIENTAS · BANCOS",
     title: "Concilia el banco sin conectar tu cuenta.",
-    summary: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI de esta sesión.",
+    summary: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI ya analizados.",
     icon: "file",
     bullets: ["Carga un extracto CSV o Excel y mapea sus columnas.", "Revisa sugerencias contra CFDI por importe, fecha y signo.", "Confirma o rechaza cada candidata y descarga las decisiones en CSV.", "El archivo no se envía ni conecta una cuenta bancaria."],
-    note: "Es revisión local: las decisiones se guardan solo en esta pestaña. No solicita credenciales bancarias.",
+    note: "Es revisión local: el extracto se guarda en tu cuenta; las decisiones, solo en esta pestaña. No solicita credenciales bancarias.",
     cta: "Crear cuenta y abrir la conciliación",
   },
   polizas: {
@@ -2330,16 +2330,16 @@ const PUBLIC_FEATURES = Object.freeze({
     summary: "Genera borradores locales desde CFDI y movimientos seleccionados, configura cuentas y revisa cargos = abonos antes de aprobar.",
     icon: "file",
     bullets: ["Genera borradores desde CFDI y movimientos de la sesión.", "Audita el ciclo CFDI y que cargos = abonos en centavos.", "La aprobación es local: nada se contabiliza automáticamente."],
-    note: "No contabiliza, no exporta pólizas ni guarda. Requiere aprobación humana.",
+    note: "No contabiliza ni exporta pólizas. Se guarda en tu cuenta. Requiere aprobación humana.",
     cta: "Crear cuenta y abrir las pólizas",
   },
   "libro-diario": {
     eyebrow: "CONTAIA HERRAMIENTAS · CONTABILIDAD",
     title: "Crea asientos de diario a mano, con la balanza en vivo.",
-    summary: "Elige el origen, agrega líneas de debe y haber con cuentas del catálogo, revisa la balanza Debe = Haber y las cuentas T, y guarda el borrador en esta sesión.",
+    summary: "Elige el origen, agrega líneas de debe y haber con cuentas del catálogo, revisa la balanza Debe = Haber y las cuentas T, y guarda el borrador en tu cuenta.",
     icon: "file",
     bullets: ["Asistente en 4 pasos: origen, líneas, revisión y confirmación.", "La barra Debe/Haber se mueve en vivo y solo deja confirmar cuando cuadra al centavo.", "La página de diario y las cuentas T muestran el mismo asiento."],
-    note: "Revisión local: el borrador solo vive en esta sesión. No contabiliza, no exporta asientos ni guarda fuera del navegador.",
+    note: "Revisión local: el borrador se guarda en tu cuenta. No contabiliza ni exporta asientos.",
     cta: "Crear cuenta y abrir el libro diario",
   },
   diot: {

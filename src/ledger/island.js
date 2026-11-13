@@ -1,7 +1,8 @@
 // ContaIA · Isla del Libro diario (Bloque 9).
 // Monta el creador manual de asientos de diario. Sigue el patrón de la
 // isla de Pólizas: consume el handoff CFDI (si lo hay) y resetea el
-// estado al desmontar, porque los borradores viven solo en la sesión.
+// estado al desmontar; la copia guardada en la cuenta se restaura al
+// volver a entrar (Bloque 53).
 import { createCleanupScope } from "../app/cleanup-scope.js";
 import {
   acceptLedgerCfdiHandoff,

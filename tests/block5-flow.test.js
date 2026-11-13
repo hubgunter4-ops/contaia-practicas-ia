@@ -125,7 +125,7 @@ test("Bloque 5: la ficha técnica no promete lo que los módulos no hacen", () =
   assert.match(html, /No calcula incidencias ni timbra recibos/);
   assert.match(html, /No valida ante el SAT, no presenta declaraciones, no contabiliza y no guarda fuera de la sesión; sin datos cargados muestra «Sin datos», no inventa alertas/);
   // P0 del Bloque 4 intactos: conciliación compara signo y CFDI sigue en 4.0.
-  assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\./);
+  assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata, guardar lo cargado en tu cuenta y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\./);
   assert.match(html, /CFDI 4\.0/);
 });
 

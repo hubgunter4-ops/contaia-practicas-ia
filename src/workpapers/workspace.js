@@ -333,7 +333,7 @@ function renderRealBook(book) {
   const currency = book.currency;
   const confirmed = book.status === "ready";
   const typeLabel = book.type === "audit" ? "auditoría" : book.type === "cash" ? "caja" : "IVA";
-  const typeEyebrow = book.type === "audit" ? "PAPEL REAL · AUDITORÍA · SOLO SESIÓN" : book.type === "cash" ? "PAPEL REAL · CAJA · SOLO SESIÓN" : "PAPEL REAL · IVA Y VENTAS · SOLO SESIÓN";
+  const typeEyebrow = book.type === "audit" ? "PAPEL REAL · AUDITORÍA" : book.type === "cash" ? "PAPEL REAL · CAJA" : "PAPEL REAL · IVA Y VENTAS";
   const detailUnit = book.type === "audit" ? "hallazgo(s)" : book.type === "cash" ? "pago(s)" : "comprobante(s)";
   const detailHeading = book.type === "audit" ? "Detalle por hallazgo" : book.type === "cash" ? "Detalle por complemento de pago" : "Detalle por comprobante";
   const summaryNote = book.type === "audit"
@@ -371,7 +371,7 @@ function renderRealBook(book) {
   <h3>Advertencias</h3>
   ${renderRealWarnings(book)}
   <div class="workpapers-download-actions"><button type="button" class="button button-primary" data-workpapers-action="download-xlsx" ${workpapersState.xlsxBusy ? "disabled" : ""}>${workpapersState.xlsxBusy ? "Preparando XLSX…" : "Descargar XLSX con fórmulas"}</button><small>Archivo .xlsx válido: Resumen con fórmulas reales, Detalle y Procedencia. Se genera en este navegador; no es declaración ni presentación ante el SAT.</small></div>
-  <div class="workpapers-confirm-card"><div><b>${confirmed ? "Papel confirmado" : book.status === "needs_review" ? "Revisión pendiente" : "Confirma el papel"}</b><small>${confirmed ? "Confirmado en esta sesión, sin advertencias abiertas. No se creó archivo ni se escribió en una contabilidad." : book.status === "needs_review" ? "Hay advertencias abiertas: puedes confirmar, pero el papel seguirá en Revisión pendiente hasta resolverlas." : "La confirmación solo vive en esta sesión; al cerrar el navegador el papel se pierde."}</small></div><button type="button" class="button button-primary" data-workpapers-action="confirm-book" ${confirmed ? "disabled" : ""}>${confirmed ? "Papel confirmado" : "Confirmar papel"}</button><button type="button" class="button button-quiet" data-workpapers-action="discard-book">Quitar papel de la sesión</button></div>
+  <div class="workpapers-confirm-card"><div><b>${confirmed ? "Papel confirmado" : book.status === "needs_review" ? "Revisión pendiente" : "Confirma el papel"}</b><small>${confirmed ? "Confirmado y guardado en tu cuenta, sin advertencias abiertas. No se creó archivo ni se escribió en una contabilidad." : book.status === "needs_review" ? "Hay advertencias abiertas: puedes confirmar, pero el papel seguirá en Revisión pendiente hasta resolverlas." : "La confirmación solo vive en esta sesión; al cerrar el navegador el papel se pierde."}</small></div><button type="button" class="button button-primary" data-workpapers-action="confirm-book" ${confirmed ? "disabled" : ""}>${confirmed ? "Papel confirmado" : "Confirmar papel"}</button><button type="button" class="button button-quiet" data-workpapers-action="discard-book">Quitar papel</button></div>
   </section>`;
 }
 

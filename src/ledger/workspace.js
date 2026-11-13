@@ -172,15 +172,15 @@ function renderConfirmStep() {
     </dl>
     ${validation.errors.length ? `<div class="journal-validation journal-validation--error" role="alert"><b>Bloqueos de confirmación</b><ul>${validation.errors.map((error) => `<li>${escapeHtml(error)}</li>`).join("")}</ul></div>` : ""}
     ${validation.warnings.length && !ledgerState.warningsAcknowledged ? `<p class="journal-inline-error" role="alert">Reconoce las advertencias del paso 3 antes de confirmar.</p>` : ""}
-    <div class="ledger-confirm-actions"><button type="button" class="button button-primary" data-ledger-confirm ${validation.canApprove ? "" : "disabled"}>${validation.canApprove ? "Guardar borrador en sesión" : "Resolver bloqueos para guardar"}</button></div>
-    <p class="journal-detail-disclaimer">El borrador guardado vive solo en esta sesión: al cambiar de sección se conserva mientras la pestaña siga abierta; no hay persistencia ni exportación todavía.</p>
+    <div class="ledger-confirm-actions"><button type="button" class="button button-primary" data-ledger-confirm ${validation.canApprove ? "" : "disabled"}>${validation.canApprove ? "Guardar borrador en tu cuenta" : "Resolver bloqueos para guardar"}</button></div>
+    <p class="journal-detail-disclaimer">El borrador se guarda en tu cuenta y se conserva al volver a entrar. No hay exportación todavía.</p>
   </section>`;
 }
 
 function renderSavedEntries() {
   if (!ledgerState.savedEntries.length) return "";
-  return `<section class="ledger-saved" aria-labelledby="ledger-saved-title"><div class="journal-section-heading"><div><p class="eyebrow">BORRADORES GUARDADOS · SOLO SESIÓN</p><h2 id="ledger-saved-title">Asientos guardados en esta sesión</h2></div><span class="journal-count-pill">${ledgerState.savedEntries.length} guardado(s)</span></div>
-  <div class="ledger-saved-list">${ledgerState.savedEntries.map((entry) => `<article class="ledger-saved-item"><div><b>${escapeHtml(entry.folio)}</b><span>${escapeHtml(entry.date || "—")} · ${escapeHtml(entry.concept || "Sin concepto")}</span><small>${escapeHtml(entry.origin === LEDGER_ORIGIN_CFDI ? "Desde CFDI" : "Manual")} · ${entry.lines.length} partidas</small></div><div class="ledger-saved-totals"><span>Cargos ${escapeHtml(formatLedgerMinor(entry.totals.debit))}</span><span>Abonos ${escapeHtml(formatLedgerMinor(entry.totals.credit))}</span><em class="journal-status is-approved">Guardado en sesión</em></div></article>`).join("")}</div></section>`;
+  return `<section class="ledger-saved" aria-labelledby="ledger-saved-title"><div class="journal-section-heading"><div><p class="eyebrow">BORRADORES GUARDADOS · EN TU CUENTA</p><h2 id="ledger-saved-title">Asientos guardados en tu cuenta</h2></div><span class="journal-count-pill">${ledgerState.savedEntries.length} guardado(s)</span></div>
+  <div class="ledger-saved-list">${ledgerState.savedEntries.map((entry) => `<article class="ledger-saved-item"><div><b>${escapeHtml(entry.folio)}</b><span>${escapeHtml(entry.date || "—")} · ${escapeHtml(entry.concept || "Sin concepto")}</span><small>${escapeHtml(entry.origin === LEDGER_ORIGIN_CFDI ? "Desde CFDI" : "Manual")} · ${entry.lines.length} partidas</small></div><div class="ledger-saved-totals"><span>Cargos ${escapeHtml(formatLedgerMinor(entry.totals.debit))}</span><span>Abonos ${escapeHtml(formatLedgerMinor(entry.totals.credit))}</span><em class="journal-status is-approved">Guardado en tu cuenta</em></div></article>`).join("")}</div></section>`;
 }
 
 function stepPanel(hasSavedAnalysis = false) {

@@ -242,7 +242,7 @@ export function confirmEntry(state, { now = new Date() } = {}) {
   state.entry = emptyEntry({ folio, date: currentDate(now), period: state.period, origin: state.origin });
   state.step = 1;
   state.warningsAcknowledged = false;
-  state.notice = `Asiento ${saved.folio} guardado en esta sesión. No se contabilizó.`;
+  state.notice = `Asiento ${saved.folio} guardado en tu cuenta. No se contabilizó.`;
   return { ok: true, entry: saved };
 }
 

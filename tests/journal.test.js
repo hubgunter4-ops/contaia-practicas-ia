@@ -72,7 +72,7 @@ test("el workspace comunica revisión humana, borradores locales y ayuda sin adj
   resetJournalWorkspace();
   const html = renderJournalWorkspace({ analysis: { facturas: [{ uuid: "uuid-1", serieFolio: "A-100", fecha: "2025-03-10", total: 1250, moneda: "MXN" }] } });
   assert.match(html, /Pólizas contables sugeridas/);
-  assert.match(html, /Trabajo local de esta sesión/);
+  assert.match(html, /Trabajo guardado en tu cuenta/);
   assert.match(html, /Catálogo de cuentas/);
   assert.match(html, /Nora · Asistente/);
   assert.equal(journalState.sources.length, 1);

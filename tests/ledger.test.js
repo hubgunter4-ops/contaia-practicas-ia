@@ -82,7 +82,7 @@ test("Bloque 9: la validación bloquea la confirmación si debe ≠ haber", () =
   assert.equal(state.savedEntries.length, 0);
 });
 
-test("Bloque 9: un asiento cuadrado se guarda como borrador en sesión y avanza el folio", () => {
+test("Bloque 9: un asiento cuadrado se guarda como borrador en tu cuenta y avanza el folio", () => {
   const state = balancedState();
   const result = confirmEntry(state);
   assert.equal(result.ok, true);
@@ -94,7 +94,7 @@ test("Bloque 9: un asiento cuadrado se guarda como borrador en sesión y avanza 
   assert.equal(state.nextFolio, 3);
   assert.equal(state.entry.folio, "LD-0002");
   assert.equal(state.step, 1);
-  assert.match(state.notice, /guardado en esta sesión/);
+  assert.match(state.notice, /guardado en tu cuenta/);
   assert.match(state.notice, /No se contabilizó/);
 });
 
