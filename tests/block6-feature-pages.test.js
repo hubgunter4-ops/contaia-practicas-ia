@@ -111,3 +111,17 @@ test("Bloque 6: la página pública usa la ficha del catálogo y curso enlaza a 
   assert.match(styles, /\.public-tool-feature/);
   assert.match(styles, /\.public-tool-feature-actions/);
 });
+
+test("Bloque 48: el enlace secundario de la ficha es legible sobre su tarjeta clara", () => {
+  // La regla base de .public-secondary-cta es blanca (pensada para fondos
+  // oscuros) y la ficha usa fondo claro: sin variante, el enlace
+  // «Ver el flujo completo» era invisible. La variante de la ficha usa
+  // tinta oscura en reposo y jade al pasar el cursor.
+  const rule = styles.match(/\.public-tool-feature \.public-secondary-cta \{[^}]*\}/);
+  assert.ok(rule, "falta la variante clara de .public-secondary-cta en la ficha");
+  assert.match(rule[0], /color:\s*#123b43/i);
+  assert.doesNotMatch(rule[0], /color:\s*#fff/i);
+  const hover = styles.match(/\.public-tool-feature \.public-secondary-cta:hover \{[^}]*\}/);
+  assert.ok(hover, "falta el hover de la variante clara");
+  assert.match(hover[0], /color:\s*#16866f/i);
+});

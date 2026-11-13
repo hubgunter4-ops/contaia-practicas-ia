@@ -2339,6 +2339,8 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-tool-feature-highlight { margin: 18px 0 0; padding: 12px 14px; border-left: 4px solid #6d28d9; border-radius: 8px; background: rgba(109,40,217,.08); color: #6d28d9; font-size: 14px; font-weight: 700; line-height: 1.5; }
 .public-tool-feature .tools-card-tech { margin-top: 18px; }
 .public-tool-feature-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 20px; }
+.public-tool-feature .public-secondary-cta { color: #123b43; border-color: rgba(18,59,67,.35); background: transparent; }
+.public-tool-feature .public-secondary-cta:hover { border-color: #16866f; background: rgba(22,134,111,.08); color: #16866f; }
 .public-tool-feature-next { display: inline-block; margin-top: 16px; color: #16866f; font-size: 14px; font-weight: 700; text-decoration: none; }
 .public-tool-feature-next:hover { text-decoration: underline; text-underline-offset: 3px; }
 .public-tool-feature-end { margin-top: 16px; color: #737986; font-size: 13px; }
