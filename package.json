@@ -24,6 +24,7 @@
     "@anam-ai/js-sdk": "^4.28.0",
     "@supabase/supabase-js": "^2.117.3",
     "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.0",
     "ai": "^7.0.169",
     "fast-xml-parser": "^5.11.2",
     "jszip": "^3.10.2",
