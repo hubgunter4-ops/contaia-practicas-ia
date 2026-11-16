@@ -6,13 +6,23 @@ import path from "node:path";
 
 const projectRoot = new URL("..", import.meta.url).pathname;
 const dist = path.join(projectRoot, "dist");
+const assetVersion = readFileSync(path.join(projectRoot, "ASSET_VERSION"), "utf8").trim();
 
 // Este archivo corre el build real (una sola vez) y verifica su salida.
 // Es el único test que reconstruye dist/; los demás tests leen src/ o
 // public/ y no dependen del contenido de dist/ salvo comprobar que existe.
-execFileSync("node", ["scripts/build-site.js"], { cwd: projectRoot, stdio: "pipe" });
+// No reconstruye dist/ si ya está construido para la versión vigente:
+// el build borra dist/ al inicio y, con los archivos de test corriendo en
+// paralelo, una reconstrucción a mitad de la suite dejaba el bundle sin
+// versionar justo cuando otro test lo leía (flaky, Bloque 51 workerSrc).
+// Si dist/ falta o está desfasado, se construye como antes.
+const distIndex = path.join(dist, "index.html");
+const distFresh = existsSync(distIndex)
+  && readFileSync(distIndex, "utf8").includes(`/src/main.js?v=${assetVersion}`);
+if (!distFresh) {
+  execFileSync("node", ["scripts/build-site.js"], { cwd: projectRoot, stdio: "pipe" });
+}
 
-const assetVersion = readFileSync(path.join(projectRoot, "ASSET_VERSION"), "utf8").trim();
 const indexHtml = readFileSync(path.join(dist, "index.html"), "utf8");
 const v = assetVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const relJs = (name) => new RegExp(`from "[^"]*${name}\\.js\\?v=${v}"`);
