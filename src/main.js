@@ -4404,6 +4404,28 @@ document.addEventListener("contaia:nora-greet", () => {
 // Con la cáscara ya montada, una pérdida no explícita espera 1,5 s; si la
 // sesión vuelve, no pasa nada; si sigue sin usuario, se aplica la pérdida.
 let pendingAuthLossTimer = null;
+// PR #16: huella de lo que las puertas públicas renderizan del estado de
+// auth (listo, cliente, mensaje/error, ocupado, panel abierto,
+// recuperación). El repintado de una sola vez del Bloque 42 tragaba los
+// cambios posteriores que la puerta sí debe mostrar: el cliente simulado
+// de los tests, el mensaje de éxito/error tras enviar un formulario, la
+// apertura del panel y el modo recuperación. Repintar solo cuando la
+// huella cambia conserva la intención del Bloque 42 (no borrar lo
+// tecleado con notificaciones que no afectan a la puerta).
+let lastPublicGateSnapshot = "";
+function publicGateSnapshot() {
+  return [
+    authState.ready,
+    Boolean(window.__contaiaAuth?.client),
+    authState.message,
+    authState.error,
+    authState.busy,
+    authState.open,
+    authState.recoveryMode,
+    authState.recoveryComplete,
+    authState.initError,
+  ].join("|");
+}
 document.addEventListener("contaia:auth-updated", (event) => {
   if (pendingAuthLossTimer) {
     window.clearTimeout(pendingAuthLossTimer);
@@ -4419,13 +4441,30 @@ document.addEventListener("contaia:auth-updated", (event) => {
   // que debía repintar las puertas públicas: el primer `render()` del
   // arranque dibuja /registro y /recuperar-contrasena deshabilitados
   // («Conectando…») y nada las volvía a pintar cuando el cliente ya
-  // estaba listo. Se repinta solo en la transición a listo y solo en
-  // las rutas de auth, para no borrar lo tecleado ni la demo de la
-  // portada con notificaciones posteriores.
+  // estaba listo.
+  // PR #16: repintar solo en la transición a listo dejaba la puerta
+  // congelada ante los cambios posteriores que sí debe mostrar (un
+  // cliente distinto, el mensaje tras enviar el formulario, la apertura
+  // del panel en la portada o el modo recuperación). Se repinta cuando
+  // cambia la huella de lo que la puerta renderiza, no con cada
+  // notificación, para no borrar lo tecleado ni la demo de la portada.
   if (!event.detail?.user && !event.detail?.explicitSignOut && !app.querySelector(".app-shell")) {
-    if (authState.ready && !authState.publicGateRenderedReady && ["/registro", "/recuperar-contrasena", "/confirmar-correo"].includes(location.pathname)) {
-      authState.publicGateRenderedReady = true;
-      render();
+    if (authState.ready && ["/registro", "/recuperar-contrasena", "/confirmar-correo"].includes(location.pathname)) {
+      const snapshot = publicGateSnapshot();
+      if (!authState.publicGateRenderedReady || snapshot !== lastPublicGateSnapshot) {
+        authState.publicGateRenderedReady = true;
+        lastPublicGateSnapshot = snapshot;
+        render();
+      }
+    } else if (location.pathname === "/") {
+      // La portada también monta el panel de inicio de sesión
+      // (renderAuthPanel): se repinta solo si cambia lo que depende
+      // del estado de auth, no con cada notificación.
+      const snapshot = publicGateSnapshot();
+      if (snapshot !== lastPublicGateSnapshot) {
+        lastPublicGateSnapshot = snapshot;
+        render();
+      }
     }
     return;
   }

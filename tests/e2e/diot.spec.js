@@ -35,7 +35,11 @@ test.describe("DIOT asistida · frontend local", () => {
     page.on("request", (request) => requests.push(request.url()));
 
     await expect(page.getByRole("heading", { name: "DIOT asistida" })).toBeVisible();
-    await expect(page.locator("[data-diot-page]")).toContainText("Prepara, revisa y descarga; no presenta declaraciones");
+    // Bloque 50 (DIOT oficial): la descripción del encabezado cambió de
+    // «no presenta declaraciones» al archivo oficial + portal del SAT; el
+    // alcance no cambia (la presentación sigue fuera de ContaIA) y el
+    // resto del test lo verifica (banner, CSV local, sin envío al SAT).
+    await expect(page.locator("[data-diot-page]")).toContainText("Prepara, revisa y descarga el archivo oficial; la presentación la haces en el portal del SAT");
     await completePreparation(page);
 
     await expect(page.locator(".diot-review-stage")).toContainText("Los importes provienen del análisis numérico actual");
