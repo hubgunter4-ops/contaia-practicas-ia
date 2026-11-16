@@ -31,7 +31,7 @@ test("Bloque 6: cada herramienta tiene slug de descripción, sección y hash in-
   assert.equal(toolByDescriptionSlug("polizas")?.section, "journal");
   assert.equal(toolByDescriptionSlug("libro-diario")?.section, "ledger");
   assert.equal(toolByDescriptionSlug("asistente")?.section, "advisor");
-  assert.equal(toolByDescriptionSlug("nomina")?.section, "tools");
+  assert.equal(toolByDescriptionSlug("nomina")?.section, "payroll");
 });
 
 test("Bloque 6: la ficha pública muestra paso, estado, contador y ficha técnica completa", () => {
@@ -39,7 +39,7 @@ test("Bloque 6: la ficha pública muestra paso, estado, contador y ficha técnic
     const html = renderToolFeatureSheet(tool);
     assert.match(html, new RegExp(`data-testid="tool-feature-${tool.id}"`));
     assert.match(html, new RegExp(`Paso ${tool.flowStep} de 7`));
-    assert.match(html, /2 operativa · 5 revisión local · 1 demo · 1 en preparación/);
+    assert.match(html, /2 Listo · 7 revisión local/);
     assert.ok(html.includes(tool.legalBasis), `${tool.id}: falta fundamento`);
     assert.ok(html.includes(tool.needs), `${tool.id}: falta qué necesitas`);
     assert.ok(html.includes(tool.verifies), `${tool.id}: falta qué verifica`);
@@ -74,11 +74,15 @@ test("Bloque 6: la ficha encadena la siguiente herramienta y el paso 7 no tiene 
   assert.equal(renderToolFeatureSheet(null), "");
 });
 
-test("Bloque 6: Nómina no inventa ficha: su ficha dice que no existe", () => {
+test("Bloque 6: Nómina ya calcula: su ficha es de revisión local y abre la calculadora", () => {
   const tool = TOOL_DEFINITIONS.find((item) => item.id === "payroll");
   const html = renderToolFeatureSheet(tool);
-  assert.match(html, /En preparación/);
-  assert.match(html, /No se calculan|No hay alertas/);
+  assert.match(html, /Revisión local/);
+  assert.match(html, /Abrir en Herramientas/);
+  assert.equal(tool.actionLabel, "Abrir calculadora");
+  assert.match(html, /Calcula el neto mensual/);
+  assert.doesNotMatch(html, /En preparación/);
+  assert.doesNotMatch(html, /No existe módulo/);
   assert.doesNotMatch(html, /Abrir analizador|Abrir asistente/);
 });
 
@@ -110,4 +114,18 @@ test("Bloque 6: la página pública usa la ficha del catálogo y curso enlaza a 
   assert.match(main, /href="\/\#aprende"/);
   assert.match(styles, /\.public-tool-feature/);
   assert.match(styles, /\.public-tool-feature-actions/);
+});
+
+test("Bloque 48: el enlace secundario de la ficha es legible sobre su tarjeta clara", () => {
+  // La regla base de .public-secondary-cta es blanca (pensada para fondos
+  // oscuros) y la ficha usa fondo claro: sin variante, el enlace
+  // «Ver el flujo completo» era invisible. La variante de la ficha usa
+  // tinta oscura en reposo y jade al pasar el cursor.
+  const rule = styles.match(/\.public-tool-feature \.public-secondary-cta \{[^}]*\}/);
+  assert.ok(rule, "falta la variante clara de .public-secondary-cta en la ficha");
+  assert.match(rule[0], /color:\s*#123b43/i);
+  assert.doesNotMatch(rule[0], /color:\s*#fff/i);
+  const hover = styles.match(/\.public-tool-feature \.public-secondary-cta:hover \{[^}]*\}/);
+  assert.ok(hover, "falta el hover de la variante clara");
+  assert.match(hover[0], /color:\s*#16866f/i);
 });

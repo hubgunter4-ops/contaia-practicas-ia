@@ -2,6 +2,8 @@ import { categories, exercises } from "./exercises.js";
 import { buildChoiceFeedback, buildWrittenFeedback, calculateDifference, evaluateChoice, getGuidedStage } from "./logic.js";
 import { courseModules, courseSessionFlow } from "./course.js";
 import { buildClassroomScene, CLASSROOM_PHASES, renderClassroom } from "./classroom.js";
+import { restructuredScriptFor } from "./classroom/moments.js";
+import { clearClassroomFootprints, loadClassroomFootprints, saveClassroomFootprint } from "./classroom/footprints.js";
 import { buildSrt, checkLabPieces, defaultClassroomLessonId, flattenClassroomLessons, VIDEO_TRANSCRIPTS } from "./course-videos.js";
 import { createPortfolioMarkdown, loadProgress, normalizeProgress, saveProgress } from "./progress.js";
 import { chooseNewestProgress, fetchAccountProgress, upsertAccountProgress } from "./progress-sync.js";
@@ -12,21 +14,38 @@ import { openStudyDatabase, searchStudyItems } from "./study-db.js";
 // knowledge-data.js (1,12 MB) se carga bajo demanda en
 // initializeStudyDatabase(), solo al abrir la Base de estudio,
 // para no penalizar la primera carga de la landing.
-import { cfdiState, resetCfdiWorkspace } from "./cfdi/workspace.js";
+import { cfdiState, resetCfdiWorkspace, restoreCfdiSessionAnalysis } from "./cfdi/workspace.js";
+import { clearCfdiAnalysisSession } from "./cfdi/session-persistence.js";
+import { clearSatValidations } from "./cfdi/sat-validation.js";
+import { getSessionStorage, readSessionScope, writeSessionScope } from "./app/session-scope.js";
+import { clearAssistantDraft, loadAssistantDraft, saveAssistantDraft } from "./assistant/session-draft.js";
+import { clearStoredDecisions } from "./reconciliation/decisions.js";
+import { clearReconciliationSession } from "./reconciliation/session-persistence.js";
+import { clearJournalSession } from "./journal/session-persistence.js";
+import { clearDiotSession } from "./diot/session-persistence.js";
+import { clearLedgerSession } from "./ledger/session-persistence.js";
+import { clearWorkpaperBook } from "./workpapers/store.js";
+import { acceptCfdiHandoff as acceptJournalCfdiHandoff } from "./journal/workspace.js";
+import { acceptCfdiHandoff as acceptDiotCfdiHandoff } from "./diot/workspace.js";
+import { acceptLedgerCfdiHandoff } from "./ledger/workspace.js";
+import { acceptWorkpapersCfdiHandoff } from "./workpapers/workspace.js";
 import { buildNoraCfdiContext } from "./cfdi/analysis.js";
 import { NORA_BUBBLE_CFDI_PROMPT, renderNoraBubble, resolveNoraBubbleAction } from "./nora/nora-bubble.js";
+import { anamPanelHTML, assistantCfdiNoticeHTML, renderFloatingAssistantPanel } from "./nora/assistant-panel.js";
 import { requestCfdiPlanner } from "./cfdi/ai/planner-api.js";
 import { resetReconciliationWorkspace } from "./reconciliation/workspace.js";
 import { journalState, resetJournalWorkspace } from "./journal/workspace.js";
 import { diotState, resetDiotWorkspace } from "./diot/workspace.js";
+import { ledgerState } from "./ledger/workspace.js";
+import { workpapersState } from "./workpapers/workspace.js";
 import { resetWorkpapersWorkspace } from "./workpapers/workspace.js";
 import { resetMonitorWorkspace } from "./monitor/workspace.js";
 import { clearAllMonitorSignals } from "./monitor/signals.js";
 import { renderToolFeatureSheet, renderToolTechSheet, renderToolsPanel } from "./tools/panel.js";
-import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
+import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, formatToolCounts, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, openToolConnectionForm, resetToolsWorkspace, saveFiscalProfile, saveToolConnection, toolsWorkspace } from "./tools/workspace.js";
 import { downloadDocumentArtifact, processDocumentFile } from "./documents/client.js";
-import { authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
+import { authInitErrorHTML, authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, retryAuthInit, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
 import { captchaMarkup } from "./auth/captcha.js";
 import { createIslandManager } from "./app/island-manager.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
@@ -35,16 +54,23 @@ import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonPr
 import { initNoraDemoCaptions, initNoraMascots, noraDemoCaptionHTML, noraMascotHTML, playMascotVideoOnce, shouldAnimateMascot, syncMascotVideo } from "./mascot/nora-mascot.js";
 import { cfdiReactionForAnalysis, isTransientMascotState, NORA_MASCOT_SETTLE_MS, noraReactionFor } from "./tutor/nora-reactions.js";
 import { initToolImageIcons, initToolVideoIcons, toolAnimatedIconHTML } from "./landing/tool-icons.js";
+import { brandLogoHTML, initBrandLogos } from "./brand/logo.js";
 import { introVideoCardHTML, introVideoReopenButtonHTML, markIntroVideoSeen, resolveIntroVideoVisible } from "./assistant/intro-video.js";
 import { initLandingBackground, landingBackgroundHTML } from "./landing/landing-bg.js";
 import { cfdiDemoVideoHTML } from "./landing/cfdi-demo.js";
 import { renderInterestForm } from "./landing/signup-form.js";
 import { initPublicReveal } from "./landing/reveal.js";
-import { CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
+import { buildCfdiSourceSnapshot, CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
 
 const app = document.querySelector("#app");
 let lastPageTransitionKey = "";
 const sourceCapabilityBroker = createSourceCapabilityBroker();
+// Bloque 37: el proveedor de fuentes CFDI vive toda la sesión en `main.js`
+// (antes lo registraba la isla CFDI y moría al desmontarla). Así la
+// re-autorización desde otra herramienta funciona aunque el Analizador
+// CFDI no esté montado: el análisis se restaura desde la sesión al
+// arrancar y `getAnalysis()` lo devuelve en todas las herramientas.
+sourceCapabilityBroker.registerSourceProvider("cfdi", ({ target, sourceIds }) => buildCfdiSourceSnapshot(cfdiState.analysis, target, { sourceIds }));
 const reconciliationIslandRegistry = createIslandRegistry({ reconciliation: () => import("./reconciliation/island.js") });
 let reconciliationIslandManager = null;
 let reconciliationIslandHost = null;
@@ -73,6 +99,10 @@ const monitorIslandRegistry = createIslandRegistry({ monitor: () => import("./mo
 let monitorIslandManager = null;
 let monitorIslandHost = null;
 let monitorIslandSyncId = 0;
+const payrollIslandRegistry = createIslandRegistry({ payroll: () => import("./payroll/island.js") });
+let payrollIslandManager = null;
+let payrollIslandHost = null;
+let payrollIslandSyncId = 0;
 const learningIslandRegistry = createIslandRegistry({
   course: () => import("./learn/island.js"),
   lab: () => import("./learn/island.js"),
@@ -139,9 +169,32 @@ function handleCfdiAskNora(context, prompt) {
   state.openAssistant.draft = prompt;
   state.openAssistant.messages.push({ role: "assistant", text: "Preparé un resumen CFDI para esta consulta. No se ha enviado; revisa la pregunta y pulsa Enviar cuando decidas compartirlo con Nora." });
   state.openAssistant.messages = state.openAssistant.messages.slice(-20);
-  state.section = "advisor";
+  // Bloque 37: la petición pendiente (pregunta + resumen CFDI) se
+  // conserva en la sesión por si el usuario cambia de página.
+  persistOpenAssistantDraft(prompt);
+  // Bloque 56: el resumen se abre en el panel flotante, en el mismo
+  // lugar, sin navegar a la página completa del Asistente.
+  state.assistantPanel.open = true;
   render();
-  app.querySelector("[data-open-input]")?.focus({ preventScroll: true });
+  app.querySelector("[data-floating-input]")?.focus({ preventScroll: true });
+}
+
+/** Guarda el borrador pendiente del Asistente de Nora en la sesión. */
+function persistOpenAssistantDraft(draft = state.openAssistant.draft) {
+  saveAssistantDraft(getSessionStorage(), {
+    draft,
+    returnSection: state.openAssistant.returnSection || "",
+    cfdiContext: state.openAssistant.cfdiContext || null,
+  }, { scope: readSessionScope(getSessionStorage()) });
+}
+
+/** Restaura el borrador pendiente del Asistente al arrancar la app. */
+function restoreOpenAssistantDraft() {
+  const restored = loadAssistantDraft(getSessionStorage(), { scope: readSessionScope(getSessionStorage()) });
+  if (!restored) return;
+  state.openAssistant.draft = restored.draft;
+  state.openAssistant.returnSection = restored.returnSection || "";
+  state.openAssistant.cfdiContext = restored.cfdiContext || null;
 }
 
 function createAiIdempotencyKey() {
@@ -194,6 +247,54 @@ function handleCfdiSourceHandoff(target) {
       ? "La capacidad de fuentes expiró. Mantén abierto este análisis y vuelve a pulsar la acción."
       : (error?.message || "No se pudo entregar el análisis a la herramienta destino.");
     if (state.section === "cfdi") render();
+  }
+}
+
+// Bloque 37: re-autorización en un clic desde la herramienta destino.
+// El lease caducó (30 s, un solo uso) o nunca se pidió: la herramienta
+// muestra el análisis guardado y el usuario lo autoriza explícitamente.
+// El lease se crea y se consume dentro de esta misma acción: un solo uso,
+// ligado al análisis vigente, sin transferencia silenciosa y sin ceros.
+// Si el análisis cambió desde que se emitió un lease anterior, ese lease
+// sigue caducado y esta re-autorización explícita es la única vía.
+function targetIslandManager(target) {
+  return target === "journal" ? journalIslandManager
+    : target === "ledger" ? ledgerIslandManager
+      : target === "workpapers" ? workpapersIslandManager
+        : target === "diot" ? diotIslandManager : null;
+}
+
+function deliverCfdiSnapshot(target, snapshot) {
+  if (target === "journal") return acceptJournalCfdiHandoff(snapshot);
+  if (target === "ledger") return acceptLedgerCfdiHandoff(snapshot);
+  if (target === "workpapers") return acceptWorkpapersCfdiHandoff(snapshot);
+  return acceptDiotCfdiHandoff(snapshot);
+}
+
+function setDestinationHandoffError(target, message) {
+  if (target === "journal") journalState.error = message;
+  else if (target === "diot") diotState.error = message;
+  else if (target === "ledger") ledgerState.error = message;
+  else if (target === "workpapers") workpapersState.notice = message;
+}
+
+function reauthorizeSavedAnalysis(target) {
+  if (!["diot", "journal", "ledger", "workpapers"].includes(target)) return;
+  try {
+    sourceCapabilityBroker.clear();
+    pendingJournalHandoff = null;
+    pendingDiotHandoff = null;
+    pendingLedgerHandoff = null;
+    pendingWorkpapersHandoff = null;
+    const lease = sourceCapabilityBroker.request({ owner: "cfdi", target, explicitUserAction: true, selection: "current-analysis" });
+    const snapshot = sourceCapabilityBroker.consume(lease.token, { target, sessionEpoch: lease.sessionEpoch });
+    if (!deliverCfdiSnapshot(target, snapshot)) throw new Error("La entrega CFDI no es válida para esta herramienta; selecciona las fuentes desde CFDI otra vez.");
+    targetIslandManager(target)?.update();
+  } catch (error) {
+    setDestinationHandoffError(target, error instanceof CapabilityExpiredError
+      ? "La capacidad de fuentes expiró. Vuelve al Analizador CFDI y pulsa la acción de nuevo."
+      : (error?.message || "No se pudo reautorizar el análisis guardado."));
+    targetIslandManager(target)?.update();
   }
 }
 
@@ -305,6 +406,7 @@ async function syncJournalIsland() {
       onAssistantSend: (message) => { void sendJournalAssistantMessage(message); },
       onAssistantCancel: cancelJournalAssistant,
       getAnalysis: () => cfdiState.analysis,
+      onUseSavedAnalysis: () => reauthorizeSavedAnalysis("journal"),
       consumeSourceHandoff: () => {
         const lease = pendingJournalHandoff;
         pendingJournalHandoff = null;
@@ -364,6 +466,8 @@ async function syncLedgerIsland() {
     registry: ledgerIslandRegistry,
     initialSessionEpoch: 0,
     capabilitiesFor: () => ({
+      getAnalysis: () => cfdiState.analysis,
+      onUseSavedAnalysis: () => reauthorizeSavedAnalysis("ledger"),
       consumeSourceHandoff: () => {
         const lease = pendingLedgerHandoff;
         pendingLedgerHandoff = null;
@@ -420,6 +524,7 @@ async function syncDiotIsland() {
       getAnalysis: () => cfdiState.analysis,
       onAssistantSend: (message) => { void sendDiotAssistantMessage(message); },
       onAssistantCancel: cancelDiotAssistant,
+      onUseSavedAnalysis: () => reauthorizeSavedAnalysis("diot"),
       consumeCfdiHandoff: () => {
         const lease = pendingDiotHandoff;
         pendingDiotHandoff = null;
@@ -474,6 +579,7 @@ async function syncWorkpapersIsland() {
     initialSessionEpoch: 0,
     capabilitiesFor: () => ({
       getAnalysis: () => cfdiState.analysis,
+      onUseSavedAnalysis: () => reauthorizeSavedAnalysis("workpapers"),
       consumeSourceHandoff: () => {
         const lease = pendingWorkpapersHandoff;
         pendingWorkpapersHandoff = null;
@@ -542,6 +648,48 @@ async function syncMonitorIsland() {
   }
 }
 
+async function syncPayrollIsland() {
+  const syncId = ++payrollIslandSyncId;
+  const host = app.querySelector("[data-payroll-island-host]");
+  if (!host) {
+    const previousManager = payrollIslandManager;
+    payrollIslandManager = null;
+    payrollIslandHost = null;
+    if (previousManager) {
+      await previousManager.clearSession("route-change");
+      previousManager.dispose();
+    }
+    return;
+  }
+  if (payrollIslandManager && payrollIslandHost === host) return;
+  const previousManager = payrollIslandManager;
+  payrollIslandManager = null;
+  payrollIslandHost = null;
+  if (previousManager) {
+    await previousManager.clearSession("host-replaced");
+    previousManager.dispose();
+  }
+  if (syncId !== payrollIslandSyncId || !app.contains(host)) return;
+  const manager = createIslandManager({
+    host,
+    registry: payrollIslandRegistry,
+    initialSessionEpoch: 0,
+    capabilitiesFor: () => ({}),
+  });
+  payrollIslandManager = manager;
+  payrollIslandHost = host;
+  try {
+    await manager.navigate("payroll", { reason: "navigation" });
+  } catch (error) {
+    if (payrollIslandManager === manager) {
+      payrollIslandManager = null;
+      payrollIslandHost = null;
+      host.innerHTML = `<p class="payroll-issue is-error" role="alert">No se pudo montar Nómina: ${escapeHtml(error?.message || "error de montaje")}</p>`;
+      manager.dispose();
+    }
+  }
+}
+
 function renderLearningIslandContent() {
   if (state.section === "course") return renderCourse();
   if (state.section === "study") return renderStudy();
@@ -575,6 +723,13 @@ async function syncLearningIsland() {
     return;
   }
   if (learningIslandManager && learningIslandHost === host) return;
+  // Bloque 56: el desmontaje de la isla destruye su HTML; el vídeo de
+  // Anam se guarda y se re-ancla tras el nuevo montaje para no perder
+  // la sesión en vivo.
+  if (["live", "connecting"].includes(state.anam.status)) {
+    const video = app.querySelector("[data-learning-island-host] [data-anam-video]");
+    if (video) { preservedAnamVideo = video; video.remove(); }
+  }
   const previousManager = learningIslandManager;
   learningIslandManager = null;
   learningIslandHost = null;
@@ -597,6 +752,7 @@ async function syncLearningIsland() {
   learningIslandHost = host;
   try {
     await manager.navigate(state.section, { reason: "navigation" });
+    attachPreservedAnamVideo();
   } catch (error) {
     if (learningIslandManager === manager) {
       learningIslandManager = null;
@@ -634,11 +790,26 @@ const state = {
     // de "ya visto" vive en localStorage, no aquí.
     introVideoReopened: false,
   },
+  // Bloque 56: panel flotante del Asistente. Vive en la cáscara (fuera
+  // del contenido de cada vista) para sobrevivir a la navegación dentro
+  // de la app; se cierra al entrar en la página completa del Asistente.
+  assistantPanel: { open: false },
   anam: { status: "idle", error: "", activity: "", client: null, abortController: null, lastUserMessageId: "", pendingTranscript: "" },
   activeModuleId: "modulo-01",
   coursePhaseIndex: 0,
   highestUnlockedPhase: 0,
   practiceStepIndex: 0,
+  // Bloque B (38): huellas escritas y preguntas abiertas de las clases
+  // (solo sesión) y las elecciones en memoria de la micro-acción del
+  // concepto y del error productivo.
+  classroomFootprints: {},
+  classroomConceptChoice: null,
+  classroomErrorChoice: null,
+  // Bloque D (40): portada por actos y reentrada — la última acción
+  // guardada del progreso (solo memoria en la sesión) y si la pantalla
+  // de reentrada ya se descartó en esta vista.
+  progressUpdatedAt: "",
+  classroomReentryDismissed: false,
   // Aula (diseño Coursera): lección activa, pestaña, video, recorrido de
   // instrucciones y laboratorio. Las lecciones, notas y textos del laboratorio
   // se guardan solo en este dispositivo (véase la restauración más abajo).
@@ -675,13 +846,16 @@ const state = {
 
 let progressStorage = null;
 try { progressStorage = window.localStorage; } catch { /* El navegador puede bloquear el almacenamiento local. */ }
-let activeStorageScope = "anonymous";
+// Bloque 37: el ámbito activo arranca del valor guardado en la
+// sesión (el usuario de la carga anterior), no de "anonymous": una
+// recarga con el mismo usuario no es un cambio de usuario.
+let activeStorageScope = readSessionScope(getSessionStorage());
 const VIEW_STATE_KEY = "active-view.v1";
 const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"]);
 const VIEW_HASHES = new Map([
   ["course", "clases"], ["lab", "practicas"], ["study", "estudio"], ["advisor", "nora"],
   ["cfdi", "cfdi"], ["reconciliation", "conciliacion"], ["journal", "polizas"], ["ledger", "libro-diario"],
-  ["diot", "diot"], ["workpapers", "papeles-trabajo"], ["monitor", "monitor"], ["tools", "herramientas"],
+  ["diot", "diot"], ["workpapers", "papeles-trabajo"], ["monitor", "monitor"], ["payroll", "nomina"], ["tools", "herramientas"],
 ]);
 const SECTION_BY_VIEW_HASH = new Map([...VIEW_HASHES].map(([section, hash]) => [hash, section]));
 let accountProgressReady = false;
@@ -739,6 +913,15 @@ function persistViewState() {
 
 restoreViewState("anonymous");
 restoreViewFromUrl();
+// Bloque 37: análisis CFDI guardado y borrador pendiente del
+// Asistente. Ambos leen el ámbito ya guardado en la clave de sesión
+// (el usuario de la carga anterior de esta pestaña); el arranque no
+// escribe "anonymous", porque eso haría que la restauración no
+// encontrara nada y que el evento de autenticación lo tomara por un
+// cambio de usuario. El análisis restaurado queda en `cfdiState` para
+// que `getAnalysis()` lo devuelva en todas las herramientas.
+restoreCfdiSessionAnalysis();
+restoreOpenAssistantDraft();
 const restoredProgress = loadProgress(scopedStorage);
 state.completedModules = new Set(restoredProgress.completedModules);
 state.completed = new Set(restoredProgress.completedExercises);
@@ -747,6 +930,12 @@ state.activeModuleId = restoredProgress.activeModuleId || nextIncompleteModule?.
 state.coursePhaseIndex = restoredProgress.coursePhaseIndex;
 state.highestUnlockedPhase = restoredProgress.highestUnlockedPhase;
 state.practiceStepIndex = restoredProgress.practiceStepIndex;
+// Bloque D (40): la última acción guardada decide si al volver se
+// muestra la pantalla de reentrada.
+state.progressUpdatedAt = restoredProgress.updatedAt || "";
+// Bloque B (38): las huellas de la sesión se restauran con el mismo
+// ámbito que el análisis CFDI (Bloque 37).
+state.classroomFootprints = loadClassroomFootprints(getSessionStorage(), { scope: activeStorageScope }) || {};
 state.storageWarning = progressStorage ? "" : "El navegador no permite guardar el progreso; esta sesión seguirá en memoria.";
 // Aula: lecciones completadas, notas por lección y textos del laboratorio.
 // Se guardan aparte del progreso del curso, solo en este dispositivo.
@@ -789,6 +978,7 @@ function persistProgress() {
     updatedAt: new Date().toISOString(),
   };
   const saved = saveProgress(snapshot, scopedStorage);
+  state.progressUpdatedAt = snapshot.updatedAt;
   state.storageWarning = saved ? "" : "No se pudo guardar el progreso local; podrás continuar en memoria durante esta sesión.";
   if (saved && accountProgressReady) {
     const client = window.__contaiaAuth?.client;
@@ -808,6 +998,7 @@ function applyProgress(progress) {
   const restored = normalizeProgress(progress);
   state.completedModules = new Set(restored.completedModules);
   state.completed = new Set(restored.completedExercises);
+  state.progressUpdatedAt = restored.updatedAt || state.progressUpdatedAt || "";
   const nextIncompleteModule = courseModules.find(({ id }) => !state.completedModules.has(id));
   state.activeModuleId = restored.activeModuleId || nextIncompleteModule?.id || courseModules.at(-1)?.id || state.activeModuleId;
   state.coursePhaseIndex = restored.coursePhaseIndex;
@@ -865,6 +1056,15 @@ function clearLearningProgress() {
   state.coursePhaseIndex = 0;
   state.highestUnlockedPhase = 0;
   state.practiceStepIndex = 0;
+  // Bloque B (38): borrar el avance local también borra las huellas de
+  // la sesión; la próxima clase vuelve a empezar sin retoma.
+  clearClassroomFootprints(getSessionStorage());
+  state.classroomFootprints = {};
+  state.classroomConceptChoice = null;
+  state.classroomErrorChoice = null;
+  // Bloque D (40): sin avance no hay reentrada que mostrar.
+  state.progressUpdatedAt = "";
+  state.classroomReentryDismissed = false;
   state.attempted.clear();
   state.hints.clear();
   state.revealed.clear();
@@ -1135,7 +1335,9 @@ function handleAnamTranscript(transcript) {
     completePracticeInstruction();
     return;
   }
-  void sendTutorMessage(transcript);
+  // Bloque 56: con el panel flotante abierto, la transcripción de voz
+  // va a su conversación, no a la del panel de la clase.
+  void sendTutorMessage(transcript, { openMode: isAssistantPanelOpen() || state.section === "advisor" });
 }
 
 function tutorAvatarLabel() {
@@ -1203,26 +1405,40 @@ function refreshTutorPanel() {
 
 function refreshClassroomVisual() {
   const live = state.anam.status === "live";
-  const statusText = state.anam.error || state.anam.activity || (live ? "En vivo · el micrófono está activo." : state.anam.status === "connecting" ? "Conectando con Nora…" : "Conecta a Nora cuando quieras iniciar voz y video.");
-  const openPanel = app.querySelector("[data-open-anam-panel]");
-  if (openPanel) {
+  const connecting = state.anam.status === "connecting";
+  // Bloque 56: el vídeo vive en un solo lugar. Con el panel flotante
+  // abierto, el aula muestra la mascota y el panel muestra el vídeo; la
+  // sesión sigue siendo la misma en ambos.
+  const classroomLive = live && !isAssistantPanelOpen();
+  const classroomStatusText = state.anam.error || state.anam.activity || (classroomLive ? "En vivo · el micrófono está activo." : connecting ? "Conectando con Nora…" : "Conecta a Nora cuando quieras iniciar voz y video.");
+  const openStatusText = state.anam.error || state.anam.activity || (live ? "En vivo · puedes hablar o escribir." : connecting ? "Conectando con Nora…" : "El micrófono solo se solicita al conectar.");
+  app.querySelectorAll("[data-open-anam-panel]").forEach((openPanel) => {
     openPanel.classList.toggle("is-live", live);
     const video = openPanel.querySelector("[data-anam-video]");
     if (video) video.hidden = !live;
     const placeholder = openPanel.querySelector("[data-anam-placeholder]");
     if (placeholder) placeholder.hidden = live;
-  }
-  const liveStatus = app.querySelector("[data-anam-status]");
-  if (liveStatus) liveStatus.textContent = statusText;
-  const liveButton = app.querySelector("[data-action='anam-toggle']");
-  if (liveButton) {
-    liveButton.disabled = state.anam.status === "connecting";
+  });
+  app.querySelectorAll("[data-anam-status]").forEach((liveStatus) => {
+    const inOpenPanel = liveStatus.closest("[data-floating-assistant], [data-open-assistant]");
+    // Bloque 56: el error exacto se muestra visible (⚠ + clase is-error
+    // + role="alert") en el panel, en la página completa y en el aula.
+    liveStatus.textContent = state.anam.error ? `⚠ ${inOpenPanel ? openStatusText : classroomStatusText}` : inOpenPanel ? openStatusText : classroomStatusText;
+    liveStatus.classList.toggle("is-error", Boolean(state.anam.error));
+    liveStatus.setAttribute("role", state.anam.error ? "alert" : "status");
+  });
+  app.querySelectorAll("[data-action='anam-toggle']").forEach((liveButton) => {
+    const inOpenPanel = liveButton.closest("[data-floating-assistant], [data-open-assistant]");
+    // Bloque 56: tras un fallo el botón ofrece reintentar, no volver a
+    // «conectar» como si nada hubiera pasado.
+    const idleLabel = state.anam.error ? "Reintentar conexión" : inOpenPanel ? "Conectar avatar Anam" : "Conectar avatar en vivo";
+    liveButton.disabled = connecting;
     liveButton.setAttribute("aria-pressed", String(live));
-    liveButton.innerHTML = `${live ? "Desconectar avatar" : state.anam.status === "connecting" ? "Conectando…" : "Conectar avatar Anam"} <span aria-hidden="true">${live ? "Ⅱ" : state.anam.status === "connecting" ? "…" : "◉"}</span>`;
-  }
+    liveButton.innerHTML = `${live ? "Desconectar avatar" : connecting ? "Conectando…" : idleLabel} <span aria-hidden="true">${live ? "Ⅱ" : connecting ? "…" : "◉"}</span>`;
+  });
   const character = app.querySelector("[data-classroom-character]");
   if (!character) return;
-  const label = live ? "Nora está impartiendo la clase en vivo." : tutorAvatarLabel();
+  const label = classroomLive ? "Nora está impartiendo la clase en vivo." : tutorAvatarLabel();
   const image = character.querySelector("img");
   if (image) {
     // Solo existen imágenes de estado para idle/thinking/explaining/
@@ -1230,32 +1446,32 @@ function refreshClassroomVisual() {
     // de Bloque 19 (escucha, saludo, atención, revisión) usan la de reposo.
     const assetState = ["idle", "thinking", "explaining", "celebrating"].includes(state.tutor.avatarState) ? state.tutor.avatarState : "idle";
     image.src = assetPath(`nora-${assetState}.webp`);
-    image.hidden = live;
+    image.hidden = classroomLive;
   }
   const video = character.querySelector("[data-anam-video]");
-  if (video) video.hidden = !live;
+  if (video) video.hidden = !classroomLive;
   // Mascota rediseñada (Bloques 7 y 19): el clip solo suena una vez por
   // estado de vídeo y nunca con el avatar Anam en vivo; la imagen fija
   // cubre el resto. El estado se sincroniza en el elemento para que el
   // vídeo sepa si debe sonar al cambiar (p. ej. saludo o celebración).
   const mascot = character.querySelector("[data-nora-mascot]");
   if (mascot) {
-    mascot.hidden = live;
+    mascot.hidden = classroomLive;
     mascot.dataset.mascotState = state.tutor.avatarState;
     const mascotVideo = mascot.querySelector("[data-nora-mascot-video]");
     if (mascotVideo) {
-      const animated = !live && shouldAnimateMascot(state.tutor.avatarState, { reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false });
+      const animated = !classroomLive && shouldAnimateMascot(state.tutor.avatarState, { reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false });
       mascotVideo.hidden = !animated;
       // Se llama siempre: con un estado de vídeo suena una vez; al salir
       // de él se olvida, para que un regreso posterior vuelva a sonar.
       syncMascotVideo(mascot);
     }
   }
-  character.classList.toggle("is-live", live);
+  character.classList.toggle("is-live", classroomLive);
   character.setAttribute("aria-label", label);
   character.classList.toggle("is-speaking", state.tutor.avatarState === "explaining" && state.tutor.voiceEnabled);
   const characterStatus = character.querySelector("[data-classroom-avatar-status]");
-  if (characterStatus) characterStatus.textContent = live ? "Nora está en vivo." : label;
+  if (characterStatus) characterStatus.textContent = classroomLive ? "Nora está en vivo." : label;
   const voiceLabel = app.querySelector("[data-classroom-voice-label]");
   const voiceIcon = app.querySelector("[data-classroom-voice-icon]");
   const classroomVoiceButton = app.querySelector("[data-classroom-voice-button]");
@@ -1337,24 +1553,101 @@ function openAssistantDocumentSummary() {
   return `<div class="open-document-ready"><span><b>${escapeHtml(doc.documentName)}</b>${details}</span><button type="button" data-action="open-document-remove" ${tutorBusy() ? "disabled" : ""}>Quitar</button></div>`;
 }
 
+// Bloque 56: el vídeo de Anam se conserva entre re-renderizados de la
+// isla de aprendizaje (que recrea su HTML). Cuando el vídeo no tiene
+// hueco en la vista nueva (por ejemplo, el panel flotante se cerró) se
+// guarda aquí y se re-ancla en el siguiente [data-anam-video].
+let preservedAnamVideo = null;
+function attachPreservedAnamVideo() {
+  if (!preservedAnamVideo) return;
+  const placeholder = app.querySelector("[data-anam-video]");
+  if (!placeholder) return;
+  placeholder.replaceWith(preservedAnamVideo);
+  preservedAnamVideo = null;
+}
+
+// Bloque 56: el panel flotante está abierto y visible (no en la página
+// completa del Asistente, donde el chat ya está abierto a pantalla
+// completa, ni sin sesión, donde no hay panel).
+function isAssistantPanelOpen() {
+  return Boolean(state.assistantPanel.open) && state.section !== "advisor" && Boolean(currentUser());
+}
+
+// Estado de conexión del chat abierto (página completa y panel flotante
+// comparten el mismo texto). Bloque 20: refleja el modo real que
+// respondió, no el configurado.
+function openAssistantStatusText() {
+  const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
+  const busy = tutorBusy();
+  const effectiveMode = state.tutor.lastMode || state.tutor.provider;
+  const effectiveLabel = tutorModeLabel(effectiveMode);
+  return busy ? "Nora está respondiendo…"
+    : state.tutor.configState === "loading" ? "Conectando con Nora…"
+    : state.tutor.configError ? "Revisa la conexión de Nora"
+    : effectiveLabel ? effectiveLabel
+    : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
+}
+
+// Propiedades del panel Anam compartidas por la página completa y el
+// panel flotante (misma figura, mismo botón, mismo estado). El `error`
+// viaja tal cual para mostrarse visible bajo el botón (Bloque 56).
+function anamPanelProps() {
+  const live = state.anam.status === "live";
+  const connecting = state.anam.status === "connecting";
+  return {
+    live,
+    connecting,
+    error: state.anam.error,
+    statusText: state.anam.error || state.anam.activity || (live ? "En vivo · puedes hablar o escribir." : connecting ? "Conectando con Nora…" : "El micrófono solo se solicita al conectar."),
+  };
+}
+
+// Bloque 56: el panel flotante del Asistente. Se monta en la cáscara
+// (fuera del contenido de cada vista) y comparte la conversación
+// `state.openAssistant` con la página completa.
+function renderFloatingAssistant() {
+  if (!isAssistantPanelOpen()) return "";
+  return renderFloatingAssistantPanel({
+    open: true,
+    messagesHtml: renderOpenAssistantMessages(),
+    draft: state.openAssistant.draft || "",
+    cfdiContext: Boolean(state.openAssistant.cfdiContext),
+    statusText: openAssistantStatusText(),
+    anam: anamPanelProps(),
+  });
+}
+
+// Refresca el panel flotante en su sitio (mismo patrón que
+// refreshOpenAssistant): log, estado, entrada, botón de detener.
+function refreshFloatingAssistant() {
+  const panel = app.querySelector("[data-floating-assistant]");
+  if (!panel) return;
+  const log = panel.querySelector("[data-floating-log]");
+  if (log) {
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+    log.innerHTML = renderOpenAssistantMessages();
+    if (nearBottom) log.scrollTop = log.scrollHeight;
+  }
+  const status = panel.querySelector("[data-floating-status]");
+  if (status) status.textContent = openAssistantStatusText();
+  const busy = tutorBusy();
+  const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
+  const input = panel.querySelector("[data-floating-input]");
+  if (input) input.disabled = busy || !provider || state.openAssistant.documentLoading;
+  const submit = panel.querySelector("[data-floating-form] button[type=submit]");
+  if (submit) submit.disabled = busy || !provider || state.openAssistant.documentLoading;
+  const stop = panel.querySelector(".floating-stop");
+  if (stop) stop.hidden = !busy;
+}
+
 function renderOpenAssistant() {
   const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
   const busy = tutorBusy();
-  // Bloque 20: como en el panel, el estado refleja el modo real que respondió.
-  const effectiveMode = state.tutor.lastMode || state.tutor.provider;
-  const effectiveLabel = tutorModeLabel(effectiveMode);
-  const connectionStatus = busy ? "Nora está respondiendo…"
-    : state.tutor.configState === "loading" ? "Conectando con Nora…"
-      : state.tutor.configError ? "Revisa la conexión de Nora"
-      : effectiveLabel ? effectiveLabel
-      : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
+  const connectionStatus = openAssistantStatusText();
   const providerPicker = state.tutor.providers.length > 1 ? `<label class="open-provider-label" for="open-tutor-provider">Modo<select id="open-tutor-provider" data-tutor-provider>${state.tutor.providers.map((item) => `<option value="${escapeHtml(item.id)}" ${state.tutor.provider === item.id ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></label>` : "";
-  const live = state.anam.status === "live";
-  const connecting = state.anam.status === "connecting";
-  const liveButtonLabel = live ? "Desconectar avatar" : connecting ? "Conectando…" : "Conectar avatar Anam";
-  const liveStatus = state.anam.error || state.anam.activity || (live ? "En vivo · puedes hablar o escribir." : connecting ? "Conectando con Nora…" : "El micrófono solo se solicita al conectar.");
+  const anamProps = anamPanelProps();
   const voiceLabel = state.tutor.voiceEnabled ? "Voz activada" : "Activar voz";
-  const cfdiContextNotice = state.openAssistant.cfdiContext ? `<aside class="open-cfdi-context" role="status"><span>RESUMEN CFDI PREPARADO · AÚN NO ENVIADO</span><p>Nora recibirá solo conteos, importes y alertas sin identificadores cuando envíes tu pregunta.</p><button type="button" data-action="cfdi-context-clear">Quitar resumen</button></aside>` : "";
+  const cfdiContextNotice = state.openAssistant.cfdiContext ? assistantCfdiNoticeHTML() : "";
   // Bloque 33: el vídeo de presentación solo la primera vez en este
   // navegador (marca en localStorage) o al reabrirlo bajo demanda.
   const showIntroVideo = resolveIntroVideoVisible({ storage: progressStorage, reopened: state.openAssistant.introVideoReopened });
@@ -1374,9 +1667,7 @@ function renderOpenAssistant() {
         <p class="open-chat-privacy">El chat y los documentos no se guardan en ContaIA. No compartas claves, identificadores personales ni datos confidenciales; puedes describir el proceso sin incluirlos. Tus notas y progreso del curso no se envían.</p>
       </section>
       <aside class="open-nora-panel" aria-labelledby="open-nora-title"><header><div><p class="eyebrow">AVATAR EN VIVO · ANAM</p><h2 id="open-nora-title">Nora</h2><span>Tu asistente contable</span></div><span class="open-live-dot" aria-hidden="true"></span></header>
-        <figure class="open-anam-screen" data-open-anam-panel aria-label="Panel del avatar de Nora"><div class="open-anam-placeholder" data-anam-placeholder ${live ? "hidden" : ""}><div class="open-anam-mark" aria-hidden="true"><span>ANAM</span><b>N</b></div><strong>Avatar Anam de Nora</strong><p>Conecta cuando quieras conversar con voz y video.</p></div><video id="nora-live-video" class="open-anam-video" data-anam-video autoplay playsinline ${live ? "" : "hidden"} aria-label="Video en vivo de Nora"></video></figure>
-        <button type="button" class="open-anam-button" data-action="anam-toggle" data-testid="open-anam-toggle" aria-pressed="${live}" ${connecting ? "disabled" : ""}>${escapeHtml(liveButtonLabel)} <span aria-hidden="true">${live ? "Ⅱ" : connecting ? "…" : "◉"}</span></button><p class="open-anam-status" data-anam-status role="status" aria-live="polite">${escapeHtml(liveStatus)}</p>
-        <p class="open-anam-privacy">El video y el micrófono se activan únicamente al pulsar el botón. Puedes usar el chat sin conectarlos.</p>
+        ${anamPanelHTML(anamProps)}
         <details class="open-sources"><summary>Fuentes oficiales de México</summary><nav aria-label="Fuentes normativas oficiales"><a href="https://www.sat.gob.mx/minisitio/NormatividadRMFyRGCE/normatividad_rmf_rgce2026.html" target="_blank" rel="noopener noreferrer">SAT · RMF y RGCE 2026 ↗</a><a href="https://www.dof.gob.mx/" target="_blank" rel="noopener noreferrer">Diario Oficial de la Federación ↗</a><a href="https://www.diputados.gob.mx/LeyesBiblio/ref/cff.htm" target="_blank" rel="noopener noreferrer">Cámara de Diputados · CFF ↗</a><a href="https://www.diputados.gob.mx/LeyesBiblio/ref/lisr.htm" target="_blank" rel="noopener noreferrer">Cámara de Diputados · LISR ↗</a><a href="https://www.diputados.gob.mx/LeyesBiblio/ref/liva.htm" target="_blank" rel="noopener noreferrer">Cámara de Diputados · LIVA ↗</a><a href="https://www.cinif.org.mx/normatividad_NIF2026.php" target="_blank" rel="noopener noreferrer">CINIF · NIF 2026 ↗</a></nav><p>Consulta la publicación y el periodo aplicable. Nora no verifica cambios normativos en tiempo real; puedes adjuntar una fuente oficial para analizarla.</p></details>
       </aside>
     </section>
@@ -1384,6 +1675,9 @@ function renderOpenAssistant() {
 }
 
 function refreshOpenAssistant() {
+  // Bloque 56: el panel flotante comparte la conversación y se refresca
+  // aunque la página completa no esté montada.
+  refreshFloatingAssistant();
   const panel = app.querySelector("[data-open-assistant]");
   if (!panel) return;
   const log = panel.querySelector("[data-open-log]");
@@ -1395,9 +1689,7 @@ function refreshOpenAssistant() {
   const busy = tutorBusy();
   const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
   const status = panel.querySelector("[data-open-status]");
-  const effectiveMode = state.tutor.lastMode || state.tutor.provider;
-  const effectiveLabel = tutorModeLabel(effectiveMode);
-  if (status) status.textContent = busy ? "Nora está respondiendo…" : state.tutor.configState === "loading" ? "Conectando con Nora…" : state.tutor.configError ? "Revisa la conexión de Nora" : effectiveLabel ? effectiveLabel : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
+  if (status) status.textContent = openAssistantStatusText();
   const input = panel.querySelector("[data-open-input]");
   if (input) input.disabled = busy || !provider || state.openAssistant.documentLoading;
   const submit = panel.querySelector("[data-open-form] button[type=submit]");
@@ -1564,7 +1856,9 @@ async function sendTutorMessage(text, { includeDocument = false, openMode = stat
       onMode: recordTutorReplyMode,
       onToken: (token) => {
         assistantMessage.text += token;
-        if (state.section === requestSection) {
+        // Bloque 56: el panel flotante sigue recibiendo el streaming
+        // aunque el usuario haya cambiado de sección (el panel no navega).
+        if (state.section === requestSection || isAssistantPanelOpen()) {
           const streamed = app.querySelector(openMode ? "[data-open-stream]" : "[data-tutor-stream]");
           if (streamed) streamed.textContent = assistantMessage.text;
         }
@@ -1597,7 +1891,10 @@ async function sendTutorMessage(text, { includeDocument = false, openMode = stat
     conversation.abortController = null;
     if (state.anam.status === "live" && !state.anam.pendingTranscript) state.anam.activity = "En vivo · puedes hablar cuando quieras.";
     refreshTutorPanel();
-    if (state.section === requestSection) app.querySelector(openMode ? "[data-open-input]" : "[data-tutor-input]")?.focus({ preventScroll: true });
+    // Bloque 56: con el panel abierto, el foco vuelve a su entrada
+    // aunque la sección de debajo haya cambiado.
+    const focusTarget = openMode ? (isAssistantPanelOpen() ? "[data-floating-input]" : "[data-open-input]") : "[data-tutor-input]";
+    if (state.section === requestSection || isAssistantPanelOpen()) app.querySelector(focusTarget)?.focus({ preventScroll: true });
     const pendingTranscript = state.anam.pendingTranscript;
     state.anam.pendingTranscript = "";
     if (pendingTranscript && state.anam.status === "live") queueMicrotask(() => handleAnamTranscript(pendingTranscript));
@@ -1675,7 +1972,14 @@ function cancelJournalAssistant() {
 
 function refreshLearningIsland() {
   if (isLearningSection() && learningIslandManager) {
+    // Bloque 56: la actualización recrea el HTML de la isla; el vídeo
+    // de Anam se guarda y se re-ancla para no perder la sesión en vivo.
+    if (["live", "connecting"].includes(state.anam.status)) {
+      const video = app.querySelector("[data-learning-island-host] [data-anam-video]");
+      if (video) { preservedAnamVideo = video; video.remove(); }
+    }
     learningIslandManager.update();
+    attachPreservedAnamVideo();
     return;
   }
   render();
@@ -1784,6 +2088,10 @@ async function startAnamSession() {
       signal: controller.signal,
     });
     const payload = await response.json().catch(() => ({}));
+    // Bloque 56: el límite (8 intentos/10 min) se responde con su causa
+    // y su espera, no con el genérico del servidor: cada intento fallido
+    // también cuenta, y reintentar sin esperar solo alarga el bloqueo.
+    if (response.status === 429) throw new Error("Se alcanzó el límite de intentos (8 en 10 minutos). Espera unos minutos antes de reintentar: cada intento cuenta, incluso los fallidos.");
     if (!response.ok || typeof payload.sessionToken !== "string") throw new Error(payload.error || "No se pudo iniciar la sesión de Nora en vivo.");
     if (controller.signal.aborted) return;
     const { createClient, AnamEvent } = await import("/vendor/anam-sdk.js");
@@ -1797,7 +2105,9 @@ async function startAnamSession() {
       if (state.section === "course") narrateClassroomInstruction();
     });
     client.addListener(AnamEvent.MESSAGE_HISTORY_UPDATED, (messages) => {
-      if (state.anam.client !== client || !["course", "advisor"].includes(state.section) || !Array.isArray(messages)) return;
+      // Bloque 56: la transcripción también llega con el panel flotante
+      // abierto, en cualquier sección.
+      if (state.anam.client !== client || (!["course", "advisor"].includes(state.section) && !isAssistantPanelOpen()) || !Array.isArray(messages)) return;
       if (messages.at(-1)?.role === "persona" && !tutorBusy()) {
         state.anam.activity = "En vivo · puedes hablar cuando quieras.";
         refreshClassroomVisual();
@@ -1853,15 +2163,40 @@ async function startAnamSession() {
     state.anam.client = null;
     try { await client?.stopStreaming?.(); } catch { /* Limpieza tras error de conexión. */ }
     state.anam.status = "error";
-    state.anam.error = error?.name === "NotAllowedError"
-      ? "No se concedió el micrófono. Puedes continuar por el chat o permitirlo en la configuración del navegador."
-      : error?.message?.startsWith("La sesión en vivo") || error?.message?.startsWith("Anam ") || error?.message?.startsWith("No se pudo conectar")
-        ? error.message
-        : "No se pudo conectar el avatar en vivo. Puedes continuar con el chat de Nora.";
+    state.anam.error = describeAnamStartError(error);
     refreshClassroomVisual();
   } finally {
     if (state.anam.abortController === controller) state.anam.abortController = null;
   }
+}
+
+// Bloque 56: el error de inicio se muestra tal cual en el panel (y en
+// el aula y la página completa); cada causa conocida lleva su mensaje
+// con el remedio, no un genérico. Causas cubiertas: micrófono denegado,
+// límite de intentos (429), fallo de red al contactar el servidor y
+// fallo de WebRTC en el teléfono (ICE / peer connection / inicio de la
+// sesión del SDK). Los mensajes del servidor que ya son específicos
+// (configuración, Anam no disponible) pasan tal cual.
+function describeAnamStartError(error) {
+  const message = typeof error?.message === "string" ? error.message : "";
+  if (error?.name === "NotAllowedError" || /permission|permiso/i.test(message)) return "No se concedió el micrófono. Puedes continuar por el chat o permitirlo en la configuración del navegador.";
+  if (message.startsWith("Se alcanzó el límite")) return message;
+  if (message.startsWith("La sesión en vivo") || message.startsWith("Anam ") || message.startsWith("No se pudo conectar")) return message;
+  if (error?.name === "TypeError" || /failed to fetch|network|load failed/i.test(message)) return "No se pudo contactar con el servidor de Nora en vivo. Revisa tu conexión a internet e inténtalo de nuevo.";
+  if (/ice|peer connection|failed to start session|streamtovideo|video element/i.test(message)) return "No se pudo establecer la conexión de video en este teléfono. Revisa que el navegador tenga permiso de micrófono y que la red permita videollamadas (algunas redes Wi-Fi las bloquean); si sigue fallando, usa el chat escrito.";
+  return "No se pudo conectar el avatar en vivo. Puedes continuar con el chat de Nora.";
+}
+
+// Bloque 56: el botón «Conectar avatar Anam» estaba definido pero sin
+// manejador en ningún sitio: pulsarlo no hacía nada. Ahora alterna la
+// sesión en el aula, en la página completa del Asistente y en el panel
+// flotante (el vídeo vive en un solo lugar del DOM, el que esté visible).
+async function toggleAnamSession() {
+  if (state.anam.status === "live" || state.anam.status === "connecting") {
+    await stopAnamSession();
+    return;
+  }
+  await startAnamSession();
 }
 
 function logoMark() {
@@ -1903,14 +2238,14 @@ function mobileNavigation() {
     <button type="button" class="mobile-nav-item ${state.section === "lab" ? "is-active" : ""}" data-nav="home" aria-current="${state.section === "lab" ? "page" : "false"}">${uiIcon("home")}<small>Inicio</small></button>
     <button type="button" class="mobile-nav-item ${state.section === "course" ? "is-active" : ""}" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}">${uiIcon("book")}<small>Aprende</small></button>
     <button type="button" class="mobile-nav-item ${state.section === "study" ? "is-active" : ""}" data-section="study" aria-current="${state.section === "study" ? "page" : "false"}">${uiIcon("book")}<small>Estudio</small></button>
-    <button type="button" class="mobile-nav-item ${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor"].includes(state.section) ? "is-active" : ""}" data-section="tools" aria-current="${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor"].includes(state.section) ? "page" : "false"}">${uiIcon("grid")}<small>Herramientas</small></button>
+    <button type="button" class="mobile-nav-item ${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor", "payroll"].includes(state.section) ? "is-active" : ""}" data-section="tools" aria-current="${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor", "payroll"].includes(state.section) ? "page" : "false"}">${uiIcon("grid")}<small>Herramientas</small></button>
     <button type="button" class="mobile-nav-item ${state.section === "advisor" ? "is-active" : ""}" data-section="advisor" aria-current="${state.section === "advisor" ? "page" : "false"}">${uiIcon("nora")}<small>Nora</small></button>
   </nav>`;
 }
 
 function topbar() {
   const done = state.completed.size;
-  const pageLabel = state.section === "course" ? "ContaIA Aprende · Aula" : state.section === "advisor" ? "Nora · Asistente abierto" : state.section === "cfdi" ? "ContaIA Herramientas · CFDI" : state.section === "reconciliation" ? "ContaIA Herramientas · Conciliación" : state.section === "journal" ? "ContaIA Herramientas · Pólizas sugeridas" : state.section === "diot" ? "ContaIA Herramientas · DIOT asistida" : state.section === "workpapers" ? "ContaIA Herramientas · Papeles de trabajo IA" : state.section === "monitor" ? "ContaIA Herramientas · Monitor fiscal" : state.section === "tools" ? "ContaIA Herramientas" : state.section === "study" ? "Aprende · Base de estudio" : state.current === "home" ? "Aprende · Inicio" : "Aprende · Ejercicio";
+  const pageLabel = state.section === "course" ? "ContaIA Aprende · Aula" : state.section === "advisor" ? "Nora · Asistente" : state.section === "cfdi" ? "ContaIA Herramientas · CFDI" : state.section === "reconciliation" ? "ContaIA Herramientas · Conciliación" : state.section === "journal" ? "ContaIA Herramientas · Pólizas sugeridas" : state.section === "diot" ? "ContaIA Herramientas · DIOT asistida" : state.section === "workpapers" ? "ContaIA Herramientas · Papeles de trabajo IA" : state.section === "monitor" ? "ContaIA Herramientas · Monitor fiscal" : state.section === "tools" ? "ContaIA Herramientas" : state.section === "study" ? "Aprende · Base de estudio" : state.current === "home" ? "Aprende · Inicio" : "Aprende · Ejercicio";
   const activeClassIndex = Math.max(0, courseModules.findIndex(({ id }) => id === state.activeModuleId));
   const activeClassComplete = state.completedModules.has(courseModules[activeClassIndex]?.id);
   const nextClassIndex = activeClassComplete
@@ -1941,11 +2276,11 @@ function topbar() {
     ["study", "Base de estudio", "book"],
   ].map(([section, label, icon]) => `<button class="section-tab ${state.section === section ? "is-active" : ""}" type="button" data-section="${section}" aria-current="${state.section === section ? "page" : "false"}">${uiIcon(icon)}<span>${label}</span></button>`);
   const advisorToggle = state.section === "advisor" ? "" : `<button class="section-tab advisor-tab" type="button" data-action="tutor-toggle" aria-expanded="${!state.tutor.collapsed}" aria-controls="tutor-panel-body">${uiIcon("nora")}<span>Asesoría</span></button>`;
-  return `<header class="topbar"><div class="breadcrumb"><img class="topbar-brand-logo" src="/brand/contaia-logo-64.png" alt="" aria-hidden="true" /><span>CONTAIA</span><i aria-hidden="true">/</i><strong>${pageLabel}</strong></div>
+  return `<header class="topbar"><div class="breadcrumb"><button type="button" class="topbar-brand" data-nav="home" aria-label="ContaIA, ir a inicio"><img class="topbar-brand-logo" src="/brand/contaia-logo-64.png" alt="" aria-hidden="true" /><span>CONTAIA</span></button><i aria-hidden="true">/</i><strong>${pageLabel}</strong></div>
     <nav class="section-tabs" aria-label="Secciones principales">
       <button class="section-tab ${state.section === "course" ? "is-active" : ""}" type="button" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}"><b>01</b>${uiIcon("book")}<span>ContaIA Aprende</span></button>
-      <details class="class-menu"><summary class="section-tab ${state.section === "course" ? "is-active" : ""}" aria-label="Abrir lista de clases"><b>02</b>${uiIcon("menu")}<span>Clases</span>${uiIcon("chevron")}</summary><div class="class-menu-popover" role="group" aria-label="Ruta de las ${courseModules.length} clases">${classOptions}<p>${state.completedModules.size} de ${courseModules.length} clases completadas · clase actual ${String(activeClassIndex + 1).padStart(2, "0")} · avance guardado localmente</p></div></details>
-      <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-controls="section-tools"><b>03</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.slice(0, 9).join("")}</section><section class="tools-menu-group" role="group" aria-label="Práctica y estudio"><p class="tools-menu-label">PRÁCTICA Y ESTUDIO</p>${tools.slice(9).join("")}${advisorToggle}</section></div></details>
+      <details class="class-menu"><summary class="section-tab ${state.section === "course" ? "is-active" : ""}" aria-label="Abrir lista de clases" aria-expanded="false" aria-controls="section-classes"><b>02</b>${uiIcon("menu")}<span>Clases</span>${uiIcon("chevron")}</summary><div class="class-menu-popover" id="section-classes" role="group" aria-label="Ruta de las ${courseModules.length} clases">${classOptions}<p>${state.completedModules.size} de ${courseModules.length} clases completadas · clase actual ${String(activeClassIndex + 1).padStart(2, "0")} · avance guardado localmente</p></div></details>
+      <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-expanded="false" aria-controls="section-tools"><b>03</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.slice(0, 9).join("")}</section><section class="tools-menu-group" role="group" aria-label="Práctica y estudio"><p class="tools-menu-label">PRÁCTICA Y ESTUDIO</p>${tools.slice(9).join("")}${advisorToggle}</section></div></details>
     </nav>
     <div class="topbar-right"><span class="edition"><span class="edition-dot"></span>${isToolsProduct ? "ContaIA Herramientas" : state.section === "advisor" ? "Nora · apoyo transversal" : "ContaIA Aprende"}</span>${state.section === "lab" ? `<span class="progress-mini"><b>${done}</b> / ${exercises.length} prácticas</span>` : ""}<span class="auth-controls">${renderAuthControls()}</span></div>
   </header>`;
@@ -2018,7 +2353,8 @@ function renderCookieBanner() {
 // Bloque 8: el flujo 1..7 como secciones grandes (estilo Resend), una
 // por herramienta, con su icono animado, su ficha técnica del catálogo
 // (misma fuente de verdad que el panel de Herramientas) y su enlace a
-// la siguiente herramienta. El paso 7 agrupa Nómina (en preparación) y Monitor fiscal (revisión local).
+// la siguiente herramienta. El paso 7 agrupa Nómina y Monitor fiscal
+// (ambos en revisión local).
 function renderPublicToolFlow() {
   const sections = TOOL_FLOW_STEPS.map(({ toolIds }) => toolIds
     .map((toolId) => TOOL_DEFINITIONS.find((tool) => tool.id === toolId))
@@ -2027,7 +2363,9 @@ function renderPublicToolFlow() {
     const nextTool = nextToolInFlow(tool.id);
     const nextLink = nextTool
       ? `<a class="public-flow-next" href="/descripcion/${escapeHtml(nextTool.descriptionSlug)}" aria-label="Siguiente paso: ${escapeHtml(nextTool.title)}">Siguiente herramienta: ${escapeHtml(nextTool.title)} <span aria-hidden="true">→</span></a>`
-      : `<p class="public-flow-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina sigue en preparación.</p>`;
+      : tool.id === "payroll"
+        ? `<p class="public-flow-end">Es el último paso del flujo: Nómina ya calcula ISR e IMSS en revisión local.</p>`
+        : `<p class="public-flow-end">Es el último paso del flujo: el Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina ya calcula ISR e IMSS en revisión local.</p>`;
     return `<section class="public-flow-section" data-reveal data-testid="public-flow-${escapeHtml(tool.id)}" aria-labelledby="public-flow-title-${escapeHtml(tool.id)}">
       <div class="public-flow-step-head">
         <span class="public-flow-icon" aria-hidden="true" data-reveal>${toolAnimatedIconHTML(tool.id)}</span>
@@ -2046,8 +2384,8 @@ function renderPublicToolFlow() {
   }).join("");
   return `<section class="public-flow" aria-labelledby="public-flow-title" data-reveal>
     <p class="public-lead-eyebrow" data-reveal>RECORRIDO RECOMENDADO</p>
-    <h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, en orden</h2>
-    <p class="public-flow-copy" data-reveal data-reveal-delay="160">Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo y el Monitor. Nómina queda al final porque aún no existe como módulo.</p>
+    <h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, nueve herramientas</h2>
+    <p class="public-flow-copy" data-reveal data-reveal-delay="160">Nueve herramientas en siete pasos: el paso 4 reúne Pólizas y Libro diario, y el paso 7 reúne Nómina y Monitor. Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo y el Monitor. El Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina ya calcula ISR e IMSS en revisión local.</p>
     <div class="public-flow-steps">${sections}</div>
   </section>`;
 }
@@ -2055,13 +2393,7 @@ function renderPublicToolFlow() {
 // Contador de herramientas por estado, desde el catálogo (misma fuente
 // que el panel de Herramientas y las fichas de /descripcion/*).
 function renderPublicToolCounts() {
-  const counts = {
-    ready: TOOL_DEFINITIONS.filter((tool) => tool.availability === "ready").length,
-    localReview: TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length,
-    demo: TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length,
-    preparation: TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length,
-  };
-  return `${counts.ready} operativa · ${counts.localReview} revisión local · ${counts.demo} demo · ${counts.preparation} en preparación`;
+  return formatToolCounts();
 }
 
 // Demo CFDI en vivo de la landing (Bloque 8): ejecuta el analizador
@@ -2095,6 +2427,25 @@ async function loadPublicFeed() {
   }
 }
 
+// Bloque 45: un visitante que llega con #cfdi, #nora, #clases o
+// #herramientas veía solo la portada, sin saber que esa sección vive
+// dentro de la app y requiere iniciar sesión. El aviso lo explica sin
+// muro agresivo y enlaza a la ficha pública de esa sección.
+const PUBLIC_HASH_TARGETS = Object.freeze({
+  cfdi: ["el analizador CFDI", "/descripcion/cfdi"],
+  nora: ["el Asistente de Nora", "/descripcion/asistente"],
+  clases: ["las clases de Aprende", "/descripcion/curso"],
+  herramientas: ["las herramientas", "/descripcion/cfdi"],
+});
+
+function renderPublicHashNotice() {
+  const hash = (location.hash || "").replace(/^#/, "").toLowerCase();
+  const target = PUBLIC_HASH_TARGETS[hash];
+  if (!target) return "";
+  const [label, href] = target;
+  return `<p class="public-hash-notice" role="status">Buscabas ${escapeHtml(label)}: esa sección vive dentro de la app y requiere iniciar sesión. Puedes ver <a href="${href}">su ficha pública</a> o <a href="/registro">crear una cuenta</a>.</p>`;
+}
+
 function renderPublicLanding() {
   // Bloque 8: landing oscura estilo Resend (petróleo casi negro, serif
   // grande, secciones con reveal). Solo la landing cambia: las páginas
@@ -2106,11 +2457,12 @@ function renderPublicLanding() {
   return `<div class="public-landing public-landing--dark">
     ${landingBackgroundHTML()}
     <header class="public-header">
-      <a class="public-brand" href="/" aria-label="ContaIA, inicio"><img src="/brand/contaia-logo.png" alt=""/><span>Conta<span>IA</span></span></a>
+      <a class="public-brand" href="/" aria-label="ContaIA, inicio">${brandLogoHTML()}<span>Conta<span>IA</span></span></a>
       <nav class="public-nav" aria-label="Productos de ContaIA"><a href="#aprende">Aprende</a><a href="#herramientas">Herramientas</a><a href="#nora">Nora</a></nav>
       <button class="public-login" type="button" data-action="auth-toggle">Iniciar sesión</button>
     </header>
     <main id="contenido" class="public-main" tabindex="-1">
+      ${renderPublicHashNotice()}
       <section class="public-hero" aria-labelledby="public-title" data-reveal>
         <p class="public-kicker" data-reveal><i aria-hidden="true"></i> CONTAIA · APRENDIZAJE Y HERRAMIENTAS FISCALES</p>
         <div class="hero-title-neon" data-testid="hero-title-neon" data-reveal data-reveal-delay="80"><h1 id="public-title"><span class="hero-title-word">Dos maneras</span> de avanzar con <span class="hero-title-word hero-title-word--late">ContaIA</span>.</h1></div>
@@ -2131,7 +2483,7 @@ function renderPublicLanding() {
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
           <p class="public-card-copy">Analiza CFDI XML y ZIP en tu navegador, revisa relaciones de pagos y consulta hallazgos para decidir qué verificar.</p>
-          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están disponibles después del análisis; Contabilidad requiere conexión y Nómina sigue en preparación. Pólizas, Conciliación, Libro diario, DIOT y Monitor fiscal son revisión local.</p>
+          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local y se guardan en tu cuenta con sesión. El Monitor agrega las señales de esta sesión. Nómina ya calcula ISR e IMSS en revisión local.</p>
           <a class="public-card-cta" href="/descripcion/cfdi">Explorar ContaIA Herramientas <span aria-hidden="true">→</span></a>
         </article>
         <article id="aprende" class="public-card public-card-course public-product-card" data-reveal data-reveal-delay="120">
@@ -2163,21 +2515,21 @@ function renderPublicLanding() {
           <div data-reveal data-reveal-delay="280"><h3>Qué NO hace</h3><ul>${trustNot}</ul></div>
         </div>
       </section>
-      <p class="public-product-support" id="nora" data-reveal>Nora acompaña el aprendizaje y también puede responder preguntas abiertas. <a href="/descripcion/asistente">Conoce el Asistente abierto <span aria-hidden="true">↗</span></a></p>
+      <p class="public-product-support" id="nora" data-reveal>Nora acompaña el aprendizaje y también puede responder preguntas abiertas. <a href="/descripcion/asistente">Conoce el Asistente de Nora <span aria-hidden="true">↗</span></a></p>
       <p class="public-privacy-note" data-reveal>Aprende y prueba con responsabilidad. Usa ejemplos ficticios y revisa los resultados antes de aplicarlos a tu trabajo.</p>
       <aside class="public-disclaimer" role="note" aria-label="Aviso importante" data-reveal><strong>ContaIA es un proyecto educativo.</strong> Su contenido, cálculos y respuestas de Nora <strong>no son asesoría fiscal, contable ni legal</strong>: son orientación para practicar con casos ficticios. Verifica siempre en las fuentes oficiales, como el SAT, antes de aplicar algo a una situación real. <a href="/terminos">Lee los Términos de uso</a></aside>
       <section class="public-lead-reminder" aria-label="Crear una cuenta" data-reveal>
-        <p data-reveal><b>¿Ya sabes por dónde empezar?</b> Crea tu cuenta gratis y elige tu ruta.</p>
-        <a class="public-primary-cta" href="#crear-cuenta" data-reveal data-reveal-delay="120">Crear tu cuenta gratis <span aria-hidden="true">→</span></a>
+        <p data-reveal><b>¿Ya sabes por dónde empezar?</b> Crea tu cuenta y elige tu ruta.</p>
+        <a class="public-primary-cta" href="#crear-cuenta" data-reveal data-reveal-delay="120">Crear tu cuenta <span aria-hidden="true">→</span></a>
       </section>
       <section class="public-faq" aria-labelledby="public-faq-title" data-reveal>
         <div class="public-faq-heading" data-reveal><p class="public-lead-eyebrow">CONOCE CONTAIA</p><h2 id="public-faq-title">Preguntas frecuentes</h2><p>Qué puedes hacer y cómo empezar.</p></div>
         <div class="public-faq-list">
-          <details class="public-faq-item" data-reveal><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. No es una validación ante el SAT ni un dictamen profesional.</p></div></details>
+          <details class="public-faq-item" data-reveal><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. A petición puedes validar el estado de cada CFDI ante el SAT (Vigente o Cancelado); esa consulta confirma el estado del folio, no que los importes estén bien, y no es un dictamen profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="80"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="160"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
-          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI está disponible para análisis local. Contabilidad requiere una conexión; Pólizas, Conciliación, Libro diario, DIOT y Monitor fiscal son revisión local; Nómina está en preparación. El Centro de herramientas indica la disponibilidad funcional y el estado de conexión por separado.</p></div></details>
-          <details class="public-faq-item" data-reveal data-reveal-delay="320"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente abierto para preguntas fuera de una clase. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI y su Asistente están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local: con sesión se guardan en tu cuenta y sin sesión solo viven en esta pestaña. El Monitor fiscal agrega las señales de esta sesión. Papeles está en Fase 2 real, con exportación XLSX. Nómina ya calcula el neto mensual con ISR, subsidio e IMSS en revisión local, y su borrador se guarda en tu cuenta con sesión. El Centro de herramientas indica la disponibilidad de cada herramienta.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="320"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente de Nora para preguntas fuera de una clase. Requiere cuenta. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
         </div>
       </section>
     </main>
@@ -2194,13 +2546,13 @@ const PUBLIC_FEATURES = Object.freeze({
     summary: "Lee archivos XML o ZIP, relaciona complementos de pago con facturas y localiza diferencias para revisar. El análisis se realiza localmente en tu navegador.",
     icon: "file",
     bullets: ["Analiza uno o varios XML, o un archivo ZIP, localmente en el navegador.", "Consulta resúmenes de facturas, pagos y conceptos.", "Usa el Asistente IA CFDI después del análisis para revisar alertas y siguientes pasos; otros módulos se habilitarán cuando estén listos."],
-    note: "No es una validación ante el SAT ni un dictamen profesional. El XML no se envía al servidor; si eliges guardar un resultado, algunos datos identificatorios pueden quedar en tu cuenta privada.",
+    note: "El análisis del XML es local y no es un dictamen profesional. A petición puedes validar el estado de cada CFDI ante el SAT (Vigente o Cancelado); esa consulta confirma el estado del folio, no que los importes estén bien. El XML no se envía al servidor; si eliges guardar un resultado, algunos datos identificatorios pueden quedar en tu cuenta privada.",
     cta: "Crear cuenta y explorar Herramientas",
   },
   asistente: {
-    eyebrow: "ASISTENTE ABIERTO · NORA",
+    eyebrow: "ASISTENTE · NORA",
     title: "Conversa con Nora sobre tus dudas contables.",
-    summary: "Usa el espacio abierto para explorar preguntas de contabilidad y temas fiscales con México como contexto, sin seguir una práctica predeterminada.",
+    summary: "Usa este espacio para explorar preguntas de contabilidad y temas fiscales con México como contexto, sin seguir una práctica predeterminada. Requiere cuenta.",
     icon: "nora",
     bullets: ["Plantea preguntas abiertas de contabilidad y fiscalidad.", "Pide explicaciones, ejemplos y puntos que conviene verificar.", "Usa respuestas como orientación; conserva tu propio criterio profesional."],
     note: "Las preguntas se procesan mediante el proveedor de IA configurado. No incluyas información personal, fiscal ni confidencial.",
@@ -2218,10 +2570,10 @@ const PUBLIC_FEATURES = Object.freeze({
   conciliacion: {
     eyebrow: "CONTAIA HERRAMIENTAS · BANCOS",
     title: "Concilia el banco sin conectar tu cuenta.",
-    summary: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI de esta sesión.",
+    summary: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI ya analizados.",
     icon: "file",
     bullets: ["Carga un extracto CSV o Excel y mapea sus columnas.", "Revisa sugerencias contra CFDI por importe, fecha y signo.", "Confirma o rechaza cada candidata y descarga las decisiones en CSV.", "El archivo no se envía ni conecta una cuenta bancaria."],
-    note: "Es revisión local: las decisiones se guardan solo en esta pestaña. No solicita credenciales bancarias.",
+    note: "Es revisión local: el extracto se guarda en tu cuenta; las decisiones, solo en esta pestaña. No solicita credenciales bancarias.",
     cta: "Crear cuenta y abrir la conciliación",
   },
   polizas: {
@@ -2230,44 +2582,44 @@ const PUBLIC_FEATURES = Object.freeze({
     summary: "Genera borradores locales desde CFDI y movimientos seleccionados, configura cuentas y revisa cargos = abonos antes de aprobar.",
     icon: "file",
     bullets: ["Genera borradores desde CFDI y movimientos de la sesión.", "Audita el ciclo CFDI y que cargos = abonos en centavos.", "La aprobación es local: nada se contabiliza automáticamente."],
-    note: "No contabiliza, no exporta pólizas ni guarda. Requiere aprobación humana.",
+    note: "No contabiliza ni exporta pólizas. Se guarda en tu cuenta. Requiere aprobación humana.",
     cta: "Crear cuenta y abrir las pólizas",
   },
   "libro-diario": {
     eyebrow: "CONTAIA HERRAMIENTAS · CONTABILIDAD",
     title: "Crea asientos de diario a mano, con la balanza en vivo.",
-    summary: "Elige el origen, agrega líneas de debe y haber con cuentas del catálogo, revisa la balanza Debe = Haber y las cuentas T, y guarda el borrador en esta sesión.",
+    summary: "Elige el origen, agrega líneas de debe y haber con cuentas del catálogo, revisa la balanza Debe = Haber y las cuentas T, y guarda el borrador en tu cuenta.",
     icon: "file",
     bullets: ["Asistente en 4 pasos: origen, líneas, revisión y confirmación.", "La barra Debe/Haber se mueve en vivo y solo deja confirmar cuando cuadra al centavo.", "La página de diario y las cuentas T muestran el mismo asiento."],
-    note: "Revisión local: el borrador solo vive en esta sesión. No contabiliza, no exporta asientos ni guarda fuera del navegador.",
+    note: "Revisión local: el borrador se guarda en tu cuenta. No contabiliza ni exporta asientos.",
     cta: "Crear cuenta y abrir el libro diario",
   },
   diot: {
     eyebrow: "CONTAIA HERRAMIENTAS · IVA",
     title: "Prepara tu DIOT en 5 pasos, en local.",
-    summary: "Prepara localmente operaciones con terceros e IVA desde CFDI seleccionados, señala faltantes y descarga un archivo de revisión.",
+    summary: "Prepara localmente operaciones con terceros e IVA desde CFDI seleccionados y descarga el archivo oficial en formato del SAT para presentarlo en su portal.",
     icon: "file",
-    bullets: ["Selecciona CFDI con IVA de operaciones con terceros.", "Clasifica y revisa faltantes en 5 pasos.", "Descarga un archivo de revisión CSV o JSON."],
-    note: "No genera el formato oficial ni presenta declaraciones ante el SAT.",
+    bullets: ["Selecciona CFDI con IVA de operaciones con terceros.", "Clasifica y revisa faltantes en 5 pasos.", "Descarga el archivo oficial .txt (54 campos) para el portal del SAT."],
+    note: "Genera el archivo; la presentación la haces tú en el portal del SAT. No valida el archivo ante el SAT ni presenta la declaración por ti.",
     cta: "Crear cuenta y preparar la DIOT",
   },
   "papeles-trabajo": {
     eyebrow: "CONTAIA HERRAMIENTAS · REPORTES",
-    title: "Papeles de trabajo: el papel de IVA ya es real.",
-    summary: "Construye el papel de IVA con tus CFDI autorizados, con cálculo en centavos y procedencia por celda; la demo ficticia sigue disponible como modo «Práctica».",
+    title: "Papeles de trabajo: IVA, auditoría y caja ya son reales.",
+    summary: "Construye papeles de IVA, auditoría y caja con tus CFDI autorizados, con cálculo en centavos, fórmulas reales y exportación XLSX; la demo ficticia sigue disponible como modo «Práctica».",
     icon: "file",
-    bullets: ["Construye el papel de IVA con tus CFDI autorizados.", "Cálculo en centavos con procedencia por celda.", "La demo ficticia sigue disponible como modo «Práctica», separada del papel real."],
-    note: "Papel local en sesión: no genera archivos, no guarda fuera de la sesión ni contabiliza. Falta: exportación XLSX, tipos auditoría y caja.",
+    bullets: ["Construye papeles de IVA, auditoría y caja con tus CFDI autorizados.", "Cálculo en centavos con procedencia por celda y fórmulas reales.", "Descarga el XLSX y confirma el papel en tu cuenta. La demo ficticia sigue disponible como modo «Práctica», separada del papel real."],
+    note: "Fase 2 real con guardado en tu cuenta: no contabiliza.",
     cta: "Crear cuenta y abrir Papeles de trabajo",
   },
   nomina: {
-    eyebrow: "CONTAIA HERRAMIENTAS · EN PREPARACIÓN",
-    title: "Nómina: aún en preparación.",
-    summary: "El flujo guiado, el cálculo de incidencias y la revisión de nómina siguen en preparación. No se calculan ni timbran recibos.",
+    eyebrow: "CONTAIA HERRAMIENTAS · REVISIÓN LOCAL",
+    title: "Nómina: el neto mensual ya se calcula en revisión local.",
+    summary: "Calcula el neto mensual de un trabajador: ISR con la tarifa 2026, subsidio para el empleo y cuota obrera IMSS, con el desglose completo y el borrador guardado en tu cuenta.",
     icon: "file",
-    bullets: ["El módulo no existe todavía.", "No se calculan incidencias ni se timbran recibos.", "Puedes registrar la conexión pendiente desde Herramientas."],
-    note: "No hay cálculo ni revisión de nómina. La calculadora educativa de ISR de sueldos vive en el tutor local de Nora.",
-    cta: "Crear cuenta y ver Herramientas",
+    bullets: ["Calcula ISR, subsidio para el empleo y cuota obrera IMSS en centavos.", "Muestra el desglose por renglón de la tarifa y por ramo del IMSS, con el neto a pagar.", "Guarda el borrador en tu cuenta; sin sesión solo vive en esta pestaña."],
+    note: "Solo cálculo: no timbra recibos ni genera CFDI de nómina, y no aplica las exenciones de ley a prima vacacional ni a horas extras.",
+    cta: "Crear cuenta y calcular la nómina",
   },
   monitor: {
     eyebrow: "CONTAIA HERRAMIENTAS · REVISIÓN LOCAL",
@@ -2297,7 +2649,7 @@ function renderPublicFeaturePage(featureId) {
   const destination = encodeURIComponent(featureId);
   return `<div class="public-landing public-feature-page">
     <header class="public-header">
-      <a class="public-brand" href="/" aria-label="ContaIA, inicio"><img src="/brand/contaia-logo.png" alt=""/><span>Conta<span>IA</span></span></a>
+      <a class="public-brand" href="/" aria-label="ContaIA, inicio">${brandLogoHTML()}<span>Conta<span>IA</span></span></a>
       <nav class="public-nav" aria-label="Productos de ContaIA"><a href="/#aprende">Aprende</a><a href="/#herramientas">Herramientas</a><a href="/#nora">Nora</a></nav>
       <button class="public-login" type="button" data-action="auth-toggle">Iniciar sesión</button>
     </header>
@@ -2318,7 +2670,7 @@ function renderPublicFeaturePage(featureId) {
       ${courseLink}
       <p class="public-description-bottom"><a href="/">Explora ambos productos de ContaIA</a></p>
     </main>
-    <footer class="public-footer"><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/registro?destino=${destination}">Crear una cuenta</a></footer>
+    <footer class="public-footer"><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/ayuda">Ayuda</a><a href="/registro?destino=${destination}">Crear una cuenta</a></footer>
     ${renderCookieBanner()}
     ${renderAuthPanel()}
   </div>`;
@@ -2343,13 +2695,13 @@ const PUBLIC_INFO_PAGES = Object.freeze({
   privacidad: {
     eyebrow: "CONFIANZA · CONTAIA", title: "Aprende con claridad sobre tus datos.",
     summary: "ContaIA separa los casos educativos, el procesamiento local y el historial privado para que sepas qué ocurre antes de cada acción.", icon: "check",
-    cards: [["Procesamiento local", "El analizador CFDI lee XML y ZIP en tu navegador. El archivo original no se sube por el solo hecho de analizarlo."], ["Historial privado", "Si eliges guardar un resultado, se conserva en tu cuenta y puede incluir datos normalizados del análisis."], ["Tu criterio primero", "La plataforma ofrece apoyo educativo y no sustituye una validación ante el SAT ni una asesoría profesional."]],
+    cards: [["Procesamiento local", "El analizador CFDI lee XML y ZIP en tu navegador. El archivo original no se sube por el solo hecho de analizarlo."], ["Historial privado", "Si eliges guardar un resultado, se conserva en tu cuenta y puede incluir datos normalizados del análisis."], ["Tu criterio primero", "La plataforma ofrece apoyo educativo y no sustituye una asesoría profesional. La validación ante el SAT, cuando la pides, confirma el estado del folio, no que los importes estén bien."]],
     primary: ["Crear una cuenta", "/registro"], secondary: ["Volver al inicio", "/"],
   },
   ayuda: {
     eyebrow: "CENTRO DE AYUDA · CONTAIA", title: "Una ruta clara cuando algo no sale como esperabas.",
     summary: "Encuentra el siguiente paso para entrar, practicar, analizar CFDI o entender el alcance de Nora y Anam.", icon: "nora",
-    cards: [["No puedes entrar", "Comprueba tu correo o alias, revisa que la contraseña tenga al menos 8 caracteres y usa la recuperación si la olvidaste."], ["Tu CFDI no aparece", "Usa XML o ZIP válidos, revisa el estado del análisis y confirma que los complementos de pago estén dentro de la selección."], ["Necesitas orientación", "Abre a Nora desde el Asistente abierto. Comparte solo casos ficticios o información previamente anonimizada."]],
+    cards: [["No puedes entrar", "Comprueba tu correo o alias, revisa que la contraseña tenga al menos 8 caracteres y usa la recuperación si la olvidaste."], ["Tu CFDI no aparece", "Usa XML o ZIP válidos, revisa el estado del análisis y confirma que los complementos de pago estén dentro de la selección."], ["Necesitas orientación", "Abre a Nora desde el Asistente de Nora. Comparte solo casos ficticios o información previamente anonimizada."]],
     primary: ["Recuperar contraseña", "/recuperar-contrasena"], secondary: ["Explorar el CFDI", "/descripcion/cfdi"],
   },
   "recuperar-contrasena": {
@@ -2393,7 +2745,7 @@ function renderPublicInfoPage(pageId) {
       ? `<div class="public-recovery-complete">${recoveryMessage}<a class="public-primary-cta" href="${recoveryTarget}">Continuar a ContaIA <span aria-hidden="true">→</span></a></div>`
       : authState.recoveryMode
         ? `<form class="public-recovery-form" data-recovery-update-form><p class="public-recovery-kicker">ENLACE VERIFICADO</p><label for="recovery-new-password">Nueva contraseña</label><div><input id="recovery-new-password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" ${recoveryDisabled ? "disabled" : ""}/><span aria-hidden="true"></span></div><label for="recovery-confirm-password">Confirma tu nueva contraseña</label><div><input id="recovery-confirm-password" name="passwordConfirmation" type="password" autocomplete="new-password" required minlength="8" maxlength="128" ${recoveryDisabled ? "disabled" : ""}/><button class="public-primary-cta" type="submit" ${recoveryDisabled ? "disabled" : ""}>${authState.busy ? "Guardando…" : "Actualizar contraseña"}<span aria-hidden="true">→</span></button></div><small>Usa al menos 8 caracteres. Esta contraseña reemplazará la anterior.</small>${recoveryMessage}</form>`
-        : `<form class="public-recovery-form" data-recovery-form><label for="recovery-email">Correo electrónico</label>${captchaMarkup()}<div><input id="recovery-email" name="email" type="email" autocomplete="email" placeholder="tu@correo.com" required maxlength="254" value="${escapeHtml(authState.identifier)}" ${recoveryDisabled ? "disabled" : ""}/><button class="public-primary-cta" type="submit" ${recoveryDisabled ? "disabled" : ""}>${authState.busy ? "Enviando…" : "Enviar enlace"}<span aria-hidden="true">→</span></button></div>${recoveryMessage}</form>`
+        : `<form class="public-recovery-form" data-recovery-form><label for="recovery-email">Correo electrónico</label>${captchaMarkup()}<div><input id="recovery-email" name="email" type="email" autocomplete="email" placeholder="tu@correo.com" required maxlength="254" value="${escapeHtml(authState.identifier)}" ${recoveryDisabled ? "disabled" : ""}/><button class="public-primary-cta" type="submit" ${recoveryDisabled ? "disabled" : ""}>${authState.busy ? "Enviando…" : "Enviar enlace"}<span aria-hidden="true">→</span></button></div>${recoveryMessage}${authInitErrorHTML()}</form>`
     : "";
   const sections = page.sections
     ? `<section class="public-legal-sections" aria-label="Texto completo">${page.sections.map((section) => `<article><h2>${escapeHtml(section.title)}</h2>${section.paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</article>`).join("")}</section>`
@@ -2402,9 +2754,9 @@ function renderPublicInfoPage(pageId) {
     ? `<section class="public-cookie-choice" aria-label="Tu elección de cookies"><h2>Tu elección actual: ${cookieConsentStored() ? (readCookieConsent() === "accepted" ? "aceptada" : "rechazada") : "aún no elegiste"}</h2><p>Cambiarla solo afecta a este navegador.</p><div class="cookie-banner-actions"><button type="button" class="cookie-banner-accept" data-cookie-choice="accepted">Aceptar</button><button type="button" class="cookie-banner-reject" data-cookie-choice="rejected">Rechazar</button></div></section>`
     : "";
   const contactForm = page.contactForm
-    ? `<section class="public-contact-section" aria-labelledby="contact-title"><h2 id="contact-title">Formulario de contacto</h2><p>Tu mensaje se guarda únicamente en este navegador. Todavía no hay un correo oficial de soporte: cuando se publique, este formulario enviará tu mensaje a ese canal.</p><form class="public-contact-form" data-contact-form><label for="contact-name">Nombre</label><input id="contact-name" name="name" type="text" autocomplete="name" required maxlength="120" placeholder="Tu nombre" /><label for="contact-email">Correo electrónico</label><input id="contact-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="tu@correo.com" /><label for="contact-topic">Tema</label><select id="contact-topic" name="topic" required>${CONTACT_TOPICS.map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`).join("")}</select><label for="contact-message">Mensaje</label><textarea id="contact-message" name="message" rows="6" required minlength="10" maxlength="2000" placeholder="Cuéntanos qué necesitas…"></textarea><p class="public-contact-warning">No escribas datos reales, personales o fiscales: ni RFC, ni contraseñas, ni XML con datos reales.</p><button class="public-primary-cta" type="submit">Guardar mensaje <span aria-hidden="true">→</span></button><p class="public-contact-status" data-contact-status role="status" hidden></p></form></section>`
+    ? `<section class="public-contact-section" aria-labelledby="contact-title"><h2 id="contact-title">Formulario de contacto</h2><p>Tu mensaje se guarda únicamente en este navegador. Todavía no hay un correo oficial de soporte, así que hoy no podemos responderte por correo; cuando se publique un canal oficial, se avisará en esta página.</p><form class="public-contact-form" data-contact-form><label for="contact-name">Nombre</label><input id="contact-name" name="name" type="text" autocomplete="name" required maxlength="120" placeholder="Tu nombre" /><label for="contact-email">Correo electrónico</label><input id="contact-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="tu@correo.com" /><label for="contact-topic">Tema</label><select id="contact-topic" name="topic" required>${CONTACT_TOPICS.map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`).join("")}</select><label for="contact-message">Mensaje</label><textarea id="contact-message" name="message" rows="6" required minlength="10" maxlength="2000" placeholder="Cuéntanos qué necesitas…"></textarea><p class="public-contact-warning">No escribas datos reales, personales o fiscales: ni RFC, ni contraseñas, ni XML con datos reales.</p><button class="public-primary-cta" type="submit">Guardar mensaje <span aria-hidden="true">→</span></button><p class="public-contact-status" data-contact-status role="status" hidden></p></form></section>`
     : "";
-  return `<div class="public-landing public-info-page public-info-${escapeHtml(pageId)}"><header class="public-header"><a class="public-brand" href="/" aria-label="ContaIA, inicio"><img src="/brand/contaia-logo.png" alt=""/><span>Conta<span>IA</span></span></a><nav class="public-nav" aria-label="Productos de ContaIA"><a href="/descripcion/curso">Aprende</a><a href="/descripcion/cfdi">Herramientas</a><a href="/descripcion/asistente">Nora</a></nav><button class="public-login" type="button" data-action="auth-toggle">Iniciar sesión</button></header><main id="contenido" class="public-main public-info-main" tabindex="-1"><a class="public-back-link" href="/">← Volver a ContaIA</a><section class="public-info-hero"><div class="public-info-icon" aria-hidden="true">${uiIcon(page.icon)}</div><p class="public-kicker">${escapeHtml(page.eyebrow)}</p><h1>${escapeHtml(page.title)}</h1><p class="public-lede">${escapeHtml(page.summary)}</p>${recovery}<div class="public-info-actions"><a class="public-primary-cta" href="${page.primary[1]}">${escapeHtml(page.primary[0])}<span aria-hidden="true">→</span></a><a class="public-secondary-cta" href="${page.secondary[1]}">${escapeHtml(page.secondary[0])}</a></div></section><section class="public-info-grid" aria-label="Información de ContaIA">${cards}</section>${sections}${cookieChoice}${contactForm}</main><footer class="public-footer"><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/ayuda">Ayuda</a></footer>${renderCookieBanner()}${renderAuthPanel()}</div>`;
+  return `<div class="public-landing public-info-page public-info-${escapeHtml(pageId)}"><header class="public-header"><a class="public-brand" href="/" aria-label="ContaIA, inicio">${brandLogoHTML()}<span>Conta<span>IA</span></span></a><nav class="public-nav" aria-label="Productos de ContaIA"><a href="/descripcion/curso">Aprende</a><a href="/descripcion/cfdi">Herramientas</a><a href="/descripcion/asistente">Nora</a></nav><button class="public-login" type="button" data-action="auth-toggle">Iniciar sesión</button></header><main id="contenido" class="public-main public-info-main" tabindex="-1"><a class="public-back-link" href="/">← Volver a ContaIA</a><section class="public-info-hero"><div class="public-info-icon" aria-hidden="true">${uiIcon(page.icon)}</div><p class="public-kicker">${escapeHtml(page.eyebrow)}</p><h1>${escapeHtml(page.title)}</h1><p class="public-lede">${escapeHtml(page.summary)}</p>${recovery}<div class="public-info-actions"><a class="public-primary-cta" href="${page.primary[1]}">${escapeHtml(page.primary[0])}<span aria-hidden="true">→</span></a><a class="public-secondary-cta" href="${page.secondary[1]}">${escapeHtml(page.secondary[0])}</a></div></section><section class="public-info-grid" aria-label="Información de ContaIA">${cards}</section>${sections}${cookieChoice}${contactForm}</main><footer class="public-footer"><span>© 2026 ContaIA</span><a href="/terminos">Términos</a><a href="/privacidad">Privacidad</a><a href="/cookies">Cookies</a><a href="/contacto">Contacto</a><a href="/ayuda">Ayuda</a></footer>${renderCookieBanner()}${renderAuthPanel()}</div>`;
 }
 
 function renderModuleSessionFlow(module) {
@@ -2516,7 +2868,7 @@ function renderCourse() {
     assetPath,
     avatarLabel: tutorAvatarLabel(),
     voiceSupported: tutorSpeaker.supported,
-    anam: state.anam,
+    anam: { ...state.anam, panelOpen: isAssistantPanelOpen() },
     classroomUi: {
       lessonId: state.classroomLessonId,
       tab: state.classroomTab,
@@ -2600,6 +2952,69 @@ function renderExercise(exercise) {
   </main>`;
 }
 
+// Bloque 43: menús desplegables de la barra (Clases y Herramientas).
+// Causa raíz: son <details> nativos dentro de .section-tabs, que a ≤1000 px
+// tiene overflow-x: auto; el desplegable absoluto quedaba recortado por ese
+// contenedor. Además no existía JS de cierre: Escape no cerraba, tocar fuera
+// solo cerraba de forma incidental y elegir un elemento no cerraba el menú.
+// A ≤1000 px el desplegable se ancla como fixed bajo su pestaña; a >1000 px
+// manda el CSS absoluto habitual.
+const NAV_MENU_SELECTOR = ".class-menu, .tools-menu";
+
+function anchorNavMenu(menu) {
+  const popover = menu.querySelector(":scope > div");
+  const summary = menu.querySelector("summary");
+  if (!popover || !summary || !menu.open) return;
+  if (window.innerWidth > 1000) {
+    popover.style.cssText = "";
+    return;
+  }
+  const rect = summary.getBoundingClientRect();
+  const width = Math.min(popover.offsetWidth || 360, window.innerWidth - 20);
+  let left = menu.classList.contains("tools-menu") ? rect.right - width : rect.left;
+  left = Math.max(10, Math.min(left, window.innerWidth - width - 10));
+  popover.style.position = "fixed";
+  popover.style.top = `${Math.round(rect.bottom + 7)}px`;
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.right = "auto";
+  popover.style.width = `${Math.round(width)}px`;
+  popover.style.maxHeight = `${Math.max(200, Math.round(window.innerHeight - rect.bottom - 20))}px`;
+}
+
+function closeNavMenus(focusSummary = false) {
+  document.querySelectorAll(`${NAV_MENU_SELECTOR}[open]`).forEach((menu) => {
+    menu.open = false;
+    if (focusSummary) menu.querySelector("summary")?.focus({ preventScroll: true });
+  });
+}
+
+function bindNavMenu(menu) {
+  if (menu.dataset.navMenuBound) return;
+  menu.dataset.navMenuBound = "true";
+  menu.addEventListener("toggle", () => {
+    const summary = menu.querySelector("summary");
+    summary?.setAttribute("aria-expanded", String(menu.open));
+    if (menu.open) {
+      document.querySelectorAll(`${NAV_MENU_SELECTOR}[open]`).forEach((other) => {
+        if (other !== menu) other.open = false;
+      });
+      anchorNavMenu(menu);
+    } else {
+      const popover = menu.querySelector(":scope > div");
+      if (popover) popover.style.cssText = "";
+    }
+  });
+  // Si la barra desplaza en horizontal (pestañas con scroll), el anclaje
+  // fijo queda desfasado: se reancla en vez de dejarlo flotando.
+  menu.closest(".topbar")?.addEventListener("scroll", () => {
+    if (menu.open) anchorNavMenu(menu);
+  }, { passive: true, capture: true });
+}
+
+function bindNavMenus(root = document) {
+  root.querySelectorAll(NAV_MENU_SELECTOR).forEach(bindNavMenu);
+}
+
 function render() {
   // El skeleton de arranque vive en el HTML estático (#app, aria-busy):
   // al montar la app se sustituye por el contenido real.
@@ -2611,10 +3026,12 @@ function render() {
   persistViewInUrl();
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   renderView();
+  bindNavMenus(app);
   initNoraMascots(app);
   initNoraDemoCaptions(app);
   initToolVideoIcons(app);
   initToolImageIcons(app);
+  initBrandLogos(app);
   initLandingBackground(app);
   initPublicReveal(app);
   void loadPublicFeed();
@@ -2627,8 +3044,15 @@ function render() {
   void syncReconciliationIsland();
   void syncWorkpapersIsland();
   void syncMonitorIsland();
+  void syncPayrollIsland();
   if (pageChanged && !reduceMotion) {
-    const page = app.querySelector("#contenido, .auth-gate") || app.firstElementChild;
+    // Bloque 43: sin respaldo a app.firstElementChild. En las secciones de
+    // aprendizaje renderView() solo deja el host del esqueleto (sin
+    // #contenido) y la isla monta después; animar todo .app-shell lo dejaba
+    // en opacidad 0 con la barra incluida, es decir, pantalla en blanco
+    // hasta que llegaba el contenido. Sin #contenido no se anima nada: la
+    // barra y el esqueleto quedan visibles durante la carga.
+    const page = app.querySelector("#contenido, .auth-gate");
     if (page) {
       page.classList.add("contaia-page-enter");
       const clearPageAnimation = (event) => {
@@ -2666,18 +3090,33 @@ function setPublicNavigationOpen(header, expanded) {
 }
 
 function renderView() {
-  const keepAnamVideo = ["course", "advisor"].includes(state.section) && ["live", "connecting"].includes(state.anam.status);
-  const persistentVideo = keepAnamVideo ? app.querySelector("[data-anam-video]") : null;
-  if (persistentVideo) persistentVideo.remove();
-  else if (state.anam.client || state.anam.status === "connecting") void stopAnamSession({ silent: true });
+  // Bloque 56: la sesión de Anam se conserva también con el panel
+  // flotante abierto, en cualquier sección; al cerrarlo se detiene como
+  // al salir del aula o del Asistente.
+  const keepAnamVideo = (["course", "advisor"].includes(state.section) || isAssistantPanelOpen()) && ["live", "connecting"].includes(state.anam.status);
+  // El vídeo puede estar guardado en `preservedAnamVideo` si la isla lo
+  // desmontó sin re-anclarlo (p. ej. un montaje fallido).
+  const persistentVideo = keepAnamVideo ? app.querySelector("[data-anam-video]") || preservedAnamVideo : null;
+  if (persistentVideo) {
+    persistentVideo.remove();
+    preservedAnamVideo = null;
+  } else if (state.anam.client || state.anam.status === "connecting") {
+    preservedAnamVideo = null;
+    void stopAnamSession({ silent: true });
+  }
+  // Bloque 45: alias históricos de fichas que devolvían 404; se
+  // normalizan a la ruta real antes de enrutar (Vercel y el servidor
+  // local además devuelven 301 para estos dos alias).
+  const descriptionAlias = { "/descripcion/asistente-ia": "/descripcion/asistente", "/descripcion/papeles": "/descripcion/papeles-trabajo" }[location.pathname.replace(/\/+$/, "")];
+  if (descriptionAlias) window.history.replaceState(null, "", descriptionAlias);
   const publicInfoRoute = location.pathname.replace(/^\/+|\/+$/g, "");
   if (Object.prototype.hasOwnProperty.call(PUBLIC_INFO_PAGES, publicInfoRoute)) {
-    app.innerHTML = renderPublicInfoPage(publicInfoRoute) + renderNoraBubble();
+    app.innerHTML = renderPublicInfoPage(publicInfoRoute) + renderNoraBubble({ assistantOpen: isAssistantPanelOpen() }) + renderFloatingAssistant();
     enhancePublicNavigation();
     return;
   }
   if (publicInfoRoute === "confirmar-correo") {
-    app.innerHTML = renderEmailConfirmationGate() + renderNoraBubble();
+    app.innerHTML = renderEmailConfirmationGate() + renderNoraBubble({ assistantOpen: isAssistantPanelOpen() }) + renderFloatingAssistant();
     return;
   }
   if (!currentUser()) {
@@ -2689,7 +3128,7 @@ function renderView() {
     }
     const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor)\/?$/);
     const featureId = featureRoute?.[1] === "anam" ? "asistente" : featureRoute?.[1];
-    app.innerHTML = (location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding()) + renderNoraBubble();
+    app.innerHTML = (location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding()) + renderNoraBubble({ assistantOpen: isAssistantPanelOpen() }) + renderFloatingAssistant();
     enhancePublicNavigation();
     return;
   }
@@ -2714,13 +3153,14 @@ function renderView() {
       : state.section === "diot" ? `<div data-diot-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "workpapers" ? `<div data-workpapers-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "monitor" ? `<div data-monitor-island-host aria-live="polite">${skeletonModuleList()}</div>`
+      : state.section === "payroll" ? `<div data-payroll-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "tools" ? renderToolsPanel({ notice: state.toolsNotice, workspace: toolsWorkspace })
       : state.section === "study" ? renderStudy()
         : exercise ? renderExercise(exercise) : renderHome();
   const showSidebar = ["lab", "study"].includes(state.section);
-  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
-  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor"].includes(state.section) ? "app-shell--fiscal" : "";
-  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis) })}`;
+  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "tools"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
+  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll"].includes(state.section) ? "app-shell--fiscal" : "";
+  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis), assistantOpen: isAssistantPanelOpen() })}${renderFloatingAssistant()}`;
   if (persistentVideo) {
     const placeholder = app.querySelector("[data-anam-video]");
     if (placeholder) placeholder.replaceWith(persistentVideo);
@@ -2893,6 +3333,10 @@ function handleLearningClick(event) {
       state.coursePhaseIndex = 0;
       state.highestUnlockedPhase = 0;
       state.practiceStepIndex = 0;
+      // Bloque B (38): las elecciones de la micro-acción y del error
+      // pertenecen a la clase anterior.
+      state.classroomConceptChoice = null;
+      state.classroomErrorChoice = null;
       const newModule = courseModules.find(({ id }) => id === moduleId) ?? courseModules[0];
       const newExercise = exercises.find(({ id }) => newModule.exerciseIds?.includes(id));
       state.classroomLessonId = defaultClassroomLessonId(newModule, newExercise);
@@ -2999,6 +3443,13 @@ function handleLearningClick(event) {
   }
   const action = event.target.closest("[data-action]");
   if (!action) return;
+  if (action.dataset.action === "anam-toggle") {
+    // Bloque 56: el botón «Conectar avatar Anam» del aula. Los clics de
+    // la isla no llegan al manejador de la app (stopPropagation), así
+    // que la alternancia vive aquí también.
+    void toggleAnamSession();
+    return;
+  }
   if (action.dataset.action === "tutor-open") {
     state.tutor.collapsed = false;
     render();
@@ -3020,6 +3471,50 @@ function handleLearningClick(event) {
   }
   if (action.dataset.action === "classroom-practice-step-done") {
     completePracticeInstruction();
+    return;
+  }
+  if (action.dataset.action === "classroom-concept-choice") {
+    // Bloque B (38): micro-acción del Concepto — elegir cuál petición
+    // dice qué observar y con qué datos. Solo memoria de esta vista.
+    state.classroomConceptChoice = { moduleId: state.activeModuleId, choice: action.dataset.choice || "" };
+    refreshLearningIsland();
+    return;
+  }
+  if (action.dataset.action === "classroom-error-choice") {
+    // Bloque B (38): elección de la fila con el error en el momento de
+    // Error productivo. Solo memoria de esta vista.
+    state.classroomErrorChoice = { moduleId: state.activeModuleId, choice: action.dataset.choice || "" };
+    refreshLearningIsland();
+    return;
+  }
+  if (action.dataset.action === "classroom-save-footprint") {
+    // Bloque B (38): la huella escrita y la pregunta abierta quedan en
+    // la sesión (sessionStorage, ámbito por usuario); una huella vacía
+    // no se guarda.
+    const input = document.querySelector("[data-classroom-footprint-input]");
+    const script = restructuredScriptFor(state.activeModuleId);
+    const saved = saveClassroomFootprint(getSessionStorage(), {
+      moduleId: state.activeModuleId,
+      footprint: input?.value ?? "",
+      openQuestion: script?.openQuestion ?? "",
+      scope: activeStorageScope,
+    });
+    if (saved.ok) state.classroomFootprints = loadClassroomFootprints(getSessionStorage(), { scope: activeStorageScope }) || {};
+    refreshLearningIsland();
+    return;
+  }
+  if (action.dataset.action === "classroom-reentry-continue") {
+    // Bloque D (40): la reentrada no bloquea — seguir donde iba es
+    // descartarla en esta vista e ir a la clase.
+    state.classroomReentryDismissed = true;
+    refreshLearningIsland();
+    document.querySelector("#classroom-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  if (action.dataset.action === "classroom-reentry-dismiss") {
+    // Bloque D (40): descartar la reentrada y ver la portada del acto.
+    state.classroomReentryDismissed = true;
+    refreshLearningIsland();
     return;
   }
   if (action.dataset.action === "classroom-complete") {
@@ -3306,6 +3801,13 @@ app.addEventListener("keydown", (event) => {
     closeAuthDialog();
     return;
   }
+  // Bloque 56: Escape cierra el panel flotante del Asistente (y con él,
+  // al re-renderizar, se detiene la sesión Anam si estaba en vivo).
+  if (isAssistantPanelOpen()) {
+    state.assistantPanel.open = false;
+    render();
+    return;
+  }
   const header = app.querySelector(".public-header-menu-open");
   if (!header) return;
   const toggle = header.querySelector("[data-action='public-nav-toggle']");
@@ -3341,10 +3843,60 @@ app.addEventListener("click", (event) => {
     closeAuthDialog();
     return;
   }
+  // Bloque 43: los botones data-nav del shell (marca del sidebar, «Inicio»
+  // de la navegación móvil inferior y logo de la barra) no tenían manejador
+  // fuera de la isla de aprendizaje: el único data-nav vivía en
+  // handleLearningClick, que solo recibe clics dentro de la isla. Sin esta
+  // rama esos botones no hacían nada.
+  const nav = event.target.closest("[data-nav]");
+  if (nav) {
+    const destination = nav.dataset.nav;
+    if (state.section !== "lab" || state.current !== destination) resetTutor(destination);
+    state.section = "lab";
+    state.current = destination;
+    state.tutor.collapsed = true;
+    render();
+    document.querySelector("#contenido")?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
+  // Bloque 43: lo mismo vale para data-class-module del desplegable «Clases»
+  // de la barra: solo existía dentro de la isla, así que elegir una clase
+  // desde la barra no navegaba. Réplica de la rama de handleLearningClick,
+  // con render() en vez de refreshLearningIsland() porque desde el shell la
+  // sección puede no ser ya el curso.
+  const classroomModule = event.target.closest("[data-class-module]");
+  if (classroomModule) {
+    const moduleId = classroomModule.dataset.classModule;
+    if (!courseModules.some(({ id }) => id === moduleId)) return;
+    const continuingCurrentClass = moduleId === state.activeModuleId;
+    state.section = "course";
+    if (!continuingCurrentClass) {
+      resetTutor();
+      state.activeModuleId = moduleId;
+      state.coursePhaseIndex = 0;
+      state.highestUnlockedPhase = 0;
+      state.practiceStepIndex = 0;
+      // Bloque B (38): las elecciones de la micro-acción y del error
+      // pertenecen a la clase anterior.
+      state.classroomConceptChoice = null;
+      state.classroomErrorChoice = null;
+      persistProgress();
+    }
+    render();
+    if (!continuingCurrentClass) narrateClassroomInstruction();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
   const section = event.target.closest("[data-section]");
   if (section) {
     state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"].includes(section.dataset.section) ? section.dataset.section : "course";
-    if (state.section === "advisor") state.openAssistant.returnSection = "";
+    if (state.section === "advisor") {
+      state.openAssistant.returnSection = "";
+      // Bloque 56: al entrar en la página completa el panel flotante se
+      // cierra; el chat ya está abierto a pantalla completa.
+      state.assistantPanel.open = false;
+    }
     // Bloque 33: la reapertura del vídeo es transitoria a una visita al
     // panel; al salir se resetea para que la próxima entrada dependa solo
     // de la marca en localStorage.
@@ -3401,6 +3953,9 @@ app.addEventListener("click", (event) => {
     } else if (tool === "monitor") {
       state.section = "monitor";
       state.toolsNotice = "";
+    } else if (tool === "payroll") {
+      state.section = "payroll";
+      state.toolsNotice = "";
     } else if (tool === "fiscal-profile") {
       state.section = "tools";
       state.toolsNotice = "";
@@ -3438,6 +3993,7 @@ app.addEventListener("click", (event) => {
   if (event.target.closest('[data-action="cfdi-context-clear"]')) {
     state.openAssistant.cfdiContext = null;
     state.openAssistant.draft = "";
+    clearAssistantDraft(getSessionStorage());
     render();
     return;
   }
@@ -3488,7 +4044,9 @@ app.addEventListener("click", (event) => {
     // el inicio de sesión; en el analizador con análisis en curso prepara
     // el mismo resumen depurado cfdi-summary-v1 que dejaba la tarjeta
     // inline; en el resto de páginas abre el chat normal con Nora.
-    const target = resolveNoraBubbleAction({ loggedIn: Boolean(currentUser()), section: state.section, hasCfdiAnalysis: Boolean(cfdiState.analysis) });
+    // Bloque 56: la burbuja abre el panel flotante en el mismo lugar,
+    // sin navegar a la página completa del Asistente.
+    const target = resolveNoraBubbleAction({ loggedIn: Boolean(currentUser()), section: state.section, hasCfdiAnalysis: Boolean(cfdiState.analysis), assistantOpen: isAssistantPanelOpen() });
     if (target === "open-auth") {
       authState.open = true;
       authState.message = "";
@@ -3497,14 +4055,23 @@ app.addEventListener("click", (event) => {
       document.querySelector("#auth-identifier")?.focus({ preventScroll: true });
       return;
     }
-    if (target === "open-cfdi-context") {
+    if (target === "none") return;
+    if (action.dataset.noraBubbleContext === "cfdi" && cfdiState.analysis) {
       handleCfdiAskNora(buildNoraCfdiContext(cfdiState.analysis), NORA_BUBBLE_CFDI_PROMPT);
       return;
     }
     state.openAssistant.returnSection = state.section === "advisor" ? state.openAssistant.returnSection : state.section;
-    state.section = "advisor";
+    state.assistantPanel.open = true;
     render();
-    app.querySelector("[data-open-input]")?.focus({ preventScroll: true });
+    app.querySelector("[data-floating-input]")?.focus({ preventScroll: true });
+    return;
+  }
+  if (action.dataset.action === "assistant-panel-close") {
+    // Bloque 56: cerrar el panel vuelve a la página de debajo. Si hay
+    // una sesión Anam en vivo, renderView la detiene (la misma regla que
+    // al salir del aula o del Asistente).
+    state.assistantPanel.open = false;
+    render();
     return;
   }
   if (action.dataset.action === "open-assistant-close") {
@@ -3534,6 +4101,13 @@ app.addEventListener("click", (event) => {
   }
   if (action.dataset.action === "auth-google") {
     void signInWithGoogle();
+    return;
+  }
+  if (action.dataset.action === "auth-retry-init") {
+    // Bloque 42: reintenta el inicio del cliente de auth tras un fallo.
+    // La puerta se repinta sola cuando el inicio termina (ver el
+    // manejador de contaia:auth-updated).
+    void retryAuthInit().catch(() => {});
     return;
   }
   if (action.dataset.action === "auth-signout") {
@@ -3591,6 +4165,13 @@ app.addEventListener("click", (event) => {
     render();
     return;
   }
+  if (action.dataset.action === "anam-toggle") {
+    // Bloque 56: «Conectar avatar Anam» (aula, página completa y panel
+    // flotante). El manejador del aula vive en handleLearningClick porque
+    // la isla detiene la propagación de sus clics.
+    void toggleAnamSession();
+    return;
+  }
 });
 
 app.addEventListener("submit", (event) => {
@@ -3626,7 +4207,7 @@ app.addEventListener("submit", (event) => {
       contactForm.reset();
       if (status) {
         status.hidden = false;
-        status.textContent = "Mensaje guardado en este navegador. Todavía no hay correo oficial de soporte: cuando se publique el canal, vuelve a escribirnos por aquí.";
+        status.textContent = "Mensaje guardado solo en este navegador. Todavía no hay correo oficial de soporte, así que aún no podemos responderte por correo.";
       }
     } catch (error) {
       if (status) {
@@ -3644,7 +4225,7 @@ app.addEventListener("submit", (event) => {
     const destination = String(formData.get("destino") || "");
     if (!email || !["cfdi", "asistente", "curso"].includes(destination)) return;
     try { sessionStorage.setItem("contaia.signup.prefill-email", email); } catch { /* Si el almacenamiento falla, el registro permite escribirlo manualmente. */ }
-    const destinationLabels = { cfdi: "ContaIA Herramientas", asistente: "Nora · Asistente abierto", curso: "ContaIA Aprende" };
+    const destinationLabels = { cfdi: "ContaIA Herramientas", asistente: "Nora · Asistente", curso: "ContaIA Aprende" };
     const toast = interestForm.querySelector("[data-lead-toast]");
     const toastMessage = interestForm.querySelector("[data-lead-toast-message]");
     const submitButton = interestForm.querySelector(".public-lead-submit");
@@ -3703,8 +4284,12 @@ app.addEventListener("submit", (event) => {
   const text = input?.value ?? "";
   if (!text.trim()) return;
   input.value = "";
-  if (form.hasAttribute("data-open-form")) state.openAssistant.draft = "";
-  sendTutorMessage(text, { includeDocument: true, openMode: form.hasAttribute("data-open-form") });
+  // Bloque 56: el formulario flotante comparte la conversación abierta
+  // con la página completa; el borrador se limpia igual al enviar.
+  const isOpenForm = form.hasAttribute("data-open-form") || form.hasAttribute("data-floating-form");
+  if (isOpenForm) state.openAssistant.draft = "";
+  if (isOpenForm) clearAssistantDraft(getSessionStorage());
+  sendTutorMessage(text, { includeDocument: true, openMode: isOpenForm });
 });
 
 app.addEventListener("input", (event) => {
@@ -3720,6 +4305,10 @@ app.addEventListener("input", (event) => {
   if (event.target.matches?.("[data-tutor-input]")) {
     const mascot = app.querySelector('[data-testid="nora-panel"] [data-nora-mascot]');
     mascot?.classList?.toggle?.("is-listening", event.target.value.trim().length > 0);
+  }
+  if (event.target.matches?.("[data-tutor-input]") && event.target.closest?.("[data-open-form], [data-floating-form]")) {
+    // Bloque 37: la pregunta sin enviar se conserva en la sesión.
+    persistOpenAssistantDraft(event.target.value);
   }
 });
 
@@ -3770,6 +4359,29 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener("scroll", syncMobileKeyboardOffset, { passive: true });
   window.addEventListener("resize", syncMobileKeyboardOffset, { passive: true });
 }
+// Bloque 43: cierre de los desplegables de la barra (Clases y Herramientas).
+// El clic fuera se escucha en captura para que corra antes que la delegación
+// de la app; los clics dentro de un menú (resumen o elemento) no cierran.
+document.addEventListener("click", (event) => {
+  const openMenu = document.querySelector(`${NAV_MENU_SELECTOR}[open]`);
+  if (!openMenu || event.target.closest?.(NAV_MENU_SELECTOR)) return;
+  closeNavMenus();
+}, true);
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (!document.querySelector(`${NAV_MENU_SELECTOR}[open]`)) return;
+  closeNavMenus(true);
+});
+window.addEventListener("resize", () => {
+  document.querySelectorAll(`${NAV_MENU_SELECTOR}[open]`).forEach(anchorNavMenu);
+}, { passive: true });
+window.addEventListener("scroll", (event) => {
+  // El desplegable es fixed y la barra no es sticky: si la página se
+  // desplaza, la barra se va con ella y el desplegable quedaría flotando.
+  // No se cierra al desplazar dentro del propio desplegable.
+  if (event.target.closest?.(NAV_MENU_SELECTOR)) return;
+  closeNavMenus();
+}, { passive: true, capture: true });
 document.addEventListener("contaia:tools-updated", () => {
   if (state.section === "tools") render();
 });
@@ -3786,7 +4398,90 @@ document.addEventListener("contaia:nora-greet", () => {
   if (state.tutor.pending || state.tutor.avatarState !== "idle") return;
   triggerNoraReaction("greet");
 });
+// Bloque 36: la sesión puede parpadear a nulo un instante (renovación de
+// token) y este handler desmontaba toda la app para montar la portada:
+// vídeo aurora fijo + contenido con reveal oculto ≈ 1 s de pantalla oscura.
+// Con la cáscara ya montada, una pérdida no explícita espera 1,5 s; si la
+// sesión vuelve, no pasa nada; si sigue sin usuario, se aplica la pérdida.
+let pendingAuthLossTimer = null;
+// PR #16: huella de lo que las puertas públicas renderizan del estado de
+// auth (listo, cliente, mensaje/error, ocupado, panel abierto,
+// recuperación). El repintado de una sola vez del Bloque 42 tragaba los
+// cambios posteriores que la puerta sí debe mostrar: el cliente simulado
+// de los tests, el mensaje de éxito/error tras enviar un formulario, la
+// apertura del panel y el modo recuperación. Repintar solo cuando la
+// huella cambia conserva la intención del Bloque 42 (no borrar lo
+// tecleado con notificaciones que no afectan a la puerta).
+let lastPublicGateSnapshot = "";
+function publicGateSnapshot() {
+  return [
+    authState.ready,
+    Boolean(window.__contaiaAuth?.client),
+    authState.message,
+    authState.error,
+    authState.busy,
+    authState.open,
+    authState.recoveryMode,
+    authState.recoveryComplete,
+    authState.initError,
+  ].join("|");
+}
 document.addEventListener("contaia:auth-updated", (event) => {
+  if (pendingAuthLossTimer) {
+    window.clearTimeout(pendingAuthLossTimer);
+    pendingAuthLossTimer = null;
+  }
+  // Bloque 37: al arrancar, `setAuthClient(client, null)` notifica
+  // antes de que `getSession()` resuelva y la cáscara aún no está
+  // montada: ese evento sin usuario no es una pérdida de sesión, es
+  // una sesión aún no resuelta. Si se limpiara ahí, la restauración
+  // de la sesión se borraría en cada recarga. Se ignora y se espera
+  // el evento real; la gracia del Bloque 36 sigue intacta abajo.
+  // Bloque 42: pero ese mismo `return` tragaba la única notificación
+  // que debía repintar las puertas públicas: el primer `render()` del
+  // arranque dibuja /registro y /recuperar-contrasena deshabilitados
+  // («Conectando…») y nada las volvía a pintar cuando el cliente ya
+  // estaba listo.
+  // PR #16: repintar solo en la transición a listo dejaba la puerta
+  // congelada ante los cambios posteriores que sí debe mostrar (un
+  // cliente distinto, el mensaje tras enviar el formulario, la apertura
+  // del panel en la portada o el modo recuperación). Se repinta cuando
+  // cambia la huella de lo que la puerta renderiza, no con cada
+  // notificación, para no borrar lo tecleado ni la demo de la portada.
+  if (!event.detail?.user && !event.detail?.explicitSignOut && !app.querySelector(".app-shell")) {
+    if (authState.ready && ["/registro", "/recuperar-contrasena", "/confirmar-correo"].includes(location.pathname)) {
+      const snapshot = publicGateSnapshot();
+      if (!authState.publicGateRenderedReady || snapshot !== lastPublicGateSnapshot) {
+        authState.publicGateRenderedReady = true;
+        lastPublicGateSnapshot = snapshot;
+        render();
+      }
+    } else if (location.pathname === "/") {
+      // La portada también monta el panel de inicio de sesión
+      // (renderAuthPanel): se repinta solo si cambia lo que depende
+      // del estado de auth, no con cada notificación.
+      const snapshot = publicGateSnapshot();
+      if (snapshot !== lastPublicGateSnapshot) {
+        lastPublicGateSnapshot = snapshot;
+        render();
+      }
+    }
+    return;
+  }
+  if (!event.detail?.user && !event.detail?.explicitSignOut && app.querySelector(".app-shell")) {
+    pendingAuthLossTimer = window.setTimeout(() => {
+      pendingAuthLossTimer = null;
+      if (!currentUser()) {
+        // Bloque 37: sin usuario previo (ámbito "anonymous") no hay
+        // sesión que perder: el trabajo anónimo se conserva y no se
+        // dispara el cierre. Solo una sesión real perdida cierra.
+        if (activeStorageScope !== "anonymous") {
+          document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: null, explicitSignOut: true } }));
+        }
+      }
+    }, 1500);
+    return;
+  }
   const userId = event.detail?.user?.id;
   const nextStorageScope = userId && /^[0-9a-f-]{20,}$/i.test(userId) ? userId : "anonymous";
   const sameStorageScope = nextStorageScope === activeStorageScope;
@@ -3797,15 +4492,33 @@ document.addEventListener("contaia:auth-updated", (event) => {
   pendingJournalBankHandoff = null;
   pendingDiotHandoff = null;
   if (!userId || nextStorageScope !== activeStorageScope) {
-    resetCfdiWorkspace();
+    resetCfdiWorkspace({ clearStored: true });
     resetReconciliationWorkspace();
     resetJournalWorkspace();
     resetDiotWorkspace();
     resetWorkpapersWorkspace();
     resetMonitorWorkspace();
+    // Bloque 37: al cerrar sesión o cambiar de usuario se borran todas
+    // las claves solo-sesión (análisis, extracto, borradores, revisión
+    // DIOT, libro, decisiones, señales y borrador del Asistente). Los
+    // reseteos de cada isla solo limpian la memoria; esto limpia el
+    // almacén para que nada se restaure en la sesión de otro usuario.
+    clearCfdiAnalysisSession(getSessionStorage());
+    // Bloque 47: el caché de validaciones ante el SAT también se borra
+    // al cerrar sesión o cambiar de usuario.
+    clearSatValidations(getSessionStorage());
+    clearReconciliationSession(getSessionStorage());
+    clearStoredDecisions(getSessionStorage());
+    clearJournalSession(getSessionStorage());
+    clearDiotSession(getSessionStorage());
+    clearLedgerSession(getSessionStorage());
+    clearWorkpaperBook();
     clearAllMonitorSignals();
+    clearAssistantDraft(getSessionStorage());
+    clearClassroomFootprints(getSessionStorage());
   }
   activeStorageScope = nextStorageScope;
+  writeSessionScope(getSessionStorage(), activeStorageScope);
   const appliedDestinationSection = state.publicDestinationApplied === "cfdi" ? "cfdi"
     : state.publicDestinationApplied === "asistente" ? "advisor"
       : state.publicDestinationApplied === "curso" ? "course" : "";
@@ -3820,6 +4533,11 @@ document.addEventListener("contaia:auth-updated", (event) => {
   state.coursePhaseIndex = restored.coursePhaseIndex;
   state.highestUnlockedPhase = restored.highestUnlockedPhase;
   state.practiceStepIndex = restored.practiceStepIndex;
+  // Bloque B (38): las huellas pertenecen al ámbito nuevo; las
+  // elecciones de la micro-acción y del error son solo de esta vista.
+  state.classroomFootprints = loadClassroomFootprints(getSessionStorage(), { scope: activeStorageScope }) || {};
+  state.classroomConceptChoice = null;
+  state.classroomErrorChoice = null;
   try { state.onboardingLevel = scopedStorage.getItem("contaia.onboarding.v1") || ""; state.onboardingDraft = state.onboardingLevel; } catch { /* El almacenamiento puede estar bloqueado. */ }
   if (userId) void synchronizeAccountProgress();
   if (event.detail?.user && authState.status === "success") {
@@ -3833,4 +4551,23 @@ document.addEventListener("contaia:auth-updated", (event) => {
   if (authState.status === "success-visible") return;
   render();
 });
+// Bloque 56: red de seguridad de navegación. La app solo usa
+// replaceState (persistViewInUrl), que no dispara estos eventos, y toda
+// la navegación interna pasa por render(); pero un cambio real de hash
+// (atrás/adelante del navegador, restauración desde bfcache o edición
+// manual de la URL) debe volver a montar la cáscara, la burbuja y el
+// panel. Solo se actúa con sesión iniciada: en las páginas públicas los
+// hashes (#nora, #herramientas, #aprende…) son anclas de desplazamiento
+// de la landing, no vistas.
+function syncViewFromUrl() {
+  if (!currentUser() || location.pathname !== "/") return;
+  const hash = decodeURIComponent(location.hash.replace(/^#/, "")).trim().toLowerCase();
+  const section = SECTION_BY_VIEW_HASH.get(hash);
+  if (!section || section === state.section) return;
+  state.section = section;
+  if (section !== "lab") state.current = "home";
+  render();
+}
+window.addEventListener("hashchange", syncViewFromUrl);
+window.addEventListener("popstate", syncViewFromUrl);
 window.addEventListener("pagehide", () => { void stopAnamSession({ silent: true }); }, { once: true });

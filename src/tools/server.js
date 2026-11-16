@@ -1,4 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
+import { applySecurityHeaders } from "../security/headers.js";
+import { rateLimiterFor } from "../security/rate-limit.js";
 
 const MAX_BODY_BYTES = 32_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -22,7 +24,7 @@ const sendJson = (response, status, payload, headers = {}) => {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
     ...headers,
   });
   response.end(JSON.stringify(payload));
@@ -251,6 +253,14 @@ async function handleMutation(client, request, descriptor) {
 }
 
 export async function handleTools(request, response, env = process.env) {
+  // Bloque 44: cabeceras en todas las respuestas y límite por IP (esta
+  // ruta no tenía ninguno). Se comprueba ANTES de la autenticación para
+  // acotar el abuso sin gastar trabajo en Supabase: 60/10 min por IP.
+  applySecurityHeaders(response);
+  const limit = rateLimiterFor("tools").check(request);
+  if (!limit.allowed) {
+    return sendJson(response, 429, { error: "Demasiadas peticiones desde esta conexión; espera unos minutos." }, { "Retry-After": String(limit.retryAfterSeconds) });
+  }
   if (!originAllowed(request, env)) return sendJson(response, 403, { error: "Origen no autorizado." });
   if (request.method === "OPTIONS") {
     response.writeHead(204, { "Cache-Control": "no-store", "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept", "X-Content-Type-Options": "nosniff" });

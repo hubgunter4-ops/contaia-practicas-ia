@@ -11,10 +11,10 @@
 // póster/fallback del GIF, y para Papeles, Nómina y Monitor —que no
 // tenían imagen fija— el póster es el cuadro del propio vídeo
 // (public/brand/*-icon.webp).
-// Nómina usa la variante "en preparación" en su SVG de fallback: pulso
-// suave y anillo punteado, sin prometer flujo (no hay check, ni balanza
-// equilibrada, ni filas que se llenan). Su disponibilidad sigue en
-// preparación porque el módulo no existe; solo cambió su icono.
+// Nómina ya es revisión local (Bloque 55): calcula el neto mensual con
+// ISR, subsidio e IMSS. Su SVG de fallback conserva el anillo de pulso
+// suave (persona), sin prometer un flujo: no hay check, ni balanza
+// equilibrada, ni filas que se llenan.
 // Todos son decorativos (aria-hidden) y se quedan estáticos con
 // prefers-reduced-motion (regla en src/styles.css). Los vídeos y los
 // GIF solo se descargan cuando entran en el viewport
@@ -40,16 +40,18 @@ const ICONS = Object.freeze({
   diot: `<rect x="10" y="12" width="44" height="40" rx="4"/><path d="M10 22h44M10 32h44M10 42h44"/><rect class="tool-anim-fill" x="14" y="25" width="14" height="4" rx="2"/><rect class="tool-anim-fill tool-anim-fill--late" x="14" y="35" width="20" height="4" rx="2"/><rect class="tool-anim-fill tool-anim-fill--later" x="14" y="45" width="10" height="4" rx="2"/>`,
   // Papeles: hojas que se apilan y se abren en abanico.
   workpapers: `<g class="tool-anim-stack"><rect x="20" y="14" width="26" height="36" rx="3"/><path d="M26 24h14M26 31h14M26 38h9"/></g><rect class="tool-anim-stack tool-anim-stack--back" x="14" y="18" width="26" height="36" rx="3"/><rect class="tool-anim-stack tool-anim-stack--front" x="26" y="10" width="26" height="36" rx="3"/>`,
-  // Nómina (en preparación): persona con anillo punteado de pulso suave.
+  // Nómina: persona con anillo de pulso suave.
   payroll: `<circle class="tool-anim-ring" cx="32" cy="32" r="24"/><circle cx="32" cy="26" r="8"/><path d="M16 52a16 16 0 0 1 32 0"/>`,
-  // Monitor (en preparación): escudo con anillo punteado de pulso suave.
+  // Monitor: escudo con anillo de pulso suave.
   monitor: `<circle class="tool-anim-ring" cx="32" cy="32" r="24"/><path d="M32 14l14 5v11c0 10-6 16-14 20-8-4-14-10-14-20V19z"/>`,
 });
 
 export const TOOL_ANIMATED_ICON_IDS = Object.freeze(Object.keys(ICONS));
 
-// En preparación: sin animación de flujo, solo pulso suave.
-export const TOOL_ANIMATED_ICON_PREPARATION_IDS = Object.freeze(["payroll"]);
+// En preparación: sin animación de flujo, solo pulso suave. Desde el
+// Bloque 55 ninguna herramienta está en preparación, así que la lista
+// está vacía; se conserva por compatibilidad.
+export const TOOL_ANIMATED_ICON_PREPARATION_IDS = Object.freeze([]);
 
 // Iconos como micro vídeo (Bloque 13: CFDI; Bloque 30: Asistente): el
 // vídeo no lleva src inicial: lo pone initToolVideoIcons() cuando entra
@@ -209,9 +211,10 @@ function toolGifIconHTML(toolId) {
 
 function toolVideoIconHTML(toolId) {
   const { video, poster } = TOOL_VIDEO_ICONS[toolId];
-  // Nómina (Bloque 32) sigue en preparación: su SVG de fallback lleva
-  // la variante en preparación (pulso suave), igual que cuando el icono
-  // era solo SVG (Bloque 8).
+  // Ninguna herramienta está en preparación desde el Bloque 55: la
+  // variante solo se aplica a los ids de TOOL_ANIMATED_ICON_PREPARATION_IDS
+  // (lista vacía); el SVG de Nómina conserva su anillo de pulso suave
+  // (tool-anim-ring) como dibujo, sin la clase de variante.
   const preparation = TOOL_ANIMATED_ICON_PREPARATION_IDS.includes(toolId)
     ? " tool-anim-icon--preparation"
     : "";

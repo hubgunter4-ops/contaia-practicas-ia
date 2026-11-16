@@ -463,7 +463,7 @@ export function createCfdiAiOrchestrator({ toolRegistry, epochProvider = () => 0
         evidence: {
           ...defaultEvidence({ toolId: "cfdi.safe_context" }, generatedAt),
           calculation: "cfdi.safe_context",
-          warnings: ["Nora recibe solo el resumen depurado; el envío final requiere otra acción en Asistente abierto."],
+          warnings: ["Nora recibe solo el resumen depurado; el envío final requiere otra acción en el Asistente de Nora."],
         },
         error: null,
       };

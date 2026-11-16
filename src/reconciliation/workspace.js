@@ -11,6 +11,7 @@ import {
   buildWithdrawalRows, withdrawalStatusLabel,
 } from "./withdrawals.js";
 import { bankSourceId } from "../app/source-capabilities.js";
+import { getSessionStorage as getAppSessionStorage, readSessionScope } from "../app/session-scope.js";
 import { clearMonitorSignals } from "../monitor/signals.js";
 import { renderNoraContextCard, renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
 
@@ -315,7 +316,7 @@ export function renderReconciliationWorkspace({ analysis = null } = {}) {
   const statusKind = reconciliationState.error ? "error" : reconciliationState.loading ? "pending" : reconciliationState.analyzed ? "attention" : canAnalyze ? "ready" : reconciliationState.fileName ? "pending" : "info";
   const nextStep = reconciliationState.loading ? "Espera a que termine la lectura local del extracto." : reconciliationState.error ? "Corrige el archivo o el formato indicado y vuelve a cargarlo." : reconciliationState.analyzed ? "Revisa cada candidata y valida dirección, importes parciales, comisiones y reversas." : !reconciliationState.fileName ? "Selecciona un archivo CSV o Excel y revisa sus encabezados." : !availableSource ? "Analiza CFDI en esta pestaña para habilitar candidatos de conciliación." : canAnalyze ? "Genera sugerencias locales y verifica cada vínculo propuesto." : "Completa el mapeo de fecha e importe y define formato, signo, fuente CFDI y moneda.";
   const pendingItems = reconciliationState.loading ? ["Lectura del archivo en curso."] : reconciliationState.error ? ["Resolver el error de lectura antes de continuar."] : reconciliationState.analyzed ? ["Confirmar manualmente cada candidata; ninguna relación queda conciliada automáticamente."] : !reconciliationState.fileName ? ["Seleccionar un extracto CSV/XLSX/XLS."] : !availableSource ? ["Cargar un análisis CFDI local en esta pestaña."] : canAnalyze ? ["Ejecutar la comparación; después revisar los resultados."] : ["Completar los campos requeridos de mapeo y convención."];
-  const guidance = renderToolGuidance({ state: statusLabel, nextStep, pending: pendingItems, boundary: "El archivo se procesa en esta pestaña; no se conecta a bancos ni guarda o confirma conciliaciones.", tone: statusKind });
+  const guidance = renderToolGuidance({ state: statusLabel, nextStep, pending: pendingItems, boundary: "El archivo se procesa en esta pestaña; no se conecta a bancos. Lo cargado se guarda en tu cuenta.", tone: statusKind });
   const header = renderToolHeader({
     id: "bank-reconciliation",
     eyebrow: "CONTAIA HERRAMIENTAS · MOVIMIENTOS LOCALES",
@@ -336,7 +337,7 @@ export function renderReconciliationWorkspace({ analysis = null } = {}) {
   return `<main id="contenido" class="content recon-page" data-reconciliation-page tabindex="-1">
     ${header}
     ${guidance}
-    <section class="recon-privacy-banner" aria-label="Privacidad de la conciliación"><span aria-hidden="true">◉</span><p><b>Procesamiento local.</b> Hasta 8 MiB y ${MAX_BANK_ROWS.toLocaleString("es-MX")} movimientos por archivo. No se sube el extracto, no se guarda en la cuenta ni se envía a Nora. Quitar el archivo o cambiar/cerrar sesión limpia los datos temporales.</p></section>
+    <section class="recon-privacy-banner" aria-label="Privacidad de la conciliación"><span aria-hidden="true">◉</span><p><b>Procesamiento local.</b> Hasta 8 MiB y ${MAX_BANK_ROWS.toLocaleString("es-MX")} movimientos por archivo. El extracto no se envía a Nora. Con sesión iniciada, lo cargado se guarda en tu cuenta; sin sesión, solo vive en esta pestaña.</p></section>
     <section class="recon-step-card" aria-labelledby="recon-upload-title"><div class="recon-section-title"><div><p class="eyebrow">01 · CARGA CONTROLADA</p><h2 id="recon-upload-title">Importa un extracto</h2></div><span class="recon-formats">.CSV · .XLSX · .XLS</span></div>
       <div class="recon-dropzone ${reconciliationState.dropActive ? "is-dragging" : ""}" data-recon-drop><input id="recon-file" type="file" data-recon-file accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" ${reconciliationState.loading ? "disabled" : ""}/><label for="recon-file"><span class="recon-upload-icon" aria-hidden="true">↑</span><b>${reconciliationState.loading ? "Leyendo en este navegador…" : reconciliationState.fileName ? "Cambiar archivo" : "Selecciona o arrastra CSV / Excel"}</b><small>El contenido se procesa aquí, sin carga a un servidor. ${escapeHtml(fileStatus)}</small></label>${reconciliationState.fileName ? `<button type="button" class="recon-remove-file" data-recon-clear-file ${reconciliationState.loading ? "disabled" : ""}>Quitar archivo</button>` : ""}</div>
       <div class="recon-file-options">${delimiterMarkup}${sheetMarkup}</div>${error}${notice}${reconciliationState.fileKind === "excel" && !reconciliationState.sheetNames.length ? `<p class="recon-inline-error" role="alert">No se encontraron hojas de cálculo legibles.</p>` : ""}
@@ -373,7 +374,7 @@ function resetComparison() {
 }
 
 function persistDecisions() {
-  saveStoredDecisions(getSessionStorage(), reconciliationState.decisionFingerprint, reconciliationState.decisions);
+  saveStoredDecisions(getSessionStorage(), reconciliationState.decisionFingerprint, reconciliationState.decisions, { scope: readSessionScope(getAppSessionStorage()) });
 }
 
 function downloadTextFile({ content, type, filename }) {
@@ -504,6 +505,42 @@ async function parseSelectedCsv(delimiter, onUpdate) {
   }
 }
 
+// Bloque 37: restaura las entradas guardadas de la comparación y, solo
+// si el mapeo está completo y hay un análisis CFDI vigente, re-ejecuta
+// la comparación (las decisiones guardadas reaparecen porque la huella
+// es la misma). Nunca inventa resultados: sin mapeo completo o sin
+// análisis, deja el extracto cargado y el usuario genera las
+// sugerencias cuando quiera.
+export function restoreReconciliationInputs(inputs, analysis) {
+  if (!inputs || !Array.isArray(inputs.rawRows) || inputs.rawRows.length < 2) return false;
+  if (!Number.isInteger(inputs.headerRow) || inputs.headerRow < 0) return false;
+  reconciliationState.fileName = String(inputs.fileName || "");
+  reconciliationState.fileSize = Number(inputs.fileSize) || 0;
+  reconciliationState.fileKind = String(inputs.fileKind || "");
+  reconciliationState.delimiter = String(inputs.delimiter || ",");
+  reconciliationState.csvText = typeof inputs.csvText === "string" ? inputs.csvText : "";
+  reconciliationState.sheetName = String(inputs.sheetName || "");
+  reconciliationState.rawRows = inputs.rawRows;
+  reconciliationState.headerRow = inputs.headerRow;
+  reconciliationState.mapping = { ...DEFAULT_MAPPING, ...(inputs.mapping || {}) };
+  reconciliationState.settings = { ...DEFAULT_SETTINGS, ...(inputs.settings || {}) };
+  reconciliationState.headers = selectedRows().headers;
+  resetComparison();
+  const analysisPresent = ((analysis?.facturas?.length || 0) + (analysis?.pagos?.length || 0)) > 0;
+  // `runComparison` exige el marcador que normalmente fija el render;
+  // en la restauración se fija aquí, con los mismos conteos.
+  reconciliationState.analysisPresent = analysisPresent;
+  reconciliationState.sourceInvoiceCount = analysis?.facturas?.length || 0;
+  reconciliationState.sourcePaymentCount = analysis?.pagos?.length || 0;
+  reconciliationState.analysisPagos = analysis?.pagos?.length || 0;
+  if (canGenerate(analysisPresent)) {
+    runComparison(analysis, () => {});
+    return true;
+  }
+  reconciliationState.notice = "Extracto restaurado de esta sesión. Revisa el mapeo y genera las sugerencias.";
+  return true;
+}
+
 function runComparison(analysis, onUpdate) {
   if (!analysis || !reconciliationState.analysisPresent) {
     reconciliationState.error = "No hay un análisis CFDI válido en memoria. Abre el Analizador CFDI en esta pestaña y vuelve aquí.";
@@ -545,7 +582,7 @@ function runComparison(analysis, onUpdate) {
     rawRowsLength: reconciliationState.rawRows.length, headerRow: reconciliationState.headerRow,
     mapping: reconciliationState.mapping, settings: reconciliationState.settings,
   });
-  const storedDecisions = loadStoredDecisions(getSessionStorage(), fingerprint);
+  const storedDecisions = loadStoredDecisions(getSessionStorage(), fingerprint, { scope: readSessionScope(getAppSessionStorage()) });
   const validKeys = new Set(reconciliationState.results.map((row) => decisionRowKey(row)));
   reconciliationState.decisions = Object.fromEntries(Object.entries(storedDecisions).filter(([key]) => validKeys.has(key)));
   reconciliationState.decisionFingerprint = fingerprint;

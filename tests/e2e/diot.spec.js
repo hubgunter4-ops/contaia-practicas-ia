@@ -35,7 +35,11 @@ test.describe("DIOT asistida · frontend local", () => {
     page.on("request", (request) => requests.push(request.url()));
 
     await expect(page.getByRole("heading", { name: "DIOT asistida" })).toBeVisible();
-    await expect(page.locator("[data-diot-page]")).toContainText("Prepara, revisa y descarga; no presenta declaraciones");
+    // Bloque 50 (DIOT oficial): la descripción del encabezado cambió de
+    // «no presenta declaraciones» al archivo oficial + portal del SAT; el
+    // alcance no cambia (la presentación sigue fuera de ContaIA) y el
+    // resto del test lo verifica (banner, CSV local, sin envío al SAT).
+    await expect(page.locator("[data-diot-page]")).toContainText("Prepara, revisa y descarga el archivo oficial; la presentación la haces en el portal del SAT");
     await completePreparation(page);
 
     await expect(page.locator(".diot-review-stage")).toContainText("Los importes provienen del análisis numérico actual");
@@ -43,7 +47,12 @@ test.describe("DIOT asistida · frontend local", () => {
     await page.locator("[data-diot-next='download']").click();
     await expect(page.locator("[data-diot-download='csv']")).toBeEnabled();
     await expect(page.locator("[data-diot-download='csv']")).toContainText("Descargar para revisar");
-    await expect(page.getByText("Formato oficial compatible · no disponible")).toBeDisabled();
+    // Bloque 50: el archivo oficial ya no es un texto «no disponible» sino
+    // un botón real [data-diot-download='official'] («Descargar archivo
+    // oficial · .txt»), deshabilitado hasta elegir el manifiesto del campo
+    // 54 (obligatorio, sin valor por defecto); este test no lo elige.
+    await expect(page.locator("[data-diot-download='official']")).toBeDisabled();
+    await expect(page.locator("[data-diot-download='official']")).toContainText("Descargar archivo oficial · .txt");
 
     const download = await Promise.all([
       page.waitForEvent("download"),

@@ -1,3 +1,5 @@
+import { applySecurityHeaders } from "../security/headers.js";
+
 const ANAM_SESSION_ENDPOINT = "https://api.anam.ai/v1/auth/session-token";
 const SESSION_TOKEN_TIMEOUT_MS = 8_000;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -49,6 +51,9 @@ function isRateLimited(req, now = Date.now()) {
 }
 
 export async function handleAnamSession(req, res, { env = process.env, fetchImpl = fetch } = {}) {
+  // Bloque 44: cabeceras en la respuesta (el límite por IP de 8/10 min
+  // que ya existía no se toca).
+  applySecurityHeaders(res);
   if (!applyCors(req, res, env)) return json(res, 403, { error: "Origen no permitido." });
   if (req.method === "OPTIONS") {
     res.writeHead(204, { "Cache-Control": "no-store" });

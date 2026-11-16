@@ -32,7 +32,7 @@ a { color: inherit; }
 :focus-visible { outline: 3px solid var(--wine); outline-offset: 3px; }
 .skip-link { position: fixed; z-index: 20; top: 10px; left: 10px; transform: translateY(-160%); padding: 10px 14px; background: var(--ink); color: white; border-radius: 4px; }
 .skip-link:focus { transform: translateY(0); }
-.app-shell { min-height: 100vh; }
+.app-shell { min-height: 100vh; overflow-x: clip; }
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 5; width: 258px; padding: 27px 18px 19px; display: flex; flex-direction: column; background: #eee8dc; border-right: 1px solid #ddd5c8; overflow-y: auto; }
 .brand-button { display: flex; align-items: center; gap: 10px; border: 0; padding: 3px 7px 19px; background: transparent; text-align: left; cursor: pointer; }
 .brand-mark { width: 42px; height: 42px; color: var(--wine); flex: none; }
@@ -63,6 +63,11 @@ a { color: inherit; }
 .main-shell { min-height: 100vh; margin-left: 258px; }
 .topbar { height: 59px; padding: 0 clamp(22px, 4vw, 54px); display: flex; justify-content: space-between; align-items: center; background: rgba(255,252,246,.7); border-bottom: 1px solid var(--line); }
 .breadcrumb { display: flex; align-items: center; gap: 10px; color: #8a857b; font: 10px var(--mono); letter-spacing: .07em; }
+/* Bloque 43: el logo de la barra es un botón a inicio (antes era un div sin
+   acción). La marca queda visible también en móvil. */
+.topbar-brand { display: inline-flex; align-items: center; gap: 10px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.topbar-brand:focus-visible { outline: 2px solid var(--jade); outline-offset: 3px; border-radius: 2px; }
+.topbar-brand-logo { display: block; width: 38px; height: 38px; }
 .breadcrumb i { color: #c0b8aa; font-style: normal; }
 .breadcrumb strong { color: var(--ink); font-weight: 500; letter-spacing: 0; }
 .topbar-right { display: flex; align-items: center; gap: 20px; color: #77736b; font-size: 12px; }
@@ -71,6 +76,14 @@ a { color: inherit; }
 .progress-mini { font-family: var(--mono); font-size: 11px; }
 .progress-mini b { color: var(--wine); font-weight: 500; }
 .content { width: min(1160px, 100%); margin: 0 auto; padding: 30px clamp(22px, 4vw, 54px) 60px; outline: none; }
+/* Bloque 36: red de seguridad. Ningún medio ni texto largo del contenido
+   real (mensajes del chat, ejercicios, nombres de archivo) puede ensanchar
+   la página más allá del viewport; lo ancho se recorta o envuelve dentro
+   de su propio contenedor. */
+.app-shell .content :is(img, video, iframe) { max-width: 100%; }
+.app-shell .content pre { max-width: 100%; overflow-x: auto; }
+.classroom-stage, .open-chat-log { overflow-wrap: break-word; }
+.classroom-heading > div { min-width: 0; }
 .hero-kicker { display: flex; align-items: center; gap: 9px; margin: 4px 0 11px 2px; color: #8b8377; font: 10px var(--mono); letter-spacing: .1em; }
 .kicker-rule { width: 22px; height: 1px; background: var(--gold); }
 .hero-panel { position: relative; min-height: 370px; padding: 42px 42px 70px; overflow: hidden; background: var(--wine); color: #fff9f0; }
@@ -305,7 +318,8 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
   .hero-copy h1 { font-size: 39px; }
   .hero-lede { max-width: 250px; }
   .module-status { max-width: 65px; text-align: right; }
-  .topbar-right { display: none; }
+  /* Bloque 36: la sesión sigue visible también aquí (correo recortado con
+     puntos suspensivos + "Cerrar sesión"); antes se ocultaba por completo. */
   .breadcrumb { font-size: 8px; }
   .exercise-heading h1 { font-size: 24px; }
 }
@@ -514,7 +528,10 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 }
 @media (max-width: 760px) {
   .topbar { justify-content: flex-start; gap: 7px; padding-inline: 10px; overflow-x: auto; }
-  .breadcrumb { display: none; }
+  /* Bloque 43: la marca queda visible (solo logo + CONTAIA) para ir a inicio. */
+  .breadcrumb { display: flex; }
+  .breadcrumb > i, .breadcrumb > strong { display: none; }
+  .topbar-brand-logo { width: 32px; height: 32px; }
   .section-tabs { flex: none; }
   .section-tab { min-height: 32px; gap: 5px; padding: 5px 7px; font-size: 10px; }
   .topbar-right { margin-left: auto; flex: none; }
@@ -995,6 +1012,91 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 .classroom-phase-button.is-active { border-color: var(--wine); color: var(--wine); }
 .classroom-phase-button.is-active > b { font-weight: 700; }
 .classroom-phase-button.is-past > span { color: var(--green); }
+/* Bloque B (38): plantilla de 6 momentos, Síntoma/Falta, micro-acción,
+   Error productivo y Huella. */
+.classroom-problem-subtitle { margin: 4px 0 0; color: #6a5d4c; font-size: 11px; line-height: 1.4; }
+.classroom-moments { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 10px; padding: 0; list-style: none; }
+.classroom-moment { flex: 1 1 88px; min-width: 0; display: grid; gap: 1px; padding: 6px 7px; border: 1px solid #e3d7c3; border-bottom-width: 2px; background: rgba(255,252,246,.6); color: #807668; }
+.classroom-moment > span { color: #a4947b; font: 8px var(--mono); }
+.classroom-moment > b { font-size: 9px; font-weight: 600; line-height: 1.2; }
+.classroom-moment > small { color: #a4947b; font-size: 8px; }
+.classroom-moment.is-current { border-color: var(--green); border-bottom-color: var(--green); background: #fffaf0; color: #3f3933; }
+.classroom-moment.is-current > b { color: var(--green); }
+.classroom-moment.is-past { opacity: .75; }
+.classroom-moment.is-past > b::after { content: " ✓"; color: var(--green); }
+.classroom-latest-footprint { margin: 8px 0 0; padding: 8px 10px; border-left: 2px solid var(--green); background: rgba(255,252,246,.75); }
+.classroom-latest-footprint > span { color: #8d7656; font: 7px var(--mono); letter-spacing: .08em; }
+.classroom-latest-footprint p { margin: 4px 0 0; color: #4e463d; font-size: 12px; font-weight: 600; line-height: 1.4; }
+.classroom-retoma { margin: 0 0 11px; padding: 10px 11px; border: 1px solid #d9c6a4; border-left: 3px solid var(--green); background: #fffaf0; }
+.classroom-retoma > span { color: #8d7656; font: 7px var(--mono); letter-spacing: .08em; }
+.classroom-retoma p { margin: 4px 0 0; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-symptom { margin: 0 0 8px; color: #4e463d; font-size: 12px; line-height: 1.5; }
+.classroom-resistance { margin: 0 0 11px; padding: 8px 10px; background: #f0eadf; color: #6a5d4c; font-size: 11px; line-height: 1.45; }
+/* Bloque C (39): Nora pregunta antes de mostrar. La pregunta va antes
+   que la instrucción, con el mismo tono de la retoma, sin animaciones. */
+.classroom-ask-first { margin: 0 0 12px; padding: 11px; border: 1px solid #d9c6a4; border-left: 3px solid var(--green); background: #fffaf0; }
+.classroom-ask-first-kicker { margin: 0 0 6px; color: #8d7656; font: 8px var(--mono); letter-spacing: .08em; }
+.classroom-ask-first p { margin: 4px 0 0; color: #4e463d; font-size: 12px; line-height: 1.5; }
+.classroom-ask-first-note { color: #85745e !important; font-size: 11px !important; }
+/* Bloque D (40): portada por actos y pantalla de reentrada. Misma
+   paleta del aula; sin animaciones nuevas. */
+.classroom-reentry { margin: 0 0 14px; padding: 14px 16px; border: 1px solid #d9c6a4; border-left: 3px solid var(--green); background: #fffaf0; }
+.classroom-reentry-kicker { margin: 0 0 6px; color: #8d7656; font: 8px var(--mono); letter-spacing: .08em; }
+.classroom-reentry p { margin: 4px 0 0; color: #4e463d; font-size: 12px; line-height: 1.5; }
+.classroom-reentry-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.classroom-act-cover { margin: 0 0 14px; padding: 18px 20px; border: 1px solid #d9c6a4; border-left: 3px solid var(--wine); background: #f3ecdf; }
+.classroom-act-cover .eyebrow { margin-bottom: 4px; }
+.classroom-act-cover h2 { margin: 0; color: var(--wine-dark); font-size: 24px; }
+.classroom-act-identity { margin: 6px 0 0; color: var(--wine); font-size: 14px; font-weight: 600; }
+.classroom-act-milestone { margin-top: 12px; padding-top: 10px; border-top: 1px solid #d9c6a4; }
+.classroom-act-milestone > span { color: #8d7656; font: 8px var(--mono); letter-spacing: .08em; }
+.classroom-act-milestone p { margin: 4px 0 0; color: #4e463d; font-size: 12px; line-height: 1.5; }
+.classroom-act-milestone .progress-track { margin-top: 8px; }
+.classroom-act-modules { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }
+.classroom-act-module { width: 100%; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 8px; border: 1px solid #e0d3bc; background: rgba(255, 252, 246, .7); color: #4e463d; text-align: left; cursor: pointer; }
+.classroom-act-module:hover { border-color: var(--wine); background: #fffaf2; }
+.classroom-act-module.is-active { border-color: var(--wine); background: #fffaf2; }
+.classroom-act-module > span { color: #9a8c77; font: 9px var(--mono); }
+.classroom-act-module > b { font-size: 12px; line-height: 1.3; }
+.classroom-act-module > small { color: #85745e; font-size: 10px; white-space: nowrap; }
+.classroom-act-module.is-complete > small { color: var(--green); }
+.classroom-other-acts { margin-top: 12px; }
+.classroom-other-acts summary { color: var(--wine); font-size: 11px; font-weight: 600; cursor: pointer; }
+.classroom-other-act { margin: 8px 0 0; color: #6a5d4c; font-size: 11px; line-height: 1.45; }
+.classroom-mini-case { margin-top: 12px; padding: 11px; border: 1px solid #d9c6a4; background: #fffaf1; }
+.classroom-mini-case-kicker { margin: 0 0 8px; color: #8d7656; font: 8px var(--mono); letter-spacing: .08em; }
+.classroom-table-scroll { overflow-x: auto; }
+.classroom-mini-case table, .classroom-error table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.classroom-mini-case caption, .classroom-error caption { padding: 4px 0; color: #85745e; font-size: 9px; text-align: left; }
+.classroom-mini-case th, .classroom-mini-case td, .classroom-error th, .classroom-error td { padding: 5px 6px; border-bottom: 1px solid #e6dccb; color: #4e463d; text-align: left; vertical-align: top; }
+.classroom-mini-case th, .classroom-error th { color: #8d7656; font: 8px var(--mono); letter-spacing: .06em; }
+.classroom-mini-case .amount-cell, .classroom-error .amount-cell { text-align: right; white-space: nowrap; }
+.classroom-mini-case-consigna { margin: 9px 0 0; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-mini-case-note { margin: 6px 0 0; color: #766b5b; font-size: 10px; line-height: 1.4; }
+.classroom-gap-echo { margin: 0 0 10px; padding: 9px 10px; border-left: 2px solid var(--gold); background: rgba(255,252,246,.75); color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-micro-action { margin-top: 12px; padding: 11px; border: 1px solid #d9c6a4; background: #fffaf1; }
+.classroom-micro-action > p { margin: 0 0 8px; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-choice-row { display: grid; gap: 6px; }
+.classroom-choice-button { display: grid; gap: 3px; padding: 8px 9px; border: 1px solid #d9c6a4; background: #fffdf8; color: #4e463d; font-size: 11px; line-height: 1.4; text-align: left; cursor: pointer; }
+.classroom-choice-button > span { color: #8d7656; font: 8px var(--mono); letter-spacing: .08em; }
+.classroom-choice-button:hover { background: #f3ecdf; }
+.classroom-choice-button.is-selected { border-color: var(--wine); background: #f7efe2; }
+.classroom-micro-action [role="status"] { margin: 8px 0 0; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-error { margin-top: 12px; padding: 11px; border: 1px solid #d9c6a4; border-left: 3px solid var(--wine); background: #fffaf1; }
+.classroom-error-kicker { margin: 0 0 8px; color: #8d7656; font: 8px var(--mono); letter-spacing: .08em; }
+.classroom-error > p { margin: 0 0 8px; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-error-pick { padding: 3px 7px; border: 1px solid #d9c6a4; background: #fffdf8; color: #6a5d4c; font-size: 9px; white-space: nowrap; cursor: pointer; }
+.classroom-error-pick:hover { background: #f3ecdf; }
+.classroom-error-pick[aria-pressed="true"] { border-color: var(--wine); color: var(--wine); font-weight: 700; }
+.classroom-error-feedback { margin-top: 9px; padding-top: 9px; border-top: 1px solid #e6dccb; }
+.classroom-error-feedback p { margin: 0 0 7px; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-footprint { margin-top: 12px; padding: 11px; border: 1px solid #d9c6a4; border-left: 3px solid var(--green); background: #fffaf1; }
+.classroom-footprint-kicker { margin: 0 0 8px; color: #8d7656; font: 8px var(--mono); letter-spacing: .08em; }
+.classroom-footprint > p { margin: 0 0 8px; color: #4e463d; font-size: 11px; line-height: 1.45; }
+.classroom-footprint textarea { width: 100%; min-height: 52px; padding: 8px 9px; border: 1px solid #d9c6a4; border-radius: 6px; background: #fffdf8; color: #3f3933; font: inherit; font-size: 12px; line-height: 1.45; resize: vertical; }
+.classroom-footprint-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 8px; }
+.classroom-footprint-actions > span { color: #85745e; font-size: 9px; }
+.classroom-footprint-note { margin: 8px 0 0; color: #766b5b; font-size: 10px; line-height: 1.4; }
 .classroom-scene { min-height: 410px; display: grid; grid-template-columns: minmax(250px, .82fr) minmax(0, 1.18fr); gap: 18px; align-items: stretch; padding: 22px; overflow: hidden; border: 1px solid #e3d7c3; background: radial-gradient(ellipse at 18% 82%, rgba(216,178,110,.2), transparent 40%), #f8f2e8; animation: classroom-scene-in .24s ease-out both; }
 .classroom-scene-copy { min-width: 0; align-self: center; padding: 4px 0; }
 .classroom-scene-kicker { margin: 0 0 7px; color: #927650; font: 8px var(--mono); letter-spacing: .11em; }
@@ -1088,8 +1190,15 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
   .tutor-panel-embedded .tutor-body { min-height: 300px; }
 }
 @media (max-width: 1000px) {
-  .classroom-heading { grid-template-columns: 1fr; gap: 13px; }
-  .classroom-course-progress { grid-template-columns: 1fr auto; align-items: center; }
+  .classroom-heading { grid-template-columns: minmax(0, 1fr); gap: 13px; }
+  .classroom-act-cover { padding: 14px; }
+  .classroom-act-module { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .classroom-course-progress { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .classroom-course-progress > * { min-width: 0; }
+  /* Bloque 43: todo lo que no sea la etiqueta ni el contador ocupa la fila
+     completa; antes los párrafos y botones caían alternados en la columna
+     auto y podían forzar el ancho del grid. */
+  .classroom-course-progress > :not(span):not(b) { grid-column: 1 / -1; }
   .classroom-course-progress .progress-track { grid-column: 1 / -1; }
   .classroom-layout { grid-template-columns: 1fr; }
   .classroom-rail, .classroom-stage, .tutor-panel-embedded { grid-column: 1; grid-row: auto; }
@@ -1216,13 +1325,32 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 .classroom-advisor-open:hover { border-color: var(--wine); background: #fffaf1; }
 .advisor-practice-button { border-color: #d8c7a8; color: var(--wine-dark); }
 
+@media (max-width: 1000px) {
+  /* Bloque 36: la barra superior colapsa en dos filas antes de que el
+     correo o "Cerrar sesión" queden fuera del viewport. En un teléfono
+     que renderiza con viewport de ~980 px (vista de escritorio) la fila
+     única no cabe: migas + pestañas + sesión suman más que el ancho. */
+  .topbar { height: auto; min-height: 59px; display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; }
+  .topbar .breadcrumb { min-width: 0; flex: 1 1 auto; }
+  .topbar .breadcrumb strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar .section-tabs { order: 2; width: 100%; flex: 1 1 100%; overflow-x: auto; scrollbar-width: thin; }
+  .topbar .topbar-right { min-width: 0; margin-left: auto; flex: none; }
+  .topbar .edition { display: none; }
+}
 @media (max-width: 760px) {
   .main-shell-live { margin-left: 0 !important; }
   .topbar { height: auto; min-height: 78px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 7px 10px; }
-  .breadcrumb { display: none; }
+  /* Bloque 43: la marca queda visible (solo logo + CONTAIA) para ir a inicio. */
+  .breadcrumb { display: flex; }
+  .breadcrumb > i, .breadcrumb > strong { display: none; }
+  .topbar-brand-logo { width: 32px; height: 32px; }
   .section-tabs { order: 1; width: 100%; flex: 1 1 100%; overflow-x: auto; scrollbar-width: thin; }
   .section-tab { min-height: 36px; padding: 6px 8px; font-size: 10px; }
-  .topbar-right { display: none; }
+  /* Bloque 36: la sesión ya no se oculta en móvil. Antes se ocultaba por
+     completo y dejaba sin correo ni "Cerrar sesión", y la navegación
+     inferior no tiene cierre de sesión. */
+  .topbar-right { gap: 8px; }
+  .topbar-right .progress-mini { display: none; }
   .class-menu-popover { position: fixed; top: 87px; left: 10px; width: min(380px, calc(100vw - 20px)); max-height: min(65dvh, 520px); }
   .classroom-layout-live .classroom-stage { padding: 12px; }
   .tutor-panel.is-open { right: 12px; bottom: 12px; width: min(430px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); }
@@ -1249,12 +1377,13 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 }
 .open-assistant-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: end;
   justify-content: space-between;
   gap: 24px;
   margin: 0 auto 23px;
 }
-.open-assistant-heading > div { max-width: 760px; }
+.open-assistant-heading > div { min-width: 0; max-width: 760px; flex: 1 1 auto; }
 .open-assistant-heading .eyebrow { margin: 0 0 10px; color: #927747; font: 9px var(--mono); letter-spacing: .11em; }
 .open-assistant-heading h1 { margin: 0; color: var(--ink); font-size: clamp(34px, 4vw, 53px); font-weight: 500; letter-spacing: -.045em; line-height: .98; }
 .open-assistant-heading h1 em { color: var(--wine); font-weight: 500; }
@@ -1339,6 +1468,9 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 .open-anam-button:disabled { opacity: .65; cursor: wait; }
 .open-anam-button span { color: #f0d49d; font-size: 14px; }
 .open-anam-status { min-height: 28px; margin: 7px 1px 0; color: #62715f; font-size: 10px; line-height: 1.4; }
+/* Bloque 56: el error de inicio de Anam se ve a simple vista (rojo
+   oscuro del sitio, negrita y ⚠ al inicio del texto). */
+.open-anam-status.is-error, .classroom-live-status.is-error { color: #8a423d !important; font-weight: 700; }
 .open-anam-privacy { margin: 0 1px 12px; color: #817969; font-size: 9px; line-height: 1.4; }
 .open-sources { margin-top: auto; border-top: 1px solid #e9e0d3; padding-top: 10px; }
 .open-sources summary { color: #786442; font-size: 10px; font-weight: 650; cursor: pointer; }
@@ -1378,8 +1510,9 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
   .open-chat-panel, .open-nora-panel { padding: 11px; }
   .open-chat-header { flex-wrap: wrap; }
   .open-chat-controls { width: 100%; justify-content: space-between; }
-  .open-starters { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 3px; }
-  .open-starters button { flex: none; }
+  /* Bloque 43: las ideas para iniciar envuelven en vez de desplazarse en
+     horizontal; el último botón («Abrir Analizador CFDI») quedaba cortado
+     fuera del viewport a 390 px. */
   .open-chat-form { grid-template-columns: minmax(0,1fr) auto; gap: 5px; }
   .open-chat-form input { padding-inline: 9px; font-size: 12px; }
   .open-chat-form .button { padding-inline: 10px; }
@@ -1643,6 +1776,8 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 /* Ruta principal del Aula en vivo y accesos secundarios */
 .classroom-primary-route {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 7px;
   padding-top: 10px;
   border-top: 1px solid #d5c8b4;
@@ -1739,6 +1874,13 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
   }
   .classroom-primary-route { gap: 6px; }
   .classroom-route-cta { width: 100%; justify-content: space-between; }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  /* Bloque 43: a ≤1000 px las pestañas desplazan en horizontal y recortan
+     los desplegables absolutos; como fijos escapan del recorte. El JS los
+     ancla bajo su pestaña con precisión; estos valores son el respaldo. */
+  .class-menu-popover { position: fixed; top: 108px; left: 10px; width: min(380px, calc(100vw - 20px)); }
+  .tools-menu-popover { position: fixed; top: 108px; right: 10px; width: min(380px, calc(100vw - 20px)); }
 }
 
 
@@ -2143,6 +2285,7 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
   .public-header { min-height: 68px; gap: 12px; flex-wrap: wrap; padding-block: 8px; }
   .public-brand { gap: 7px; font-size: 18px; }
   .public-brand img { width: 32px; height: 32px; }
+  .public-brand .brand-logo { width: 32px; height: 32px; }
   .public-brand { order: 0; }
   .public-nav-toggle { display: inline-flex; order: 1; min-height: 44px; }
   .public-login { order: 2; margin-left: auto; }
@@ -2199,6 +2342,8 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-tool-feature-highlight { margin: 18px 0 0; padding: 12px 14px; border-left: 4px solid #6d28d9; border-radius: 8px; background: rgba(109,40,217,.08); color: #6d28d9; font-size: 14px; font-weight: 700; line-height: 1.5; }
 .public-tool-feature .tools-card-tech { margin-top: 18px; }
 .public-tool-feature-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 20px; }
+.public-tool-feature .public-secondary-cta { color: #123b43; border-color: rgba(18,59,67,.35); background: transparent; }
+.public-tool-feature .public-secondary-cta:hover { border-color: #16866f; background: rgba(22,134,111,.08); color: #16866f; }
 .public-tool-feature-next { display: inline-block; margin-top: 16px; color: #16866f; font-size: 14px; font-weight: 700; text-decoration: none; }
 .public-tool-feature-next:hover { text-decoration: underline; text-underline-offset: 3px; }
 .public-tool-feature-end { margin-top: 16px; color: #737986; font-size: 13px; }
@@ -3172,6 +3317,23 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .tool-anim-video-fallback { display: none; width: 100%; height: 100%; }
 .tool-anim-video.has-error .tool-anim-video-el, .tool-anim-video.has-error .tool-anim-video-poster { display: none; }
 .tool-anim-video.has-error .tool-anim-video-fallback { display: block; }
+/* Bloque 41: logo de marca animado (balanza y escudo). Mismo patrón que
+   los iconos de vídeo: el <video> no lleva src inicial; antes de cargar
+   se ve el póster; si el vídeo falla o con movimiento reducido, queda la
+   imagen fija PNG con transparencia. La marca de la cabecera mide 38 px
+   (32 px en móvil). */
+/* Bloque 42: disco marfil detrás del emblema. El escudo azul marino se
+   perdía sobre la cabecera oscura (#0A1F24) porque el vídeo se generó
+   sobre ese mismo fondo oscuro; el disco claro — también detrás del PNG
+   fijo con transparencia y del póster — lo hace legible a 38–44 px. */
+.brand-logo { display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 50%; background: #F5F4EC; }
+.brand-logo video, .brand-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.brand-logo .brand-logo-video, .brand-logo .brand-logo-still { display: none; }
+.brand-logo.is-ready .brand-logo-video { display: block; }
+.brand-logo.is-ready .brand-logo-poster { display: none; }
+.brand-logo.is-still .brand-logo-poster, .brand-logo.has-error .brand-logo-poster { display: none; }
+.brand-logo.is-still .brand-logo-still, .brand-logo.has-error .brand-logo-still { display: block; }
+.public-brand .brand-logo { width: 38px; height: 38px; }
 /* Bloque 17: iconos neón del usuario (imágenes fijas). Mismo patrón que
    el vídeo de CFDI: la <img> no lleva src inicial y está oculta; antes
    de cargar se ve el SVG original, que también es el fallback si la
@@ -3249,6 +3411,45 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
   .nora-bubble { right: 14px; bottom: calc(var(--mobile-nav-height, 68px) + 14px + env(safe-area-inset-bottom)); width: 56px; height: 56px; }
 }
 
+/* Bloque 56: panel flotante del Asistente de Nora. Montado en la
+   cáscara (fuera del contenido de cada vista), sobrevive a la navegación
+   dentro de la app. Reutiliza los estilos de mensaje de la página
+   completa (.open-message) y la figura Anam (.open-anam-screen) en
+   variante compacta: la figura alta de la página completa (4/4.8, mín.
+   300 px) no cabe en un flotante. En móvil queda por encima de la
+   navegación inferior, como la burbuja. Sin animación de entrada: el
+   panel aparece y desaparece con el render. */
+.floating-assistant { position: fixed; z-index: 70; right: 20px; bottom: 20px; display: flex; flex-direction: column; width: min(420px, calc(100vw - 28px)); height: min(640px, calc(100dvh - 40px)); overflow: hidden; border: 1px solid #e9e0d3; border-radius: 14px; background: #fffaf2; box-shadow: 0 18px 44px rgba(18, 59, 67, .32); }
+.floating-assistant-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 14px 14px 10px; border-bottom: 1px solid #eae2d7; }
+.floating-assistant-header .eyebrow { margin: 0; }
+.floating-assistant-header h2 { margin: 2px 0; font-size: 19px; line-height: 1.2; }
+.floating-assistant-status { display: block; color: #62715f; font-size: 10px; line-height: 1.4; }
+.floating-assistant-close { flex: none; width: 32px; height: 32px; border: 1px solid #d9cdbb; border-radius: 50%; background: #fffdf8; color: var(--wine-dark); font-size: 13px; line-height: 1; cursor: pointer; }
+.floating-assistant-close:hover { background: #f1e9db; }
+.floating-assistant-close:focus-visible { outline: 3px solid var(--fiscal-jade, #16866f); outline-offset: 2px; }
+.floating-assistant-anam { padding: 12px 14px 0; border-bottom: 1px solid #eae2d7; }
+.floating-assistant-anam .open-anam-screen { aspect-ratio: 16 / 10; min-height: 170px; max-height: 230px; }
+.floating-assistant-anam .open-anam-placeholder { gap: 8px; padding: 12px; }
+.floating-assistant-anam .open-anam-mark { width: 84px; height: 84px; }
+.floating-assistant-anam .open-anam-mark span { top: 12px; font-size: 7px; }
+.floating-assistant-anam .open-anam-mark b { font-size: 40px; }
+.floating-assistant-anam .open-anam-placeholder > strong { font-size: 14px; }
+.floating-assistant-anam .open-anam-button { width: 100%; }
+.floating-assistant-anam .open-anam-privacy { margin-bottom: 10px; }
+.floating-assistant-log { flex: 1 1 auto; min-height: 120px; display: flex; flex-direction: column; gap: 10px; padding: 14px; overflow-y: auto; overscroll-behavior: contain; background: #f7f3ec; scroll-behavior: smooth; }
+.floating-assistant .open-cfdi-context { margin: 0 14px; }
+.floating-assistant-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 12px 14px 4px; }
+.floating-assistant-form input { min-width: 0; height: 43px; padding: 0 12px; border: 1px solid #d9cdbb; background: #fffdf8; color: var(--ink); font-size: 13px; }
+.floating-assistant-form input::placeholder { color: #958b7a; }
+.floating-assistant-form input:disabled { background: #f1ede6; }
+.floating-assistant-form .button { min-height: 43px; padding: 0 15px; font-size: 11px; }
+.floating-assistant .floating-stop { align-self: flex-start; margin: 6px 14px 0; }
+.floating-assistant-privacy { margin: 8px 14px 12px; color: #817969; font-size: 9px; line-height: 1.4; }
+.floating-assistant [hidden] { display: none !important; }
+@media (max-width: 760px) {
+  .floating-assistant { right: 14px; bottom: calc(var(--mobile-nav-height, 68px) + 14px + env(safe-area-inset-bottom)); width: calc(100vw - 28px); height: min(620px, calc(100dvh - var(--mobile-nav-height, 68px) - 28px - env(safe-area-inset-bottom))); }
+  .floating-assistant-anam .open-anam-screen { min-height: 150px; }
+}
 /* Aula · diseño Coursera (Bloque 36): reproductor con videos de Drive,
    panel de módulos, pestañas, workspace y modo laboratorio.
    Dos columnas en ordenador, todo apilado en móvil, sin desbordamiento. */

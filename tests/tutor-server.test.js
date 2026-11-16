@@ -435,7 +435,7 @@ test("el modo abierto usa México como base, permite resolver situaciones reales
   assert.equal(gatewayBody.includes("nota privada del usuario"), false);
 });
 
-test("el resumen CFDI solo se comparte desde Asistente abierto y el backend elimina identificadores no permitidos", async () => {
+test("el resumen CFDI solo se comparte desde el Asistente de Nora y el backend elimina identificadores no permitidos", async () => {
   const cfdiContext = {
     schemaVersion: "cfdi-summary-v1", status: "analyzed",
     counts: { invoices: 2, payments: 3, concepts: 4, matchedPayments: 2, unmatchedPayments: 1, progress: "no compartir" },
@@ -449,7 +449,7 @@ test("el resumen CFDI solo se comparte desde Asistente abierto y el backend elim
   assert.equal(JSON.stringify(input.cfdiContext).includes("RFC-PRIVADO"), false);
   assert.equal(JSON.stringify(input.cfdiContext).includes("XML-PRIVADO"), false);
   assert.equal(input.cfdiContext.totalsByCurrency[0].invoiced, 1160);
-  assert.throws(() => validateTutorInput({ message: "Ayúdame", context: { section: "course", moduleId: "modulo-01" }, cfdiContext }, gatewayEnv), /solo puede compartirse con Nora desde Asistente abierto/i);
+  assert.throws(() => validateTutorInput({ message: "Ayúdame", context: { section: "course", moduleId: "modulo-01" }, cfdiContext }, gatewayEnv), /solo puede compartirse con Nora desde el Asistente de Nora/i);
 
   let providerRequest;
   const response = new MockResponse();

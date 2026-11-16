@@ -25,7 +25,11 @@ async function renderTools(page) {
   return page.locator(".app-shell--fiscal:has(.tools-page)");
 }
 
-test.describe("Paleta de plataforma en Herramientas", () => {
+// Tokens fiscales vigentes (src/app/platform-theme.css): azul marino
+// #123B43 (profundo #0D2E35), jade #16866F y canvas marfil #F5F4EC. La
+// paleta azul de plataforma (#0B2A55 / #1266C9 / #F3F6FB) que exigía este
+// spec ya no aplica a Herramientas.
+test.describe("Paleta fiscal en Herramientas", () => {
   for (const viewport of viewports) {
     test(`conserva jerarquía y contraste en ${viewport.name}`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -43,12 +47,12 @@ test.describe("Paleta de plataforma en Herramientas", () => {
           viewportWidth: document.documentElement.clientWidth,
         };
       });
-      expect(colors.sidebar).toContain("rgb(11, 42, 85)");
-      if (viewport.width > 760) expect(colors.sidebar).toContain("rgb(7, 29, 61)");
-      expect(colors.topbar).toBe(viewport.width <= 760 ? "rgb(7, 29, 61)" : "rgb(11, 42, 85)");
-      expect(colors.canvas).toBe("rgb(243, 246, 251)");
+      expect(colors.sidebar).toContain("rgb(18, 59, 67)");
+      if (viewport.width > 760) expect(colors.sidebar).toContain("rgb(13, 46, 53)");
+      expect(colors.topbar).toBe(viewport.width <= 760 ? "rgb(13, 46, 53)" : "rgb(18, 59, 67)");
+      expect(colors.canvas).toBe("rgb(245, 244, 236)");
       expect(colors.card).toBe("rgb(255, 255, 255)");
-      expect(colors.primary).toBe("rgb(18, 102, 201)");
+      expect(colors.primary).toBe("rgb(22, 134, 111)");
       expect(colors.documentWidth).toBeLessThanOrEqual(colors.viewportWidth);
     });
   }
@@ -81,13 +85,13 @@ async function renderIndividualTool(page) {
   return page.locator(".app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page))");
 }
 
-test.describe("Paleta de plataforma en páginas individuales", () => {
+test.describe("Paleta fiscal en páginas individuales", () => {
   for (const viewport of viewports) {
     test(`aplica la paleta y conserva el ancho en ${viewport.name}`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       const shell = await renderIndividualTool(page);
       await expect(shell.locator(".diot-page")).toBeVisible();
-      await expect.poll(() => shell.locator(".button-primary").evaluate((button) => getComputedStyle(button).backgroundColor)).toBe("rgb(18, 102, 201)");
+      await expect.poll(() => shell.locator(".button-primary").evaluate((button) => getComputedStyle(button).backgroundColor)).toBe("rgb(22, 134, 111)");
       const colors = await shell.evaluate((root) => {
         const read = (selector) => getComputedStyle(root.querySelector(selector)).backgroundColor;
         return {
@@ -101,12 +105,13 @@ test.describe("Paleta de plataforma en páginas individuales", () => {
           viewportWidth: document.documentElement.clientWidth,
         };
       });
-      expect(colors.sidebar).toContain("rgb(11, 42, 85)");
-      expect(colors.topbar).toBe(viewport.width <= 760 ? "rgb(7, 29, 61)" : "rgb(11, 42, 85)");
-      expect(colors.canvas).toBe("rgb(243, 246, 251)");
+      expect(colors.sidebar).toContain("rgb(18, 59, 67)");
+      if (viewport.width > 760) expect(colors.sidebar).toContain("rgb(13, 46, 53)");
+      expect(colors.topbar).toBe(viewport.width <= 760 ? "rgb(13, 46, 53)" : "rgb(18, 59, 67)");
+      expect(colors.canvas).toBe("rgb(245, 244, 236)");
       expect(colors.header).toBe("rgb(255, 255, 255)");
       expect(colors.panel).toBe("rgb(255, 255, 255)");
-      expect(colors.primary).toBe("rgb(18, 102, 201)");
+      expect(colors.primary).toBe("rgb(22, 134, 111)");
       expect(colors.documentWidth).toBeLessThanOrEqual(colors.viewportWidth);
     });
   }

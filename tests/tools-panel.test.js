@@ -6,27 +6,27 @@ test("el panel ofrece las herramientas fiscales con estados explícitos", () => 
   assert.equal(TOOL_DEFINITIONS.length, 9);
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "cfdi")?.availability, "ready");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "cfdi-ai")?.availability, "ready");
-  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "workpapers")?.availability, "demo");
+  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "workpapers")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "accounting")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "ledger")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "reconciliation")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "diot")?.availability, "local-review");
-  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "payroll")?.availability, "preparation");
+  assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "payroll")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "monitor")?.availability, "local-review");
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 5);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 1);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 7);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 0);
   assert.ok(TOOL_DEFINITIONS.every((tool) => tool.description && tool.actionLabel && tool.detail));
 });
 
-test("la revisión local cuenta aparte y el botón de nómina no promete un pendiente", () => {
+test("la revisión local cuenta aparte y el botón de nómina abre la calculadora", () => {
   const html = renderToolsPanel();
-  assert.match(html, /2 operativa · 5 revisión local · 1 demo · 1 en preparación/);
-  assert.match(html, /2 lista · 5 revisión local · 1 demo · 1 en preparación/);
+  assert.match(html, /2 Listo · 7 revisión local/);
+  assert.match(html, /2 Listo · 7 revisión local/);
   assert.match(html, /Revisión local/);
-  assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\. Falta: guardar fuera de la sesión\./);
-  assert.match(html, /Ya puedes: preparar en 5 pasos, reconocer proveedor global dentro de límites y descargar el archivo de revisión\. Falta: formato oficial y presentación ante el SAT\./);
+  assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata, guardar lo cargado en tu cuenta y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\./);
+  assert.match(html, /Ya puedes: preparar en 5 pasos, reconocer proveedor global dentro de límites y descargar el archivo oficial \(\.txt, 54 campos\) para el portal del SAT\. Falta: presentación ante el SAT\./);
   assert.match(html, /Ya puedes: ver las alertas reales de CFDI, Pólizas, Conciliación, DIOT y Papeles con su severidad y su herramienta de origen, filtrar por severidad y origen, y consultar los vencimientos del calendario fiscal general\. Falta: guardar fuera de la sesión y validar ante el SAT\./);
-  assert.match(html, /Registrar conexión pendiente/);
+  assert.match(html, /Abrir calculadora/);
   assert.doesNotMatch(html, />Registrar pendiente</);
 });
 
@@ -42,7 +42,7 @@ test("el panel renderiza el perfil fiscal, las tarjetas y el aviso de control", 
   assert.match(html, /data-tool-action="cfdi"/);
   assert.match(html, /data-tool-action="cfdi-ai"/);
   assert.match(html, /data-tool-action="workpapers"/);
-  assert.match(html, /Demo disponible/);
+  assert.match(html, /Demo/);
   assert.match(html, /Selecciona un perfil/);
   assert.match(html, /Leer archivos de apoyo/);
   assert.match(html, /data-section="advisor"/);
@@ -149,8 +149,8 @@ test("cada herramienta distingue los cinco estados de conexión por ambiente", (
       const isDiot = card.includes('data-tool-card="diot"');
       const isWorkpapers = card.includes('data-tool-card="workpapers"');
       const isCfdiAi = card.includes('data-tool-card="cfdi-ai"');
-      assert.match(card, isDiot ? /PREPARACIÓN DIOT/ : isWorkpapers ? /ALCANCE DE LA DEMO/ : isCfdiAi ? /MODELO OPERATIVO/ : /CONEXIÓN BANCARIA/);
-      assert.match(card, isDiot ? /No conecta al SAT/ : isWorkpapers ? /Demo local · datos ficticios/ : isCfdiAi ? /Local-first · después del análisis/ : /Sin conexión · archivos locales/);
+      assert.match(card, isDiot ? /PREPARACIÓN DIOT/ : isWorkpapers ? /FASE 2 REAL · EN TU CUENTA/ : isCfdiAi ? /MODELO OPERATIVO/ : /CONEXIÓN BANCARIA/);
+      assert.match(card, isDiot ? /No conecta al SAT/ : isWorkpapers ? /Papeles reales · en tu cuenta/ : isCfdiAi ? /Local-first · después del análisis/ : /Sin conexión · archivos locales/);
       if (!isCfdiAi) assert.doesNotMatch(card, /data-environment="production"|data-connection-status="connected"/);
       else assert.doesNotMatch(card, /data-environment="sandbox"|data-environment="production"/);
       continue;

@@ -1,6 +1,6 @@
 // Orden de presentación = flujo de trabajo recomendado (Bloque 5).
-// Paso 1..6: recorrido disponible. Paso 7: Nómina y Monitor fiscal, al final
-// y claramente no disponibles (no existen como módulo).
+// Paso 1..6: recorrido disponible. Paso 7: Nómina (revisión local desde
+// el Bloque 55) y Monitor fiscal (revisión local).
 // El paso 4 agrupa Pólizas sugeridas y Libro diario (Bloque 9): el creador
 // manual de asientos es la continuación del paso contable, con el mismo
 // motor de validación y el mismo catálogo; por eso comparte paso en vez de
@@ -9,12 +9,12 @@ export const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({
     id: "cfdi", icon: "XML", group: "documents", flowStep: 1, descriptionSlug: "cfdi", section: "cfdi", appHash: "cfdi", eyebrow: "PASO 1 · COMPROBANTES", title: "CFDI 4.0",
     description: "Importa XML o ZIP, revisa el lote y analiza comprobantes localmente antes de decidir qué hacer.",
-    availability: "ready", actionLabel: "Abrir analizador", detail: "XML y ZIP · análisis local · revisión humana",
+    availability: "ready", actionLabel: "Abrir analizador", detail: "XML y ZIP · análisis local · validación SAT a petición · revisión humana",
     legalBasis: "CFF Arts. 29 y 29-A",
     needs: "Archivos XML o ZIP de CFDI.",
-    steps: Object.freeze(["Sube tus XML o ZIP", "Revisa el lote y sus alertas", "Consulta el resumen y decide qué verificar"]),
-    verifies: "Totales, versión 4.0, IVA y relaciones de pago del lote.",
-    notDoes: "No valida ante el SAT ni emite dictámenes.",
+    steps: Object.freeze(["Sube tus XML o ZIP", "Revisa el lote y sus alertas", "Valida el estado de cada CFDI ante el SAT si lo necesitas", "Consulta el resumen y decide qué verificar"]),
+    verifies: "Totales, versión 4.0, IVA y relaciones de pago del lote; estado del CFDI ante el SAT (Vigente/Cancelado) cuando lo pides.",
+    notDoes: "No emite dictámenes; la validación ante el SAT confirma el estado del folio, no que los importes estén bien.",
   }),
   Object.freeze({
     id: "cfdi-ai", icon: "AI", group: "documents", flowStep: 2, descriptionSlug: "asistente", section: "advisor", appHash: "nora", eyebrow: "PASO 2 · ASISTENCIA", title: "Asistente IA CFDI",
@@ -28,64 +28,64 @@ export const TOOL_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     id: "reconciliation", icon: "↔", group: "operations", flowStep: 3, descriptionSlug: "conciliacion", section: "reconciliation", appHash: "conciliacion", eyebrow: "PASO 3 · BANCOS", title: "Conciliación bancaria",
-    description: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI de esta sesión, con un tablero de retiros contra complementos de pago.",
-    availability: "local-review", actionLabel: "Abrir carga local", detail: "Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago (tipo P) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado. Falta: guardar fuera de la sesión.",
+    description: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI ya analizados, con un tablero de retiros contra complementos de pago.",
+    availability: "local-review", actionLabel: "Abrir carga local", detail: "Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata, guardar lo cargado en tu cuenta y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago (tipo P) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado.",
     legalBasis: "Compara importe, fecha (±3 días) y referencia; compara el signo cargo/abono; no conecta al banco; retiros contra complementos de pago por importe exacto y fecha",
-    needs: "Archivo CSV o Excel de movimientos y CFDI de la sesión.",
+    needs: "Archivo CSV o Excel de movimientos y CFDI ya analizados.",
     steps: Object.freeze(["Carga el archivo de movimientos", "Revisa los candidatos contra CFDI", "Cruza los retiros con complementos de pago en el tablero de Retiros", "Verifica importe, fecha y signo antes de decidir"]),
     verifies: "Importe, fecha (±3 días), referencia y signo cargo/abono; retiros contra complementos de pago por importe exacto y fecha.",
-    notDoes: "No conecta al banco, no valida pagos ante el SAT ni guarda conciliaciones fuera de la sesión.",
+    notDoes: "No conecta al banco ni valida pagos ante el SAT.",
   }),
   Object.freeze({
     id: "accounting", icon: "P", group: "operations", flowStep: 4, descriptionSlug: "polizas", section: "journal", appHash: "polizas", eyebrow: "PASO 4 · CONTABILIDAD", title: "Pólizas sugeridas",
     description: "Genera borradores locales desde CFDI y movimientos seleccionados, configura cuentas y revisa cargos = abonos antes de aprobar.",
-    availability: "local-review", actionLabel: "Abrir borradores locales", detail: "Ya puedes: generar borradores del ciclo CFDI o con plantillas manuales, auditar el ciclo CFDI en esta sesión y generar reglas de contabilización solo cuando tú lo pides, con confirmación. Cada regla propuesta muestra sus cuentas al Debe y al Haber, su confianza, su cobertura del lote y su cuadre en centavos; una regla confirmada se reutiliza como sugerencia en CFDI del mismo patrón dentro de la sesión. Falta: contabilizar, exportar pólizas y guardar.",
+    availability: "local-review", actionLabel: "Abrir borradores locales", detail: "Ya puedes: generar borradores del ciclo CFDI o con plantillas manuales y guardarlos en tu cuenta, auditar el ciclo CFDI y generar reglas de contabilización solo cuando tú lo pides. Cada regla propuesta muestra sus cuentas al Debe y al Haber, su confianza, su cobertura del lote y su cuadre en centavos; una confirmada se reutiliza como sugerencia en CFDI del mismo patrón dentro de la sesión. Falta: contabilizar y exportar pólizas.",
     featureHighlight: "Nuevo · Generar regla: solo cuando tú lo pides. Cada propuesta muestra sus cuentas, su confianza, su cobertura y su cuadre, y exige tu confirmación.",
     legalBasis: "Partida doble, NIF A-2; cargos = abonos en centavos",
     needs: "CFDI y movimientos seleccionados en la sesión.",
     steps: Object.freeze(["Selecciona CFDI y movimientos", "Genera el borrador y revisa las cuentas", "Pulsa «Generar regla» solo cuando la necesites: revisa sus cuentas, su confianza, su cobertura y su cuadre", "Confirma, rechaza o edita la regla; una confirmada se reutiliza como sugerencia en el mismo patrón", "Audita cargos = abonos antes de aprobar"]),
     verifies: "Que cargos = abonos en centavos, el ciclo CFDI, y que cada regla propuesta muestre confianza, cobertura y cuadre.",
-    notDoes: "No contabiliza, no exporta pólizas, no genera reglas automáticamente, no contabiliza solo, no usa un modelo para decidir cuentas, no valida ante el SAT ni guarda fuera de la sesión.",
+    notDoes: "No contabiliza, no exporta pólizas, no genera reglas automáticamente, no contabiliza solo, no usa un modelo para decidir cuentas, no valida ante el SAT.",
   }),
   Object.freeze({
     id: "ledger", icon: "▤", group: "operations", flowStep: 4, descriptionSlug: "libro-diario", section: "ledger", appHash: "libro-diario", eyebrow: "PASO 4 · CONTABILIDAD", title: "Libro diario",
     description: "Crea asientos de diario a mano, línea por línea, con la balanza Debe = Haber en vivo y cuentas T antes de guardar el borrador.",
-    availability: "local-review", actionLabel: "Abrir creador local", detail: "Ya puedes: crear asientos manuales o desde CFDI y guardar borradores en sesión. Falta: persistencia, exportación y contabilización real.",
+    availability: "local-review", actionLabel: "Abrir creador local", detail: "Ya puedes: crear asientos manuales o desde CFDI y guardar borradores en tu cuenta. Falta: exportar asientos y contabilizar.",
     legalBasis: "Partida doble, NIF A-2; cargos = abonos en centavos",
     needs: "Cuentas del catálogo y, si es desde CFDI, un lote analizado en esta sesión.",
-    steps: Object.freeze(["Elige origen manual o un CFDI analizado", "Agrega líneas de debe y haber con cuentas del catálogo", "Revisa la balanza y las cuentas T", "Confirma y guarda el borrador en sesión"]),
+    steps: Object.freeze(["Elige origen manual o un CFDI analizado", "Agrega líneas de debe y haber con cuentas del catálogo", "Revisa la balanza y las cuentas T", "Confirma y guarda el borrador en tu cuenta"]),
     verifies: "Que cargos = abonos en centavos, cuentas del catálogo y periodo.",
-    notDoes: "No contabiliza, no exporta asientos ni guarda fuera de la sesión.",
+    notDoes: "No contabiliza ni exporta asientos.",
   }),
   Object.freeze({
     id: "diot", icon: "IVA", group: "compliance", flowStep: 5, descriptionSlug: "diot", section: "diot", appHash: "diot", eyebrow: "PASO 5 · IVA", title: "DIOT",
-    description: "Prepara localmente operaciones con terceros e IVA desde CFDI seleccionados, señala faltantes y descarga un archivo de revisión.",
-    availability: "local-review", actionLabel: "Abrir preparación local", detail: "Ya puedes: preparar en 5 pasos, reconocer proveedor global dentro de límites y descargar el archivo de revisión. Falta: formato oficial y presentación ante el SAT.",
+    description: "Prepara localmente operaciones con terceros e IVA desde CFDI seleccionados y descarga el archivo oficial en formato del SAT para presentarlo en su portal.",
+    availability: "local-review", actionLabel: "Abrir preparación local", detail: "Ya puedes: preparar en 5 pasos, reconocer proveedor global dentro de límites y descargar el archivo oficial (.txt, 54 campos) para el portal del SAT. Falta: presentación ante el SAT.",
     legalBasis: "LIVA Art. 32, fracción VIII",
     needs: "CFDI seleccionados con IVA de operaciones con terceros.",
-    steps: Object.freeze(["Selecciona los CFDI", "Revisa operaciones con terceros e IVA", "Descarga el archivo de revisión"]),
-    verifies: "Operaciones con terceros, IVA y datos faltantes.",
-    notDoes: "No genera el formato oficial, no presenta declaraciones ni guarda fuera de la sesión.",
+    steps: Object.freeze(["Selecciona los CFDI", "Revisa operaciones con terceros e IVA", "Descarga el archivo oficial para el portal del SAT"]),
+    verifies: "Operaciones con terceros, IVA y datos faltantes; el archivo oficial sigue el layout de 54 campos del instructivo del SAT.",
+    notDoes: "No presenta declaraciones ni valida el archivo ante el SAT.",
   }),
   Object.freeze({
     id: "workpapers", icon: "▤", group: "reports", flowStep: 6, descriptionSlug: "papeles-trabajo", section: "workpapers", appHash: "papeles-trabajo", eyebrow: "PASO 6 · REPORTES", title: "Papeles de trabajo IA",
-    description: "Construye el papel de IVA con tus CFDI autorizados, con cálculo en centavos y procedencia por celda; o explora la demo con datos ficticios.",
-    availability: "demo", actionLabel: "Abrir Papeles de trabajo", detail: "Ya puedes: construir el papel de IVA con tus CFDI (fuentes autorizadas, cálculo en centavos y procedencia por celda). Falta: exportación XLSX, tipos auditoría y caja, y guardar fuera de la sesión.",
-    legalBasis: "Papel local en sesión; IVA neto = trasladado − acreditable",
+    description: "Construye papeles de IVA, auditoría y caja con tus CFDI autorizados, con cálculo en centavos, fórmulas reales y exportación XLSX. Es Fase 2 real en el navegador; la demo con datos ficticios sigue como modo «Práctica».",
+    availability: "local-review", actionLabel: "Abrir Papeles de trabajo", detail: "Ya puedes: construir papeles de IVA, auditoría y caja con tus CFDI (fuentes autorizadas, cálculo en centavos, fórmulas reales y procedencia por celda) y descargar el XLSX.",
+    legalBasis: "Papel local en tu cuenta; IVA neto = trasladado − acreditable",
     needs: "CFDI analizados en esta sesión y tu RFC para separar ventas y compras.",
-    steps: Object.freeze(["Autoriza tus CFDI", "Elige periodo y RFC", "Revisa el papel de IVA y su procedencia", "Confirma el papel en la sesión"]),
-    verifies: "IVA por tasa (0/8/16%), IVA neto derivado y procedencia por celda.",
-    notDoes: "No genera archivos, no guarda fuera de la sesión ni contabiliza.",
+    steps: Object.freeze(["Autoriza tus CFDI", "Elige periodo, tipo de papel y RFC", "Revisa el papel y su procedencia", "Descarga el XLSX con fórmulas y confirma el papel en tu cuenta"]),
+    verifies: "Papeles de IVA, auditoría y caja en Fase 2 real: IVA por tasa (0/8/16%), IVA neto derivado, hallazgos de revisión, cobros y pagos, y procedencia por celda.",
+    notDoes: "No contabiliza.",
   }),
   Object.freeze({
-    id: "payroll", icon: "N", group: "operations", flowStep: 7, descriptionSlug: "nomina", section: "tools", appHash: "herramientas", eyebrow: "PASO 7 · EN PREPARACIÓN", title: "Nómina",
-    description: "El flujo guiado, el cálculo de incidencias y la revisión de nómina siguen en preparación.",
-    availability: "preparation", actionLabel: "Registrar conexión pendiente", detail: "No se calculan ni timbran recibos.",
-    legalBasis: "No existe módulo: no se calculan ni timbran recibos",
-    needs: "Nada por ahora: el módulo está en preparación.",
-    steps: Object.freeze(["Registra la conexión pendiente", "Consulta el estado en Herramientas", "Vuelve cuando el módulo esté listo"]),
-    verifies: "Nada: no hay cálculo ni revisión de nómina.",
-    notDoes: "No calcula incidencias ni timbra recibos.",
+    id: "payroll", icon: "N", group: "operations", flowStep: 7, descriptionSlug: "nomina", section: "payroll", appHash: "nomina", eyebrow: "PASO 7 · REVISIÓN LOCAL", title: "Nómina",
+    description: "Calcula el neto mensual de un trabajador: ISR con la tarifa 2026, subsidio para el empleo y cuota obrera IMSS, con el desglose completo.",
+    availability: "local-review", actionLabel: "Abrir calculadora", detail: "Ya puedes: calcular el neto mensual con ISR (tarifa 2026), subsidio para el empleo y cuota obrera IMSS, ver el desglose por ramo y guardar el borrador en tu cuenta. Falta: exenciones de prima vacacional y horas extras, periodos menores a un mes prorrateados, recibos y timbrado.",
+    legalBasis: "LISR Art. 96 (tarifa mensual 2026) y Art. 93; LSS Arts. 25, 28, 36, 106, 107, 147 y 168; decreto de subsidio para el empleo (DOF 31-12-2025)",
+    needs: "Salario diario o mensual y días trabajados; horas extras y prima vacacional son opcionales.",
+    steps: Object.freeze(["Captura el salario diario o mensual y los días trabajados", "Agrega horas extras, prima vacacional y otras deducciones", "Calcula y revisa el desglose de ISR, subsidio e IMSS", "El borrador se guarda en tu cuenta al calcular"]),
+    verifies: "ISR por renglón de la tarifa mensual 2026, subsidio para el empleo hasta $11,492.66 de base, cuotas obreras IMSS por ramo sobre el SBC y neto a pagar en centavos.",
+    notDoes: "No timbra recibos, no genera CFDI de nómina, no presenta nada ante el SAT ni el IMSS, y no aplica las exenciones de ley a prima vacacional ni a horas extras.",
   }),
   Object.freeze({
     id: "monitor", icon: "!", group: "compliance", flowStep: 7, descriptionSlug: "monitor", section: "monitor", appHash: "monitor", eyebrow: "PASO 7 · REVISIÓN LOCAL", title: "Monitor fiscal",
@@ -103,7 +103,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
 // para ordenar (el orden lo da flowStep), se conserva por compatibilidad.
 export const TOOL_GROUPS = Object.freeze([
   Object.freeze({ id: "documents", eyebrow: "DOCUMENTOS Y ANÁLISIS", title: "Empieza por tus comprobantes", description: "Revisa archivos en el navegador y consulta hallazgos antes de continuar." }),
-  Object.freeze({ id: "operations", eyebrow: "OPERACIÓN CONTABLE Y PERSONAS", title: "Preparación de operaciones", description: "Estos módulos muestran su alcance y estado; aún no ejecutan procesos contables o de nómina." }),
+  Object.freeze({ id: "operations", eyebrow: "OPERACIÓN CONTABLE Y PERSONAS", title: "Preparación de operaciones", description: "Estos módulos muestran su alcance y estado; Nómina ya calcula ISR e IMSS en revisión local y el resto aún no contabiliza." }),
   Object.freeze({ id: "compliance", eyebrow: "CUMPLIMIENTO Y SEGUIMIENTO", title: "Revisión fiscal", description: "La disponibilidad se actualizará cuando haya flujos y datos verificables." }),
   Object.freeze({ id: "reports", eyebrow: "REPORTES Y TRAZABILIDAD", title: "Convierte revisiones en papeles de trabajo", description: "Explora el formato de hoja, la procedencia y las reglas antes de conectar fuentes locales autorizadas." }),
 ]);
@@ -111,7 +111,7 @@ export const TOOL_GROUPS = Object.freeze([
 export const TOOL_AVAILABILITY = Object.freeze({
   ready: Object.freeze({ label: "Listo", className: "is-ready" }),
   "local-review": Object.freeze({ label: "Revisión local", className: "is-local-review" }),
-  demo: Object.freeze({ label: "Demo disponible", className: "is-demo" }),
+  demo: Object.freeze({ label: "Demo", className: "is-demo" }),
   requires_setup: Object.freeze({ label: "Requiere configuración", className: "is-setup" }),
   preparation: Object.freeze({ label: "En preparación", className: "is-preparation" }),
   review: Object.freeze({ label: "Requiere revisión", className: "is-review" }),
@@ -120,7 +120,7 @@ export const TOOL_AVAILABILITY = Object.freeze({
 
 // Pasos del flujo en orden, con los títulos de las herramientas de cada paso.
 // El paso 4 agrupa Pólizas sugeridas y Libro diario; el paso 7 agrupa
-// Nómina (en preparación) y Monitor fiscal (revisión local).
+// Nómina (revisión local desde el Bloque 55) y Monitor fiscal (revisión local).
 export const TOOL_FLOW_STEPS = Object.freeze(
   [...new Set(TOOL_DEFINITIONS.map((tool) => tool.flowStep))].sort((a, b) => a - b).map((flowStep) => {
     const tools = TOOL_DEFINITIONS.filter((tool) => tool.flowStep === flowStep);
@@ -144,6 +144,19 @@ export function nextToolInFlow(toolId) {
 // Página pública /descripcion/<slug> de cada herramienta y sección in-app
 // a la que lleva el destino tras el registro (destino = descriptionSlug).
 export const TOOL_DESCRIPTION_SLUGS = Object.freeze(TOOL_DEFINITIONS.map((tool) => tool.descriptionSlug));
+
+// Contador de herramientas por estado, desde el catálogo (misma fuente
+// que el panel de Herramientas, las fichas de /descripcion/* y la
+// portada). Las categorías en cero se omiten, para no anunciar «0 demo».
+export function formatToolCounts() {
+  const parts = [
+    [TOOL_DEFINITIONS.filter((tool) => tool.availability === "ready").length, "Listo"],
+    [TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, "revisión local"],
+    [TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length, "demo"],
+    [TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, "en preparación"],
+  ].filter(([count]) => count > 0);
+  return parts.map(([count, label]) => `${count} ${label}`).join(" · ");
+}
 
 export function toolById(toolId) {
   return TOOL_DEFINITIONS.find((tool) => tool.id === toolId) ?? null;

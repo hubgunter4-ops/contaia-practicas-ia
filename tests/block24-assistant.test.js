@@ -203,6 +203,7 @@ test("Bloque 24: el estado del chat guarda la pregunta pendiente del RFC", () =>
   assert.equal(typeof cfdiState.aiRfcError, "string");
 });
 
-test("Bloque 24: la ficha DIOT dice que no guarda fuera de la sesión", () => {
-  assert.match(toolById("diot").notDoes, /ni guarda fuera de la sesión/);
+test("Bloque 24: la ficha DIOT dice que no presenta ni valida ante el SAT", () => {
+  assert.match(toolById("diot").notDoes, /No presenta declaraciones ni valida el archivo ante el SAT/);
+  assert.doesNotMatch(toolById("diot").notDoes, /guarda fuera de la sesión/);
 });

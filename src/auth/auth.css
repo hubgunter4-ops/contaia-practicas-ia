@@ -4,6 +4,8 @@
 .auth-button:hover { background: var(--gold-pale); }
 .auth-backdrop { position: fixed; z-index: 30; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(39, 31, 27, .52); }
 .auth-panel { position: relative; width: min(440px, 100%); padding: 34px; border: 1px solid #d9c7a9; background: var(--paper-bright); box-shadow: 0 24px 70px rgba(45, 21, 25, .25); }
+/* Bloque 42: marca del logo en el diálogo de inicio de sesión. */
+.auth-panel-brand { margin-bottom: 16px; }
 .auth-close { position: absolute; top: 12px; right: 14px; border: 0; background: transparent; color: #8c7a68; font-size: 26px; line-height: 1; cursor: pointer; }
 .auth-panel h2 { max-width: 340px; margin: 0 0 9px; color: var(--wine-dark); font-size: 30px; line-height: 1.03; }
 .auth-lede { margin-bottom: 24px; color: #746b61; font-size: 14px; line-height: 1.45; }
@@ -17,7 +19,7 @@
 .auth-recovery-link { margin: 13px 0 0; text-align: center; font-size: 12px; }
 .auth-recovery-link a { color: var(--wine); font-weight: 700; text-underline-offset: 3px; }
 .auth-note { margin: 18px 0 0; color: #968b7d; font-size: 11px; line-height: 1.4; }
-@media (max-width: 760px) { .auth-controls { gap: 5px; } .auth-user { display: none; } .auth-panel { padding: 29px 22px; } }
+@media (max-width: 760px) { .auth-controls { gap: 5px; } /* Bloque 36: el correo se recorta con puntos suspensivos en vez de ocultarse; es la única vía visible a la sesión en móvil. */ .auth-user { max-width: 32vw; } .auth-panel { padding: 29px 22px; } }
 
 /* Portada de acceso ContaIA */
 .auth-gate { position: relative; isolation: isolate; display: grid; min-height: 100svh; overflow: hidden; color: #fff; background: radial-gradient(circle at 13% 18%, rgba(43,135,148,.34), transparent 28rem), linear-gradient(120deg, #072b38, #0d4351 48%, #0a3441); }
@@ -74,6 +76,7 @@
 /* Identidad ContaIA · opción E */
 .auth-brand-mark { overflow: hidden; padding: .22rem; border: 1px solid rgba(255,255,255,.42); border-radius: .9rem; background: rgba(4,25,34,.34); box-shadow: 0 0 0 7px rgba(31,190,184,.10), 0 8px 28px rgba(0,0,0,.2); transform: rotate(-3deg); animation: contaia-logo-enter 700ms cubic-bezier(.2,.8,.2,1) both; }
 .auth-brand-mark img { display: block; width: 100%; height: 100%; object-fit: contain; animation: contaia-logo-breathe 5s ease-in-out 800ms infinite; }
+.auth-brand-mark .brand-logo { display: block; width: 100%; height: 100%; }
 .auth-brand:hover .auth-brand-mark { transform: rotate(0deg) scale(1.05); transition: transform 180ms ease; }
 @keyframes contaia-logo-enter { from { opacity: 0; transform: translateY(-.65rem) rotate(-10deg) scale(.8); } to { opacity: 1; transform: translateY(0) rotate(-3deg) scale(1); } }
 @keyframes contaia-logo-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.045); } }

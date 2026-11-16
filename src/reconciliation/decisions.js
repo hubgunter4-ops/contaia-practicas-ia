@@ -99,12 +99,17 @@ export function getSessionStorage() {
   } catch { return null; }
 }
 
-export function loadStoredDecisions(storage, fingerprint) {
+export function loadStoredDecisions(storage, fingerprint, { scope = null } = {}) {
   const raw = readStorage(storage);
   if (!raw || !fingerprint) return {};
   try {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || parsed.fingerprint !== fingerprint) return {};
+    // Bloque 37: las decisiones quedan ligadas al usuario que las tomó.
+    // Un registro sin ámbito (anterior al Bloque 37) se acepta solo
+    // cuando no se exige ámbito; con ámbito distinto no se restaura.
+    if (scope !== null && parsed.scope !== undefined && parsed.scope !== scope) return {};
+    if (scope !== null && parsed.scope === undefined && scope !== "anonymous") return {};
     const stored = parsed.decisions && typeof parsed.decisions === "object" ? parsed.decisions : {};
     const clean = {};
     for (const [key, entry] of Object.entries(stored)) {
@@ -115,9 +120,17 @@ export function loadStoredDecisions(storage, fingerprint) {
   } catch { return {}; }
 }
 
-export function saveStoredDecisions(storage, fingerprint, decisions) {
+export function saveStoredDecisions(storage, fingerprint, decisions, { scope = null } = {}) {
   if (!fingerprint) return false;
-  return writeStorage(storage, JSON.stringify({ fingerprint, decisions: decisions || {}, savedAt: new Date().toISOString() }));
+  const payload = { fingerprint, decisions: decisions || {}, savedAt: new Date().toISOString() };
+  if (scope !== null) payload.scope = scope;
+  return writeStorage(storage, JSON.stringify(payload));
+}
+
+/** Borra las decisiones guardadas de la sesión (cierre de sesión / cambio de usuario). */
+export function clearStoredDecisions(storage) {
+  if (!storage) return false;
+  try { storage.removeItem(DECISION_STORAGE_KEY); return true; } catch { return false; }
 }
 
 function csvCell(value) {

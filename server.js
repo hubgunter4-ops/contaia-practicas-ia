@@ -3,12 +3,16 @@ import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { handleTutorConfig, handleTutorStream } from "./src/tutor/server.js";
+import { handleTutorConfig, handleTutorStream, handleCfdiPlanner } from "./src/tutor/server.js";
+import { handleUsage } from "./src/usage/server.js";
 import { handleAnamSession } from "./src/tutor/anam-session.js";
-import { handleCfdiConfig } from "./src/cfdi/server.js";
+import { handleCfdiConfig, handleCfdiValidar } from "./src/cfdi/server.js";
 import { handleTools } from "./src/tools/server.js";
 import { handleDocuments } from "./src/documents/server.js";
 import { handleAuth } from "./src/auth/server.js";
+import { handleHealth } from "./src/health/server.js";
+import { applySecurityHeaders } from "./src/security/headers.js";
+import { withApiLogging } from "./src/observability/request-log.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const allowedRoot = path.resolve(root);
@@ -52,7 +56,7 @@ function resolvePublicPath(pathname) {
   let relative;
   if (decoded === "/" || decoded === "/registro" || decoded === "/confirmar-correo" || decoded === "/recuperar-contrasena" || decoded === "/privacidad" || decoded === "/terminos" || decoded === "/cookies" || decoded === "/contacto" || decoded === "/ayuda" || /^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor)\/?$/.test(decoded)) relative = "public/index.html";
   else if (decoded === "/favicon.svg" || decoded === "/manus-routes.json" || decoded === "/robots.txt" || decoded === "/sitemap.xml") relative = `public${decoded}`;
-  else if (/^\/brand\/(contaia-logo(?:-(?:64|192))?\.png|nora-redesign\.webp|nora-idle-3s\.mp4|cfdi-icon\.mp4|cfdi-icon\.webp|cfdi-demo-video\.mp4|cfdi-demo-video\.webp|landing-bg\.mp4|landing-bg\.webp|asistente-icon\.mp4|asistente-icon\.webp|asistente-icon\.gif|asistente-icon\.jpg|asistente-video\.mp4|asistente-video\.webp|conciliacion-icon\.mp4|conciliacion-icon\.webp|conciliacion-icon\.gif|conciliacion-icon\.jpg|polizas-icon\.mp4|polizas-icon\.webp|polizas-icon\.gif|polizas-icon\.jpg|libro-diario-icon\.mp4|libro-diario-icon\.webp|libro-diario-icon\.gif|libro-diario-icon\.jpg|diot-icon\.mp4|diot-icon\.webp|diot-icon\.gif|diot-icon\.jpg|papeles-icon\.mp4|papeles-icon\.webp|papeles-icon\.gif|nomina-icon\.mp4|nomina-icon\.webp|nomina-icon\.gif|monitor-icon\.mp4|monitor-icon\.webp|monitor-icon\.gif)$/.test(decoded) || decoded === "/brand/contaia-logo-home.jpg") relative = `public${decoded}`;
+  else if (/^\/brand\/(contaia-logo(?:-(?:64|192))?\.png|contaia-logo\.mp4|contaia-logo\.webp|contaia-logo\.gif|nora-redesign\.webp|nora-idle-3s\.mp4|cfdi-icon\.mp4|cfdi-icon\.webp|cfdi-demo-video\.mp4|cfdi-demo-video\.webp|landing-bg\.mp4|landing-bg\.webp|asistente-icon\.mp4|asistente-icon\.webp|asistente-icon\.gif|asistente-icon\.jpg|asistente-video\.mp4|asistente-video\.webp|conciliacion-icon\.mp4|conciliacion-icon\.webp|conciliacion-icon\.gif|conciliacion-icon\.jpg|polizas-icon\.mp4|polizas-icon\.webp|polizas-icon\.gif|polizas-icon\.jpg|libro-diario-icon\.mp4|libro-diario-icon\.webp|libro-diario-icon\.gif|libro-diario-icon\.jpg|diot-icon\.mp4|diot-icon\.webp|diot-icon\.gif|diot-icon\.jpg|papeles-icon\.mp4|papeles-icon\.webp|papeles-icon\.gif|nomina-icon\.mp4|nomina-icon\.webp|nomina-icon\.gif|monitor-icon\.mp4|monitor-icon\.webp|monitor-icon\.gif)$/.test(decoded) || decoded === "/brand/contaia-logo-home.jpg") relative = `public${decoded}`;
   else if (decoded === "/vendor/anam-sdk.js") relative = "dist/vendor/anam-sdk.js";
   else if (decoded === "/vendor/document-reader.js") relative = "dist/vendor/document-reader.js";
   else if (decoded === "/vendor/cfdi-parser.js") relative = "dist/vendor/cfdi-parser.js";
@@ -60,6 +64,7 @@ function resolvePublicPath(pathname) {
   else if (decoded === "/vendor/supabase.js") relative = "dist/vendor/supabase.js";
   else if (decoded === "/vendor/pdf.worker.mjs") relative = "dist/vendor/pdf.worker.mjs";
   else if (decoded === "/tutor-config.js") relative = "public/tutor-config.js";
+  else if (decoded === "/analytics.js") relative = "public/analytics.js";
   else if (decoded.startsWith("/assets/")) relative = `public${decoded}`;
   else if (decoded.startsWith("/videos/")) {
     const videosRoot = path.resolve(root, "public/videos");
@@ -99,13 +104,41 @@ function resolvePublicPath(pathname) {
 
 const server = createServer(async (request, response) => {
   const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
-  if (pathname === "/api/tutor/config") return handleTutorConfig(request, response);
-  if (pathname === "/api/cfdi/config") return handleCfdiConfig(request, response);
-  if (pathname === "/api/tools") return handleTools(request, response);
-  if (pathname === "/api/documents") return handleDocuments(request, response);
-  if (pathname === "/api/auth") return handleAuth(request, response);
-  if (pathname === "/api/tutor/stream") return handleTutorStream(request, response);
-  if (pathname === "/api/tutor/anam-session") return handleAnamSession(request, response);
+  // Bloque 44: las cabeceras de seguridad se fijan antes de enrutar, así
+  // que cubren respuestas estáticas, API y 404. Los manejadores de /api/*
+  // las vuelven a aplicar (mismo valor) para que también viajen en Vercel,
+  // donde server.js no está en el camino.
+  applySecurityHeaders(response);
+  // Bloque 45: alias históricos de fichas que devolvían 404; redirección
+  // permanente a la ruta real (igual que en vercel.json).
+  const descriptionAlias = { "/descripcion/asistente-ia": "/descripcion/asistente", "/descripcion/papeles": "/descripcion/papeles-trabajo" }[pathname.replace(/\/+$/, "")];
+  if (descriptionAlias) {
+    response.writeHead(301, { Location: descriptionAlias });
+    response.end();
+    return;
+  }
+  // Bloque 52: todas las /api/* pasan por withApiLogging, incluidas
+  // las desconocidas (su 404 también queda registrado). El log
+  // estructurado es una línea JSON por petición API; en local cubre
+  // todas las rutas, y en Vercel cada api/* lo hace en su propio
+  // envoltorio, porque server.js no está en el camino.
+  if (pathname.startsWith("/api/")) {
+    return withApiLogging(request, response, (apiRequest, apiResponse) => {
+      if (pathname === "/api/tutor/config") return handleTutorConfig(apiRequest, apiResponse);
+      if (pathname === "/api/cfdi/config") return handleCfdiConfig(apiRequest, apiResponse);
+      if (pathname === "/api/cfdi/validar") return handleCfdiValidar(apiRequest, apiResponse);
+      if (pathname === "/api/cfdi/planner") return handleCfdiPlanner(apiRequest, apiResponse);
+      if (pathname === "/api/tools") return handleTools(apiRequest, apiResponse);
+      if (pathname === "/api/documents") return handleDocuments(apiRequest, apiResponse);
+      if (pathname === "/api/auth") return handleAuth(apiRequest, apiResponse);
+      if (pathname === "/api/tutor/stream") return handleTutorStream(apiRequest, apiResponse);
+      if (pathname === "/api/usage") return handleUsage(apiRequest, apiResponse);
+      if (pathname === "/api/tutor/anam-session") return handleAnamSession(apiRequest, apiResponse);
+      if (pathname === "/api/health") return handleHealth(apiRequest, apiResponse);
+      apiResponse.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" });
+      apiResponse.end("No encontrado");
+    });
+  }
   const filePath = resolvePublicPath(pathname);
   if (!filePath || !["GET", "HEAD"].includes(request.method ?? "GET")) {
     response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" });

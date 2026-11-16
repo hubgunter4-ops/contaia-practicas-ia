@@ -59,7 +59,10 @@ test("Bloque 15: cada fila de la ficha técnica se anima por separado", () => {
   // atributo en sí (seguido de espacio o de cierre de etiqueta).
   assert.equal((sheet.match(/data-reveal(?=[\s>])/g) || []).length, 6, "título + 5 filas con reveal");
   assert.ok(sheet.includes("CFF Arts. 29 y 29-A"), "el fundamento sigue intacto");
-  assert.ok(sheet.includes("No valida ante el SAT"), "el 'Qué NO hace' sigue intacto");
+  // Bloque 47: el CFDI sí valida el estado ante el SAT; lo que NO hace
+  // es validar los importes ni emitir dictámenes.
+  assert.ok(sheet.includes("No emite dictámenes"), "el 'Qué NO hace' sigue intacto");
+  assert.ok(sheet.includes("confirma el estado del folio"), "el matiz honesto de la validación sigue intacto");
 });
 
 // --- 3. Cada descripción y tarjeta de la landing tiene su reveal ---
@@ -73,8 +76,8 @@ test("Bloque 15: cada paso del flujo anima icono, título, descripción y detall
   assert.match(main, /<small class="public-flow-detail" data-reveal data-reveal-delay="240">/);
   // Cabecera del flujo: epígrafe, título y descripción, cada uno con su reveal.
   assert.match(main, /<p class="public-lead-eyebrow" data-reveal>RECORRIDO RECOMENDADO<\/p>/);
-  assert.match(main, /<h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, en orden<\/h2>/);
-  assert.match(main, /<p class="public-flow-copy" data-reveal data-reveal-delay="160">Empieza por tus CFDI/);
+  assert.match(main, /<h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, nueve herramientas<\/h2>/);
+  assert.match(main, /<p class="public-flow-copy" data-reveal data-reveal-delay="160">Nueve herramientas en siete pasos/);
   // La cadena "Siguiente herramienta" y la ficha del catálogo siguen intactas.
   assert.match(main, /Siguiente herramienta: /);
   assert.match(main, /renderToolTechSheet\(tool\)/);

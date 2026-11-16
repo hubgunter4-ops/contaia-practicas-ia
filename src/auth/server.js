@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { applySecurityHeaders } from "../security/headers.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -12,7 +13,7 @@ const sendJson = (response, status, payload) => {
     "Content-Length": Buffer.byteLength(body),
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
   });
   response.end(body);
 };
@@ -107,6 +108,9 @@ function publicSession(session) {
 }
 
 export async function handleAuth(request, response, env = process.env) {
+  // Bloque 44: cabeceras en la respuesta (el límite por IP de 8/10 min
+  // que ya existía no se toca).
+  applySecurityHeaders(response);
   if (!originAllowed(request, env)) return sendJson(response, 403, { error: "Origen no autorizado." });
   if (request.method === "OPTIONS") {
     response.writeHead(204, { "Cache-Control": "no-store", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept", "X-Content-Type-Options": "nosniff" });
@@ -124,7 +128,7 @@ export async function handleAuth(request, response, env = process.env) {
       if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)) return sendJson(response, 503, { error: "La autenticación no está configurada." });
       const upstream = await fetch(`${url}/functions/v1/login-by-alias`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ identifier, password, captchaToken }) });
       const payload = await upstream.text();
-      response.writeHead(upstream.status, { "Content-Type": "application/json; charset=utf-8", "Content-Length": Buffer.byteLength(payload), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" });
+      response.writeHead(upstream.status, { "Content-Type": "application/json; charset=utf-8", "Content-Length": Buffer.byteLength(payload), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin" });
       return response.end(payload);
     }
     const { url, key } = supabaseConfig(env);

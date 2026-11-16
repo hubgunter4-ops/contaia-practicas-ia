@@ -47,8 +47,14 @@ test.describe("Conciliación bancaria · frontend local", () => {
     await expect(row).toContainText("A-100");
     await expect(row).toContainText("Confianza heurística: Alta");
     await expect(row).toContainText("Referencia normalizada exacta");
-    await expect(row).toContainText("Dirección bancaria pendiente de revisión");
-    await expect(page.locator(".recon-privacy-banner")).toContainText("No se sube el extracto");
+    // Bloque 4 (fijado por tests/reconciliation.test.js:80): el signo sí se
+    // compara; con abono (+) e importe por cobrar el sentido coincide. El
+    // texto anterior ("Dirección bancaria pendiente de revisión") ya no
+    // existe en el código: la dirección dejó de quedar pendiente.
+    await expect(row).toContainText("Sentido coincidente: movimiento abono (+) · Importe por cobrar · abono esperado (+)");
+    // El banner vigente dice "El extracto no se envía a Nora", no
+    // "No se sube el extracto".
+    await expect(page.locator(".recon-privacy-banner")).toContainText("El extracto no se envía a Nora");
     expect(requests.filter((url) => /\/api\/|supabase|tutor|documents/i.test(url))).toEqual([]);
     await page.locator("[data-recon-clear-file]").click();
     await expect(page.locator(".recon-notice[role='status']")).toContainText("El extracto y sus resultados se retiraron de esta pestaña.");

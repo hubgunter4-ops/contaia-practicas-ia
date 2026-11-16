@@ -8,6 +8,16 @@ import {
 } from "./workspace.js";
 import { recordMonitorSignals, shouldRecordMonitorSignals } from "../monitor/signals.js";
 import { buildBankSourceSnapshot } from "../app/source-capabilities.js";
+import {
+  RECON_SESSION_SCHEMA_VERSION, loadReconciliationSession, pickReconciliationInputs,
+  saveReconciliationSession,
+} from "./session-persistence.js";
+import { getSessionStorage, readSessionScope } from "../app/session-scope.js";
+import {
+  cancelToolStateSaves, getToolStateClient, getToolStateUserId,
+  loadNewerToolState, scheduleToolStateSave, toolStateTooLarge,
+} from "../app/tool-state-store.js";
+import { restoreReconciliationInputs } from "./workspace.js";
 
 export async function mountIsland({ host, islandId = "reconciliation", session = {}, signal, capabilities = {} } = {}) {
   if (!host?.replaceChildren) throw new TypeError("La isla de Conciliación necesita un host DOM.");
@@ -23,9 +33,63 @@ export async function mountIsland({ host, islandId = "reconciliation", session =
 
   const getAnalysis = typeof capabilities.getAnalysis === "function" ? capabilities.getAnalysis : () => null;
   const onHandoffSources = typeof capabilities.onHandoffSources === "function" ? capabilities.onHandoffSources : () => {};
+  let lastReconInputsKey = "";
   const render = () => {
     if (destroyed || localAbort.signal.aborted) return;
     host.innerHTML = renderReconciliationWorkspace({ analysis: getAnalysis() });
+    // Bloque 37: guarda las entradas de la comparación cuando cambian
+    // (no el resultado: se vuelve a calcular con el análisis vigente).
+    const inputsKey = JSON.stringify([reconciliationState.fileName, reconciliationState.fileSize, reconciliationState.headerRow, reconciliationState.mapping, reconciliationState.settings, reconciliationState.rawRows.length]);
+    if (inputsKey !== lastReconInputsKey) {
+      lastReconInputsKey = inputsKey;
+      const inputs = pickReconciliationInputs({
+        fileName: reconciliationState.fileName, fileSize: reconciliationState.fileSize,
+        fileKind: reconciliationState.fileKind, delimiter: reconciliationState.delimiter,
+        sheetName: reconciliationState.sheetName, csvText: reconciliationState.csvText,
+        headerRow: reconciliationState.headerRow, rawRows: reconciliationState.rawRows,
+        mapping: reconciliationState.mapping, settings: reconciliationState.settings,
+      });
+      if (inputs) {
+        const result = saveReconciliationSession(getSessionStorage(), inputs, { scope: readSessionScope(getSessionStorage()) });
+        if (result.reason === "too_large" && !reconciliationState.notice) {
+          reconciliationState.notice = "El extracto supera el tope de ~2 MB para la sesión: al recargar habrá que volver a cargarlo.";
+        }
+        // Bloque 53: con sesión, guarda una copia fuera de ella (debounce
+        // de 1 s). El tope del servidor es ~900 KB: un extracto mayor se
+        // conserva en esta sesión, pero habrá que volver a cargarlo al
+        // cerrar sesión.
+        if (toolStateTooLarge(inputs)) {
+          if (!reconciliationState.notice) {
+            reconciliationState.notice = "El extracto supera el tope para guardarlo en tu cuenta (~900 KB): se conserva en esta sesión, pero habrá que volver a cargarlo al cerrar sesión.";
+          }
+        } else {
+          scheduleToolStateSave(getToolStateClient(), {
+            toolKey: "reconciliation",
+            userId: getToolStateUserId(),
+            state: inputs,
+            schemaVersion: RECON_SESSION_SCHEMA_VERSION,
+          });
+        }
+      }
+    }
+  };
+
+  // Bloque 37: entradas de la comparación restauradas antes del primer
+  // render; la comparación se re-ejecuta solo si el mapeo está completo
+  // y hay un análisis CFDI vigente en la sesión.
+  const savedRecon = loadReconciliationSession(getSessionStorage(), { scope: readSessionScope(getSessionStorage()) });
+  const localSavedAt = savedRecon?.savedAt ?? "";
+  if (savedRecon) restoreReconciliationInputs(savedRecon, getAnalysis());
+
+  // Bloque 53: si la copia del servidor es más reciente que la de la
+  // sesión, se restaura encima al montar (misma re-ejecución que arriba).
+  const restoreFromServer = async () => {
+    if (destroyed || localAbort.signal.aborted) return;
+    const client = getToolStateClient();
+    if (!client || !getToolStateUserId()) return;
+    const server = await loadNewerToolState(client, "reconciliation", { localSavedAt, schemaVersion: RECON_SESSION_SCHEMA_VERSION });
+    if (!server || destroyed || localAbort.signal.aborted) return;
+    if (restoreReconciliationInputs(server.state, getAnalysis())) render();
   };
 
   bindReconciliationWorkspace(host, {
@@ -41,6 +105,7 @@ export async function mountIsland({ host, islandId = "reconciliation", session =
   scope.add(() => resetReconciliationWorkspace());
   scope.add(() => host.replaceChildren());
   render();
+  void restoreFromServer();
 
   return {
     update(nextProps = {}) {
@@ -51,6 +116,7 @@ export async function mountIsland({ host, islandId = "reconciliation", session =
     async destroy(reason = "navigation") {
       if (destroyed) return [];
       destroyed = true;
+      cancelToolStateSaves("reconciliation");
       // El Monitor agrega las decisiones pendientes de esta herramienta: se
       // registran antes de que scope.run limpie el estado.
       if (shouldRecordMonitorSignals(reason)) {

@@ -35,6 +35,11 @@ test.describe("ContaIA Aprende · integración de isla", () => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       await expectNoHorizontalOverflow(page, `Aula ${width}px`);
     }
+    // La vista inicial es la lección de apertura (vídeo); las fases y el
+    // botón de avance solo existen en la sesión guiada (rediseño del aula,
+    // lecciones M1–M3).
+    await page.locator('[data-classroom-lesson="modulo-01-sesion"]').click();
+    await expect(page.locator(".classroom-phase-next")).toBeVisible();
     await page.locator(".classroom-phase-next").click();
     await expect(page.locator('[data-class-phase="1"]')).toHaveClass(/is-active/);
 
@@ -50,7 +55,7 @@ test.describe("ContaIA Aprende · integración de isla", () => {
     await expect(page.locator(".open-assistant-content")).toBeVisible();
     for (const width of [390, 820, 1280]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      await expectNoHorizontalOverflow(page, `Asistente abierto ${width}px`);
+      await expectNoHorizontalOverflow(page, `Asistente de Nora ${width}px`);
     }
 
     await page.evaluate(() => document.querySelector('.mobile-nav-item[data-section="tools"]')?.click());
