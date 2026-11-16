@@ -14,7 +14,7 @@ El programa se desarrolla en diez semanas, con tres horas guiadas y una hora de 
 | 2 | Diseño de instrucciones contables | [Materiales detallados del Módulo 2](modulo-02/README.md) |
 | 3–10 | Herramientas, operación, análisis, fiscalidad e integración | Por desarrollar según el plan y la matrícula del grupo |
 
-El curso no incluye videos explicativos grabados. Nora mantiene únicamente el acompañamiento interactivo disponible en la aplicación.
+Los Módulos 1–3 ya tienen videos guiados con Nora (apertura de 1 min y cierre de 30 s por módulo), hospedados en Google Drive: [carpeta con los videos](https://drive.google.com/drive/folders/1ZRKka5eBQRzp6WhAD4hPHrJXdXzSNeWN). Nora mantiene además el acompañamiento interactivo disponible en la aplicación.
 
 ## Supuestos y adaptación
 
