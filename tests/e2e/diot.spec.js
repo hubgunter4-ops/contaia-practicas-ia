@@ -47,7 +47,12 @@ test.describe("DIOT asistida · frontend local", () => {
     await page.locator("[data-diot-next='download']").click();
     await expect(page.locator("[data-diot-download='csv']")).toBeEnabled();
     await expect(page.locator("[data-diot-download='csv']")).toContainText("Descargar para revisar");
-    await expect(page.getByText("Formato oficial compatible · no disponible")).toBeDisabled();
+    // Bloque 50: el archivo oficial ya no es un texto «no disponible» sino
+    // un botón real [data-diot-download='official'] («Descargar archivo
+    // oficial · .txt»), deshabilitado hasta elegir el manifiesto del campo
+    // 54 (obligatorio, sin valor por defecto); este test no lo elige.
+    await expect(page.locator("[data-diot-download='official']")).toBeDisabled();
+    await expect(page.locator("[data-diot-download='official']")).toContainText("Descargar archivo oficial · .txt");
 
     const download = await Promise.all([
       page.waitForEvent("download"),

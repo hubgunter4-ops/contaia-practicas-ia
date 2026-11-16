@@ -97,6 +97,16 @@ test("inicio de sesión reenvía el token Turnstile al endpoint Auth y lo borra 
     document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: null } }));
   });
   await expect(page.locator("[data-auth-panel] [data-captcha-widget]")).toBeVisible();
+  // En mobile-chromium el banner de cookies cubre el botón de envío cuando
+  // el panel lleva el widget Turnstile (el panel es más alto); un usuario
+  // real lo descarta antes de enviar. Sin el widget el botón queda por
+  // encima del banner (por eso el test sin CAPTCHA no lo necesita). Se
+  // descarta antes de rellenar para que el repintado no toque el formulario.
+  const cookieBanner = page.locator("[data-cookie-banner]");
+  if (await cookieBanner.isVisible()) {
+    await cookieBanner.locator("[data-cookie-choice='accepted']").click();
+    await expect(cookieBanner).toBeHidden();
+  }
   await setCaptchaToken(page, "signin-one-time-token");
   await page.locator("[data-auth-panel] #auth-identifier").fill("signin-captcha@test.local");
   await page.locator("[data-auth-panel] #auth-password").fill("ContaIA-test-123");
