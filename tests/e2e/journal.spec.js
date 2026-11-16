@@ -15,7 +15,13 @@ async function mountJournalWorkspace(page) {
 }
 
 test.describe("Pólizas sugeridas · frontend local", () => {
-  test("genera una simulación manual pero no elude el ciclo CFDI sin originales", async ({ page }) => {
+  // Bloque 22 (fijado por tests/journal.test.js y tests/block22-journal.test.js):
+  // la plantilla manual elegida explícitamente con fuentes CFDI se puede
+  // aprobar si cuadra, solo tras reconocer las advertencias; el error
+  // "modo Ciclo CFDI" solo aplica sin plantilla manual explícita. La
+  // versión anterior de este test exigía lo contrario (aprobar siempre
+  // bloqueado y texto "modo Ciclo CFDI") y quedó desfasada.
+  test("genera una simulación manual aprobable solo con revisión expresa y sin eludir el ciclo CFDI", async ({ page }) => {
     await mountJournalWorkspace(page);
     const requests = [];
     page.on("request", (request) => requests.push(request.url()));
@@ -33,9 +39,13 @@ test.describe("Pólizas sugeridas · frontend local", () => {
     await expect(page.locator("[data-journal-approve]")).toBeDisabled();
 
     await page.locator("[data-journal-ack]").check();
-    await expect(page.locator("[data-journal-approve]")).toBeDisabled();
-    await expect(page.locator(".journal-draft-detail")).toContainText("modo Ciclo CFDI");
+    await expect(page.locator("[data-journal-approve]")).toBeEnabled();
+    await expect(page.locator(".journal-draft-detail")).toContainText("no aplica el ciclo PUE/PPD/REP");
+    await expect(page.locator(".journal-draft-detail")).not.toContainText("modo Ciclo CFDI");
     await expect(page.locator(".journal-disclaimer")).toContainText("No constituyen determinación fiscal");
+
+    await page.locator("[data-journal-approve]").click();
+    await expect(page.locator(".journal-draft-detail")).toContainText("Aprobada localmente");
     expect(requests.filter((url) => /\/api\/|supabase|documents/i.test(url))).toEqual([]);
   });
 

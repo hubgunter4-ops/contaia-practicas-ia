@@ -8,7 +8,10 @@ test.describe("Experiencia pública de ContaIA", () => {
     const logoResponse = await page.request.get("/brand/contaia-logo-home.jpg");
     expect(logoResponse.status()).toBe(200);
     expect(logoResponse.headers()["content-type"]).toMatch(/image\/jpeg/);
-    await expect(page.locator(".public-brand img")).toHaveJSProperty("naturalWidth", 622);
+    // Bloque 41: la marca ya no es una sola imagen de 622 px; el logo
+    // animado trae póster webp (480×480) e imagen fija PNG (512×512).
+    await expect(page.locator(".public-brand img.brand-logo-still")).toHaveJSProperty("naturalWidth", 512);
+    await expect(page.locator(".public-brand img.brand-logo-poster")).toHaveJSProperty("naturalWidth", 480);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Dos maneras de avanzar con ContaIA\./);
     await expect(page.locator(".public-header .public-nav")).toHaveCount(1);
     await expect(page.getByRole("link", { name: /Explorar ContaIA Herramientas/ })).toHaveAttribute("href", "/descripcion/cfdi");
@@ -82,7 +85,10 @@ test.describe("Experiencia pública de ContaIA", () => {
     const cfdiFaq = page.locator(".public-faq-item").filter({ hasText: "¿Qué incluye ContaIA Herramientas?" });
     await cfdiFaq.locator("summary").click();
     await expect(cfdiFaq).toContainText("El procesamiento del XML ocurre localmente en tu navegador");
-    await expect(cfdiFaq).toContainText("No es una validación ante el SAT");
+    // Bloque 47: la validación ante el SAT existe a petición y confirma el
+    // estado del folio; la redacción anterior ("No es una validación ante
+    // el SAT") quedó desfasada.
+    await expect(cfdiFaq).toContainText("confirma el estado del folio, no que los importes estén bien");
 
     const anamFaq = page.locator(".public-faq-item").filter({ hasText: "¿Cómo se integra Anam en el aprendizaje?" });
     await anamFaq.locator("summary").click();

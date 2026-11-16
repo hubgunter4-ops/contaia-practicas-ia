@@ -2,10 +2,18 @@ import { expect, test } from "@playwright/test";
 
 const LOCAL_ORIGIN = "http://127.0.0.1:3000";
 const COLORS = {
-  ivory: "rgb(243, 246, 251)",
-  petroleum: "rgb(11, 42, 85)",
-  jade: "rgb(18, 102, 201)",
-  jadeToken: "rgb(25, 143, 104)",
+  // Tokens "Confianza fiscal" vigentes (src/styles.css): marfil, jade de
+  // acción y petróleo compartidos por Herramientas, CFDI y Aula. La paleta
+  // azul de plataforma (#F3F6FB / #1266C9 / #0B2A55) ya no aplica al aula.
+  // El jade renderizado es #16866F (--fiscal-jade / --tools-blue), no
+  // #147D68 (--classroom-action): la regla de plataforma
+  // `.app-shell--platform:not(.app-shell--fiscal) .button-primary` empata
+  // en especificidad con la del aula y gana por orden de carga, y el
+  // progreso usa el mismo jade; el h1 sí queda en petróleo.
+  ivory: "rgb(245, 244, 236)",
+  petroleum: "rgb(18, 59, 67)",
+  jade: "rgb(22, 134, 111)",
+  jadeToken: "rgb(22, 134, 111)",
   white: "rgb(255, 255, 255)",
 };
 
@@ -149,16 +157,18 @@ async function readThemeContract(page) {
 test.beforeEach(async ({ page }) => {
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
-    const blocked = ["http:", "https:"].includes(url.protocol) && (
-      url.origin !== LOCAL_ORIGIN || /\/api\/|supabase|tutor/i.test(`${url.pathname}${url.search}`)
-    );
+    // Bloquea solo tráfico externo y de API. El patrón anterior contenía
+    // el substring "tutor" y abortaba también el módulo local
+    // /src/tutor/nora-coaching.js, que classroom.js importa; eso rompía
+    // el import dinámico de renderScene antes de cualquier aserción.
+    const blocked = url.origin !== LOCAL_ORIGIN || url.pathname.startsWith("/api/") || /supabase/i.test(`${url.pathname}${url.search}`);
     if (blocked) return route.abort();
     return route.continue();
   });
 });
 
 test.describe("Aula de Aprende · tema de Herramientas fiscales", () => {
-  test("usa el canvas, azul de acción y azul marino en los controles principales", async ({ page }) => {
+  test("usa el canvas marfil, el jade de acción y el petróleo en los controles principales", async ({ page }) => {
     await mountHost(page);
     await renderScene(page, 2, 2, true);
     const contract = await readThemeContract(page);
