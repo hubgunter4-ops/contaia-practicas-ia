@@ -68,18 +68,26 @@ jobs:
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
+        # PR #16: la subida del reporte es auxiliar; si la cuota de
+        # almacenamiento de artefactos está llena, el fallo de la subida no
+        # debe tumbar el check cuando los tests pasaron (pasó el 2026-11-16:
+        # 72/72 en verde con el job en failure por la cuota).
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-${{ matrix.project }}
           path: playwright-report/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: Upload failure diagnostics
         if: failure()
+        # Igual que arriba: el diagnóstico es auxiliar; la cuota llena no
+        # debe cambiar el resultado del job.
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: playwright-diagnostics-${{ matrix.project }}
           path: test-results/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
