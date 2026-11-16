@@ -2,6 +2,7 @@ import { categories, exercises } from "./exercises.js";
 import { buildChoiceFeedback, buildWrittenFeedback, calculateDifference, evaluateChoice, getGuidedStage } from "./logic.js";
 import { courseModules, courseSessionFlow } from "./course.js";
 import { buildClassroomScene, CLASSROOM_PHASES, renderClassroom } from "./classroom.js";
+import { buildSrt, checkLabPieces, defaultClassroomLessonId, flattenClassroomLessons, VIDEO_TRANSCRIPTS } from "./course-videos.js";
 import { createPortfolioMarkdown, loadProgress, normalizeProgress, saveProgress } from "./progress.js";
 import { chooseNewestProgress, fetchAccountProgress, upsertAccountProgress } from "./progress-sync.js";
 import { loadTutorConfig, requestTutorReply, withLocalProvider, LOCAL_PROVIDER, GATEWAY_PROVIDER_ID, tutorModeLabel, tutorModeBadgeHTML } from "./tutor/api.js";
@@ -638,6 +639,21 @@ const state = {
   coursePhaseIndex: 0,
   highestUnlockedPhase: 0,
   practiceStepIndex: 0,
+  // Aula (diseño Coursera): lección activa, pestaña, video, recorrido de
+  // instrucciones y laboratorio. Las lecciones, notas y textos del laboratorio
+  // se guardan solo en este dispositivo (véase la restauración más abajo).
+  classroomLessonId: "modulo-01-apertura",
+  classroomTab: "transcripcion",
+  classroomWsSection: "instructions",
+  classroomVideoOpen: false,
+  classroomInsElapsed: 0,
+  classroomInsPlaying: false,
+  classroomInsFinished: false,
+  classroomDone: {},
+  classroomNotes: {},
+  classroomLabText: {},
+  classroomLabReview: null,
+  classroomNoraGreetedModule: "",
   onboardingLevel: "",
   onboardingDraft: "",
   demoModuleId: null,
@@ -732,6 +748,31 @@ state.coursePhaseIndex = restoredProgress.coursePhaseIndex;
 state.highestUnlockedPhase = restoredProgress.highestUnlockedPhase;
 state.practiceStepIndex = restoredProgress.practiceStepIndex;
 state.storageWarning = progressStorage ? "" : "El navegador no permite guardar el progreso; esta sesión seguirá en memoria.";
+// Aula: lecciones completadas, notas por lección y textos del laboratorio.
+// Se guardan aparte del progreso del curso, solo en este dispositivo.
+const CLASSROOM_LESSONS_KEY = "contaia.classroom.lessons.v1";
+const CLASSROOM_NOTES_KEY = "contaia.classroom.notes.v1";
+const CLASSROOM_LAB_KEY = "contaia.classroom.lab.v1";
+function readClassroomStore(key) {
+  try {
+    const parsed = JSON.parse(scopedStorage.getItem(key) ?? "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch { return {}; }
+}
+function writeClassroomStore(key, value) {
+  try { scopedStorage.setItem(key, JSON.stringify(value)); } catch { /* Solo en memoria si el almacenamiento falla. */ }
+}
+{
+  const knownLessons = new Set(flattenClassroomLessons(courseModules, exercises).map(({ lesson }) => lesson.id));
+  const cleanIds = (store) => Object.fromEntries(Object.entries(store).filter(([id, value]) => knownLessons.has(id) && value));
+  const cleanText = (store) => Object.fromEntries(Object.entries(store).filter(([, value]) => typeof value === "string"));
+  state.classroomDone = cleanIds(readClassroomStore(CLASSROOM_LESSONS_KEY));
+  state.classroomNotes = cleanText(readClassroomStore(CLASSROOM_NOTES_KEY));
+  state.classroomLabText = Object.fromEntries(Object.entries(readClassroomStore(CLASSROOM_LAB_KEY)).filter(([id, value]) => courseModules.some((module) => module.id === id) && typeof value === "string"));
+}
+function saveClassroomLessons() { writeClassroomStore(CLASSROOM_LESSONS_KEY, state.classroomDone); }
+function saveClassroomNotes() { writeClassroomStore(CLASSROOM_NOTES_KEY, state.classroomNotes); }
+function saveClassroomLab() { writeClassroomStore(CLASSROOM_LAB_KEY, state.classroomLabText); }
 try {
   state.onboardingLevel = scopedStorage.getItem("contaia.onboarding.v1") || "";
   state.onboardingDraft = state.onboardingLevel;
@@ -806,6 +847,20 @@ async function synchronizeAccountProgress() {
 function clearLearningProgress() {
   state.completedModules.clear();
   state.completed.clear();
+  state.classroomDone = {};
+  state.classroomNotes = {};
+  state.classroomLabText = {};
+  state.classroomLabReview = null;
+  state.classroomLessonId = "modulo-01-apertura";
+  state.classroomTab = "transcripcion";
+  state.classroomVideoOpen = false;
+  state.classroomInsElapsed = 0;
+  state.classroomInsPlaying = false;
+  state.classroomInsFinished = false;
+  stopClassroomInsTimer();
+  saveClassroomLessons();
+  saveClassroomNotes();
+  saveClassroomLab();
   state.activeModuleId = courseModules[0]?.id || "modulo-01";
   state.coursePhaseIndex = 0;
   state.highestUnlockedPhase = 0;
@@ -2462,6 +2517,19 @@ function renderCourse() {
     avatarLabel: tutorAvatarLabel(),
     voiceSupported: tutorSpeaker.supported,
     anam: state.anam,
+    classroomUi: {
+      lessonId: state.classroomLessonId,
+      tab: state.classroomTab,
+      wsSection: state.classroomWsSection,
+      videoOpen: state.classroomVideoOpen,
+      insElapsed: state.classroomInsElapsed,
+      insPlaying: state.classroomInsPlaying,
+      insFinished: state.classroomInsFinished,
+      done: state.classroomDone,
+      notes: state.classroomNotes,
+      labText: state.classroomLabText,
+      labReview: state.classroomLabReview,
+    },
   });
 }
 
@@ -2700,7 +2768,119 @@ function checkAnswer(exercise) {
   refreshLearningIsland();
 }
 
+// ---- Aula: recorrido de instrucciones, laboratorio y lecciones ----
+// Temporizador del recorrido de instrucciones (6 bloques de 10 s). Cuando
+// exista el video real de instrucciones, el cierre debe dispararse con el
+// evento `ended` del video, no con este temporizador.
+let classroomInsTimer = null;
+function stopClassroomInsTimer() {
+  if (classroomInsTimer !== null) { clearInterval(classroomInsTimer); classroomInsTimer = null; }
+}
+function updateClassroomInsPlayerDom() {
+  const player = app.querySelector("[data-ins-player]");
+  if (!player) return;
+  const elapsed = Math.min(state.classroomInsElapsed, 60);
+  const bar = player.querySelector("[data-ins-bar]");
+  if (bar) bar.style.width = `${Math.round((elapsed / 60) * 100)}%`;
+  const time = player.querySelector("[data-ins-time]");
+  if (time) time.textContent = `${Math.floor(elapsed / 60)}:${String(Math.floor(elapsed % 60)).padStart(2, "0")}`;
+  const activeStep = Math.min(Math.floor(elapsed / 10), 5);
+  player.querySelectorAll("[data-ins-step]").forEach((item) => {
+    const index = Number(item.dataset.insStep);
+    item.classList.toggle("is-active", index === activeStep);
+    item.classList.toggle("is-past", index < activeStep);
+  });
+}
+function startClassroomInsTimer() {
+  if (classroomInsTimer !== null) return;
+  classroomInsTimer = setInterval(() => {
+    state.classroomInsElapsed = Math.min(state.classroomInsElapsed + 0.25, 60);
+    updateClassroomInsPlayerDom();
+    if (state.classroomInsElapsed >= 60) finishClassroomInstructions();
+  }, 250);
+}
+function selectClassroomLesson(lessonId) {
+  const found = flattenClassroomLessons(courseModules, exercises).find(({ lesson }) => lesson.id === lessonId && !lesson.locked);
+  if (!found) return false;
+  stopClassroomInsTimer();
+  state.activeModuleId = found.module.id;
+  state.classroomLessonId = found.lesson.id;
+  state.classroomVideoOpen = false;
+  state.classroomInsElapsed = 0;
+  state.classroomInsPlaying = false;
+  state.classroomInsFinished = false;
+  return true;
+}
+function openNoraForClassroom(module, greeting) {
+  // En Aprende no hay burbuja flotante aparte: el panel persistente de Nora
+  // ya ocupa la esquina inferior derecha. Abrirlo con un saludo es el
+  // equivalente en el repo a la "burbuja en vivo" del diseño.
+  state.tutor.collapsed = false;
+  if (state.classroomNoraGreetedModule !== module.id) {
+    state.classroomNoraGreetedModule = module.id;
+    state.tutor.messages.push({ role: "assistant", text: greeting });
+    state.tutor.messages = state.tutor.messages.slice(-20);
+    state.tutor.avatarState = "greeting";
+  }
+}
+function finishClassroomInstructions() {
+  if (state.section !== "course") return;
+  stopClassroomInsTimer();
+  const module = courseModules.find(({ id }) => id === state.activeModuleId) ?? courseModules[0];
+  state.classroomInsPlaying = false;
+  state.classroomInsFinished = true;
+  state.classroomDone[state.classroomLessonId] = true;
+  saveClassroomLessons();
+  openNoraForClassroom(module, `Terminaste el video de instrucciones del Módulo ${module.week}: ${module.title}. ¿Qué duda tienes antes de practicar?`);
+  render();
+}
+function downloadClassroomSrt(lessonId) {
+  const cues = VIDEO_TRANSCRIPTS[lessonId];
+  if (!cues) return;
+  const durationSeconds = lessonId.endsWith("-cierre") ? 30 : 60;
+  const blob = new Blob([buildSrt(cues, durationSeconds)], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${lessonId}.srt`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function updateLabChecklistDom(moduleId) {
+  const pieces = checkLabPieces(state.classroomLabText[moduleId] ?? "");
+  document.querySelectorAll("[data-lab-piece]").forEach((item) => {
+    const found = pieces.found.includes(item.dataset.labPiece);
+    item.classList.toggle("is-met", found);
+    item.classList.toggle("is-missing", !found);
+    const mark = item.querySelector("span");
+    if (mark) mark.textContent = found ? "✓" : "○";
+  });
+}
+
 function handleLearningClick(event) {
+  const classroomLesson = event.target.closest("[data-classroom-lesson]");
+  if (classroomLesson) {
+    if (selectClassroomLesson(classroomLesson.dataset.classroomLesson)) {
+      persistProgress();
+      refreshLearningIsland();
+      document.querySelector("#classroom-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    return;
+  }
+  const classroomTab = event.target.closest("[data-classroom-tab]");
+  if (classroomTab) {
+    state.classroomTab = classroomTab.dataset.classroomTab;
+    refreshLearningIsland();
+    return;
+  }
+  const classroomWsSection = event.target.closest("[data-classroom-ws-section]");
+  if (classroomWsSection) {
+    state.classroomWsSection = classroomWsSection.dataset.classroomWsSection;
+    refreshLearningIsland();
+    return;
+  }
   const classroomModule = event.target.closest("[data-class-module]");
   if (classroomModule) {
     const moduleId = classroomModule.dataset.classModule;
@@ -2713,6 +2893,14 @@ function handleLearningClick(event) {
       state.coursePhaseIndex = 0;
       state.highestUnlockedPhase = 0;
       state.practiceStepIndex = 0;
+      const newModule = courseModules.find(({ id }) => id === moduleId) ?? courseModules[0];
+      const newExercise = exercises.find(({ id }) => newModule.exerciseIds?.includes(id));
+      state.classroomLessonId = defaultClassroomLessonId(newModule, newExercise);
+      state.classroomVideoOpen = false;
+      state.classroomInsElapsed = 0;
+      state.classroomInsPlaying = false;
+      state.classroomInsFinished = false;
+      stopClassroomInsTimer();
       persistProgress();
     }
     refreshLearningIsland();
@@ -2844,6 +3032,92 @@ function handleLearningClick(event) {
     refreshLearningIsland();
     return;
   }
+  if (action.dataset.action === "classroom-play-video") {
+    state.classroomVideoOpen = true;
+    refreshLearningIsland();
+    return;
+  }
+  if (action.dataset.action === "classroom-ins-toggle") {
+    if (state.classroomInsPlaying) {
+      state.classroomInsPlaying = false;
+      stopClassroomInsTimer();
+    } else {
+      if (state.classroomInsElapsed >= 60) state.classroomInsElapsed = 0;
+      state.classroomInsPlaying = true;
+      startClassroomInsTimer();
+    }
+    refreshLearningIsland();
+    return;
+  }
+  if (action.dataset.action === "classroom-ins-finish") {
+    finishClassroomInstructions();
+    return;
+  }
+  if (action.dataset.action === "classroom-ins-replay") {
+    state.classroomInsElapsed = 0;
+    state.classroomInsFinished = false;
+    state.classroomInsPlaying = true;
+    startClassroomInsTimer();
+    refreshLearningIsland();
+    return;
+  }
+  if (action.dataset.action === "classroom-goto-practice") {
+    selectClassroomLesson(`${state.activeModuleId}-practica`);
+    refreshLearningIsland();
+    document.querySelector("#classroom-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  if (action.dataset.action === "classroom-lesson-done") {
+    const lessonId = action.dataset.lessonId;
+    if (lessonId) {
+      if (state.classroomDone[lessonId]) delete state.classroomDone[lessonId];
+      else state.classroomDone[lessonId] = true;
+      saveClassroomLessons();
+    }
+    refreshLearningIsland();
+    return;
+  }
+  if (action.dataset.action === "classroom-save-note") {
+    state.classroomTab = "notas";
+    refreshLearningIsland();
+    document.querySelector("#classroom-note")?.focus({ preventScroll: true });
+    return;
+  }
+  if (action.dataset.action === "classroom-download-srt") {
+    downloadClassroomSrt(action.dataset.lessonId);
+    return;
+  }
+  if (action.dataset.action === "classroom-lab-open") {
+    const module = courseModules.find(({ id }) => id === state.activeModuleId) ?? courseModules[0];
+    selectClassroomLesson(`${module.id}-practica`);
+    openNoraForClassroom(module, `Abrimos el laboratorio del Módulo ${module.week}: ${module.title}. Escribe tus instrucciones y te las reviso pieza por pieza.`);
+    render();
+    document.querySelector("#classroom-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  if (action.dataset.action === "classroom-lab-review") {
+    const module = courseModules.find(({ id }) => id === state.activeModuleId) ?? courseModules[0];
+    const pieces = checkLabPieces(state.classroomLabText[module.id] ?? "");
+    state.classroomLabReview = { moduleId: module.id, ...pieces };
+    const pieceLabels = { contexto: "contexto", datos: "datos permitidos", tarea: "tarea", formato: "formato", verificacion: "verificación" };
+    openNoraForClassroom(module, pieces.missing.length
+      ? `Revisé tus instrucciones del Módulo ${module.week}: tienes ${pieces.found.length} de 5 piezas. Te faltan: ${pieces.missing.map((id) => pieceLabels[id] ?? id).join(", ")}. ¿Quieres que te ayude con alguna?`
+      : `Revisé tus instrucciones del Módulo ${module.week}: tienen las 5 piezas. Bien hecho; revísalas una vez más antes de usarlas.`);
+    render();
+    return;
+  }
+  if (action.dataset.action === "classroom-lab-ask") {
+    if (action.dataset.question) void sendTutorMessage(action.dataset.question);
+    return;
+  }
+  if (action.dataset.action === "classroom-deep-practice" || action.dataset.action === "classroom-deep-simple") {
+    const module = courseModules.find(({ id }) => id === state.activeModuleId) ?? courseModules[0];
+    const question = action.dataset.action === "classroom-deep-practice"
+      ? `Dame preguntas de práctica sobre el Módulo ${module.week}: ${module.title}.`
+      : `Explica de forma sencilla el tema del Módulo ${module.week}: ${module.title}.`;
+    void sendTutorMessage(question);
+    return;
+  }
   if (action.dataset.action === "clear-learning-progress") {
     if (!window.confirm("¿Quieres borrar todo tu avance local y regresar a la primera clase?")) return;
     clearLearningProgress();
@@ -2944,6 +3218,26 @@ function handleLearningToggle(event) {
 }
 
 function handleLearningInput(event) {
+  if (event.target.matches("[data-classroom-note]")) {
+    const lessonId = event.target.dataset.lessonId;
+    if (lessonId) {
+      state.classroomNotes[lessonId] = event.target.value;
+      saveClassroomNotes();
+    }
+    return;
+  }
+  if (event.target.matches("[data-lab-instructions]")) {
+    const moduleId = event.target.dataset.moduleId;
+    if (moduleId) {
+      state.classroomLabText[moduleId] = event.target.value;
+      saveClassroomLab();
+      document.querySelectorAll("[data-lab-instructions]").forEach((field) => {
+        if (field !== event.target) field.value = event.target.value;
+      });
+      updateLabChecklistDom(moduleId);
+    }
+    return;
+  }
   if (event.target.matches("[data-study-search]")) {
     state.studyQuery = event.target.value;
     state.studyVisibleCount = 60;
