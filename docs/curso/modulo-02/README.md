@@ -26,6 +26,7 @@ El material está diseñado para estudiantes y profesionales con conocimientos c
 Videos con Nora, tutora del Asistente IA CFDI (1280×720, con subtítulos en español):
 
 - [Apertura — 1 min](https://drive.google.com/file/d/1sbdoyym9ooP08193GURRh1-b1q4d6DNL/view?usp=drivesdk)
+- [Instrucciones — 1 min](https://drive.google.com/file/d/1knBpL-BppVujFeBxcXbiHfHTejUO8tuK/view?usp=drivesdk)
 - [Cierre — 30 s](https://drive.google.com/file/d/1N3qaPIpXBMgAehRULk9IWCsfOYU91d4v/view?usp=drivesdk)
 
 ## Ubicación y continuidad

@@ -4,7 +4,7 @@ import { courseModules, courseSessionFlow } from "./course.js";
 import { buildClassroomScene, CLASSROOM_PHASES, renderClassroom } from "./classroom.js";
 import { restructuredScriptFor } from "./classroom/moments.js";
 import { clearClassroomFootprints, loadClassroomFootprints, saveClassroomFootprint } from "./classroom/footprints.js";
-import { buildSrt, checkLabPieces, defaultClassroomLessonId, flattenClassroomLessons, VIDEO_TRANSCRIPTS } from "./course-videos.js";
+import { buildSrt, checkLabPieces, defaultClassroomLessonId, flattenClassroomLessons, INSTRUCTION_GUIDES, VIDEO_TRANSCRIPTS } from "./course-videos.js";
 import { createPortfolioMarkdown, loadProgress, normalizeProgress, saveProgress } from "./progress.js";
 import { chooseNewestProgress, fetchAccountProgress, upsertAccountProgress } from "./progress-sync.js";
 import { loadTutorConfig, requestTutorReply, withLocalProvider, LOCAL_PROVIDER, GATEWAY_PROVIDER_ID, tutorModeLabel, tutorModeBadgeHTML } from "./tutor/api.js";
@@ -3209,9 +3209,13 @@ function checkAnswer(exercise) {
 }
 
 // ---- Aula: recorrido de instrucciones, laboratorio y lecciones ----
-// Temporizador del recorrido de instrucciones (6 bloques de 10 s). Cuando
-// exista el video real de instrucciones, el cierre debe dispararse con el
-// evento `ended` del video, no con este temporizador.
+// Temporizador del recorrido simulado de instrucciones (6 bloques de 10 s).
+// Solo se usa cuando un módulo tiene guion pero aún no video real: los
+// Módulos 1–4 ya tienen video real de instrucciones en Drive. Esos videos
+// usan un <video> nativo con la URL directa de Drive y se cierran solos con
+// el evento `ended` (listener en captura al final del archivo, mismo
+// finishClassroomInstructions, sin temporizador); el botón «Terminar y
+// cerrar el video» es el cierre manual.
 let classroomInsTimer = null;
 function stopClassroomInsTimer() {
   if (classroomInsTimer !== null) { clearInterval(classroomInsTimer); classroomInsTimer = null; }
@@ -3268,6 +3272,7 @@ function finishClassroomInstructions() {
   stopClassroomInsTimer();
   const module = courseModules.find(({ id }) => id === state.activeModuleId) ?? courseModules[0];
   state.classroomInsPlaying = false;
+  state.classroomVideoOpen = false;
   state.classroomInsFinished = true;
   state.classroomDone[state.classroomLessonId] = true;
   saveClassroomLessons();
@@ -3275,7 +3280,13 @@ function finishClassroomInstructions() {
   render();
 }
 function downloadClassroomSrt(lessonId) {
-  const cues = VIDEO_TRANSCRIPTS[lessonId];
+  // Las lecciones de instrucciones no tienen entrada en VIDEO_TRANSCRIPTS:
+  // su transcripción son los pasos del guion (los mismos del video real).
+  const instructionModuleId = lessonId.endsWith("-instrucciones") ? lessonId.replace(/-instrucciones$/, "") : null;
+  const instructionCues = instructionModuleId && INSTRUCTION_GUIDES[instructionModuleId]
+    ? INSTRUCTION_GUIDES[instructionModuleId].steps.map((step, index) => ({ start: index * 10, text: step }))
+    : null;
+  const cues = VIDEO_TRANSCRIPTS[lessonId] ?? instructionCues;
   if (!cues) return;
   const durationSeconds = lessonId.endsWith("-cierre") ? 30 : 60;
   const blob = new Blob([buildSrt(cues, durationSeconds)], { type: "text/plain;charset=utf-8" });
@@ -3549,10 +3560,18 @@ function handleLearningClick(event) {
     return;
   }
   if (action.dataset.action === "classroom-ins-replay") {
-    state.classroomInsElapsed = 0;
+    const lesson = flattenClassroomLessons(courseModules, exercises).find(({ lesson: item }) => item.id === state.classroomLessonId)?.lesson;
     state.classroomInsFinished = false;
-    state.classroomInsPlaying = true;
-    startClassroomInsTimer();
+    if (lesson?.guide?.video) {
+      // Video real: vuelve al póster; sin temporizador.
+      state.classroomVideoOpen = false;
+      state.classroomInsElapsed = 0;
+      state.classroomInsPlaying = false;
+    } else {
+      state.classroomInsElapsed = 0;
+      state.classroomInsPlaying = true;
+      startClassroomInsTimer();
+    }
     refreshLearningIsland();
     return;
   }
@@ -4366,6 +4385,20 @@ document.addEventListener("click", (event) => {
   const openMenu = document.querySelector(`${NAV_MENU_SELECTOR}[open]`);
   if (!openMenu || event.target.closest?.(NAV_MENU_SELECTOR)) return;
   closeNavMenus();
+}, true);
+// Aula: auto-cierre del video real de instrucciones. El evento `ended` no
+// burbujea, así que se escucha en captura en `document` y se filtra por el
+// marcador del <video> nativo de instrucciones. El iframe /preview de Drive
+// (apertura/cierre) no emite `ended` y no pasa por aquí. El re-render de la
+// app destruye el <video> al cambiar de lección, así que un `ended` solo
+// puede llegar con la lección de instrucciones abierta.
+document.addEventListener("ended", (event) => {
+  const video = event.target;
+  if (!(video instanceof HTMLVideoElement)) return;
+  if (!video.matches("[data-classroom-ins-video]")) return;
+  if (state.section !== "course" || state.classroomInsFinished) return;
+  if (!String(state.classroomLessonId).endsWith("-instrucciones")) return;
+  finishClassroomInstructions();
 }, true);
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;

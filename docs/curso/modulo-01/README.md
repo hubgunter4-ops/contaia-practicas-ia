@@ -15,6 +15,7 @@ _Paquete didáctico base · 4 horas totales · pendiente de adaptación a la mat
 Videos con Nora, tutora del Asistente IA CFDI (1280×720, con subtítulos en español):
 
 - [Apertura — 1 min](https://drive.google.com/file/d/1HtA5vXS0raHfB5iXBJaOveSd3VKTiygH/view?usp=drivesdk)
+- [Instrucciones — 1 min](https://drive.google.com/file/d/1PexoO011HQbgI3L4puCqJdNA4inahcQx/view?usp=drivesdk)
 - [Cierre — 30 s](https://drive.google.com/file/d/1PGy1eoiOOJdagzICVCcMA4JApCiTA2Vo/view?usp=drivesdk)
 
 ## 🧭 Ubicación en el curso

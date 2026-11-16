@@ -6,7 +6,7 @@ import { latestFootprint } from "./classroom/footprints.js";
 // la resistencia al volver tras días (frase de «returning»).
 import { isReturningAfterDays, questionBeforeShowForStep, resistancePhraseFor } from "./tutor/nora-coaching.js";
 import {
-  buildClassroomLessons, checkLabPieces, defaultClassroomLessonId, drivePreviewUrl, driveViewUrl,
+  buildClassroomLessons, checkLabPieces, defaultClassroomLessonId, directVideoUrl, drivePreviewUrl, driveViewUrl,
   formatTranscriptTime, flattenClassroomLessons, DRIVE_FOLDER_URL, INSTRUCTION_GUIDES, LAB_PIECES,
   LAB_URL, VIDEO_TRANSCRIPTS,
 } from "./course-videos.js";
@@ -378,16 +378,36 @@ function renderPrepCard(title, reason, evidence) {
   return `<div class="classroom-prep-card" role="status"><span class="classroom-prep-lock" aria-hidden="true">🔒</span><h4>${escapeHtml(title)}</h4><p>${escapeHtml(reason)}</p>${evidence ? `<p class="classroom-prep-evidence"><b>Evidencia del módulo:</b> ${escapeHtml(evidence)}</p>` : ""}</div>`;
 }
 
+function renderInsDone(guide) {
+  return `<div class="classroom-ins-done" role="status"><p><b>Video de instrucciones cerrado.</b> Ya tienes los pasos de “${escapeHtml(guide.title)}”.</p><p>Nora está lista en el chat para tus dudas.</p><div class="classroom-ins-done-actions"><button type="button" class="button button-primary" data-action="classroom-goto-practice">Ir a la práctica del módulo <span aria-hidden="true">→</span></button><button type="button" class="button button-quiet" data-action="classroom-ins-replay">Ver el video otra vez</button></div></div>`;
+}
+
 function renderInsPlayer(module, lesson, ui) {
   const guide = lesson.guide;
-  if (ui.insFinished) {
-    return `<div class="classroom-ins-done" role="status"><p><b>Video de instrucciones cerrado.</b> Ya tienes los pasos de “${escapeHtml(guide.title)}”.</p><p>Nora está lista en el chat para tus dudas.</p><div class="classroom-ins-done-actions"><button type="button" class="button button-primary" data-action="classroom-goto-practice">Ir a la práctica del módulo <span aria-hidden="true">→</span></button><button type="button" class="button button-quiet" data-action="classroom-ins-replay">Ver el video otra vez</button></div></div>`;
-  }
+  if (ui.insFinished) return renderInsDone(guide);
   const elapsed = Math.min(Math.max(Number(ui.insElapsed) || 0, 0), guide.durationSeconds);
   const activeStep = Math.min(Math.floor(elapsed / 10), guide.steps.length - 1);
   const percent = Math.round((elapsed / guide.durationSeconds) * 100);
   const steps = guide.steps.map((step, index) => `<li class="${index === activeStep ? "is-active" : ""} ${index < activeStep ? "is-past" : ""}" data-ins-step="${index}"><span>${formatTranscriptTime(index * 10)}</span><p>${escapeHtml(step)}</p></li>`).join("");
   return `<div class="classroom-ins-player" data-ins-player><p class="classroom-ins-kicker">VIDEO DE INSTRUCCIONES · ${escapeHtml(guide.practice.toUpperCase())} · CON NORA</p><h4>${escapeHtml(guide.title)}</h4><ol class="classroom-ins-steps">${steps}</ol><div class="classroom-ins-progress" role="progressbar" aria-label="Avance del video de instrucciones" aria-valuenow="${Math.floor(elapsed)}" aria-valuemin="0" aria-valuemax="${guide.durationSeconds}"><span data-ins-bar style="width:${percent}%"></span></div><p class="classroom-ins-time"><span data-ins-time>${formatTranscriptTime(elapsed)}</span> / ${formatTranscriptTime(guide.durationSeconds)}</p><div class="classroom-ins-controls"><button type="button" class="button button-primary" data-action="classroom-ins-toggle">${ui.insPlaying ? "Pausar" : "Reproducir"} <span aria-hidden="true">${ui.insPlaying ? "Ⅱ" : "▶"}</span></button><button type="button" class="button button-quiet" data-action="classroom-ins-finish">Terminar y cerrar el video</button></div><p class="classroom-ins-note">Recorrido en página con el guion en borrador; se sustituirá por el video de instrucciones de Nora cuando esté grabado.</p></div>`;
+}
+
+// Video real de instrucciones (Módulos 1–4): <video> nativo con la URL
+// directa de Drive, no el iframe /preview. El iframe es de otro origen y
+// no puede emitir `ended`; el <video> sí: al terminar, el listener en
+// captura de main.js ejecuta el mismo finishClassroomInstructions del
+// recorrido simulado (cerrar el video, marcar la lección completada, abrir
+// el panel en vivo de Nora), sin temporizador. El botón «Terminar y cerrar
+// el video» queda como cierre manual. Apertura/cierre siguen con el iframe
+// /preview de Drive, sin cambios.
+function renderInsVideoPlayer(module, lesson, ui) {
+  const guide = lesson.guide;
+  if (ui.insFinished) return renderInsDone(guide);
+  const video = lesson.video;
+  const player = ui.videoOpen
+    ? `<video class="classroom-ins-video" data-classroom-ins-video src="${directVideoUrl(video.driveId)}" title="${escapeHtml(lesson.title)} · ${escapeHtml(module.title)}" controls autoplay playsinline preload="metadata"></video>`
+    : `<button type="button" class="classroom-video-poster" data-action="classroom-play-video" aria-label="Reproducir ${escapeHtml(lesson.title)}"><span class="classroom-video-poster-kicker">${escapeHtml(video.label.toUpperCase())} · CON NORA</span><span class="classroom-video-poster-title">${escapeHtml(module.title)}</span><span class="classroom-video-play" aria-hidden="true">▶</span><span class="classroom-video-duration">${classroomLessonDurationLabel(video)}</span></button>`;
+  return `<div class="classroom-video">${player}</div><p class="classroom-ins-note">Video real de instrucciones con Nora (1 min). Al terminar se cierra solo y se abre el chat con Nora; también puedes cerrarlo antes con «Terminar y cerrar el video».</p><div class="classroom-ins-controls"><button type="button" class="button button-primary" data-action="classroom-ins-finish">Terminar y cerrar el video</button></div>`;
 }
 
 function renderLabPieces(labText, review) {
@@ -428,6 +448,7 @@ function renderLessonStage(module, lesson, exercise, scene, ui, renderSession) {
   }
   if (lesson.kind === "instrucciones") {
     if (!lesson.guide) return renderPrepCard("Guion en preparación", "El video de instrucciones de este módulo todavía no tiene guion aprobado.", module.guide?.deliverable || module.outcome);
+    if (lesson.video) return renderInsVideoPlayer(module, lesson, ui);
     return renderInsPlayer(module, lesson, ui);
   }
   if (lesson.kind === "practica") return renderLabStage(module, exercise, ui);
