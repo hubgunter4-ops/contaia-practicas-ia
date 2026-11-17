@@ -11,11 +11,16 @@ import { resolveWindowsSigning } from "./signing.js";
 import { existsSync } from "node:fs";
 
 const signing = resolveWindowsSigning(process.env, { exists: existsSync });
+// --quiet: solo el código de salida (para que el workflow decida sin
+// ruido: en beta sin firma el paso se omite con su propio aviso).
+const quiet = process.argv.includes("--quiet");
 if (signing.mode === "none") {
-  console.error(
-    `[contaia-desktop] MSIX sin firma: ${signing.reason ?? "sin certificado configurado."} ` +
-      "Configura WIN_CSC_LINK + CSC_KEY_PASSWORD o Azure Artifact Signing.",
-  );
+  if (!quiet) {
+    console.error(
+      `[contaia-desktop] MSIX sin firma: ${signing.reason ?? "sin certificado configurado."} ` +
+        "Configura WIN_CSC_LINK + CSC_KEY_PASSWORD o Azure Artifact Signing.",
+    );
+  }
   process.exit(1);
 }
-console.log(`[contaia-desktop] Firma MSIX: modo ${signing.mode}.`);
+if (!quiet) console.log(`[contaia-desktop] Firma MSIX: modo ${signing.mode}.`);

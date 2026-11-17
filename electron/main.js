@@ -26,6 +26,10 @@ import { createDesktopServer, listenDesktopServer } from "./static-server.js";
 import { clampBounds, loadWindowState, saveWindowState } from "./window-state.js";
 import { createSecureStore } from "./secure-store.js";
 import { createLicenseManager } from "./license.js";
+// Beta (solo compilación beta): la bandera vive en beta.json junto a
+// main.js (en el asar), apagada por defecto; solo el empaquetado beta
+// la enciende. Ver electron/beta.js y BETA.md.
+import { readBetaFlag } from "./beta.js";
 // Bloque 63: navegación de confianza y validación del remitente IPC.
 import { classifyNavigation, isTrustedSenderOrigin } from "./navigation.js";
 import { isValidLicenseArgs } from "./license-args.cjs";
@@ -72,7 +76,7 @@ function windowStatePath() {
   return path.join(app.getPath("userData"), "window-state.json");
 }
 
-function createWindow() {
+function createWindow(isBetaBuild = false) {
   const bounds = clampBounds(
     loadWindowState(() => {
       try {
@@ -87,7 +91,9 @@ function createWindow() {
     ...bounds,
     minWidth: 960,
     minHeight: 600,
-    title: APP_NAME,
+    // Beta: el título marca la compilación beta (además del
+    // distintivo BETA en la barra de la app).
+    title: isBetaBuild ? `${APP_NAME} — BETA` : APP_NAME,
     backgroundColor: "#f5f4ec",
     show: false,
     webPreferences: {
@@ -154,11 +160,21 @@ async function start() {
   });
   if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 
+  // Beta (solo compilación beta): la bandera vive en beta.json junto
+  // a main.js (en el asar) y está apagada por defecto; solo el
+  // empaquetado beta la enciende. En beta la app abre las herramientas
+  // sin pedir licencia (sin llamar a /api/license/validate al
+  // arrancar) y muestra el marcador BETA. Todo lo demás queda
+  // intacto (fuses, sandbox, contextIsolation, CSP, will-navigate,
+  // validación del remitente IPC).
+  const isBeta = readBetaFlag({ appPath: app.getAppPath(), readFileSync });
+  if (isBeta) log("BETA: bypass de licencia activo (solo compilación beta; las herramientas abren sin licencia)");
+
   // El preload pide estos datos por IPC síncrono antes de exponerlos.
   // Bloque 63: solo se responde al remitente de confianza.
   ipcMain.on("contaia:desktop-info", (event) => {
     if (!isTrustedSender(event)) return;
-    event.returnValue = { version: DESKTOP_VERSION, apiBase };
+    event.returnValue = { version: DESKTOP_VERSION, apiBase, isBeta };
   });
 
   // Bloque 62: licencia. La llave se guarda cifrada (secure-store.js,
@@ -177,6 +193,9 @@ async function start() {
   // validando tipos y longitudes ADEMÁS del remitente.
   ipcMain.handle("contaia:license-status", (event) => {
     if (!isTrustedSender(event)) return { state: "inactive", email: "" };
+    // Beta: la licencia se da por activa sin tocar el almacén ni la
+    // red (no hay llamada a /api/license/validate al arrancar).
+    if (isBeta) return { state: "active", email: "", plan: "beta", beta: true };
     return licenseManager.getStatus();
   });
   ipcMain.handle("contaia:license-activate", (event, email, key) => {
@@ -204,7 +223,7 @@ async function start() {
   }
 
   await app.whenReady();
-  createWindow();
+  createWindow(isBeta);
   app.on("window-all-closed", () => {
     app.quit();
   });

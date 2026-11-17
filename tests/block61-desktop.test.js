@@ -156,6 +156,8 @@ test("getDesktopInfo: solo existe cuando el preload expuso el puente", () => {
     isDesktop: true,
     version: "0.2.0",
     apiBase: "https://contaia.site",
+    // Beta: sin isBeta en el puente, es false (build de release).
+    isBeta: false,
   });
   assert.equal(isDesktopEnvironment({ CONTAIA_DESKTOP: { isDesktop: true } }), true);
   // Sin apiBase, se usa el predeterminado.

@@ -856,7 +856,7 @@ const state = {
   // actualiza con los eventos online/offline y la comprobación de
   // /api/health. No se guarda en sesión: es estado de la red, no del
   // usuario.
-  desktop: { isDesktop: false, version: "", apiBase: "" },
+  desktop: { isDesktop: false, version: "", apiBase: "", isBeta: false },
   connectivity: "online",
   connectivityProbeTimer: null,
   // Bloque 62: licencia de la app de escritorio. `status` es
@@ -2332,7 +2332,7 @@ function topbar() {
       <details class="class-menu"><summary class="section-tab ${state.section === "course" ? "is-active" : ""}" aria-label="Abrir lista de clases" aria-expanded="false" aria-controls="section-classes"><b>02</b>${uiIcon("menu")}<span>Clases</span>${uiIcon("chevron")}</summary><div class="class-menu-popover" id="section-classes" role="group" aria-label="Ruta de las ${courseModules.length} clases">${classOptions}<p>${state.completedModules.size} de ${courseModules.length} clases completadas · clase actual ${String(activeClassIndex + 1).padStart(2, "0")} · avance guardado localmente</p></div></details>`}
       <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-expanded="false" aria-controls="section-tools"><b>03</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.slice(0, 9).join("")}${state.desktop.isDesktop ? advisorToggle : ""}</section>${state.desktop.isDesktop ? "" : `<section class="tools-menu-group" role="group" aria-label="Práctica y estudio"><p class="tools-menu-label">PRÁCTICA Y ESTUDIO</p>${tools.slice(9).join("")}${advisorToggle}</section>`}</div></details>
     </nav>
-    <div class="topbar-right">${state.desktop.isDesktop ? `<span class="desktop-badge" title="App de escritorio de ContaIA">App de escritorio · v${escapeHtml(state.desktop.version)}</span>` : ""}<span class="edition"><span class="edition-dot"></span>${state.desktop.isDesktop || isToolsProduct ? "ContaIA Herramientas" : state.section === "advisor" ? "Nora · apoyo transversal" : "ContaIA Aprende"}</span>${state.section === "lab" ? `<span class="progress-mini"><b>${done}</b> / ${exercises.length} prácticas</span>` : ""}<span class="auth-controls">${renderAuthControls()}</span></div>
+    <div class="topbar-right">${state.desktop.isDesktop ? `<span class="desktop-badge${state.desktop.isBeta ? " desktop-badge--beta" : ""}" title="App de escritorio de ContaIA${state.desktop.isBeta ? " (beta, sin licencia)" : ""}">App de escritorio · v${escapeHtml(state.desktop.version)}${state.desktop.isBeta ? " · BETA" : ""}</span>` : ""}<span class="edition"><span class="edition-dot"></span>${state.desktop.isDesktop || isToolsProduct ? "ContaIA Herramientas" : state.section === "advisor" ? "Nora · apoyo transversal" : "ContaIA Aprende"}</span>${state.section === "lab" ? `<span class="progress-mini"><b>${done}</b> / ${exercises.length} prácticas</span>` : ""}<span class="auth-controls">${renderAuthControls()}</span></div>
   </header>`;
 }
 

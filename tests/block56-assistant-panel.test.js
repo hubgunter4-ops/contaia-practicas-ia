@@ -203,9 +203,8 @@ test("el panel flotante y el error visible tienen estilos", () => {
   assert.match(styles, /@media \(max-width: 760px\) \{\n  \.floating-assistant \{ right: 14px; bottom: calc\(var\(--mobile-nav-height, 68px\)/);
 });
 
-// Bloque 63: la versión sube a 62 (meta CSP en index.html y política
-// de cabeceras con los orígenes de Drive; el pin vive en el test del
-// bloque vigente).
-test("ASSET_VERSION es 62", () => {
-  assert.equal(assetVersion, "62");
+// Beta: la versión sube a 63 (distintivo BETA en el topbar y estado
+// isBeta en el renderer; el pin vive en el test del bloque vigente).
+test("ASSET_VERSION es 63", () => {
+  assert.equal(assetVersion, "63");
 });

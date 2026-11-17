@@ -7,6 +7,14 @@
 # cambio sería un coste sin valor; los tests unitarios del escritorio
 # (tests/block61-desktop.test.js) ya corren en tests.yml con el resto.
 #
+# Beta: un tag que contenga "beta" (p. ej. desktop-v0.2.1-beta.1)
+# construye la beta (BETA.md): bypass de licencia solo-beta (la app
+# abre las herramientas sin pedir llave, con marcador BETA) y el
+# release se publica como prerelease. Sin firma configurada, la beta
+# lleva solo NSIS (sin firmar, honesto) + AppImage/deb y el MSIX se
+# omite; en release sin beta el gate de firma del MSIX sigue fallando
+# como siempre.
+#
 # Windows se construye en windows-latest (instalador NSIS + paquete
 # MSIX) y Linux en ubuntu-latest (AppImage + deb). La firma de Windows
 # (Bloque 62) se activa con secretos de GitHub (nunca hardcodeados):
@@ -47,6 +55,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Detect beta build
+        id: beta
+        shell: bash
+        run: |
+          # Un tag que contenga "beta" (p. ej. desktop-v0.2.1-beta.1)
+          # construye la beta (BETA.md): bypass de licencia solo-beta
+          # y release como prerelease. Cualquier otro tag o arranque
+          # manual es release y la bandera beta debe estar apagada.
+          if [[ "${GITHUB_REF_NAME}" == *beta* ]]; then
+            echo "is_beta=true" >> "$GITHUB_OUTPUT"
+            echo "Build beta (tag ${GITHUB_REF_NAME})."
+          else
+            echo "is_beta=false" >> "$GITHUB_OUTPUT"
+            echo "Build de release."
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -101,8 +125,21 @@ jobs:
         working-directory: electron
         shell: bash
         run: |
+          # Beta: la bandera solo se enciende para tags beta
+          # (BETA.md); en release se verifica que esté apagada, antes
+          # de empaquetar por cualquier camino (también el firmado con
+          # signing-config.json, que no pasa por `npm run dist`).
+          if [ "${{ steps.beta.outputs.is_beta }}" = "true" ]; then
+            node ../scripts/make-desktop-beta-flag.mjs
+          else
+            node ../scripts/make-desktop-beta-flag.mjs --assert-off
+          fi
           if [ -f signing-config.json ]; then
             npx electron-builder --win nsis --linux AppImage deb --config signing-config.json
+          elif [ "${{ steps.beta.outputs.is_beta }}" = "true" ]; then
+            # dist:beta enciende la bandera (ya encendida, idempotente)
+            # y la apaga al terminar; en CI el runner se descarta.
+            npm run dist:beta
           else
             npm run dist
           fi
@@ -121,15 +158,22 @@ jobs:
         working-directory: electron
         shell: bash
         run: |
-          # El paquete MSIX exige firma digital: require-msix-signing.mjs
-          # falla aquí (antes de empaquetar) si no hay certificado
-          # configurado, y nunca se produce un MSIX sin firmar en
-          # silencio. Sin secretos, este paso falla y el NSIS sin firmar
-          # del paso anterior sigue subiendo como artefacto.
-          if [ -f signing-config.json ]; then
-            node ./require-msix-signing.mjs && npx electron-builder --win appx --config signing-config.json
+          # El paquete MSIX exige firma digital. Con firma configurada
+          # se construye (también en beta). Sin firma: en beta se
+          # omite con un aviso claro (la beta lleva solo NSIS); en
+          # release el gate falla como siempre y nunca se produce un
+          # MSIX sin firmar en silencio.
+          if node ./require-msix-signing.mjs --quiet; then
+            if [ -f signing-config.json ]; then
+              npx electron-builder --win appx --config signing-config.json
+            else
+              npm run dist:msix
+            fi
+          elif [ "${{ steps.beta.outputs.is_beta }}" = "true" ]; then
+            echo "::notice::MSIX omitido: build beta sin firma configurada (Windows no instala un MSIX sin firmar; la beta publica solo el instalador NSIS)."
           else
-            npm run dist:msix
+            echo "::error::MSIX exige firma digital en release: configura el certificado o Azure Trusted Signing."
+            exit 1
           fi
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -171,7 +215,18 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           ls -la installers/
-          gh release create "$TAG" \
-            --title "ContaIA Escritorio $TAG" \
-            --notes "App de escritorio de ContaIA (Electron, v0.2.1): solo las 9 herramientas, con licencia (correo + llave, validación contra el servidor) y datos locales cifrados. Instalador de Windows (NSIS; firmado solo si hay certificado configurado en secretos) y paquete MSIX (firmado; no se publica sin firmar) y Linux (AppImage y deb). La app sirve el sitio en local y llama a la API en contaia.site." \
-            installers/*
+          if [[ "$TAG" == *beta* ]]; then
+            # Beta: prerelease, sin licencia (bypass solo-beta) y sin
+            # MSIX (exige firma); NSIS sin firmar hasta que haya
+            # certificado (SmartScreen avisará de editor desconocido).
+            gh release create "$TAG" \
+              --title "ContaIA Escritorio $TAG (beta)" \
+              --prerelease \
+              --notes "Beta de ContaIA Escritorio (Electron, v0.2.1): solo las 9 herramientas, SIN licencia (bypass solo-beta: abre las herramientas sin pedir llave, con marcador BETA) y datos locales cifrados. Instalador de Windows (NSIS, sin firmar) y Linux (AppImage y deb). Sin paquete MSIX (exige firma digital). La app sirve el sitio en local y llama a la API en contaia.site. No es la versión de lanzamiento." \
+              installers/*
+          else
+            gh release create "$TAG" \
+              --title "ContaIA Escritorio $TAG" \
+              --notes "App de escritorio de ContaIA (Electron, v0.2.1): solo las 9 herramientas, con licencia (correo + llave, validación contra el servidor) y datos locales cifrados. Instalador de Windows (NSIS; firmado solo si hay certificado configurado en secretos) y paquete MSIX (firmado; no se publica sin firmar) y Linux (AppImage y deb). La app sirve el sitio en local y llama a la API en contaia.site." \
+              installers/*
+          fi

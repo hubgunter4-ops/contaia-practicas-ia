@@ -40,6 +40,9 @@ contextBridge.exposeInMainWorld("CONTAIA_DESKTOP", {
   isDesktop: true,
   version: typeof info?.version === "string" ? info.version : "",
   apiBase: typeof info?.apiBase === "string" ? info.apiBase : "",
+  // Beta: el proceso principal dice si esta compilación es beta
+  // (bandera de tiempo de construcción, apagada por defecto).
+  isBeta: info?.isBeta === true,
   // Bloque 62: puente de licencia. El renderer solo pide el estado y
   // la activación; la llave guardada y safeStorage quedan en el
   // proceso principal y nunca se exponen aquí.

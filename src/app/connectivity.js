@@ -43,6 +43,10 @@ export function getDesktopInfo(env = globalThis) {
     isDesktop: true,
     version: typeof info.version === "string" ? info.version : "",
     apiBase: typeof info.apiBase === "string" && info.apiBase ? info.apiBase : DEFAULT_API_BASE,
+    // Beta: el preload dice si esta compilación es beta (bandera de
+    // tiempo de construcción, apagada por defecto); en la web no
+    // existe y es false.
+    isBeta: info.isBeta === true,
   };
 }
 

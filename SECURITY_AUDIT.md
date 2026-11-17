@@ -1,8 +1,9 @@
-# Auditoría de seguridad — Bloques 62–63 (ContaIA Escritorio)
+# Auditoría de seguridad — Bloques 62–63 + beta (ContaIA Escritorio)
 
 Fecha: 2026-11-17. Alcance: la app de escritorio (Electron), el flujo de
 licencias (servidor + escritorio), el empaquetado (fuses + MSIX) y la
-CSP de la web en lo que el aula ya usaba. Método: revisión del código,
+CSP de la web en lo que el aula ya usaba; la beta (v0.2.1-beta.1) se
+audita en la sección "Beta" de este documento. Método: revisión del código,
 greps de secretos sobre `dist/` y `electron/`, tests unitarios de los
 controles nuevos, lectura de fuses sobre el paquete y humo de la app
 empaquetada bajo xvfb con Playwright vía CDP. No se probó en máquina
@@ -18,6 +19,45 @@ real de usuario ni en la app instalada (ver Pendientes).
 | B4 | La CSP solo existía por cabeceras; sin ellas (o en el servidor local, si fallaban) no había segunda capa. Y la propia CSP de cabeceras bloqueaba los vídeos de clases de Drive (iframe y `<video>` nativo sin origen permitido). | Meta CSP en `public/index.html`: la política de cabeceras sin `frame-ancestors` (la meta la ignora), sin `unsafe-inline` ni `unsafe-eval` en `script-src`; sin scripts en línea (el único es el JSON-LD, que no se ejecuta). Los orígenes de Drive (`drive.google.com` en `frame-src`, `drive.usercontent.google.com` en `media-src`) entran en la política de cabeceras (las tres copias: `src/security/headers.js`, `vercel.json`, `electron/security-headers.js`) y en la meta. Test de paridad meta ↔ cabeceras. |
 | B5 | Los IPC del proceso principal no validaban el remitente: un iframe o sitio externo cargado en la ventana habría podido llamar a los canales de licencia. | `isTrustedSender(event)` en `main.js` (lógica pura en `electron/navigation.js`): solo acepta frames del origen local vigente; `senderFrame` nulo o `file://`/`about:blank` se deniegan (fallo cerrado). Aplicado a los 4 handlers (`desktop-info`, `license-status`, `license-activate`, `license-deactivate`) con rechazo silencioso y genérico (misma forma que "sin licencia" o "datos no válidos"). Segunda capa tras `will-navigate`. |
 | B6 | El preload reenviaba los argumentos de activación sin validar: la única validación vivía en `main.js`. | Validación en el preload antes del `invoke` (correo y llave strings no vacíos, correo ≤254, llave ≤64; mismo criterio que `main.js`, que se queda como segunda capa). Hallazgo del humo: el validador NO puede compartirse con `require()` desde el preload — con `sandbox: true` el preload no puede hacer `require()` de un módulo local relativo (fallaba con `module not found` y `CONTAIA_DESKTOP` quedaba sin definir) — así que el validador va incrustado en `preload.cjs` y el test fija su paridad con `electron/license-args.cjs` (el que usa `main.js`). Sin canal `guardarArchivo` (no existe ni se crea). |
+
+## Beta (bypass de licencia solo de tiempo de construcción)
+
+La beta (v0.2.1-beta.1, ver `BETA.md`) desactiva la puerta de licencia
+**solo en builds beta**. Constancia de diseño, verificada:
+
+- **La bandera es de tiempo de construcción, no de ejecución.** No hay
+  ningún interruptor en la app instalada que active el bypass: el
+  proceso principal lee `electron/beta.json` al arrancar y solo acepta
+  `beta: true` como booleano (`"true"` o `1` no valen; cualquier error
+  → `false`, fallo cerrado). El archivo va commiteado en `false`.
+- **Los builds de release nunca la llevan.** Solo los scripts beta
+  (`pack:beta`/`dist:beta`) la encienden, y la restauran a `false`
+  preservando el código de salida aunque el build falle. Los scripts
+  de release (`pack`/`dist`) nunca la tocan y corren
+  `--assert-off` antes de empaquetar (también cubre el camino de firma,
+  que no pasa por `npm run dist`); con la bandera encendida la release
+  falla. Tests en `tests/beta-desktop.test.js` (9 nuevos): bandera
+  apagada por defecto en todos los casos de fallo, encendida solo con
+  booleano `true`, empaquetado incluye los archivos beta y solo los
+  scripts beta tocan la bandera, workflow con `--assert-off`.
+- **El bypass no debilita los demás controles.** En beta, el handler
+  `license-status` devuelve `active` **después** de `isTrustedSender`
+  (un remitente no local sigue rechazado); no toca el almacén cifrado
+  ni la red (cero llamadas a `/api/license/validate` al arrancar,
+  verificado en el humo). Fuses leídos sobre el paquete beta: los
+  mismos que en el Bloque 63 (RunAsNode Disabled, cookie encryption
+  Enabled, etc.). `sandbox`, `contextIsolation`, `nodeIntegration:
+  false`, CSP, `will-navigate` e IPC intactos.
+- **La beta es identificable.** Título de ventana `ContaIA — BETA`,
+  distintivo ámbar `· BETA` en la barra superior y línea `BETA:` en el
+  log del proceso principal. El humo CDP en la ventana real lo verifica
+  (puente `isBeta: true`, `getStatus()` → `active`/`plan: "beta"`,
+  herramientas visibles sin `.license-gate`).
+- **Riesgo aceptado y acotado.** La beta permite usar las herramientas
+  sin llave: es su propósito, no un descuido. No debe distribuirse como
+  release. El NSIS de la beta va sin firmar (honesto, no silencioso) y
+  el MSIX se omite sin firma configurada (en release el gate sigue
+  exigiendo firma y falla sin ella).
 
 ## Hallazgos corregidos en el Bloque 62
 

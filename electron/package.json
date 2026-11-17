@@ -31,6 +31,8 @@
       "license.js",
       "license-args.cjs",
       "navigation.js",
+      "beta.js",
+      "beta.json",
       "signing.js",
       "package.json"
     ],
@@ -84,8 +86,10 @@
   "private": true,
   "scripts": {
     "dist": "electron-builder --win nsis --linux AppImage deb",
+    "dist:beta": "node ../scripts/make-desktop-beta-flag.mjs && electron-builder --win nsis --linux AppImage deb; rc=$?; node ../scripts/make-desktop-beta-flag.mjs --off; exit $rc",
     "dist:msix": "node ./require-msix-signing.mjs && electron-builder --win appx",
     "pack": "electron-builder --linux dir",
+    "pack:beta": "node ../scripts/make-desktop-beta-flag.mjs && electron-builder --linux dir; rc=$?; node ../scripts/make-desktop-beta-flag.mjs --off; exit $rc",
     "start": "electron ."
   },
   "type": "module",
