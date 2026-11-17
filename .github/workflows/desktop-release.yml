@@ -140,15 +140,29 @@ jobs:
           else
             node ../scripts/make-desktop-beta-flag.mjs --assert-off
           fi
-          if [ -f signing-config.json ]; then
-            npx electron-builder --win nsis --linux AppImage deb --config signing-config.json
-          elif [ "${{ steps.beta.outputs.is_beta }}" = "true" ]; then
-            # dist:beta enciende la bandera (ya encendida, idempotente)
-            # y la apaga al terminar; en CI el runner se descarta.
-            npm run dist:beta
+          # Cada runner construye solo sus targets nativos:
+          # electron-builder no puede construir para todas las
+          # plataformas en una sola máquina (el NSIS en Linux exige
+          # Wine; AppImage/deb en Windows exigen Docker). El comando
+          # anterior pedía --win nsis --linux AppImage deb en los dos
+          # runners y fallaba en los dos (run 44196218134).
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            TARGETS="--win nsis"
           else
-            npm run dist
+            TARGETS="--linux AppImage deb"
           fi
+          if [ -f signing-config.json ]; then
+            npx electron-builder $TARGETS --config signing-config.json
+          else
+            npx electron-builder $TARGETS
+          fi
+          rc=$?
+          # En beta la bandera se apaga al terminar (en CI el runner
+          # se descarta, pero el paso queda idempotente).
+          if [ "${{ steps.beta.outputs.is_beta }}" = "true" ]; then
+            node ../scripts/make-desktop-beta-flag.mjs --off
+          fi
+          exit $rc
         env:
           # En Windows el instalador no se firma sin certificado
           # configurado (ver los pasos de preparación de arriba).
