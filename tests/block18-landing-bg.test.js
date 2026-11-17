@@ -1,4 +1,5 @@
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
@@ -8,7 +9,7 @@ import {
   landingBackgroundHTML,
 } from "../src/landing/landing-bg.js";
 
-const projectRoot = new URL("..", import.meta.url).pathname;
+const projectRoot = fileURLToPath(new URL("..", import.meta.url));
 const stylesCss = readFileSync(`${projectRoot}src/styles.css`, "utf8");
 const mainJs = readFileSync(`${projectRoot}src/main.js`, "utf8");
 

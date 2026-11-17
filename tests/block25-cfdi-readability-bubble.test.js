@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readText } from "./read-text.js";
 import { buildCfdiAnalysis, buildNoraCfdiContext } from "../src/cfdi/analysis.js";
 import { cfdiState, renderCfdiWorkspace, resetCfdiWorkspace } from "../src/cfdi/workspace.js";
 import { NORA_BUBBLE_CFDI_PROMPT, renderNoraBubble, resolveNoraBubbleAction, shouldShowNoraBubble } from "../src/nora/nora-bubble.js";
 
-const cfdiCss = readFileSync(new URL("../src/cfdi/cfdi.css", import.meta.url), "utf8");
-const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
+const cfdiCss = readText(new URL("../src/cfdi/cfdi.css", import.meta.url));
+const styles = readText(new URL("../src/styles.css", import.meta.url));
+const main = readText(new URL("../src/main.js", import.meta.url));
 
 function analysisFixture() {
   return buildCfdiAnalysis({

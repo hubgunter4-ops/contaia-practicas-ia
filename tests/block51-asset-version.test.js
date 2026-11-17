@@ -1,10 +1,11 @@
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-const projectRoot = new URL("..", import.meta.url).pathname;
+const projectRoot = fileURLToPath(new URL("..", import.meta.url));
 const dist = path.join(projectRoot, "dist");
 const assetVersion = readFileSync(path.join(projectRoot, "ASSET_VERSION"), "utf8").trim();
 

@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readText } from "./read-text.js";
 import { isAssistantOpen, anamPanelHTML, assistantCfdiNoticeHTML, renderFloatingAssistantPanel } from "../src/nora/assistant-panel.js";
 import { renderNoraBubble, shouldShowNoraBubble } from "../src/nora/nora-bubble.js";
 
-const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
-const classroom = readFileSync(new URL("../src/classroom.js", import.meta.url), "utf8");
-const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-const assetVersion = readFileSync(new URL("../ASSET_VERSION", import.meta.url), "utf8").trim();
+const main = readText(new URL("../src/main.js", import.meta.url));
+const classroom = readText(new URL("../src/classroom.js", import.meta.url));
+const styles = readText(new URL("../src/styles.css", import.meta.url));
+const assetVersion = readText(new URL("../ASSET_VERSION", import.meta.url)).trim();
 
 // --- Módulo puro: panel flotante ------------------------------------------
 // Bloque 56: la burbuja ya no navega a la página completa del Asistente:

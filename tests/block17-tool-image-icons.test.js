@@ -1,4 +1,5 @@
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
@@ -12,7 +13,7 @@ import {
 } from "../src/landing/tool-icons.js";
 import { renderToolsPanel } from "../src/tools/panel.js";
 
-const projectRoot = new URL("..", import.meta.url).pathname;
+const projectRoot = fileURLToPath(new URL("..", import.meta.url));
 
 // Correspondencia GIF (en realidad JPEG fijo, ver BLOCK17.md) → herramienta.
 // Bloque 30: el Asistente salió de esta lista — en la landing usa su

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
@@ -10,7 +11,7 @@ import {
   noraReactionFor,
 } from "../src/tutor/nora-reactions.js";
 
-const projectRoot = new URL("..", import.meta.url).pathname;
+const projectRoot = fileURLToPath(new URL("..", import.meta.url));
 const mainSource = readFileSync(`${projectRoot}src/main.js`, "utf8");
 const styles = readFileSync(`${projectRoot}src/styles.css`, "utf8");
 const mascotSource = readFileSync(`${projectRoot}src/mascot/nora-mascot.js`, "utf8");

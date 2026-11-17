@@ -7,6 +7,7 @@
 // instalador de Windows se construye en CI.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   APP_ID,
   APP_NAME,
@@ -234,4 +235,29 @@ test("resolveDesktopPath: rutas públicas a dist/, API y escapes fuera", () => {
   assert.equal(resolveDesktopPath("/src/../../package.json"), "");
   assert.equal(resolveDesktopPath("/%2e%2e/%2e%2e/package.json"), "");
   assert.equal(resolveDesktopPath("//etc/passwd"), "");
+});
+
+test("el icono de Windows incluye 256×256 (electron-builder lo exige para NSIS)", () => {
+  // electron-builder (WinPackager) rechaza el .ico si no tiene una
+  // imagen de al menos 256×256; el run de la beta murió por eso
+  // (el .ico solo tenía 192×192). En la cabecera del .ico el byte
+  // de ancho/alto 0 significa 256.
+  const ico = readFileSync(new URL("../electron/icon.ico", import.meta.url));
+  assert.equal(ico.readUInt16LE(0), 0, "reservado");
+  assert.equal(ico.readUInt16LE(2), 1, "tipo icono");
+  const count = ico.readUInt16LE(4);
+  assert.ok(count >= 1, "el .ico tiene al menos una imagen");
+  const sizes = [];
+  for (let i = 0; i < count; i += 1) {
+    const at = 6 + i * 16;
+    sizes.push([ico[at] === 0 ? 256 : ico[at], ico[at + 1] === 0 ? 256 : ico[at + 1]]);
+  }
+  assert.ok(
+    sizes.some(([w, h]) => w >= 256 && h >= 256),
+    `el .ico debe incluir 256×256; tiene ${JSON.stringify(sizes)}`,
+  );
+  // El icono de Linux es el emblema a 512×512.
+  const png = readFileSync(new URL("../electron/icon.png", import.meta.url));
+  assert.equal(png.readUInt32BE(16), 512, "icon.png ancho 512");
+  assert.equal(png.readUInt32BE(20), 512, "icon.png alto 512");
 });

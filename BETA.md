@@ -138,6 +138,36 @@ fallando como hoy.
   Playwright). Los 502 del proxy a contaia.site son el ruido habitual
   del sandbox (MITM), igual que en el Bloque 63.
 
+## Reparación tras el primer run de CI (2026-11-17)
+
+El primer run de la beta (`44189275987`, tag `desktop-v0.2.1-beta.1`)
+falló en los dos jobs y no hubo release. Tres causas, las tres
+reparadas aquí:
+
+- **Icono**: electron-builder exige un icono de al menos 256×256 y
+  `electron/icon.ico` solo tenía 192×192. Regenerado desde
+  `public/brand/contaia-logo.png` (512×512, el mismo emblema:
+  diferencia media 2,3/255 contra el 192) — **reducción real, sin
+  re-escalado hacia arriba** — con los tamaños 16/32/48/64/128/192/256.
+  `electron/icon.png` (Linux) también se regeneró a 512×512 (antes
+  192). Un test nuevo en `tests/block61-desktop.test.js` pilla que el
+  .ico incluya 256×256 y que el .png sea 512×512.
+- **39 tests solo-Windows**: (a) 11 archivos de test calculaban la raíz
+  del repo con `new URL("..", import.meta.url).pathname`, que en
+  Windows da `/D:/a/...` y Node lo resuelve como `D:\D:\a\...`
+  (ENOENT y `existsSync` en falso); ahora usan
+  `fileURLToPath(new URL("..", import.meta.url))`. (b) Los regex con
+  `\n` literales fallaban porque el checkout de Windows convierte LF
+  en CRLF: nuevo helper `tests/read-text.js` (lee y normaliza a LF),
+  usado en `block25`, `block54` y `block56`, y `.gitattributes` con
+  `* text=auto eol=lf` para que el checkout sea LF en todas partes.
+  (c) `resolveDesktopPath` devolvía `src\main.js` en Windows por
+  `path.normalize`; ahora normaliza y devuelve siempre `/`.
+- **Cuota de artefactos llena**: los 7 artefactos viejos de Playwright
+  (10–11 nov, ~517 MB) se borraron por API; la cuota quedó libre
+  (0 artefactos). El helper de la API se queja del 204 vacío, pero el
+  borrado sí se aplicó (verificado por listado).
+
 ## Limitaciones honestas de la beta
 
 - **Sin licencias**: cualquiera que instale la beta usa las herramientas

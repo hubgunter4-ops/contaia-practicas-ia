@@ -1,4 +1,5 @@
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
@@ -10,7 +11,7 @@ import {
 } from "../src/landing/tool-icons.js";
 import { renderToolsPanel } from "../src/tools/panel.js";
 
-const projectRoot = new URL("..", import.meta.url).pathname;
+const projectRoot = fileURLToPath(new URL("..", import.meta.url));
 
 // Mini-DOM suficiente para initToolVideoIcons: solo la API que usa el módulo.
 class FakeClassList {

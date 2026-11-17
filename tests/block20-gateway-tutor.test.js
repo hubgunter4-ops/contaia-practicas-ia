@@ -1,4 +1,5 @@
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
@@ -7,7 +8,7 @@ import { requestTutorReply, tutorModeBadgeHTML, tutorModeLabel, GATEWAY_FREE_MOD
 import { createAiAdmissionService } from "../src/cfdi/ai/ai-admission.js";
 import { AI_MODEL_APPROVALS_JSON } from "./ai-model-approval-fixture.js";
 
-const projectRoot = new URL("..", import.meta.url).pathname;
+const projectRoot = fileURLToPath(new URL("..", import.meta.url));
 
 const gatewayOnlyEnv = { AI_GATEWAY_API_KEY: "gateway-key-test" };
 const gatewayEnv = {

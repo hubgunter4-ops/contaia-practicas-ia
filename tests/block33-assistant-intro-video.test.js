@@ -1,4 +1,5 @@
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -14,7 +15,7 @@ import {
   shouldShowIntroVideo,
 } from "../src/assistant/intro-video.js";
 
-const projectRoot = new URL("..", import.meta.url).pathname;
+const projectRoot = fileURLToPath(new URL("..", import.meta.url));
 
 function probe(file) {
   try {

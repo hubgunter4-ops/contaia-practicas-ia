@@ -1,4 +1,5 @@
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -18,7 +19,7 @@ import {
 import { renderToolsPanel, renderToolFeatureSheet } from "../src/tools/panel.js";
 import { toolByDescriptionSlug } from "../src/tools/catalog.js";
 
-const projectRoot = new URL("..", import.meta.url).pathname;
+const projectRoot = fileURLToPath(new URL("..", import.meta.url));
 
 // ffprobe está disponible en el entorno de desarrollo; si no lo está,
 // las comprobaciones de dimensiones/códecs se saltan en vez de fallar.

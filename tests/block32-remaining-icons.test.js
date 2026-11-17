@@ -1,4 +1,5 @@
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -39,7 +40,7 @@ import {
 import { renderToolsPanel, renderToolFeatureSheet } from "../src/tools/panel.js";
 import { toolByDescriptionSlug } from "../src/tools/catalog.js";
 
-const projectRoot = new URL("..", import.meta.url).pathname;
+const projectRoot = fileURLToPath(new URL("..", import.meta.url));
 
 // Los 6 iconos restantes (Bloque 32): mismo patrón que el cubo, el orbe
 // y el libro — micro vídeo en la landing, GIF animado en el panel.

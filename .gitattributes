@@ -1,0 +1,6 @@
+# El repo usa LF en todos los archivos de texto: varios tests comparan
+# el contenido de los fuentes con regex que esperan \n, y un checkout
+# con CRLF (el valor por defecto en Windows) los rompería.
+# Los archivos binarios no se tocan: git los detecta como binarios
+# y los deja tal cual.
+* text=auto eol=lf

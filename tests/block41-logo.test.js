@@ -1,4 +1,5 @@
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -11,7 +12,7 @@ import {
   initBrandLogos,
 } from "../src/brand/logo.js";
 
-const projectRoot = new URL("..", import.meta.url).pathname;
+const projectRoot = fileURLToPath(new URL("..", import.meta.url));
 const brand = (name) => `${projectRoot}public/brand/${name}`;
 
 // ffprobe está disponible en el entorno de desarrollo; si no lo está,

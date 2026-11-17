@@ -9,19 +9,19 @@
 // extracto mayor de ~900 KB, demo ficticia y modo Práctica.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readText } from "./read-text.js";
 import { toolById } from "../src/tools/catalog.js";
 import { renderJournalWorkspace, resetJournalWorkspace } from "../src/journal/workspace.js";
 import { ledgerState, renderLedgerWorkspace, resetLedgerWorkspace } from "../src/ledger/workspace.js";
 
-const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
-const journalSrc = readFileSync(new URL("../src/journal/workspace.js", import.meta.url), "utf8");
-const ledgerSrc = readFileSync(new URL("../src/ledger/workspace.js", import.meta.url), "utf8");
-const ledgerCore = readFileSync(new URL("../src/ledger/ledger.js", import.meta.url), "utf8");
-const reconSrc = readFileSync(new URL("../src/reconciliation/workspace.js", import.meta.url), "utf8");
-const decisionsSrc = readFileSync(new URL("../src/reconciliation/decisions.js", import.meta.url), "utf8");
-const workpapersSrc = readFileSync(new URL("../src/workpapers/workspace.js", import.meta.url), "utf8");
-const diotSrc = readFileSync(new URL("../src/diot/workspace.js", import.meta.url), "utf8");
+const main = readText(new URL("../src/main.js", import.meta.url));
+const journalSrc = readText(new URL("../src/journal/workspace.js", import.meta.url));
+const ledgerSrc = readText(new URL("../src/ledger/workspace.js", import.meta.url));
+const ledgerCore = readText(new URL("../src/ledger/ledger.js", import.meta.url));
+const reconSrc = readText(new URL("../src/reconciliation/workspace.js", import.meta.url));
+const decisionsSrc = readText(new URL("../src/reconciliation/decisions.js", import.meta.url));
+const workpapersSrc = readText(new URL("../src/workpapers/workspace.js", import.meta.url));
+const diotSrc = readText(new URL("../src/diot/workspace.js", import.meta.url));
 
 test("Bloque 54: Libro diario dice en tu cuenta en ficha, botón, aviso y tarjeta", () => {
   assert.match(main, /guarda el borrador en tu cuenta/);

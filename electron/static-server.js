@@ -128,8 +128,13 @@ export function resolveDesktopPath(pathname) {
   else if (decoded.startsWith("/assets/")) relative = decoded.slice(1);
   else if (/^\/(src|data)\//.test(decoded)) relative = decoded.slice(1);
   else return "";
-  const normalized = path.normalize(relative);
-  if (normalized === ".." || normalized.startsWith(`..${path.sep}`) || path.isAbsolute(normalized)) return "";
+  // La ruta devuelta es relativa con separadores "/" (contrato de la
+  // función y de quien la consume con path.resolve, que acepta "/"
+  // también en Windows). path.normalize solo se usa para colapsar
+  // "." y ".."; en Windows devolvería "src\main.js" y rompería
+  // las comparaciones y el uso como ruta URL.
+  const normalized = path.normalize(relative).replaceAll("\\", "/");
+  if (normalized === ".." || normalized.startsWith("../") || normalized.startsWith("/") || path.isAbsolute(normalized)) return "";
   return normalized;
 }
 
