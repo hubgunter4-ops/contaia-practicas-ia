@@ -1,4 +1,5 @@
 import { enriquecerPagosConFacturas } from "./relations.js";
+import { validateAnalysisCatalogs } from "./catalog-validation.js";
 
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 const normalizedUuid = (value) => String(value || "").trim().toLowerCase();
@@ -135,6 +136,16 @@ export function buildCfdiAnalysis(parsed) {
   if (overpaidLinks) alerts.push({ code: "payment_exceeds_invoice", count: overpaidLinks, severity: "review" });
   if (pagos.some((payment) => payment.estimatedTax)) alerts.push({ code: "estimated_tax_unmatched", count: pagos.filter((payment) => payment.estimatedTax).length, severity: "caution" });
   if (pagos.some((payment) => payment.taxEvidenceStatus === "missing")) alerts.push({ code: "payment_tax_missing", count: pagos.filter((payment) => payment.taxEvidenceStatus === "missing").length, severity: "review" });
+  // Bloque 60: códigos que no están en los catálogos oficiales del SAT.
+  // Los catálogos enormes (c_ClaveProdServ, c_ClaveUnidad) no se comprueban
+  // aquí: se cargan bajo demanda y sus hallazgos se añaden en la vista.
+  const catalogFindings = validateAnalysisCatalogs({ facturas, pagos, conceptos });
+  if (catalogFindings.length) {
+    alerts.push({
+      code: "catalog_code_unknown", count: catalogFindings.reduce((sum, finding) => sum + finding.occurrences, 0),
+      severity: "review", details: catalogFindings.slice(0, 5).map((finding) => finding.message),
+    });
+  }
   return {
     version: "pdfc-compatible-1",
     facturas, pagos, conceptos,

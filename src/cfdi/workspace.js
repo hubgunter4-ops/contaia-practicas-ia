@@ -1,4 +1,11 @@
 import { buildCfdiAnalysis, buildCfdiTaxReport, buildStoredAnalysis } from "./analysis.js";
+import { validateAnalysisCatalogs } from "./catalog-validation.js";
+import {
+  describeClaveProdServ as describeClaveProdServLoaded,
+  describeClaveUnidad as describeClaveUnidadLoaded,
+  loadBigCatalogs,
+} from "../sat-catalogs/big-catalogs.js";
+import { describeCatalog, formatCatalogCode } from "../sat-catalogs/lookups.js";
 import { isValidBusinessRfc } from "./ai/cfdi-tools.js";
 import { buildCfdiWorkbookDownload, buildCfdiWorkbookSpec } from "./exporter.js";
 import { createWorkerBridge, SessionExpiredError } from "../app/worker-bridge.js";
@@ -32,6 +39,11 @@ export const cfdiState = {
   savedRuns: [], historyBusy: false, saveBusy: false, operationMessage: "", operationError: false, confirmationNotice: "",
   aiQuery: "", aiBusy: false, aiResult: null, aiError: "", aiRequestId: 0, aiConfirmOpen: false, aiConfirmChecked: false, aiExplainBusy: false, aiExplainError: "",
   aiRfcQuery: "", aiRfcValue: "", aiRfcError: "",
+  // Bloque 60: catálogos enormes del SAT (c_ClaveProdServ, c_ClaveUnidad)
+  // cargados bajo demanda. `catalogData` guarda los Mapas resueltos o
+  // null mientras no se han descargado; el catálogo completo en errores
+  // de conceptos se añade al reanalizar en esta vista.
+  catalogData: null, catalogDataError: "",
 };
 
 let cfdiParseEpoch = 0;
@@ -39,6 +51,42 @@ let activeCfdiParseController = null;
 const cfdiParserBridge = createWorkerBridge({ epochProvider: () => cfdiParseEpoch });
 let cfdiIslandMounted = false;
 let cfdiInitializationPromise = null;
+
+// Bloque 60: carga bajo demanda de los catálogos enormes del SAT
+// (c_ClaveProdServ y c_ClaveUnidad). Solo se descargan cuando hay un
+// análisis con conceptos; al terminar se vuelve a pintar la vista y la
+// alerta de catálogo se recalcula incluyendo los conceptos que no están
+// en el catálogo vigente. Los catálogos pequeños ya viven en el paquete.
+let catalogDataPromise = null;
+function ensureCatalogData() {
+  const analysis = cfdiState.analysis;
+  if (!analysis || !Array.isArray(analysis.conceptos) || !analysis.conceptos.length) return;
+  if (cfdiState.catalogData || catalogDataPromise) return;
+  catalogDataPromise = loadBigCatalogs().then((data) => {
+    cfdiState.catalogData = data;
+    cfdiState.catalogDataError = "";
+    const findings = validateAnalysisCatalogs(analysis, {
+      describeClaveProdServ: (code) => describeClaveProdServLoaded(data.prodServ, code),
+      describeClaveUnidad: (code) => describeClaveUnidadLoaded(data.unidad, code),
+    });
+    const existing = (Array.isArray(analysis.summary?.alerts) ? analysis.summary.alerts : []).filter((alert) => alert.code !== "catalog_code_unknown");
+    if (findings.length) {
+      existing.push({
+        code: "catalog_code_unknown",
+        count: findings.reduce((sum, finding) => sum + finding.occurrences, 0),
+        severity: "review",
+        details: findings.slice(0, 5).map((finding) => finding.message),
+      });
+    }
+    analysis.summary.alerts = existing;
+    document.dispatchEvent(new CustomEvent("contaia:cfdi-updated"));
+    return data;
+  }).catch((error) => {
+    cfdiState.catalogDataError = error instanceof Error ? error.message : "No se pudo cargar el catálogo del SAT.";
+    document.dispatchEvent(new CustomEvent("contaia:cfdi-updated"));
+    return null;
+  }).finally(() => { catalogDataPromise = null; });
+}
 
 export function activateCfdiIsland() {
   cfdiIslandMounted = true;
@@ -444,7 +492,8 @@ function renderSourceHandoff() {
 
 function renderCurrencyTotals(analysis) {
   if (!analysis.summary.totalsByCurrency.length) return "";
-  return `<section class="cfdi-total-block" aria-label="Totales agrupados por moneda"><div class="cfdi-section-title"><div><span>LECTURA DE CONJUNTO</span><h2>Importes por moneda</h2></div><small>No se suman monedas distintas</small></div><div class="cfdi-currency-grid">${analysis.summary.totalsByCurrency.map((total) => `<article><b>${escapeHtml(total.currency)}</b><div><span>Facturado</span><strong>${formatMoney(total.invoiced, total.currency)}</strong></div><div><span>Pagado</span><strong>${formatMoney(total.paid, total.currency)}</strong></div><div><span>Saldo pendiente reportado</span><strong>${formatMoney(total.remaining, total.currency)}</strong></div></article>`).join("")}</div></section>`;
+  // Bloque 60: nombre oficial de la moneda (c_Moneda).
+  return `<section class="cfdi-total-block" aria-label="Totales agrupados por moneda"><div class="cfdi-section-title"><div><span>LECTURA DE CONJUNTO</span><h2>Importes por moneda</h2></div><small>No se suman monedas distintas</small></div><div class="cfdi-currency-grid">${analysis.summary.totalsByCurrency.map((total) => `<article><b>${escapeHtml(total.currency)}${describeCatalog("moneda", total.currency) ? ` · ${escapeHtml(describeCatalog("moneda", total.currency))}` : ""}</b><div><span>Facturado</span><strong>${formatMoney(total.invoiced, total.currency)}</strong></div><div><span>Pagado</span><strong>${formatMoney(total.paid, total.currency)}</strong></div><div><span>Saldo pendiente reportado</span><strong>${formatMoney(total.remaining, total.currency)}</strong></div></article>`).join("")}</div></section>`;
 }
 
 function renderAlerts(analysis) {
@@ -456,9 +505,10 @@ function renderAlerts(analysis) {
     estimated_tax_unmatched: "Estimación de IVA al 16% aplicada a pago sin factura vinculada",
     payment_tax_missing: "Complemento sin desglose DR original: no se estimaron impuestos",
     amount_missing: "Importes originales faltantes: no se sustituyeron por cero",
+    catalog_code_unknown: "Código fuera de los catálogos oficiales del SAT",
   };
   if (!analysis.summary.alerts.length) return `<div class="cfdi-empty-state cfdi-success"><b>Sin alertas básicas</b><p>El parser no detectó diferencias en las comprobaciones disponibles. Esto no valida la autenticidad ni el cumplimiento fiscal del CFDI.</p></div>`;
-  return `<section class="cfdi-alert-list" aria-label="Alertas para revisión"><div class="cfdi-section-title"><div><span>CRITERIO · NO DICTAMEN</span><h2>Conviene revisar</h2></div></div>${analysis.summary.alerts.map((alert) => `<article class="cfdi-alert cfdi-alert-${alert.severity}"><i aria-hidden="true">!</i><div><b>${escapeHtml(labels[alert.code] || "Resultado para revisar")}</b><p>${alert.count} registro(s). Confirma documentos y reglas aplicables antes de concluir.</p></div></article>`).join("")}</section>`;
+  return `<section class="cfdi-alert-list" aria-label="Alertas para revisión"><div class="cfdi-section-title"><div><span>CRITERIO · NO DICTAMEN</span><h2>Conviene revisar</h2></div></div>${analysis.summary.alerts.map((alert) => `<article class="cfdi-alert cfdi-alert-${alert.severity}"><i aria-hidden="true">!</i><div><b>${escapeHtml(labels[alert.code] || "Resultado para revisar")}</b><p>${alert.count} registro(s). Confirma documentos y reglas aplicables antes de concluir.</p>${Array.isArray(alert.details) && alert.details.length ? `<ul class="cfdi-alert-details">${alert.details.map((detail) => `<li>${escapeHtml(detail)}</li>`).join("")}</ul>` : ""}</div></article>`).join("")}</section>`;
 }
 
 function renderSatToolbar(analysis) {
@@ -472,7 +522,24 @@ function renderSatToolbar(analysis) {
 
 function renderInvoices(analysis) {
   if (!analysis.facturas.length) return `<div class="cfdi-empty-state"><b>No hay facturas de ingreso/egreso en esta carga.</b><p>El lote puede contener únicamente CFDI de pago.</p></div>`;
-  return `${renderSatToolbar(analysis)}<div class="cfdi-table-wrap"><table class="cfdi-table"><thead><tr><th>UUID / folio</th><th>Emisor</th><th>Receptor</th><th>Fecha</th><th>Tipo</th><th>Moneda</th><th class="numeric">Total</th><th>Validación SAT</th></tr></thead><tbody>${analysis.facturas.map((invoice) => `<tr><td><b>${abbreviate(invoice.uuid)}</b><small>${escapeHtml(invoice.serieFolio || "Sin folio")}</small></td><td>${escapeHtml(invoice.nombreEmisor || invoice.emisor || "—")}<small>${escapeHtml(invoice.rfcEmisor || "")}</small></td><td>${escapeHtml(invoice.nombreReceptor || invoice.receptor || "—")}<small>${escapeHtml(invoice.rfcReceptor || "")}</small></td><td>${escapeHtml(formatDate(invoice.fecha))}</td><td>${invoice.tipo === "E" ? "Egreso" : "Ingreso"}</td><td>${escapeHtml(invoice.moneda || "—")}</td><td class="numeric">${formatMoney(invoice.total, invoice.moneda)}</td><td>${renderSatValidationCell({ invoice, validation: satValidationFor(invoice), validating: Boolean(cfdiState.satValidating[satValidationKey(invoice.uuid)]), batchBusy: cfdiState.satBatch.busy })}</td></tr>`).join("")}</tbody></table></div>`;
+  return `${renderSatToolbar(analysis)}<div class="cfdi-table-wrap"><table class="cfdi-table"><thead><tr><th>UUID / folio</th><th>Emisor</th><th>Receptor</th><th>Fecha</th><th>Tipo</th><th>Moneda</th><th class="numeric">Total</th><th>Validación SAT</th></tr></thead><tbody>${analysis.facturas.map((invoice) => {
+    // Bloque 60: descripción oficial de cada código (c_TipoDeComprobante,
+    // c_Moneda, c_FormaPago, c_MetodoPago, c_UsoCFDI, c_RegimenFiscal,
+    // c_Exportacion). Un código fuera de catálogo se deja visible y lo
+    // señala la alerta catalog_code_unknown.
+    const tipoDescription = describeCatalog("tipoComprobante", invoice.tipo);
+    const monedaDescription = describeCatalog("moneda", invoice.moneda);
+    const usoDescription = invoice.usoCFDI ? describeCatalog("usoCfdi", invoice.usoCFDI) : null;
+    const regimenEmisor = invoice.regimenFiscalEmisor ? describeCatalog("regimenFiscal", invoice.regimenFiscalEmisor) : null;
+    const regimenReceptor = invoice.regimenFiscalReceptor ? describeCatalog("regimenFiscal", invoice.regimenFiscalReceptor) : null;
+    const exportacionDescription = invoice.exportacion && invoice.exportacion !== "01" ? describeCatalog("exportacion", invoice.exportacion) : null;
+    const emisorLine = `${escapeHtml(invoice.nombreEmisor || invoice.emisor || "—")}<small>${escapeHtml(invoice.rfcEmisor || "")}${regimenEmisor ? ` · ${escapeHtml(invoice.regimenFiscalEmisor)} ${escapeHtml(regimenEmisor)}` : (invoice.regimenFiscalEmisor ? ` · régimen ${escapeHtml(invoice.regimenFiscalEmisor)} no está en c_RegimenFiscal` : "")}</small>`;
+    const receptorLine = `${escapeHtml(invoice.nombreReceptor || invoice.receptor || "—")}<small>${escapeHtml(invoice.rfcReceptor || "")}${regimenReceptor ? ` · ${escapeHtml(invoice.regimenFiscalReceptor)} ${escapeHtml(regimenReceptor)}` : (invoice.regimenFiscalReceptor ? ` · régimen ${escapeHtml(invoice.regimenFiscalReceptor)} no está en c_RegimenFiscal` : "")}${usoDescription ? ` · Uso: ${escapeHtml(invoice.usoCFDI)} ${escapeHtml(usoDescription)}` : (invoice.usoCFDI ? ` · Uso: ${escapeHtml(invoice.usoCFDI)} no está en c_UsoCFDI` : "")}</small>`;
+    const tipoLine = `${invoice.tipo === "E" ? "Egreso" : "Ingreso"}${tipoDescription ? `<small>${escapeHtml(tipoDescription)}</small>` : ""}`;
+    const monedaLine = `${escapeHtml(invoice.moneda || "—")}${monedaDescription ? `<small>${escapeHtml(monedaDescription)}</small>` : ""}`;
+    const totalLine = `${formatMoney(invoice.total, invoice.moneda)}<small>${escapeHtml(formatCatalogCode("formaPago", invoice.formaPagoCode) || "Sin forma de pago")}${invoice.metodoPago ? ` · ${escapeHtml(formatCatalogCode("metodoPago", invoice.metodoPago))}` : ""}${exportacionDescription ? ` · Exportación: ${escapeHtml(invoice.exportacion)} ${escapeHtml(exportacionDescription)}` : ""}</small>`;
+    return `<tr><td><b>${abbreviate(invoice.uuid)}</b><small>${escapeHtml(invoice.serieFolio || "Sin folio")}</small></td><td>${emisorLine}</td><td>${receptorLine}</td><td>${escapeHtml(formatDate(invoice.fecha))}</td><td>${tipoLine}</td><td>${monedaLine}</td><td class="numeric">${totalLine}</td><td>${renderSatValidationCell({ invoice, validation: satValidationFor(invoice), validating: Boolean(cfdiState.satValidating[satValidationKey(invoice.uuid)]), batchBusy: cfdiState.satBatch.busy })}</td></tr>`;
+  }).join("")}</tbody></table></div>`;
 }
 
 function renderPayments(analysis) {
@@ -481,13 +548,35 @@ function renderPayments(analysis) {
     const currency = payment.moneda || "MXN";
     const difference = Math.round((Number(payment.saldoAnterior) - Number(payment.impPagado) - Number(payment.saldoInsoluto)) * 100) / 100;
     const note = `${payment.relationStatus === "matched" ? "Factura encontrada" : payment.relationStatus === "ambiguous" ? "Relación ambigua" : "Sin factura cargada"}${payment.taxEvidenceStatus === "missing" ? " · impuestos no disponibles" : ""}`;
-    return `<tr><td><b>${abbreviate(payment.docRelacionado)}</b></td><td>${escapeHtml(formatDate(payment.fechaPago))}</td><td class="numeric">${formatMoney(payment.saldoAnterior, currency)}</td><td class="numeric">${formatMoney(payment.impPagado, currency)}</td><td class="numeric">${formatMoney(payment.saldoInsoluto, currency)}</td><td><span class="cfdi-status-tag ${payment.relationStatus === "matched" ? "is-linked" : "is-review"}">${escapeHtml(note)}</span>${Math.abs(difference) > 0.01 ? `<small>Diferencia aritmética: ${formatMoney(difference, currency)}</small>` : ""}</td></tr>`;
+    // Bloque 60: forma de pago y moneda del complemento, con su
+    // descripción oficial (c_FormaPago, c_Moneda).
+    const formaPagoLine = payment.formaPagoCode ? formatCatalogCode("formaPago", payment.formaPagoCode) : "";
+    const monedaPagoDescription = payment.monedaPago ? describeCatalog("moneda", payment.monedaPago) : null;
+    const paymentLine = [formaPagoLine, payment.monedaPago ? `${payment.monedaPago}${monedaPagoDescription ? ` ${monedaPagoDescription}` : " no está en c_Moneda"}` : ""].filter(Boolean).join(" · ");
+    return `<tr><td><b>${abbreviate(payment.docRelacionado)}</b></td><td>${escapeHtml(formatDate(payment.fechaPago))}</td><td class="numeric">${formatMoney(payment.saldoAnterior, currency)}</td><td class="numeric">${formatMoney(payment.impPagado, currency)}</td><td class="numeric">${formatMoney(payment.saldoInsoluto, currency)}</td><td><span class="cfdi-status-tag ${payment.relationStatus === "matched" ? "is-linked" : "is-review"}">${escapeHtml(note)}</span>${paymentLine ? `<small>${escapeHtml(paymentLine)}</small>` : ""}${Math.abs(difference) > 0.01 ? `<small>Diferencia aritmética: ${formatMoney(difference, currency)}</small>` : ""}</td></tr>`;
   }).join("")}</tbody></table></div>`;
 }
 
 function renderConcepts(analysis) {
   if (!analysis.conceptos.length) return `<div class="cfdi-empty-state"><b>No hay conceptos extraídos.</b><p>El detalle aparece cuando se cargan comprobantes de ingreso o egreso.</p></div>`;
-  return `<div class="cfdi-table-wrap"><table class="cfdi-table"><thead><tr><th>Concepto</th><th>Emisor</th><th>Clave SAT</th><th>Cantidad</th><th>Importe</th><th>IVA 16%</th><th>IEPS</th></tr></thead><tbody>${analysis.conceptos.map((item) => `<tr><td>${escapeHtml(item.descripcion || "Sin descripción")}<small>${escapeHtml(item.serieFolio || "")}</small></td><td>${escapeHtml(item.emisor || "—")}</td><td>${escapeHtml(item.claveProdServ || "—")}</td><td>${Number(item.cantidad || 0).toLocaleString("es-MX")}</td><td class="numeric">${formatMoney(item.importe, item.moneda)}</td><td class="numeric">${formatMoney(item.iva16, item.moneda)}</td><td class="numeric">${formatMoney(item.ieps, item.moneda)}</td></tr>`).join("")}</tbody></table></div>`;
+  // Bloque 60: un análisis restaurado (sesión o guardado) también necesita
+  // los catálogos enormes para describir y validar sus conceptos.
+  ensureCatalogData();
+  const catalogData = cfdiState.catalogData;
+  const conceptRows = analysis.conceptos.map((item) => {
+    const prodServDescription = catalogData ? describeClaveProdServLoaded(catalogData.prodServ, item.claveProdServ) : null;
+    const unidadName = catalogData ? describeClaveUnidadLoaded(catalogData.unidad, item.unidad) : null;
+    const claveLine = catalogData
+      ? `${escapeHtml(item.claveProdServ || "—")}${prodServDescription ? ` · ${escapeHtml(prodServDescription)}` : " · código no encontrado en c_ClaveProdServ"}`
+      : `${escapeHtml(item.claveProdServ || "—")}<small>Cargando catálogo del SAT…</small>`;
+    const unidadLine = item.unidad
+      ? (catalogData
+        ? `${escapeHtml(item.unidad)}${unidadName ? ` · ${escapeHtml(unidadName)}` : " · código no encontrado en c_ClaveUnidad"}`
+        : `${escapeHtml(item.unidad)}<small>Cargando catálogo del SAT…</small>`)
+      : "—";
+    return `<tr><td>${escapeHtml(item.descripcion || "Sin descripción")}<small>${escapeHtml(item.serieFolio || "")}</small></td><td>${escapeHtml(item.emisor || "—")}</td><td>${claveLine}<small>${unidadLine}</small></td><td>${Number(item.cantidad || 0).toLocaleString("es-MX")}</td><td class="numeric">${formatMoney(item.importe, item.moneda)}</td><td class="numeric">${formatMoney(item.iva16, item.moneda)}</td><td class="numeric">${formatMoney(item.ieps, item.moneda)}</td></tr>`;
+  }).join("");
+  return `<div class="cfdi-table-wrap"><table class="cfdi-table"><thead><tr><th>Concepto</th><th>Emisor</th><th>Clave SAT</th><th>Cantidad</th><th>Importe</th><th>IVA 16%</th><th>IEPS</th></tr></thead><tbody>${conceptRows}</tbody></table></div>${cfdiState.catalogDataError ? `<p class="cfdi-notice cfdi-notice-error">No se pudo cargar el catálogo del SAT (${escapeHtml(cfdiState.catalogDataError)}). Las claves se muestran sin descripción.</p>` : ""}`;
 }
 
 function renderHistory() {
@@ -664,6 +753,9 @@ async function analyzeFiles(files) {
     cfdiState.processingStep = 1;
     document.dispatchEvent(new CustomEvent("contaia:cfdi-updated"));
     cfdiState.analysis = buildCfdiAnalysis(parsed);
+    // Bloque 60: si hay conceptos, descarga en segundo plano los
+    // catálogos enormes para describirlos y validarlos.
+    ensureCatalogData();
     cfdiState.processingStep = 2;
     document.dispatchEvent(new CustomEvent("contaia:cfdi-updated"));
     await new Promise((resolve) => setTimeout(resolve, 140));

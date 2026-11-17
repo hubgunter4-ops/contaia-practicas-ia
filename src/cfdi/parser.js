@@ -1,21 +1,15 @@
 import JSZip from "jszip";
 import { MAX_BATCH_FILES, MAX_UPLOAD_BYTES } from "./upload-queue.js";
 import { parseXmlDocument } from "./xml-dom.js";
+import { formatCatalogCode } from "../sat-catalogs/lookups.js";
 
 const MAX_XML_BYTES = 5 * 1024 * 1024;
 const MAX_TOTAL_XML_BYTES = 1024 * 1024 * 1024;
 const MAX_XML_FILES = MAX_BATCH_FILES;
-const paymentForms = {
-  "01": "01 - Efectivo", "02": "02 - Cheque nominativo", "03": "03 - Transferencia electrónica de fondos",
-  "04": "04 - Tarjeta de crédito", "05": "05 - Monedero electrónico", "06": "06 - Dinero electrónico",
-  "08": "08 - Vales de despensa", "12": "12 - Dación en pago", "13": "13 - Pago por subrogación",
-  "14": "14 - Pago por consignación", "15": "15 - Condonación", "17": "17 - Compensación",
-  "23": "23 - Novación", "24": "24 - Confusión", "25": "25 - Remisión de deuda",
-  "26": "26 - Prescripción o caducidad", "27": "27 - A satisfacción del acreedor",
-  "28": "28 - Tarjeta de débito", "29": "29 - Tarjeta de servicios", "30": "30 - Aplicación de anticipos",
-  "31": "31 - Intermediario pagos", "99": "99 - Por definir",
-};
-const describePaymentForm = (code) => paymentForms[code] || code || "";
+// Bloque 60: las descripciones de forma de pago salen del catálogo oficial
+// c_FormaPago (src/sat-catalogs/); un código desconocido se deja tal cual
+// y lo señala la validación de catálogos (catalog-validation.js).
+const describePaymentForm = (code) => formatCatalogCode("formaPago", code);
 const safeNumber = (value) => {
   const parsed = Number.parseFloat(value || "0");
   return Number.isFinite(parsed) ? parsed : 0;
@@ -170,6 +164,11 @@ export function parsearXML(xmlText, fileName = "") {
   const rfcReceptor = attr(receptorEl, "Rfc");
   const nombreEmisor = attr(emisorEl, "Nombre") || rfcEmisor || "Sin nombre";
   const nombreReceptor = attr(receptorEl, "Nombre") || rfcReceptor || "Sin nombre";
+  // Bloque 60: campos de catálogo del SAT que el analizador no extraía.
+  const usoCFDI = attr(receptorEl, "UsoCFDI");
+  const regimenFiscalEmisor = attr(emisorEl, "RegimenFiscal");
+  const regimenFiscalReceptor = attr(receptorEl, "RegimenFiscal");
+  const exportacion = attr(comprobante, "Exportacion");
   const pagos = [];
   const facturas = [];
   const conceptos = [];
@@ -283,6 +282,7 @@ export function parsearXML(xmlText, fileName = "") {
     facturas.push({
       uuid, tipo, serieFolio, emisor: nombreEmisor, receptor: nombreReceptor, fecha,
       formaPago: describePaymentForm(formaPagoCode), formaPagoCode, metodoPago, moneda, subtotal, descuento,
+      usoCFDI, regimenFiscalEmisor, regimenFiscalReceptor, exportacion,
       iva0, baseIva0, iva8, baseIva8, iva16, baseIva16, taxRates, unsupportedTaxRates, taxBaseKnown, total,
       rawAmounts: { total: attr(comprobante, "Total"), subtotal: attr(comprobante, "SubTotal"), discount: attr(comprobante, "Descuento") || "0" },
       taxDetails, taxDetailsSource,

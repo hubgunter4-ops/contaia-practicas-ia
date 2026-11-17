@@ -203,9 +203,9 @@ test("el panel flotante y el error visible tienen estilos", () => {
   assert.match(styles, /@media \(max-width: 760px\) \{\n  \.floating-assistant \{ right: 14px; bottom: calc\(var\(--mobile-nav-height, 68px\)/);
 });
 
-// Bloque 58: la versión sube a 58 (nuevas clases para las herramientas
-// en classroom.js y main.js, CSS de .tool-class-*); el pin vive en el
-// test del bloque vigente.
-test("ASSET_VERSION es 58", () => {
-  assert.equal(assetVersion, "58");
+// Bloque 60: la versión sube a 59 (catálogos oficiales del SAT en el
+// analizador de CFDI y en Pólizas; nuevos módulos src/sat-catalogs/);
+// el pin vive en el test del bloque vigente.
+test("ASSET_VERSION es 59", () => {
+  assert.equal(assetVersion, "59");
 });
