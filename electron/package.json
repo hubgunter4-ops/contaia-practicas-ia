@@ -76,6 +76,7 @@
     }
   },
   "description": "ContaIA como app de escritorio (Electron): la misma web de herramientas, servida en local, con la API en contaia.site.",
+  "homepage": "https://contaia.site",
   "devDependencies": {
     "@electron/fuses": "^1.8.0",
     "electron": "^45.0.0",
