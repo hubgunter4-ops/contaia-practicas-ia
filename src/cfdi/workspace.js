@@ -26,6 +26,7 @@ import {
 import { renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
 import { reportUsageEvent } from "../usage/client.js";
 import { skeletonCfdiResults, skeletonList } from "../skeleton.js";
+import { OFFLINE_MESSAGE } from "../app/connectivity.js";
 
 export const cfdiState = {
   initialized: false, configStatus: "loading", configMessage: "Conectando con el almacenamiento privado…",
@@ -229,6 +230,14 @@ async function validateInvoiceWithSat(invoice, { force = false, onUpdate = () =>
   if (!key || cfdiState.satValidating[key]) return null;
   if (!force && satValidationFor(invoice)) return satValidationFor(invoice);
   if (!selloFin(invoice?.sello) && !invoice?.selloFin) return null;
+  // Bloque 61: sin conexión no se llama al SAT; el aviso del lote lo
+  // dice y el lote no lo sobrescribe (solo escribe si está vacío).
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    cfdiState.satNotice = OFFLINE_MESSAGE;
+    cfdiState.satNoticeError = true;
+    onUpdate();
+    return null;
+  }
   cfdiState.satValidating = { ...cfdiState.satValidating, [key]: true };
   onUpdate();
   try {

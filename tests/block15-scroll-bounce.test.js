@@ -93,7 +93,7 @@ test("Bloque 15: hero, registro, productos y demo animan cada parte por separado
   assert.match(main, /<div class="public-hero-art" data-reveal data-reveal-delay="200">/);
   // Registro: copia y formulario por separado.
   assert.match(main, /<div class="public-signup-copy" data-reveal>/);
-  assert.match(main, /<div data-reveal data-reveal-delay="120">\$\{renderInterestForm\(\)\}<\/div>/);
+  assert.match(main, /<div data-reveal data-reveal-delay="120">\$\{renderInterestForm\(\{ desktop \}\)\}<\/div>/);
   // Productos: cada tarjeta por separado, escalonadas.
   assert.match(main, /<article id="herramientas" class="public-card public-card-cfdi public-product-card" data-reveal>/);
   assert.match(main, /<article id="aprende" class="public-card public-card-course public-product-card" data-reveal data-reveal-delay="120">/);

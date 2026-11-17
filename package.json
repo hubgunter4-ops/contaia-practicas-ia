@@ -9,6 +9,8 @@
   },
   "scripts": {
     "dev": "npm run build:vercel && node server.js",
+    "desktop": "npm run build:vercel && npm --prefix electron install --no-audit --no-fund && npm --prefix electron start",
+    "desktop:pack": "npm run build:vercel && npm --prefix electron install --no-audit --no-fund && npm --prefix electron run pack",
     "build:vercel": "node scripts/build-site.js",
     "test": "node --test",
     "test:e2e": "playwright test",

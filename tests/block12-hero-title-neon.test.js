@@ -10,7 +10,10 @@ const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 test("Bloque 12: el titular sigue siendo texto real con su contenido exacto", () => {
   const match = main.match(/<h1 id="public-title">([\s\S]*?)<\/h1>/);
   assert.ok(match, "falta el h1 del hero");
-  assert.equal(match[1].replace(/<[^>]+>/g, ""), "Dos maneras de avanzar con ContaIA.");
+  // Bloque 61: el titular tiene dos variantes (escritorio y web), ambas
+  // texto real con su contenido exacto.
+  const titles = [...match[1].matchAll(/`([^`]+)`/g)].map(([, text]) => text.replace(/<[^>]+>/g, ""));
+  assert.deepEqual(titles, ["Tus herramientas en tu escritorio.", "Dos maneras de avanzar con ContaIA."]);
   assert.doesNotMatch(match[1], /<video|<img/, "el titular no debe ser imagen ni vídeo");
   assert.doesNotMatch(main, /hero-title-neon[\s\S]{0,400}<video/, "el efecto del título no usa vídeo");
 });

@@ -1,0 +1,104 @@
+# ContaIA Escritorio · Bloque 61: construye la app de escritorio.
+#
+# Se dispara a mano (workflow_dispatch) o al publicar un tag
+# desktop-v* (p. ej. desktop-v0.1.0): en ese caso, además de subir los
+# instaladores como artefactos, crea el release en GitHub con ellos.
+# No corre en cada push/PR: descargar Electron y empaquetar en cada
+# cambio sería un coste sin valor; los tests unitarios del escritorio
+# (tests/block61-desktop.test.js) ya corren en tests.yml con el resto.
+#
+# Windows se construye en windows-latest (instalador NSIS, sin firmar:
+# no hay certificado de firma de código; es el único coste del plan y
+# queda para después) y Linux en ubuntu-latest (AppImage + deb).
+name: Desktop release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "desktop-v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Empaquetar · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+
+      - name: Install dependencies (web)
+        run: npm ci
+
+      - name: Install dependencies (escritorio)
+        working-directory: electron
+        run: npm ci
+
+      - name: Build site
+        run: npm run build:vercel
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Package desktop app
+        working-directory: electron
+        run: npm run dist
+        env:
+          # En Windows el instalador no se firma (sin certificado).
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Upload installers
+        if: ${{ !cancelled() }}
+        # Como en tests.yml: la subida del artefacto es auxiliar; si la
+        # cuota de almacenamiento está llena, su fallo no debe tumbar el
+        # check cuando el empaquetado pasó.
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: contaia-desktop-${{ matrix.os }}
+          path: dist-desktop/
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    name: Publicar release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download installers
+        uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          ls -la installers/
+          gh release create "$TAG" \
+            --title "ContaIA Escritorio $TAG" \
+            --notes "Primera app de escritorio de ContaIA (Electron, v0.1.0). Instalador de Windows (NSIS, sin firmar) y Linux (AppImage y deb). La app sirve el sitio en local y llama a la API en contaia.site; sin licencia todavía (es el bloque siguiente)." \
+            installers/*

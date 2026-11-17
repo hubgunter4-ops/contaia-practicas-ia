@@ -19,7 +19,7 @@ test("Bloque 43: el logo de la barra es un botón a inicio y la marca se ve en m
   );
   assert.match(
     main,
-    /const nav = event\.target\.closest\("\[data-nav\]"\);\s*if \(nav\) \{\s*const destination = nav\.dataset\.nav;\s*if \(state\.section !== "lab" \|\| state\.current !== destination\) resetTutor\(destination\);\s*state\.section = "lab";\s*state\.current = destination;/,
+    /const nav = event\.target\.closest\("\[data-nav\]"\);\s*if \(nav\) \{\s*const destination = nav\.dataset\.nav;\s*if \(state\.section !== "lab" \|\| state\.current !== destination\) resetTutor\(destination\);\s*\/\/ Bloque 61: en escritorio no hay laboratorio; «home» y las\s*\/\/ prácticas van al centro de herramientas\.\s*state\.section = state\.desktop\.isDesktop \? "tools" : "lab";\s*state\.current = state\.desktop\.isDesktop \? "home" : destination;/,
     "el manejador del shell debe resolver data-nav hacia el panel principal",
   );
   assert.ok(
@@ -103,7 +103,7 @@ test("Bloque 43: los menús cierran con Escape, al tocar fuera y al elegir; eleg
   // se resolvía dentro de la isla de aprendizaje.
   assert.match(
     main,
-    /const classroomModule = event\.target\.closest\("\[data-class-module\]"\);\s*if \(classroomModule\) \{\s*const moduleId = classroomModule\.dataset\.classModule;\s*if \(!courseModules\.some\(\(\{ id \}\) => id === moduleId\)\) return;\s*const continuingCurrentClass = moduleId === state\.activeModuleId;\s*state\.section = "course";/,
+    /const classroomModule = event\.target\.closest\("\[data-class-module\]"\);\s*if \(classroomModule\) \{\s*const moduleId = classroomModule\.dataset\.classModule;\s*if \(!courseModules\.some\(\(\{ id \}\) => id === moduleId\)\) return;\s*\/\/ Bloque 61: en escritorio el menú de clases no se renderiza y\s*\/\/ elegir una clase va al centro de herramientas\.\s*if \(state\.desktop\.isDesktop\) \{\s*state\.section = "tools";\s*render\(\);\s*window\.scrollTo\(\{ top: 0, behavior: "smooth" \}\);\s*return;\s*\}\s*const continuingCurrentClass = moduleId === state\.activeModuleId;\s*state\.section = "course";/,
     "el manejador del shell debe resolver data-class-module hacia el curso",
   );
   assert.match(

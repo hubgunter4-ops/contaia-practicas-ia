@@ -48,6 +48,8 @@ import { downloadDocumentArtifact, processDocumentFile } from "./documents/clien
 import { authInitErrorHTML, authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, recoverSessionIfAlive, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, restoreAuthUser, retryAuthInit, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
 import { captchaMarkup } from "./auth/captcha.js";
 import { createIslandManager } from "./app/island-manager.js";
+import { classifyConnectivity, connectivityBannerText, getDesktopInfo } from "./app/connectivity.js";
+import { desktopSectionFor, desktopToolClassSection } from "./app/desktop-scope.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
 import { createIslandRegistry } from "./app/island-registry.js";
 import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTable, skeletonTutorPanel } from "./skeleton.js";
@@ -847,6 +849,15 @@ const state = {
   studyDraftNote: "",
   studyDbWarning: "",
   openCourseModuleId: null,
+  // Bloque 61: app de escritorio (Electron) y conectividad. `desktop`
+  // se rellena al arrancar desde window.CONTAIA_DESKTOP (preload);
+  // `connectivity` es "online" | "offline" | "unreachable" y se
+  // actualiza con los eventos online/offline y la comprobación de
+  // /api/health. No se guarda en sesión: es estado de la red, no del
+  // usuario.
+  desktop: { isDesktop: false, version: "", apiBase: "" },
+  connectivity: "online",
+  connectivityProbeTimer: null,
 };
 
 let progressStorage = null;
@@ -924,6 +935,16 @@ const restoredViewAtBoot = restoreViewState("anonymous") || restoreViewFromUrl()
 // se aplica cuando no se restauró ninguna.
 if (getHostMode(window.location.hostname) === "tools" && !restoredViewAtBoot && !location.hash) {
   state.section = "tools";
+}
+// Bloque 61 (alcance: solo herramientas): en modo escritorio la app es
+// solo las 9 herramientas — sin aula ni Aprende. La vista inicial es
+// siempre las herramientas, aunque la vista guardada o la URL apunten
+// al aula; y state.desktop se fija aquí (antes del primer render) para
+// que la barra y la landing ya nazcan sin los puntos de entrada al aula.
+const desktopAtBoot = getDesktopInfo();
+if (desktopAtBoot) {
+  state.desktop = desktopAtBoot;
+  state.section = desktopSectionFor(state.section);
 }
 // Bloque 37: análisis CFDI guardado y borrador pendiente del
 // Asistente. Ambos leen el ámbito ya guardado en la clave de sesión
@@ -2257,6 +2278,15 @@ function mobileNavigation() {
   </nav>`;
 }
 
+// Bloque 61: aviso de conectividad. Solo se muestra cuando no hay
+// conexión o el servidor no responde; las herramientas locales siguen
+// funcionando y el texto lo dice. Vacío cuando todo está en línea.
+function connectivityBanner() {
+  const text = connectivityBannerText(state.connectivity);
+  if (!text) return "";
+  return `<div class="connectivity-banner" role="status">${escapeHtml(text)}</div>`;
+}
+
 function topbar() {
   const done = state.completed.size;
   const pageLabel = state.section === "course" ? "ContaIA Aprende · Aula" : state.section === "advisor" ? "Nora · Asistente" : state.section === "cfdi" ? "ContaIA Herramientas · CFDI" : state.section === "reconciliation" ? "ContaIA Herramientas · Conciliación" : state.section === "journal" ? "ContaIA Herramientas · Pólizas sugeridas" : state.section === "diot" ? "ContaIA Herramientas · DIOT asistida" : state.section === "workpapers" ? "ContaIA Herramientas · Papeles de trabajo IA" : state.section === "monitor" ? "ContaIA Herramientas · Monitor fiscal" : state.section === "tools" ? "ContaIA Herramientas" : state.section === "study" ? "Aprende · Base de estudio" : state.current === "home" ? "Aprende · Inicio" : "Aprende · Ejercicio";
@@ -2292,11 +2322,11 @@ function topbar() {
   const advisorToggle = state.section === "advisor" ? "" : `<button class="section-tab advisor-tab" type="button" data-action="tutor-toggle" aria-expanded="${!state.tutor.collapsed}" aria-controls="tutor-panel-body">${uiIcon("nora")}<span>Asesoría</span></button>`;
   return `<header class="topbar"><div class="breadcrumb"><button type="button" class="topbar-brand" data-nav="home" aria-label="ContaIA, ir a inicio"><img class="topbar-brand-logo" src="/brand/contaia-logo-64.png" alt="" aria-hidden="true" /><span>CONTAIA</span></button><i aria-hidden="true">/</i><strong>${pageLabel}</strong></div>
     <nav class="section-tabs" aria-label="Secciones principales">
-      <button class="section-tab ${state.section === "course" ? "is-active" : ""}" type="button" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}"><b>01</b>${uiIcon("book")}<span>ContaIA Aprende</span></button>
-      <details class="class-menu"><summary class="section-tab ${state.section === "course" ? "is-active" : ""}" aria-label="Abrir lista de clases" aria-expanded="false" aria-controls="section-classes"><b>02</b>${uiIcon("menu")}<span>Clases</span>${uiIcon("chevron")}</summary><div class="class-menu-popover" id="section-classes" role="group" aria-label="Ruta de las ${courseModules.length} clases">${classOptions}<p>${state.completedModules.size} de ${courseModules.length} clases completadas · clase actual ${String(activeClassIndex + 1).padStart(2, "0")} · avance guardado localmente</p></div></details>
-      <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-expanded="false" aria-controls="section-tools"><b>03</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.slice(0, 9).join("")}</section><section class="tools-menu-group" role="group" aria-label="Práctica y estudio"><p class="tools-menu-label">PRÁCTICA Y ESTUDIO</p>${tools.slice(9).join("")}${advisorToggle}</section></div></details>
+      ${state.desktop.isDesktop ? "" : `<button class="section-tab ${state.section === "course" ? "is-active" : ""}" type="button" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}"><b>01</b>${uiIcon("book")}<span>ContaIA Aprende</span></button>
+      <details class="class-menu"><summary class="section-tab ${state.section === "course" ? "is-active" : ""}" aria-label="Abrir lista de clases" aria-expanded="false" aria-controls="section-classes"><b>02</b>${uiIcon("menu")}<span>Clases</span>${uiIcon("chevron")}</summary><div class="class-menu-popover" id="section-classes" role="group" aria-label="Ruta de las ${courseModules.length} clases">${classOptions}<p>${state.completedModules.size} de ${courseModules.length} clases completadas · clase actual ${String(activeClassIndex + 1).padStart(2, "0")} · avance guardado localmente</p></div></details>`}
+      <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-expanded="false" aria-controls="section-tools"><b>03</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.slice(0, 9).join("")}${state.desktop.isDesktop ? advisorToggle : ""}</section>${state.desktop.isDesktop ? "" : `<section class="tools-menu-group" role="group" aria-label="Práctica y estudio"><p class="tools-menu-label">PRÁCTICA Y ESTUDIO</p>${tools.slice(9).join("")}${advisorToggle}</section>`}</div></details>
     </nav>
-    <div class="topbar-right"><span class="edition"><span class="edition-dot"></span>${isToolsProduct ? "ContaIA Herramientas" : state.section === "advisor" ? "Nora · apoyo transversal" : "ContaIA Aprende"}</span>${state.section === "lab" ? `<span class="progress-mini"><b>${done}</b> / ${exercises.length} prácticas</span>` : ""}<span class="auth-controls">${renderAuthControls()}</span></div>
+    <div class="topbar-right">${state.desktop.isDesktop ? `<span class="desktop-badge" title="App de escritorio de ContaIA">App de escritorio · v${escapeHtml(state.desktop.version)}</span>` : ""}<span class="edition"><span class="edition-dot"></span>${state.desktop.isDesktop || isToolsProduct ? "ContaIA Herramientas" : state.section === "advisor" ? "Nora · apoyo transversal" : "ContaIA Aprende"}</span>${state.section === "lab" ? `<span class="progress-mini"><b>${done}</b> / ${exercises.length} prácticas</span>` : ""}<span class="auth-controls">${renderAuthControls()}</span></div>
   </header>`;
 }
 
@@ -2467,6 +2497,9 @@ function renderPublicLanding() {
   // Bloque 58: en el host de clases la portada pública prioriza
   // Aprende (las clases) sobre las herramientas.
   const classesHost = getHostMode(window.location.hostname) === "classes";
+  // Bloque 61 (alcance: solo herramientas): en la app de escritorio la
+  // landing no ofrece Aprende — solo las herramientas. La web no cambia.
+  const desktop = state.desktop.isDesktop;
   const trustDoes = TOOL_DEFINITIONS.filter((tool) => ["ready", "local-review"].includes(tool.availability))
     .map((tool) => `<li><b>${escapeHtml(tool.title)}:</b> ${escapeHtml(tool.verifies)}</li>`).join("");
   const trustNot = TOOL_DEFINITIONS
@@ -2475,15 +2508,15 @@ function renderPublicLanding() {
     ${landingBackgroundHTML()}
     <header class="public-header">
       <a class="public-brand" href="/" aria-label="ContaIA, inicio">${brandLogoHTML()}<span>Conta<span>IA</span></span></a>
-      <nav class="public-nav" aria-label="Productos de ContaIA"><a href="#aprende">Aprende</a><a href="#herramientas">Herramientas</a><a href="#nora">Nora</a></nav>
+      <nav class="public-nav" aria-label="Productos de ContaIA">${desktop ? "" : `<a href="#aprende">Aprende</a>`}<a href="#herramientas">Herramientas</a><a href="#nora">Nora</a></nav>
       <button class="public-login" type="button" data-action="auth-toggle">Iniciar sesión</button>
     </header>
     <main id="contenido" class="public-main" tabindex="-1">
       ${renderPublicHashNotice()}
       <section class="public-hero" aria-labelledby="public-title" data-reveal>
-        <p class="public-kicker" data-reveal><i aria-hidden="true"></i> CONTAIA · APRENDIZAJE Y HERRAMIENTAS FISCALES</p>
-        <div class="hero-title-neon" data-testid="hero-title-neon" data-reveal data-reveal-delay="80"><h1 id="public-title"><span class="hero-title-word">Dos maneras</span> de avanzar con <span class="hero-title-word hero-title-word--late">ContaIA</span>.</h1></div>
-        <p class="public-lede" data-reveal data-reveal-delay="160">Aprende con una ruta guiada o entra a herramientas para trabajar con CFDI. Cada producto tiene un propósito claro; Nora acompaña la experiencia donde necesites orientación.</p>
+        <p class="public-kicker" data-reveal><i aria-hidden="true"></i> ${desktop ? "CONTAIA · HERRAMIENTAS FISCALES" : "CONTAIA · APRENDIZAJE Y HERRAMIENTAS FISCALES"}</p>
+        <div class="hero-title-neon" data-testid="hero-title-neon" data-reveal data-reveal-delay="80"><h1 id="public-title">${desktop ? `<span class="hero-title-word">Tus herramientas</span> en tu <span class="hero-title-word hero-title-word--late">escritorio</span>.` : `<span class="hero-title-word">Dos maneras</span> de avanzar con <span class="hero-title-word hero-title-word--late">ContaIA</span>.`}</h1></div>
+        <p class="public-lede" data-reveal data-reveal-delay="160">${desktop ? "Analiza CFDI, concilia, genera pólizas y revisa tus papeles con las nueve herramientas. Nora acompaña la experiencia donde necesites orientación." : "Aprende con una ruta guiada o entra a herramientas para trabajar con CFDI. Cada producto tiene un propósito claro; Nora acompaña la experiencia donde necesites orientación."}</p>
         <div class="public-hero-actions" data-reveal data-reveal-delay="240">
           <a class="public-primary-cta" href="#productos">Conoce los productos <span aria-hidden="true">↓</span></a>
           ${classesHost ? `<a class="public-secondary-cta" href="#aprende">Ver las clases <span aria-hidden="true">→</span></a>` : `<a class="public-secondary-cta" href="#demo-cfdi">Probar el analizador <span aria-hidden="true">→</span></a>`}
@@ -2493,10 +2526,17 @@ function renderPublicLanding() {
       </section>
       <section class="public-signup-card" id="crear-cuenta" aria-labelledby="public-signup-title" data-reveal>
         <div class="public-signup-copy" data-reveal><p class="public-lead-eyebrow">EMPIEZA GRATIS</p><h2 id="public-signup-title">Crea tu cuenta gratis</h2><p>Déjanos tu correo y elige por dónde empezar. Te llevamos al registro con esa ruta seleccionada.</p></div>
-        <div data-reveal data-reveal-delay="120">${renderInterestForm()}</div>
+        <div data-reveal data-reveal-delay="120">${renderInterestForm({ desktop })}</div>
       </section>
-      <section id="productos" class="public-card-grid public-product-grid" aria-label="Los dos productos de ContaIA" data-reveal>
-        ${classesHost ? `
+      <section id="productos" class="public-card-grid public-product-grid" aria-label="${desktop ? "Las herramientas de ContaIA" : "Los dos productos de ContaIA"}" data-reveal>
+        ${desktop ? `
+        <article id="herramientas" class="public-card public-card-cfdi public-product-card" data-reveal>
+          <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
+          <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
+          <p class="public-card-copy">Analiza CFDI XML y ZIP en tu navegador, revisa relaciones de pagos y consulta hallazgos para decidir qué verificar.</p>
+          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local y se guardan en tu cuenta con sesión. El Monitor agrega las señales de esta sesión. Nómina ya calcula ISR e IMSS en revisión local.</p>
+          <a class="public-card-cta" href="/descripcion/cfdi">Explorar ContaIA Herramientas <span aria-hidden="true">→</span></a>
+        </article>` : classesHost ? `
         <article id="aprende" class="public-card public-card-course public-product-card" data-reveal data-reveal-delay="120">
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("book")}</span><span class="public-card-label">PRODUCTO 02 · FORMACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Aprende</h2>
@@ -2559,7 +2599,7 @@ function renderPublicLanding() {
         <div class="public-faq-list">
           <details class="public-faq-item" data-reveal><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. A petición puedes validar el estado de cada CFDI ante el SAT (Vigente o Cancelado); esa consulta confirma el estado del folio, no que los importes estén bien, y no es un dictamen profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="80"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
-          <details class="public-faq-item" data-reveal data-reveal-delay="160"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
+          ${desktop ? "" : `<details class="public-faq-item" data-reveal data-reveal-delay="160"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>`}
           <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI y su Asistente están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local: con sesión se guardan en tu cuenta y sin sesión solo viven en esta pestaña. El Monitor fiscal agrega las señales de esta sesión. Papeles está en Fase 2 real, con exportación XLSX. Nómina ya calcula el neto mensual con ISR, subsidio e IMSS en revisión local, y su borrador se guarda en tu cuenta con sesión. El Centro de herramientas indica la disponibilidad de cada herramienta.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="320"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente de Nora para preguntas fuera de una clase. Requiere cuenta. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
         </div>
@@ -3178,7 +3218,8 @@ function renderView() {
     const queryDestination = requestedDestination === "anam" ? "asistente" : requestedDestination;
     const destination = routeDestination || (Object.prototype.hasOwnProperty.call(PUBLIC_FEATURES, queryDestination) ? queryDestination : "");
     // Destino (slug de descripción) → sección in-app, desde el catálogo.
-    if (destination) state.section = toolByDescriptionSlug(destination)?.section ?? (destination === "curso" ? "course" : "tools");
+    // Bloque 61: en escritorio "curso" va a las herramientas, no al aula.
+    if (destination) state.section = desktopSectionFor(toolByDescriptionSlug(destination)?.section ?? (destination === "curso" ? "course" : "tools"));
     if (destination) window.history.replaceState(null, "", "/");
     state.publicDestinationApplied = destination || true;
   }
@@ -3199,7 +3240,7 @@ function renderView() {
   const showSidebar = ["lab", "study"].includes(state.section);
   const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "tools"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
   const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll"].includes(state.section) ? "app-shell--fiscal" : "";
-  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis), assistantOpen: isAssistantPanelOpen() })}${renderFloatingAssistant()}`;
+  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${connectivityBanner()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis), assistantOpen: isAssistantPanelOpen() })}${renderFloatingAssistant()}`;
   if (persistentVideo) {
     const placeholder = app.querySelector("[data-anam-video]");
     if (placeholder) placeholder.replaceWith(persistentVideo);
@@ -3379,7 +3420,9 @@ function handleLearningClick(event) {
     const moduleId = classroomModule.dataset.classModule;
     if (!courseModules.some(({ id }) => id === moduleId)) return;
     const continuingCurrentClass = moduleId === state.activeModuleId;
-    state.section = "course";
+    // Bloque 61: en escritorio el aula no existe (defensa en
+    // profundidad: el menú de clases no se renderiza).
+    state.section = desktopSectionFor("course");
     if (!continuingCurrentClass) {
       resetTutor();
       state.activeModuleId = moduleId;
@@ -3448,8 +3491,10 @@ function handleLearningClick(event) {
   if (nav) {
     const destination = nav.dataset.nav;
     if (state.section !== "lab" || state.current !== destination) resetTutor(destination);
-    state.section = "lab";
-    state.current = destination;
+    // Bloque 61: en escritorio no hay laboratorio; «home» y las
+    // prácticas van al centro de herramientas.
+    state.section = state.desktop.isDesktop ? "tools" : "lab";
+    state.current = state.desktop.isDesktop ? "home" : destination;
     state.tutor.collapsed = true;
     render();
     document.querySelector("#contenido")?.focus({ preventScroll: true });
@@ -3477,7 +3522,11 @@ function handleLearningClick(event) {
       } catch { /* Nunca abrir URLs no válidas o con protocolos activos. */ }
       return;
     }
-    if (destination.section === "lab") {
+    // Bloque 61: en escritorio no hay aula ni laboratorio; cualquier
+    // destino de estudio va al centro de herramientas.
+    if (state.desktop.isDesktop) {
+      state.section = "tools";
+    } else if (destination.section === "lab") {
       resetTutor(destination.exerciseId);
       state.section = "lab";
       state.current = destination.exerciseId;
@@ -3640,6 +3689,16 @@ function handleLearningClick(event) {
   if (action.dataset.action === "classroom-tool-class") {
     const toolClass = toolClassById(action.dataset.toolClass ?? "");
     if (!toolClass) return;
+    // Bloque 61: en escritorio no hay aula; la clase de herramienta
+    // abre la herramienta misma (su sección), no el aula.
+    if (state.desktop.isDesktop) {
+      state.classroomToolClassId = "";
+      state.section = desktopToolClassSection(toolClass.toolSection);
+      render();
+      document.querySelector("#contenido")?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     state.classroomToolClassId = toolClass.id;
     state.section = "course";
     refreshLearningIsland();
@@ -3932,8 +3991,10 @@ app.addEventListener("click", (event) => {
   if (nav) {
     const destination = nav.dataset.nav;
     if (state.section !== "lab" || state.current !== destination) resetTutor(destination);
-    state.section = "lab";
-    state.current = destination;
+    // Bloque 61: en escritorio no hay laboratorio; «home» y las
+    // prácticas van al centro de herramientas.
+    state.section = state.desktop.isDesktop ? "tools" : "lab";
+    state.current = state.desktop.isDesktop ? "home" : destination;
     state.tutor.collapsed = true;
     render();
     document.querySelector("#contenido")?.focus({ preventScroll: true });
@@ -3949,6 +4010,14 @@ app.addEventListener("click", (event) => {
   if (classroomModule) {
     const moduleId = classroomModule.dataset.classModule;
     if (!courseModules.some(({ id }) => id === moduleId)) return;
+    // Bloque 61: en escritorio el menú de clases no se renderiza y
+    // elegir una clase va al centro de herramientas.
+    if (state.desktop.isDesktop) {
+      state.section = "tools";
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     const continuingCurrentClass = moduleId === state.activeModuleId;
     state.section = "course";
     if (!continuingCurrentClass) {
@@ -3972,7 +4041,9 @@ app.addEventListener("click", (event) => {
   }
   const section = event.target.closest("[data-section]");
   if (section) {
-    state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"].includes(section.dataset.section) ? section.dataset.section : "course";
+    // Bloque 61: en escritorio las secciones del aula se redirigen al
+    // centro de herramientas.
+    state.section = desktopSectionFor(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"].includes(section.dataset.section) ? section.dataset.section : "course");
     if (state.section === "advisor") {
       state.openAssistant.returnSection = "";
       // Bloque 56: al entrar en la página completa el panel flotante se
@@ -4424,10 +4495,61 @@ app.addEventListener("change", (event) => {
   }
 });
 
+// Bloque 61: modo escritorio y conectividad.
+// - Lee window.CONTAIA_DESKTOP (preload de Electron) una sola vez al
+//   arrancar; en la web no existe y no cambia nada.
+// - Comprueba la conexión real con GET /api/health (por el proxy en
+//   escritorio, directo en la web): al arrancar, cuando el navegador
+//   avisa de online/offline, al volver a la pestaña y reintentando
+//   cada 30 s mientras no hay conexión. El estado solo repinta cuando
+//   cambia, así que no interrumpe lo que se está escribiendo.
+let connectivityProbeInFlight = false;
+async function probeConnectivity() {
+  if (connectivityProbeInFlight) return;
+  connectivityProbeInFlight = true;
+  try {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    let healthOk = false;
+    try {
+      const response = await fetch("/api/health", { cache: "no-store", signal: controller.signal });
+      healthOk = response.ok;
+    } catch {
+      healthOk = false;
+    } finally {
+      window.clearTimeout(timeout);
+    }
+    setConnectivity(classifyConnectivity({ navigatorOnline: navigator.onLine !== false, healthOk }));
+  } finally {
+    connectivityProbeInFlight = false;
+  }
+}
+function setConnectivity(next) {
+  if (state.connectivity === next) return;
+  state.connectivity = next;
+  window.clearTimeout(state.connectivityProbeTimer);
+  state.connectivityProbeTimer = null;
+  if (next !== "online") {
+    state.connectivityProbeTimer = window.setTimeout(() => { void probeConnectivity(); }, 30000);
+  }
+  render();
+}
+function initializeDesktopConnectivity() {
+  const desktop = getDesktopInfo();
+  if (desktop) state.desktop = desktop;
+  window.addEventListener("online", () => { void probeConnectivity(); });
+  window.addEventListener("offline", () => { setConnectivity("offline"); });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && state.connectivity !== "online") void probeConnectivity();
+  });
+  void probeConnectivity();
+}
+
 render();
 app.addEventListener("pointerup", rememberTutorPanelSize, { passive: true });
 app.addEventListener("mouseup", rememberTutorPanelSize, { passive: true });
 void initializeAuthClient().catch(() => {});
+initializeDesktopConnectivity();
 initializeTutorConfig();
 if (state.section === "study") initializeStudyDatabase();
 function syncMobileKeyboardOffset() {
@@ -4679,7 +4801,9 @@ function syncViewFromUrl() {
   const hash = decodeURIComponent(location.hash.replace(/^#/, "")).trim().toLowerCase();
   const section = SECTION_BY_VIEW_HASH.get(hash);
   if (!section || section === state.section) return;
-  state.section = section;
+  // Bloque 61: en escritorio un hash de aula (#clases, #practicas,
+  // #estudio) va al centro de herramientas.
+  state.section = desktopSectionFor(section);
   if (section !== "lab") state.current = "home";
   render();
 }

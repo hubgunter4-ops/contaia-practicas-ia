@@ -1,0 +1,63 @@
+{
+  "build": {
+    "appId": "site.contaia.desktop",
+    "asar": true,
+    "copyright": "© 2026 ContaIA",
+    "directories": {
+      "buildResources": ".",
+      "output": "../dist-desktop"
+    },
+    "files": [
+      {
+        "from": "../dist",
+        "to": "dist"
+      },
+      "main.js",
+      "preload.cjs",
+      "config.js",
+      "static-server.js",
+      "window-state.js",
+      "security-headers.js",
+      "package.json"
+    ],
+    "linux": {
+      "artifactName": "ContaIA-${version}-${arch}.${ext}",
+      "category": "Office",
+      "icon": "icon.png",
+      "maintainer": "ContaIA",
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    },
+    "npmRebuild": false,
+    "nsis": {
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "ContaIA"
+    },
+    "productName": "ContaIA",
+    "win": {
+      "artifactName": "ContaIA-Setup-${version}.${ext}",
+      "icon": "icon.ico",
+      "target": "nsis"
+    }
+  },
+  "description": "ContaIA como app de escritorio (Electron): la misma web de herramientas, servida en local, con la API en contaia.site.",
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "main": "main.js",
+  "name": "contaia-desktop",
+  "private": true,
+  "scripts": {
+    "dist": "electron-builder --win nsis --linux AppImage deb",
+    "pack": "electron-builder --linux dir",
+    "start": "electron ."
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

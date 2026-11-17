@@ -37,7 +37,7 @@ test("Bloque 10: la tarjeta de registro está justo debajo del hero", () => {
   assert.ok(signup > heroClose, "la tarjeta debe ir después del hero");
   assert.ok(signup < products, "la tarjeta debe ir antes de los productos");
   assert.match(main, /Crea tu cuenta gratis/, "falta el título de la tarjeta");
-  assert.match(main, /renderInterestForm\(\)/, "la tarjeta usa el formulario de interés");
+  assert.match(main, /renderInterestForm\(\{ desktop \}\)/, "la tarjeta usa el formulario de interés");
   const forms = main.match(/data-interest-form/g) ?? [];
   assert.equal(forms.length, 1, "debe haber un solo formulario de interés en la landing");
 });

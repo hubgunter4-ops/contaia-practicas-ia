@@ -1,5 +1,6 @@
 import { captchaMarkup, resetCaptchaWidgets, setCaptchaConfig, syncCaptchaWidgets } from "./captcha.js";
 import { brandLogoHTML } from "../brand/logo.js";
+import { OFFLINE_MESSAGE } from "../app/connectivity.js";
 
 export const authState = {
   open: false,
@@ -295,6 +296,14 @@ export function restoreAuthUser(user) {
 export async function signIn() {
   const client = window.__contaiaAuth?.client;
   if (!client || authState.busy) return;
+  // Bloque 61: sin conexión no se intenta el inicio de sesión; el
+  // mensaje honesto sustituye al fallo de red.
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    authState.error = true;
+    authState.message = OFFLINE_MESSAGE;
+    notify();
+    return;
+  }
   if (authState.captchaSitekey && !authState.captchaToken) {
     authState.error = true;
     authState.message = "Completa la verificación de seguridad para continuar.";
@@ -338,6 +347,13 @@ export async function signIn() {
 export async function signUp() {
   const client = window.__contaiaAuth?.client;
   if (!client || authState.busy) return;
+  // Bloque 61: sin conexión no se intenta crear la cuenta.
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    authState.error = true;
+    authState.message = OFFLINE_MESSAGE;
+    notify();
+    return;
+  }
   if (authState.captchaSitekey && !authState.captchaToken) {
     authState.error = true;
     authState.message = "Completa la verificación de seguridad para continuar.";
@@ -368,6 +384,13 @@ export async function signUp() {
 export async function signInWithGoogle() {
   const client = window.__contaiaAuth?.client;
   if (!client || authState.busy) return;
+  // Bloque 61: sin conexión no se abre el flujo de Google.
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    authState.error = true;
+    authState.message = OFFLINE_MESSAGE;
+    notify();
+    return;
+  }
   authState.busy = true; authState.message = ""; authState.error = false; notify();
   const { error } = await client.auth.signInWithOAuth({ provider: "google", options: { redirectTo: authRedirectUrl() } });
   if (error) {
@@ -380,6 +403,13 @@ export async function signInWithGoogle() {
 export async function resetPassword() {
   const client = window.__contaiaAuth?.client;
   if (!client || authState.busy) return;
+  // Bloque 61: sin conexión no se pide el enlace de recuperación.
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    authState.error = true;
+    authState.message = OFFLINE_MESSAGE;
+    notify();
+    return;
+  }
   if (authState.captchaSitekey && !authState.captchaToken) {
     authState.error = true;
     authState.message = "Completa la verificación de seguridad para continuar.";
