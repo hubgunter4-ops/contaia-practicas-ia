@@ -10,6 +10,7 @@ import {
   formatTranscriptTime, flattenClassroomLessons, DRIVE_FOLDER_URL, INSTRUCTION_GUIDES, LAB_PIECES,
   LAB_URL, VIDEO_TRANSCRIPTS,
 } from "./course-videos.js";
+import { TOOL_CLASSES, toolClassById, toolClassVideoStatus } from "./course/tool-classes.js";
 
 // Movimiento reducido (Bloque 11): la descripción de Nora es estática.
 // Protegido para Node (los tests importan este módulo sin matchMedia).
@@ -359,7 +360,50 @@ function defaultClassroomUi() {
     lessonId: "", tab: "transcripcion", wsSection: "instructions",
     videoOpen: false, insElapsed: 0, insPlaying: false, insFinished: false,
     done: {}, notes: {}, labText: {}, labReview: null,
+    toolClassId: "", classesHost: false,
   };
+}
+
+// Bloque 58: "Clases para las herramientas" — una clase por
+// herramienta. La lista vive en el panel del curso (navegación) y,
+// en el host de clases, también abre la vista principal del aula.
+function renderToolClassList(modules, activeToolClassId = "") {
+  const items = TOOL_CLASSES.map((toolClass) => {
+    const module = modules.find(({ id }) => id === toolClass.moduleId) ?? null;
+    const status = toolClassVideoStatus(toolClass);
+    const videoLabel = status === "video"
+      ? `Video · 0:${String(toolClass.video.durationSeconds).padStart(2, "0")}`
+      : "Próximamente";
+    return `<li><button type="button" class="tool-class-item ${activeToolClassId === toolClass.id ? "is-active" : ""}" data-action="classroom-tool-class" data-tool-class="${escapeHtml(toolClass.id)}" aria-current="${activeToolClassId === toolClass.id}"><span class="tool-class-item-name">${escapeHtml(toolClass.toolName)}</span><span class="tool-class-item-meta">Módulo ${module ? String(module.week).padStart(2, "0") : "—"} · ${escapeHtml(module?.title ?? "")}</span><span class="tool-class-item-video">${videoLabel}</span></button></li>`;
+  }).join("");
+  return `<section class="classroom-tool-classes" aria-label="Clases para las herramientas" data-testid="classroom-tool-classes"><p class="eyebrow">CLASES PARA LAS HERRAMIENTAS</p><h3>Aprende cada herramienta con su clase</h3><p>Una clase por herramienta: objetivo, pasos con las funciones reales y su video. Las que aún no tienen video muestran su guion como «Próximamente».</p><ul class="tool-class-list">${items}</ul></section>`;
+}
+
+function plannedDurationLabel(seconds) {
+  return seconds >= 60 ? "1 min" : `${seconds} s`;
+}
+
+// Bloque 58: detalle de una clase de herramienta. El video, cuando
+// existe, es el de marca con <video> nativo; el hueco planificado no
+// tiene reproductor (no hay video todavía) y muestra su guion. El
+// enlace directo a la herramienta es un hash in-app (#polizas, …):
+// el listener de hashchange de main.js navega a la sección.
+function renderToolClassDetail(toolClass, module) {
+  const videoBlock = toolClass.video
+    ? `<div class="tool-class-video"><video src="${escapeHtml(toolClass.video.src)}" poster="${escapeHtml(toolClass.video.poster)}" controls preload="metadata" playsinline aria-label="${escapeHtml(toolClass.video.label)}"></video><p><b>${escapeHtml(toolClass.video.label)}</b> · 0:${String(toolClass.video.durationSeconds).padStart(2, "0")}</p><p>${escapeHtml(toolClass.video.note)}</p></div>`
+    : `<div class="tool-class-soon" role="status"><span class="classroom-prep-lock" aria-hidden="true">🔒</span><h4>Próximamente · ${escapeHtml(toolClass.planned.title)}</h4><p>Este video aún no está grabado. Duración estimada: ~${plannedDurationLabel(toolClass.planned.durationSeconds)}. Cuando se grabe con las funciones reales de la herramienta, aparecerá aquí; no hay reproductor porque no hay video todavía.</p><p><b>Lo que mostrará:</b></p><ol>${toolClass.planned.beats.map((beat) => `<li>${escapeHtml(beat)}</li>`).join("")}</ol></div>`;
+  const steps = toolClass.steps.map((step, index) => `<li><span>${String(index + 1).padStart(2, "0")}</span><p>${escapeHtml(step)}</p></li>`).join("");
+  return `<div class="tool-class-detail" data-testid="tool-class-detail" data-tool-class="${escapeHtml(toolClass.id)}">
+    <button type="button" class="button button-quiet" data-action="classroom-tool-class-back">← Clases para las herramientas</button>
+    <p class="eyebrow">CLASE PARA LA HERRAMIENTA${module ? ` · MÓDULO ${String(module.week).padStart(2, "0")}` : ""}</p>
+    <h3>${escapeHtml(toolClass.toolName)}</h3>
+    ${module ? `<p class="tool-class-module">Se aprende en el módulo ${String(module.week).padStart(2, "0")} · ${escapeHtml(module.title)}</p>` : ""}
+    <p class="tool-class-objective"><b>Objetivo:</b> ${escapeHtml(toolClass.objective)}</p>
+    ${videoBlock}
+    <div class="tool-class-steps"><p><b>Pasos de la clase</b> · con las funciones reales de la herramienta</p><ol>${steps}</ol></div>
+    <div class="tool-class-actions"><a class="button button-primary" href="${escapeHtml(toolClass.toolHash)}">Abrir ${escapeHtml(toolClass.toolName)} <span aria-hidden="true">→</span></a>${module ? `<button type="button" class="button button-quiet" data-class-module="${escapeHtml(module.id)}">Ver el módulo ${String(module.week).padStart(2, "0")}</button>` : ""}</div>
+    <p class="classroom-action-hint">No uses datos reales. La clase te muestra la herramienta; el trabajo lo haces tú dentro de ella.</p>
+  </div>`;
 }
 
 function classroomLessonDurationLabel(video) {
@@ -540,6 +584,7 @@ function renderCoursePanel(modules, exercises, module, currentLesson, ui) {
   return `<aside class="classroom-course-panel" aria-label="Contenido del curso">
     <div class="classroom-panel-heading"><p class="eyebrow">CONTENIDO DEL CURSO</p><p><b>El objetivo de hoy:</b> ${escapeHtml(module.outcome || module.focus)}</p><div class="classroom-panel-progress"><span>${doneCount} de ${totalLessons} lecciones completadas</span><div class="progress-track" role="progressbar" aria-label="Lecciones completadas" aria-valuenow="${doneCount}" aria-valuemin="0" aria-valuemax="${totalLessons}"><span style="width:${percent}%"></span></div></div></div>
     ${items}
+    ${renderToolClassList(modules, ui.toolClassId ?? "")}
     <p class="classroom-panel-foot">Módulos 4–10: videos en preparación. Las sesiones guiadas y las prácticas ya están disponibles.</p>
   </aside>`;
 }
@@ -635,21 +680,34 @@ export function renderClassroom({ modules, exercises, state, onboarding = "", gl
     : "";
   const firstMomentNumber = firstMomentNumberForPhase(scene.phase.id);
 
+  // Bloque 58: clase de herramienta abierta, o lista de clases como
+  // vista principal en el host de clases. La lección del módulo sigue
+  // calculada (el panel y la navegación la usan), pero el escenario
+  // muestra la clase de la herramienta cuando hay una seleccionada.
+  const toolClass = ui.toolClassId ? toolClassById(ui.toolClassId) : null;
+  const toolClassModule = toolClass ? modules.find(({ id }) => id === toolClass.moduleId) ?? null : null;
+  const toolClassListLead = !toolClass && ui.classesHost ? renderToolClassList(modules, "") : "";
+  const stageHeading = toolClass
+    ? `<header class="classroom-stage-heading"><div><p class="eyebrow">CLASE PARA LA HERRAMIENTA${toolClassModule ? ` · MÓDULO ${String(toolClassModule.week).padStart(2, "0")}` : ""}</p><h2 id="classroom-module-title">${escapeHtml(toolClass.toolName)}</h2></div></header>`
+    : `<header class="classroom-stage-heading"><div><p class="eyebrow">CLASE ${String(module.week).padStart(2, "0")} · ${escapeHtml(lessonKindLabel.toUpperCase())}${currentLesson.kind === "sesion" ? ` · FASE ${String(scene.phaseIndex + 1).padStart(2, "0")} DE ${CLASSROOM_PHASES.length}` : ""} · MOMENTO ${String(firstMomentNumber).padStart(2, "0")} DE 06</p><h2 id="classroom-module-title">${escapeHtml(displayTitle)}</h2>${problem ? `<p class="classroom-problem-subtitle">${escapeHtml(problem.problemSubtitle)}</p>` : ""}</div><span class="classroom-outcome">${state.completedModules.has(module.id) ? "COMPLETADA ✓" : "EN CURSO"}</span></header>`;
+  const lessonExtras = toolClass ? "" : `<ol class="classroom-moments" aria-label="Momentos de la clase">${momentItems}</ol>
+        <div class="classroom-lesson-title"><div><h3>${escapeHtml(currentLesson.title)}</h3><p>Módulo ${String(module.week).padStart(2, "0")} · ${escapeHtml(currentLesson.detail)}</p></div><button type="button" class="classroom-save-note" data-action="classroom-save-note">✎ Guardar nota</button></div>
+        <details class="classroom-deep" open><summary>✦ Profundiza en este tema</summary><div class="classroom-deep-chips"><button type="button" data-action="classroom-deep-practice">Quiero preguntas de práctica</button><button type="button" data-action="classroom-deep-simple">Explica este tema de forma sencilla</button></div></details>
+        <div class="classroom-lesson-nav" role="group" aria-label="Navegación entre lecciones">${previousAvailable ? `<button type="button" data-classroom-lesson="${escapeHtml(previousAvailable.lesson.id)}">← ${escapeHtml(previousAvailable.lesson.title)}</button>` : `<span></span>`}<button type="button" class="classroom-lesson-done ${lessonDone ? "is-done" : ""}" data-action="classroom-lesson-done" data-lesson-id="${escapeHtml(currentLesson.id)}">${lessonDone ? "Lección completada ✓" : "Marcar como completa"}</button>${nextAvailable ? `<button type="button" data-classroom-lesson="${escapeHtml(nextAvailable.lesson.id)}">${escapeHtml(nextAvailable.lesson.title)} →</button>` : `<span></span>`}</div>
+        ${renderResources(module)}
+        ${renderWorkspace(module, currentLesson, exercise, ui)}
+        ${renderTabs(module, currentLesson, exercise, ui)}`;
+
   return `<main id="contenido" class="content classroom-content" tabindex="-1">
     ${renderReentry(modules, state, latest)}
     <header class="classroom-heading"><div><p class="eyebrow">AULA GUIADA · CON NORA</p><h1>Una acción<br/><em>a la vez.</em></h1><p>Nora te explica, te da una instrucción y espera. Tú ejecutas cada paso con el caso ficticio y decides cuándo continuar.</p></div><div class="classroom-course-progress"><span>CLASES COMPLETADAS</span><b>${completedCount}<small> / ${modules.length}</small></b><div class="progress-track" role="progressbar" aria-label="Clases completadas y fase actual" aria-valuenow="${completedCount}" aria-valuemin="0" aria-valuemax="${modules.length}"><span style="width:${percent}%"></span></div><p class="classroom-progress-explainer">Solo cuenta una clase cuando la confirmas en Cierre. La fase actual y el paso de práctica se conservan entre recargas.</p>${latestFootprintBlock}<p class="classroom-persistence-status" data-testid="classroom-persistence-status" role="status">${escapeHtml(state.storageWarning || "Las clases y la fase actual se guardan en este dispositivo hasta que borres el avance.")}</p><div class="classroom-primary-route" data-testid="classroom-primary-route"><span>RUTA ACTUAL · CLASE ${String(module.week).padStart(2, "0")} DE ${modules.length} · ${escapeHtml(lessonKindLabel.toUpperCase())}</span><strong>${escapeHtml(displayTitle)}</strong><a class="button button-primary classroom-route-cta" href="#classroom-stage" aria-label="${routeActionLabel}: clase ${String(module.week).padStart(2, "0")}, ${escapeHtml(lessonKindLabel)}, ${escapeHtml(displayTitle)}">${routeActionLabel} <span aria-hidden="true">→</span></a></div><button type="button" class="classroom-portfolio-link" data-action="download-portfolio">Descargar portafolio ↓</button><button type="button" class="classroom-clear-progress" data-action="clear-learning-progress">Borrar avance local</button></div></header>
     ${renderActCover(modules, state)}
     <div class="classroom-layout classroom-layout-live classroom-layout-course">
       <section id="classroom-stage" class="classroom-stage" data-testid="classroom-stage" tabindex="-1" aria-labelledby="classroom-module-title">
-        <header class="classroom-stage-heading"><div><p class="eyebrow">CLASE ${String(module.week).padStart(2, "0")} · ${escapeHtml(lessonKindLabel.toUpperCase())}${currentLesson.kind === "sesion" ? ` · FASE ${String(scene.phaseIndex + 1).padStart(2, "0")} DE ${CLASSROOM_PHASES.length}` : ""} · MOMENTO ${String(firstMomentNumber).padStart(2, "0")} DE 06</p><h2 id="classroom-module-title">${escapeHtml(displayTitle)}</h2>${problem ? `<p class="classroom-problem-subtitle">${escapeHtml(problem.problemSubtitle)}</p>` : ""}</div><span class="classroom-outcome">${state.completedModules.has(module.id) ? "COMPLETADA ✓" : "EN CURSO"}</span></header>
-        <ol class="classroom-moments" aria-label="Momentos de la clase">${momentItems}</ol>
-        ${renderLessonStage(module, currentLesson, exercise, scene, ui, renderSession)}
-        <div class="classroom-lesson-title"><div><h3>${escapeHtml(currentLesson.title)}</h3><p>Módulo ${String(module.week).padStart(2, "0")} · ${escapeHtml(currentLesson.detail)}</p></div><button type="button" class="classroom-save-note" data-action="classroom-save-note">✎ Guardar nota</button></div>
-        <details class="classroom-deep" open><summary>✦ Profundiza en este tema</summary><div class="classroom-deep-chips"><button type="button" data-action="classroom-deep-practice">Quiero preguntas de práctica</button><button type="button" data-action="classroom-deep-simple">Explica este tema de forma sencilla</button></div></details>
-        <div class="classroom-lesson-nav" role="group" aria-label="Navegación entre lecciones">${previousAvailable ? `<button type="button" data-classroom-lesson="${escapeHtml(previousAvailable.lesson.id)}">← ${escapeHtml(previousAvailable.lesson.title)}</button>` : `<span></span>`}<button type="button" class="classroom-lesson-done ${lessonDone ? "is-done" : ""}" data-action="classroom-lesson-done" data-lesson-id="${escapeHtml(currentLesson.id)}">${lessonDone ? "Lección completada ✓" : "Marcar como completa"}</button>${nextAvailable ? `<button type="button" data-classroom-lesson="${escapeHtml(nextAvailable.lesson.id)}">${escapeHtml(nextAvailable.lesson.title)} →</button>` : `<span></span>`}</div>
-        ${renderResources(module)}
-        ${renderWorkspace(module, currentLesson, exercise, ui)}
-        ${renderTabs(module, currentLesson, exercise, ui)}
+        ${toolClassListLead}
+        ${stageHeading}
+        ${toolClass ? renderToolClassDetail(toolClass, toolClassModule) : renderLessonStage(module, currentLesson, exercise, scene, ui, renderSession)}
+        ${lessonExtras}
         <p class="classroom-storage-note" role="status">${escapeHtml(state.storageWarning || "Tu progreso de clases y prácticas se guarda localmente; el chat y tus respuestas no se almacenan.")}</p>
       </section>
       ${renderCoursePanel(modules, exercises, module, currentLesson, ui)}

@@ -58,6 +58,8 @@ import { brandLogoHTML, initBrandLogos } from "./brand/logo.js";
 import { introVideoCardHTML, introVideoReopenButtonHTML, markIntroVideoSeen, resolveIntroVideoVisible } from "./assistant/intro-video.js";
 import { initLandingBackground, landingBackgroundHTML } from "./landing/landing-bg.js";
 import { cfdiDemoVideoHTML } from "./landing/cfdi-demo.js";
+import { getHostMode } from "./app/host.js";
+import { toolClassById } from "./course/tool-classes.js";
 import { renderInterestForm } from "./landing/signup-form.js";
 import { initPublicReveal } from "./landing/reveal.js";
 import { buildCfdiSourceSnapshot, CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
@@ -824,6 +826,9 @@ const state = {
   classroomNotes: {},
   classroomLabText: {},
   classroomLabReview: null,
+  // Bloque 58: clase de herramienta abierta en el aula ("clase-cfdi",
+  // …; "" = ninguna). No se guarda en sesión: es navegación.
+  classroomToolClassId: "",
   classroomNoraGreetedModule: "",
   onboardingLevel: "",
   onboardingDraft: "",
@@ -911,8 +916,15 @@ function persistViewState() {
   } catch { /* La vista se conserva durante la sesión aunque el almacenamiento esté bloqueado. */ }
 }
 
-restoreViewState("anonymous");
-restoreViewFromUrl();
+const restoredViewAtBoot = restoreViewState("anonymous") || restoreViewFromUrl();
+// Bloque 58: vista principal según el host. En el host de herramientas
+// (contaia.site) la vista principal son las herramientas; en el host de
+// clases (clases.contaia.site) sigue siendo el aula (sección "course",
+// el valor por defecto). La vista guardada y la de la URL mandan: solo
+// se aplica cuando no se restauró ninguna.
+if (getHostMode(window.location.hostname) === "tools" && !restoredViewAtBoot && !location.hash) {
+  state.section = "tools";
+}
 // Bloque 37: análisis CFDI guardado y borrador pendiente del
 // Asistente. Ambos leen el ámbito ya guardado en la clave de sesión
 // (el usuario de la carga anterior de esta pestaña); el arranque no
@@ -1042,6 +1054,8 @@ function clearLearningProgress() {
   state.classroomNotes = {};
   state.classroomLabText = {};
   state.classroomLabReview = null;
+  // Bloque 58: borrar el avance también cierra la clase de herramienta.
+  state.classroomToolClassId = "";
   state.classroomLessonId = "modulo-01-apertura";
   state.classroomTab = "transcripcion";
   state.classroomVideoOpen = false;
@@ -2450,6 +2464,9 @@ function renderPublicLanding() {
   // Bloque 8: landing oscura estilo Resend (petróleo casi negro, serif
   // grande, secciones con reveal). Solo la landing cambia: las páginas
   // /descripcion/* y la app interna mantienen el sistema claro.
+  // Bloque 58: en el host de clases la portada pública prioriza
+  // Aprende (las clases) sobre las herramientas.
+  const classesHost = getHostMode(window.location.hostname) === "classes";
   const trustDoes = TOOL_DEFINITIONS.filter((tool) => ["ready", "local-review"].includes(tool.availability))
     .map((tool) => `<li><b>${escapeHtml(tool.title)}:</b> ${escapeHtml(tool.verifies)}</li>`).join("");
   const trustNot = TOOL_DEFINITIONS
@@ -2469,7 +2486,7 @@ function renderPublicLanding() {
         <p class="public-lede" data-reveal data-reveal-delay="160">Aprende con una ruta guiada o entra a herramientas para trabajar con CFDI. Cada producto tiene un propósito claro; Nora acompaña la experiencia donde necesites orientación.</p>
         <div class="public-hero-actions" data-reveal data-reveal-delay="240">
           <a class="public-primary-cta" href="#productos">Conoce los productos <span aria-hidden="true">↓</span></a>
-          <a class="public-secondary-cta" href="#demo-cfdi">Probar el analizador <span aria-hidden="true">→</span></a>
+          ${classesHost ? `<a class="public-secondary-cta" href="#aprende">Ver las clases <span aria-hidden="true">→</span></a>` : `<a class="public-secondary-cta" href="#demo-cfdi">Probar el analizador <span aria-hidden="true">→</span></a>`}
         </div>
         <button type="button" class="hero-title-neon-toggle" data-action="hero-title-neon-toggle" aria-pressed="false" aria-label="Pausar la animación neón del título">Pausar animación ❚❚</button>
         <div class="public-hero-art" data-reveal data-reveal-delay="200">${noraMascotHTML({ state: "idle" })}${noraDemoCaptionHTML({ variant: "hero", context: "landing", reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false })}</div>
@@ -2479,6 +2496,21 @@ function renderPublicLanding() {
         <div data-reveal data-reveal-delay="120">${renderInterestForm()}</div>
       </section>
       <section id="productos" class="public-card-grid public-product-grid" aria-label="Los dos productos de ContaIA" data-reveal>
+        ${classesHost ? `
+        <article id="aprende" class="public-card public-card-course public-product-card" data-reveal data-reveal-delay="120">
+          <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("book")}</span><span class="public-card-label">PRODUCTO 02 · FORMACIÓN</span></div>
+          <p class="public-product-name">ContaIA</p><h2>Aprende</h2>
+          <p class="public-card-copy">Desarrolla criterio con diez módulos semanales, práctica guiada con casos ficticios y una ruta de 40 horas acompañada por Nora.</p>
+          <p class="public-card-note"><span aria-hidden="true">✦</span> Retoma el recorrido y consulta el avance guardado localmente en este navegador.</p>
+          <a class="public-card-cta" href="/descripcion/curso">Explorar ContaIA Aprende <span aria-hidden="true">→</span></a>
+        </article>
+        <article id="herramientas" class="public-card public-card-cfdi public-product-card" data-reveal>
+          <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
+          <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
+          <p class="public-card-copy">Analiza CFDI XML y ZIP en tu navegador, revisa relaciones de pagos y consulta hallazgos para decidir qué verificar.</p>
+          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local y se guardan en tu cuenta con sesión. El Monitor agrega las señales de esta sesión. Nómina ya calcula ISR e IMSS en revisión local.</p>
+          <a class="public-card-cta" href="/descripcion/cfdi">Explorar ContaIA Herramientas <span aria-hidden="true">→</span></a>
+        </article>` : `
         <article id="herramientas" class="public-card public-card-cfdi public-product-card" data-reveal>
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
@@ -2492,7 +2524,7 @@ function renderPublicLanding() {
           <p class="public-card-copy">Desarrolla criterio con diez módulos semanales, práctica guiada con casos ficticios y una ruta de 40 horas acompañada por Nora.</p>
           <p class="public-card-note"><span aria-hidden="true">✦</span> Retoma el recorrido y consulta el avance guardado localmente en este navegador.</p>
           <a class="public-card-cta" href="/descripcion/curso">Explorar ContaIA Aprende <span aria-hidden="true">→</span></a>
-        </article>
+        </article>`}
       </section>
       <section id="demo-cfdi" class="public-demo" aria-labelledby="public-demo-title" data-reveal>
         <p class="public-lead-eyebrow" data-reveal>PRUÉBALO SIN REGISTRO</p>
@@ -2881,6 +2913,10 @@ function renderCourse() {
       notes: state.classroomNotes,
       labText: state.classroomLabText,
       labReview: state.classroomLabReview,
+      // Bloque 58: clase de herramienta abierta y host de clases
+      // (clases.contaia.site muestra las clases como vista principal).
+      toolClassId: state.classroomToolClassId,
+      classesHost: getHostMode(window.location.hostname) === "classes",
     },
   });
 }
@@ -3252,6 +3288,9 @@ function selectClassroomLesson(lessonId) {
   stopClassroomInsTimer();
   state.activeModuleId = found.module.id;
   state.classroomLessonId = found.lesson.id;
+  // Bloque 58: al elegir una lección del módulo se cierra la clase
+  // de herramienta que estuviera abierta.
+  state.classroomToolClassId = "";
   state.classroomVideoOpen = false;
   state.classroomInsElapsed = 0;
   state.classroomInsPlaying = false;
@@ -3354,6 +3393,8 @@ function handleLearningClick(event) {
       const newModule = courseModules.find(({ id }) => id === moduleId) ?? courseModules[0];
       const newExercise = exercises.find(({ id }) => newModule.exerciseIds?.includes(id));
       state.classroomLessonId = defaultClassroomLessonId(newModule, newExercise);
+      // Bloque 58: cambiar de módulo cierra la clase de herramienta.
+      state.classroomToolClassId = "";
       state.classroomVideoOpen = false;
       state.classroomInsElapsed = 0;
       state.classroomInsPlaying = false;
@@ -3592,6 +3633,23 @@ function handleLearningClick(event) {
       saveClassroomLessons();
     }
     refreshLearningIsland();
+    return;
+  }
+  // Bloque 58: abrir una clase de herramienta (o volver a la lista).
+  // La clase desconocida no cambia nada: no hay estado que abrir.
+  if (action.dataset.action === "classroom-tool-class") {
+    const toolClass = toolClassById(action.dataset.toolClass ?? "");
+    if (!toolClass) return;
+    state.classroomToolClassId = toolClass.id;
+    state.section = "course";
+    refreshLearningIsland();
+    document.querySelector("#classroom-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  if (action.dataset.action === "classroom-tool-class-back") {
+    state.classroomToolClassId = "";
+    refreshLearningIsland();
+    document.querySelector("#classroom-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
   if (action.dataset.action === "classroom-save-note") {
@@ -3903,6 +3961,8 @@ app.addEventListener("click", (event) => {
       // pertenecen a la clase anterior.
       state.classroomConceptChoice = null;
       state.classroomErrorChoice = null;
+      // Bloque 58: cambiar de módulo cierra la clase de herramienta.
+      state.classroomToolClassId = "";
       persistProgress();
     }
     render();

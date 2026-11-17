@@ -3588,6 +3588,38 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .classroom-lesson-text > span { display: block; margin-top: 2px; color: #85745e; font-size: 10px; line-height: 1.35; }
 .classroom-lesson-mark { color: var(--green); font-size: 12px; font-weight: 700; }
 .classroom-panel-foot { margin: 12px 2px 0; color: #756b5d; font-size: 10px; line-height: 1.4; }
+/* Bloque 58: clases para las herramientas. Reusa la paleta del aula
+   (marfil, vino, verde); sin colores nuevos. */
+.classroom-tool-classes { margin: 18px 0 4px; }
+.classroom-tool-classes > h3 { margin: 4px 0 6px; color: #39322d; font-size: 15px; line-height: 1.3; }
+.classroom-tool-classes > p { margin: 0 0 10px; color: #6b6156; font-size: 11px; line-height: 1.5; }
+.tool-class-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tool-class-item { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 9px 10px; border: 1px solid #e3d9c6; border-radius: 8px; background: #fffdf8; color: #39322d; text-align: left; cursor: pointer; }
+.tool-class-item:hover { border-color: #d8c6a7; background: #f6f0e5; }
+.tool-class-item.is-active { border-color: var(--wine); background: #fffaf2; color: var(--wine-dark); box-shadow: inset 2px 0 var(--wine); }
+.tool-class-item-name { font-size: 12px; font-weight: 600; line-height: 1.3; }
+.tool-class-item-meta { grid-column: 1; color: #85745e; font-size: 10px; line-height: 1.35; }
+.tool-class-item-video { grid-row: 1 / span 2; grid-column: 2; color: #6b6156; font: 9px var(--mono); white-space: nowrap; }
+.tool-class-detail { display: grid; gap: 12px; margin-top: 6px; }
+.tool-class-detail > h3 { margin: 0; color: #39322d; font-size: 17px; line-height: 1.2; }
+.tool-class-module { margin: 0; color: #85745e; font-size: 11px; }
+.tool-class-objective { margin: 0; color: #4c443a; font-size: 12px; line-height: 1.55; }
+.tool-class-video video { width: 100%; max-width: 480px; display: block; border-radius: 10px; background: #000; }
+.tool-class-video p { margin: 6px 0 0; color: #6b6156; font-size: 11px; line-height: 1.5; }
+.tool-class-soon { padding: 12px; border: 1px dashed #c9b995; border-radius: 10px; background: #fdf9ef; color: #4c443a; }
+.tool-class-soon h4 { margin: 6px 0; font-size: 13px; }
+.tool-class-soon p { margin: 6px 0; font-size: 11px; line-height: 1.5; }
+.tool-class-soon ol { margin: 6px 0 0; padding-left: 18px; font-size: 11px; line-height: 1.6; }
+.tool-class-steps > p { margin: 0 0 8px; color: #39322d; font-size: 12px; }
+.tool-class-steps ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: tool-step; }
+.tool-class-steps li { display: flex; gap: 10px; align-items: baseline; padding: 8px 10px; border: 1px solid #e9dfcd; border-radius: 8px; background: #fffdf8; }
+.tool-class-steps li > span { color: var(--wine); font: 700 11px var(--mono); }
+.tool-class-steps li > p { margin: 0; color: #4c443a; font-size: 12px; line-height: 1.5; }
+.tool-class-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (max-width: 760px) {
+  .tool-class-item { grid-template-columns: minmax(0, 1fr); }
+  .tool-class-item-video { grid-row: auto; grid-column: 1; }
+}
 @media (max-width: 980px) {
   .classroom-layout-course { grid-template-columns: minmax(0, 1fr); }
   .classroom-layout-course .classroom-stage { grid-column: 1; }
