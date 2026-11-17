@@ -1,11 +1,12 @@
 // Videos guiados de Nora para el aula — fuente única de datos del diseño del aula.
 //
-// - IDs de Drive de los videos de apertura/cierre (Módulos 1–3) y carpeta compartida.
+// - IDs de Drive de los videos de apertura/cierre (Módulos 1–3; M4 solo apertura, su cierre aún no existe) y carpeta compartida.
+// - IDs de Drive de los videos reales de instrucciones (Módulos 1–4).
 // - Transcripciones reales, agrupadas en bloques de 10 s a partir de los SRT.
 // - Recorridos de instrucciones (Módulos 1–4) a partir de los guiones en borrador.
 // - Piezas del laboratorio para revisar instrucciones (5 piezas).
 //
-// Módulos 4–10 no tienen video de apertura/cierre y Módulos 5–10 no tienen guion
+// Módulos 5–10 no tienen video de apertura/cierre y Módulos 5–10 no tienen guion
 // de instrucciones todavía: esas lecciones se marcan "en preparación" y no se
 // inventa contenido para ellas. Módulo puro (sin DOM ni red) para poder probarlo
 // en Node. Los textos que decían "Anam te acompaña en vivo" se corrigieron a
@@ -29,6 +30,10 @@ export const DRIVE_VIDEOS = Object.freeze({
     apertura: Object.freeze({ driveId: "1hKfxhHW4QHFbmuPthXRmfAYAkQtp1PjJ", durationSeconds: 60 }),
     cierre: Object.freeze({ driveId: "1a-E0sOKbZOKq7HmRkNXVIvaWzyE0pSMh", durationSeconds: 30 }),
   }),
+  "modulo-04": Object.freeze({
+    // Solo apertura: el cierre del Módulo 4 aún no está grabado.
+    apertura: Object.freeze({ driveId: "1A7iKAaoVQA8OzDgGaXq_dHEMp7VH7zml", durationSeconds: 60 }),
+  }),
 });
 
 export function drivePreviewUrl(driveId) {
@@ -37,6 +42,18 @@ export function drivePreviewUrl(driveId) {
 
 export function driveViewUrl(driveId) {
   return `https://drive.google.com/file/d/${driveId}/view?usp=drivesdk`;
+}
+
+// URL directa del archivo (los bytes crudos) para un <video> nativo. Google
+// sirve hoy las descargas desde drive.usercontent.google.com (el clásico
+// drive.google.com/uc?export=download solo redirige ahí desde finales de
+// 2023, así que se usa el destino final y se evita el salto). Los archivos
+// son menores de 100 MB, así que no aparece la página de advertencia de
+// análisis de virus. Solo para las lecciones de instrucciones: apertura y
+// cierre siguen con el iframe /preview de Drive, y "Ver en Drive" conserva
+// el enlace de vista. Requiere permiso cualquiera-con-el-enlace.
+export function directVideoUrl(driveId) {
+  return `https://drive.usercontent.google.com/download?id=${driveId}&export=download`;
 }
 
 // Transcripciones reales de los videos (bloques de 10 s, texto de los SRT).
@@ -84,15 +101,18 @@ export const VIDEO_TRANSCRIPTS = Object.freeze({
 
 // Recorridos de instrucciones por módulo (guiones en borrador, 6 bloques de
 // 10 s, un paso por bloque). Solo Módulos 1–4: Módulos 5–10 quedan en preparación.
-// Los videos de instrucciones aún no están grabados: el aula muestra este
-// recorrido en página hasta que exista el video real (entonces el cierre debe
-// dispararse con el evento `ended` del video, no con el temporizador).
+// Módulos 1–4 ya tienen video real de instrucciones grabado (driveId en la
+// guía); un módulo con guion pero sin video todavía muestra el recorrido
+// simulado en página hasta que su video esté grabado. Los pasos del guion son
+// también la transcripción del video real, así que no cambian al sustituir
+// el recorrido por el video.
 export const INSTRUCTION_GUIDES = Object.freeze({
   "modulo-01": Object.freeze({
     title: "Redacta tu primer prompt contable",
     practice: "Práctica #1",
     evidence: "Mapa de tareas (Delegar / Verificar / No automatizar)",
     durationSeconds: 60,
+    video: Object.freeze({ driveId: "1PexoO011HQbgI3L4puCqJdNA4inahcQx", durationSeconds: 60 }),
     steps: Object.freeze([
       "Ahora hazlo tú, paso a paso. Vas a redactar tu primer prompt contable, con un caso simulado.",
       "Paso 1: elige la tarea del caso y clasifícala: qué delegar, qué verificar y qué no automatizar.",
@@ -107,6 +127,7 @@ export const INSTRUCTION_GUIDES = Object.freeze({
     practice: "Práctica #1",
     evidence: "Plantilla de prompt y versión revisada con criterios visibles",
     durationSeconds: 60,
+    video: Object.freeze({ driveId: "1knBpL-BppVujFeBxcXbiHfHTejUO8tuK", durationSeconds: 60 }),
     steps: Object.freeze([
       "Ahora construye tu prompt, pieza por pieza. No adivines, sigue el orden.",
       "Paso 1: pon el rol, el contexto y los datos permitidos. Cada pieza en su lugar.",
@@ -121,6 +142,7 @@ export const INSTRUCTION_GUIDES = Object.freeze({
     practice: "Práctica #2",
     evidence: "Ficha de herramienta con propósito, límites y resguardos",
     durationSeconds: 60,
+    video: Object.freeze({ driveId: "1WK_S__BTKI5mHK6AD2EO6yt8hKnuZvgJ", durationSeconds: 60 }),
     steps: Object.freeze([
       "Ahora hazlo tú: usa una herramienta de IA sin exponer información de nadie.",
       "Paso 1: elige la herramienta según la tarea. Revisa para qué sirve y hasta dónde llega.",
@@ -135,6 +157,7 @@ export const INSTRUCTION_GUIDES = Object.freeze({
     practice: "Práctica #3",
     evidence: "Conjunto de datos limpio y clasificado",
     durationSeconds: 60,
+    video: Object.freeze({ driveId: "1N5t0PuYLqrxh-wg2T2v4xaDA2v2iN77i", durationSeconds: 60 }),
     steps: Object.freeze([
       "Ahora clasifica tú: vas a convertir datos desordenados en un conjunto limpio.",
       "Paso 1: revisa tus ventas y gastos. Quita duplicados y corrige lo que está mal.",
@@ -199,8 +222,9 @@ export function buildClassroomLessons(module, exercise) {
     {
       id: `${module.id}-instrucciones`, kind: "instrucciones",
       title: guide ? `Instrucciones: ${guide.title}` : "Video de instrucciones",
-      detail: guide ? "Recorrido paso a paso · 1 min" : "Guion en preparación",
+      detail: guide ? (guide.video ? "Video · 1 min" : "Recorrido paso a paso · 1 min") : "Guion en preparación",
       guide: guide || null,
+      video: guide?.video ? { ...guide.video, label: "Video de instrucciones" } : null,
       locked: !guide, lockReason: "Guion en preparación",
     },
     {
