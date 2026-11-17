@@ -46,6 +46,12 @@ jobs:
     name: Empaquetar · ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # Los secretos NO se pueden usar en `if:` (GitHub no los reconoce
+    # ahí y el workflow no parsea: 422 en el dispatch). Se pasan como
+    # variables de entorno del job y el `if` comprueba la variable.
+    env:
+      WIN_CERT_PFX_B64: ${{ secrets.WIN_CERT_PFX_B64 }}
+      AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
     strategy:
       fail-fast: false
       matrix:
@@ -98,7 +104,7 @@ jobs:
           node --input-type=module -e "import { resolveWindowsSigning } from './signing.js'; import { existsSync } from 'node:fs'; const s = resolveWindowsSigning(process.env, { exists: existsSync }); console.log('Windows signing mode: ' + s.mode + (s.reason ? ' (' + s.reason + ')' : ''));"
 
       - name: Prepare Windows signing (certificate file)
-        if: ${{ runner.os == 'Windows' && secrets.WIN_CERT_PFX_B64 != '' }}
+        if: ${{ runner.os == 'Windows' && env.WIN_CERT_PFX_B64 != '' }}
         shell: pwsh
         env:
           WIN_CERT_PFX_B64: ${{ secrets.WIN_CERT_PFX_B64 }}
@@ -110,7 +116,7 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "CSC_KEY_PASSWORD=$env:WIN_CERT_PASSWORD"
 
       - name: Prepare Windows signing (Azure Trusted Signing)
-        if: ${{ runner.os == 'Windows' && secrets.AZURE_TRUSTED_SIGNING_ENDPOINT != '' }}
+        if: ${{ runner.os == 'Windows' && env.AZURE_TRUSTED_SIGNING_ENDPOINT != '' }}
         shell: pwsh
         env:
           AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
