@@ -4,7 +4,7 @@ import { courseModules, courseSessionFlow } from "./course.js";
 import { buildClassroomScene, CLASSROOM_PHASES, renderClassroom } from "./classroom.js";
 import { restructuredScriptFor } from "./classroom/moments.js";
 import { clearClassroomFootprints, loadClassroomFootprints, saveClassroomFootprint } from "./classroom/footprints.js";
-import { buildSrt, checkLabPieces, defaultClassroomLessonId, flattenClassroomLessons, VIDEO_TRANSCRIPTS } from "./course-videos.js";
+import { buildSrt, checkLabPieces, defaultClassroomLessonId, flattenClassroomLessons, INSTRUCTION_GUIDES, VIDEO_TRANSCRIPTS } from "./course-videos.js";
 import { createPortfolioMarkdown, loadProgress, normalizeProgress, saveProgress } from "./progress.js";
 import { chooseNewestProgress, fetchAccountProgress, upsertAccountProgress } from "./progress-sync.js";
 import { loadTutorConfig, requestTutorReply, withLocalProvider, LOCAL_PROVIDER, GATEWAY_PROVIDER_ID, tutorModeLabel, tutorModeBadgeHTML } from "./tutor/api.js";
@@ -45,7 +45,7 @@ import { renderToolFeatureSheet, renderToolTechSheet, renderToolsPanel } from ".
 import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, formatToolCounts, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, openToolConnectionForm, resetToolsWorkspace, saveFiscalProfile, saveToolConnection, toolsWorkspace } from "./tools/workspace.js";
 import { downloadDocumentArtifact, processDocumentFile } from "./documents/client.js";
-import { authInitErrorHTML, authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, retryAuthInit, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
+import { authInitErrorHTML, authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, recoverSessionIfAlive, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, restoreAuthUser, retryAuthInit, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
 import { captchaMarkup } from "./auth/captcha.js";
 import { createIslandManager } from "./app/island-manager.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
@@ -3016,6 +3016,9 @@ function bindNavMenus(root = document) {
 }
 
 function render() {
+  // Bloque 57: la app montó; boot.js ya no debe revelar el texto estático
+  // de #app si main.js tardó en cargar.
+  document.documentElement.classList.add("contaia-app-mounted");
   // El skeleton de arranque vive en el HTML estático (#app, aria-busy):
   // al montar la app se sustituye por el contenido real.
   app.removeAttribute("aria-busy");
@@ -3209,9 +3212,13 @@ function checkAnswer(exercise) {
 }
 
 // ---- Aula: recorrido de instrucciones, laboratorio y lecciones ----
-// Temporizador del recorrido de instrucciones (6 bloques de 10 s). Cuando
-// exista el video real de instrucciones, el cierre debe dispararse con el
-// evento `ended` del video, no con este temporizador.
+// Temporizador del recorrido simulado de instrucciones (6 bloques de 10 s).
+// Solo se usa cuando un módulo tiene guion pero aún no video real: los
+// Módulos 1–4 ya tienen video real de instrucciones en Drive. Esos videos
+// usan un <video> nativo con la URL directa de Drive y se cierran solos con
+// el evento `ended` (listener en captura al final del archivo, mismo
+// finishClassroomInstructions, sin temporizador); el botón «Terminar y
+// cerrar el video» es el cierre manual.
 let classroomInsTimer = null;
 function stopClassroomInsTimer() {
   if (classroomInsTimer !== null) { clearInterval(classroomInsTimer); classroomInsTimer = null; }
@@ -3268,6 +3275,7 @@ function finishClassroomInstructions() {
   stopClassroomInsTimer();
   const module = courseModules.find(({ id }) => id === state.activeModuleId) ?? courseModules[0];
   state.classroomInsPlaying = false;
+  state.classroomVideoOpen = false;
   state.classroomInsFinished = true;
   state.classroomDone[state.classroomLessonId] = true;
   saveClassroomLessons();
@@ -3275,7 +3283,13 @@ function finishClassroomInstructions() {
   render();
 }
 function downloadClassroomSrt(lessonId) {
-  const cues = VIDEO_TRANSCRIPTS[lessonId];
+  // Las lecciones de instrucciones no tienen entrada en VIDEO_TRANSCRIPTS:
+  // su transcripción son los pasos del guion (los mismos del video real).
+  const instructionModuleId = lessonId.endsWith("-instrucciones") ? lessonId.replace(/-instrucciones$/, "") : null;
+  const instructionCues = instructionModuleId && INSTRUCTION_GUIDES[instructionModuleId]
+    ? INSTRUCTION_GUIDES[instructionModuleId].steps.map((step, index) => ({ start: index * 10, text: step }))
+    : null;
+  const cues = VIDEO_TRANSCRIPTS[lessonId] ?? instructionCues;
   if (!cues) return;
   const durationSeconds = lessonId.endsWith("-cierre") ? 30 : 60;
   const blob = new Blob([buildSrt(cues, durationSeconds)], { type: "text/plain;charset=utf-8" });
@@ -3549,10 +3563,18 @@ function handleLearningClick(event) {
     return;
   }
   if (action.dataset.action === "classroom-ins-replay") {
-    state.classroomInsElapsed = 0;
+    const lesson = flattenClassroomLessons(courseModules, exercises).find(({ lesson: item }) => item.id === state.classroomLessonId)?.lesson;
     state.classroomInsFinished = false;
-    state.classroomInsPlaying = true;
-    startClassroomInsTimer();
+    if (lesson?.guide?.video) {
+      // Video real: vuelve al póster; sin temporizador.
+      state.classroomVideoOpen = false;
+      state.classroomInsElapsed = 0;
+      state.classroomInsPlaying = false;
+    } else {
+      state.classroomInsElapsed = 0;
+      state.classroomInsPlaying = true;
+      startClassroomInsTimer();
+    }
     refreshLearningIsland();
     return;
   }
@@ -4367,6 +4389,20 @@ document.addEventListener("click", (event) => {
   if (!openMenu || event.target.closest?.(NAV_MENU_SELECTOR)) return;
   closeNavMenus();
 }, true);
+// Aula: auto-cierre del video real de instrucciones. El evento `ended` no
+// burbujea, así que se escucha en captura en `document` y se filtra por el
+// marcador del <video> nativo de instrucciones. El iframe /preview de Drive
+// (apertura/cierre) no emite `ended` y no pasa por aquí. El re-render de la
+// app destruye el <video> al cambiar de lección, así que un `ended` solo
+// puede llegar con la lección de instrucciones abierta.
+document.addEventListener("ended", (event) => {
+  const video = event.target;
+  if (!(video instanceof HTMLVideoElement)) return;
+  if (!video.matches("[data-classroom-ins-video]")) return;
+  if (state.section !== "course" || state.classroomInsFinished) return;
+  if (!String(state.classroomLessonId).endsWith("-instrucciones")) return;
+  finishClassroomInstructions();
+}, true);
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   if (!document.querySelector(`${NAV_MENU_SELECTOR}[open]`)) return;
@@ -4426,6 +4462,30 @@ function publicGateSnapshot() {
     authState.initError,
   ].join("|");
 }
+// Bloque 57: la gracia del Bloque 36 era pasiva — esperaba un evento de
+// recuperación que, si la sesión se borró del almacén, nunca llega — y
+// daba la sesión por perdida mirando solo el usuario en memoria. Antes
+// de desmontar se verifica contra el proveedor: si la sesión sigue viva
+// (refresco que llegó tarde, otra pestaña, SIGNED_OUT transitorio) se
+// restaura y no pasa nada; solo si la verificación confirma que no hay
+// sesión se aplica la pérdida y se desmonta la app.
+async function verifyAuthLossBeforeSignOut() {
+  if (currentUser()) return;
+  const recoveredUser = await recoverSessionIfAlive(window.__contaiaAuth?.client);
+  if (recoveredUser) {
+    restoreAuthUser(recoveredUser);
+    // Si un repintado durante la gracia ya mostró la vista pública, se
+    // vuelve a la app; si la cáscara sigue montada, no hace falta nada.
+    if (!app.querySelector(".app-shell")) render();
+    return;
+  }
+  if (!currentUser() && activeStorageScope !== "anonymous") {
+    // Bloque 37: sin usuario previo (ámbito "anonymous") no hay sesión
+    // que perder: el trabajo anónimo se conserva y no se dispara el
+    // cierre. Solo una sesión real perdida cierra.
+    document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: null, explicitSignOut: true } }));
+  }
+}
 document.addEventListener("contaia:auth-updated", (event) => {
   if (pendingAuthLossTimer) {
     window.clearTimeout(pendingAuthLossTimer);
@@ -4471,14 +4531,9 @@ document.addEventListener("contaia:auth-updated", (event) => {
   if (!event.detail?.user && !event.detail?.explicitSignOut && app.querySelector(".app-shell")) {
     pendingAuthLossTimer = window.setTimeout(() => {
       pendingAuthLossTimer = null;
-      if (!currentUser()) {
-        // Bloque 37: sin usuario previo (ámbito "anonymous") no hay
-        // sesión que perder: el trabajo anónimo se conserva y no se
-        // dispara el cierre. Solo una sesión real perdida cierra.
-        if (activeStorageScope !== "anonymous") {
-          document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: null, explicitSignOut: true } }));
-        }
-      }
+      // Bloque 57: no se desmonta por un nulo en memoria; se verifica
+      // contra el proveedor antes de dar la sesión por perdida.
+      void verifyAuthLossBeforeSignOut();
     }, 1500);
     return;
   }

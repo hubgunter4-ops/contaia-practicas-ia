@@ -265,6 +265,33 @@ export function updateAuthUser(user) {
   notify();
 }
 
+// Bloque 57: verifica la sesión contra el proveedor antes de darla por
+// perdida. Un SIGNED_OUT puede llegar por un refresco rechazado o por
+// otra pestaña mientras la sesión sigue viva en el almacén (o mientras
+// un refresco posterior la recupera): getSession() es la fuente de
+// verdad — lee el almacén y puede refrescar el token — así que un nulo
+// en memoria no basta para desmontar la app. Devuelve el usuario si hay
+// sesión viva, o null si no la hay o no se puede verificar.
+export async function recoverSessionIfAlive(client) {
+  if (typeof client?.auth?.getSession !== "function") return null;
+  try {
+    const { data } = await client.auth.getSession();
+    return data?.session?.user ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// Bloque 57: restaura el usuario en memoria sin notificar. Se usa cuando
+// una pérdida de sesión resulta ser transitoria y la verificación
+// (getSession) confirma que sigue viva: la interfaz ya muestra la sesión
+// (nunca se desmontó), así que no hay nada que repintar ni época de
+// sesión que invalidar; notificar borraría los handoffs pendientes entre
+// herramientas.
+export function restoreAuthUser(user) {
+  if (typeof window !== "undefined" && window.__contaiaAuth && user) window.__contaiaAuth.user = user;
+}
+
 export async function signIn() {
   const client = window.__contaiaAuth?.client;
   if (!client || authState.busy) return;

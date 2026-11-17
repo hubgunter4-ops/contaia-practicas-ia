@@ -93,7 +93,11 @@ test("Bloque 36: una pérdida transitoria de sesión no desmonta la app al insta
     /if \(!event\.detail\?\.user && !event\.detail\?\.explicitSignOut && app\.querySelector\("\.app-shell"\)\)/,
     "la gracia solo aplica con la cáscara montada y sin cierre explícito",
   );
-  assert.match(main, /setTimeout\(\(\) => \{\s*pendingAuthLossTimer = null;\s*if \(!currentUser\(\)\)/, "a los 1,5 s se comprueba si la sesión sigue sin usuario");
+  // Bloque 57: la gracia ya no mira solo el usuario en memoria; a los
+  // 1,5 s verifica la sesión contra el proveedor antes de darla por
+  // perdida (ver verifyAuthLossBeforeSignOut).
+  assert.match(main, /pendingAuthLossTimer = null;\s*\/\/ Bloque 57:[\s\S]*?void verifyAuthLossBeforeSignOut\(\);/, "a los 1,5 s se verifica la sesión antes de darla por perdida");
+  assert.match(main, /async function verifyAuthLossBeforeSignOut\(\) \{\s*if \(currentUser\(\)\) return;\s*const recoveredUser = await recoverSessionIfAlive\(window\.__contaiaAuth\?\.client\);/, "la verificación mira el usuario en memoria y consulta al proveedor");
   assert.match(
     main,
     /new CustomEvent\("contaia:auth-updated", \{ detail: \{ user: null, explicitSignOut: true \} \}\)/,

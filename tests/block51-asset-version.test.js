@@ -39,6 +39,10 @@ test("Bloque 51: dist/index.html referencia main.js y styles.css con la misma ve
   assert.ok(stylesMatch, "dist/index.html debe referenciar /src/styles.css?v=N");
   assert.equal(mainMatch[1], stylesMatch[1], "main.js y styles.css deben compartir versión");
   assert.equal(mainMatch[1], assetVersion, "la versión de dist/index.html debe ser ASSET_VERSION");
+  // Bloque 57: boot.js (primer pintado, en <head>) también lleva la versión única.
+  const bootMatch = indexHtml.match(/src="\/src\/boot\.js\?v=(\d+)"/);
+  assert.ok(bootMatch, "dist/index.html debe referenciar /src/boot.js?v=N");
+  assert.equal(bootMatch[1], assetVersion, "boot.js debe llevar ASSET_VERSION");
   // Todas las hojas locales /src/**/*.css llevan la misma versión.
   const cssLinks = [...indexHtml.matchAll(/href="(\/src\/[^"]+?\.css\?v=(\d+))"/g)];
   assert.ok(cssLinks.length >= 2, "dist/index.html debe tener hojas /src/*.css versionadas");

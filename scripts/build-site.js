@@ -163,11 +163,11 @@ function versionDistIndex() {
   const indexPath = path.join(output, "index.html");
   let html = readFileSync(indexPath, "utf8");
   // Todas las hojas locales /src/**/*.css con la misma versión (la
-  // principal sustituye el ?v=48 fijo del Bloque 49) y la entrada
-  // /src/main.js. No se tocan /analytics.js, /tutor-config.js, el CDN ni
-  // los iconos.
+  // principal sustituye el ?v=48 fijo del Bloque 49) y las entradas
+  // /src/main.js y /src/boot.js (Bloque 57). No se tocan /analytics.js,
+  // /tutor-config.js, el CDN ni los iconos.
   html = html.replace(/(href="\/src\/[^"]+?\.css)(\?v=\d+)?(")/g, (_m, prefix, _old, suffix) => `${prefix}?v=${assetVersion}${suffix}`);
-  html = html.replace(/(src="\/src\/main\.js)(\?v=\d+)?(")/g, (_m, prefix, _old, suffix) => `${prefix}?v=${assetVersion}${suffix}`);
+  html = html.replace(/(src="\/src\/(?:main|boot)\.js)(\?v=\d+)?(")/g, (_m, prefix, _old, suffix) => `${prefix}?v=${assetVersion}${suffix}`);
   writeFileSync(indexPath, html);
 }
 

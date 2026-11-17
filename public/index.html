@@ -28,6 +28,20 @@
     }
     </script>
     <title>ContaIA — Aprende y Herramientas fiscales</title>
+    <script src="/src/boot.js"></script>
+    <style>
+      /* Bloque 57: primer pintado sin texto plano. Con JavaScript activo
+         (clase que pone /src/boot.js antes del primer pintado) y la app
+         AÚN SIN MONTAR, el texto estático de #app —contenido para
+         buscadores y sin JS— queda oculto y solo se ve el esqueleto de
+         arranque. Cuando main.js monta la app añade contaia-app-mounted
+         y la regla deja de aplicar, así que el contenido real (que usa
+         el mismo <main id="contenido">) se ve con normalidad. Sin
+         JavaScript, el texto sigue visible. */
+      html.contaia-js:not(.contaia-app-mounted) #app > header,
+      html.contaia-js:not(.contaia-app-mounted) #app > footer,
+      html.contaia-js:not(.contaia-app-mounted) #app main > :not(.boot-skeleton) { display: none; }
+    </style>
     <link rel="icon" type="image/png" sizes="64x64" href="/brand/contaia-logo-64.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="/brand/contaia-logo-192.png" />
     <link rel="stylesheet" href="/src/design-tokens.css" />

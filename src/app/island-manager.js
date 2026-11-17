@@ -24,7 +24,9 @@ export function createIslandManager({ host, registry, bus = createEventBus(), in
   async function destroyActive(reason = "navigation") {
     const previous = active;
     if (!previous) {
-      host.replaceChildren();
+      // Bloque 57: sin isla activa no hay nada que destruir. Antes se
+      // borraba el host aquí, lo que quitaba el esqueleto de carga que
+      // pinta renderView() antes de que el navegador lo pintara.
       return [];
     }
     active = null;
@@ -51,9 +53,13 @@ export function createIslandManager({ host, registry, bus = createEventBus(), in
     const currentTransitionId = ++transitionId;
     transition = { controller, target: islandId, transitionId: currentTransitionId };
 
-    await destroyActive(meta.reason || "navigation");
-    if (controller.signal.aborted || currentTransitionId !== transitionId) return null;
-
+    // Bloque 57: primero se carga el módulo y después se destruye la
+    // isla activa. Antes era al revés: destroyActive() borraba el host
+    // (con el esqueleto de carga que pinta renderView) y la importación
+    // dinámica de la isla dejaba la pantalla en blanco ~2 s en datos
+    // móviles. Con este orden el esqueleto —o la isla anterior— sigue
+    // visible durante la carga y solo se sustituye cuando la isla nueva
+    // está lista para montar.
     let islandModule;
     try {
       islandModule = await registry.load(islandId);
@@ -62,6 +68,9 @@ export function createIslandManager({ host, registry, bus = createEventBus(), in
       emit("island:mount-failed", { islandId, reason: "load", errorCode: safeErrorCode(error) });
       throw error;
     }
+    if (controller.signal.aborted || currentTransitionId !== transitionId) return null;
+
+    await destroyActive(meta.reason || "navigation");
     if (controller.signal.aborted || currentTransitionId !== transitionId) return null;
 
     const mountId = globalThis.crypto?.randomUUID?.() || `mount:${Date.now()}:${Math.random().toString(36).slice(2)}`;
@@ -95,19 +104,26 @@ export function createIslandManager({ host, registry, bus = createEventBus(), in
   function destroyAll({ reason = "session-change", hardClear = true } = {}) {
     if (destroyAllPromise) return destroyAllPromise;
     destroyAllPromise = (async () => {
+      // Bloque 57: sin isla activa no hay nada que destruir. El aviso
+      // session:will-clear viaja por el bus compartido (document) y lo
+      // recibe también el gestor de la herramienta entrante, que está a
+      // mitad de navegación con solo el esqueleto en el host: antes, el
+      // abort cancelaba su navegación pendiente y el borrado quitaba el
+      // esqueleto, así que un cambio directo Conciliación → Pólizas
+      // dejaba Pólizas en blanco para siempre (el gestor saliente emite
+      // session:will-clear al limpiar su sesión por el cambio de ruta).
+      // La navegación pendiente se cancela por su propio ciclo
+      // (navigate/dispose), no aquí.
+      if (!active) return;
       transition?.controller.abort(`destroy-all:${reason}`);
       transition = null;
       transitionId += 1;
       const previous = active;
-      if (previous) {
-        active = null;
-        emit("island:before-unmount", { islandId: previous.islandId, mountId: previous.mountId, reason, hardClear });
-        try { await previous.instance?.destroy?.(reason); } catch { /* Se continúa con la limpieza del host. */ }
-        host.replaceChildren();
-        emit("island:destroyed", { islandId: previous.islandId, mountId: previous.mountId, reason, hardClear, cleanupErrorCount: 0 });
-      } else {
-        host.replaceChildren();
-      }
+      active = null;
+      emit("island:before-unmount", { islandId: previous.islandId, mountId: previous.mountId, reason, hardClear });
+      try { await previous.instance?.destroy?.(reason); } catch { /* Se continúa con la limpieza del host. */ }
+      host.replaceChildren();
+      emit("island:destroyed", { islandId: previous.islandId, mountId: previous.mountId, reason, hardClear, cleanupErrorCount: 0 });
     })().finally(() => { destroyAllPromise = null; });
     return destroyAllPromise;
   }

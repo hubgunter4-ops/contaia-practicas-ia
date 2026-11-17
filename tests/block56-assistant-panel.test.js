@@ -203,6 +203,8 @@ test("el panel flotante y el error visible tienen estilos", () => {
   assert.match(styles, /@media \(max-width: 760px\) \{\n  \.floating-assistant \{ right: 14px; bottom: calc\(var\(--mobile-nav-height, 68px\)/);
 });
 
-test("ASSET_VERSION es 56", () => {
-  assert.equal(assetVersion, "56");
+// Bloque 57: la versión sube a 57 (main.js cambia y boot.js es un asset
+// nuevo); el pin vive en el test del bloque vigente.
+test("ASSET_VERSION es 57", () => {
+  assert.equal(assetVersion, "57");
 });
