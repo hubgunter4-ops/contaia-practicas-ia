@@ -50,6 +50,7 @@ import { captchaMarkup } from "./auth/captcha.js";
 import { createIslandManager } from "./app/island-manager.js";
 import { classifyConnectivity, connectivityBannerText, getDesktopInfo } from "./app/connectivity.js";
 import { desktopSectionFor, desktopToolClassSection } from "./app/desktop-scope.js";
+import { LICENSE_WEB_URL, isValidEmail, licenseBridge, normalizeLicenseKey, renderLicenseActivation } from "./app/license.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
 import { createIslandRegistry } from "./app/island-registry.js";
 import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTable, skeletonTutorPanel } from "./skeleton.js";
@@ -858,6 +859,11 @@ const state = {
   desktop: { isDesktop: false, version: "", apiBase: "" },
   connectivity: "online",
   connectivityProbeTimer: null,
+  // Bloque 62: licencia de la app de escritorio. `status` es
+  // "not-required" (web) | "checking" | "active" | "inactive" |
+  // "expired" | "unavailable". Sin "active" en escritorio, renderView
+  // muestra la pantalla de activación en vez de las herramientas.
+  license: { status: "checking", email: "", error: "", busy: false },
 };
 
 let progressStorage = null;
@@ -3169,6 +3175,20 @@ function setPublicNavigationOpen(header, expanded) {
 }
 
 function renderView() {
+  // Bloque 62: sin licencia activa, la app de escritorio muestra la
+  // pantalla de activación en vez de cualquier herramienta (y en vez
+  // de la landing pública). En la web `status` es "not-required" y
+  // este gating no aplica.
+  if (state.desktop.isDesktop && state.license.status !== "active") {
+    app.innerHTML = renderLicenseActivation({
+      status: state.license.status,
+      email: state.license.email,
+      error: state.license.error,
+      busy: state.license.busy,
+    });
+    wireLicenseActivation();
+    return;
+  }
   // Bloque 56: la sesión de Anam se conserva también con el panel
   // flotante abierto, en cualquier sección; al cerrarlo se detiene como
   // al salir del aula o del Asistente.
@@ -4545,11 +4565,138 @@ function initializeDesktopConnectivity() {
   void probeConnectivity();
 }
 
+// Bloque 62: activación de la licencia en escritorio. El formulario
+// vive en la pantalla de activación (renderLicenseActivation) y se
+// re-crea en cada render, así que sus manejadores se atan aquí tras
+// cada pintado de esa pantalla.
+function wireLicenseActivation() {
+  const form = app.querySelector("[data-license-form]");
+  const emailInput = form?.querySelector("input[name='email']");
+  const keyInput = form?.querySelector("input[name='key']");
+  if (form) {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (state.license.busy) return;
+      const bridge = licenseBridge();
+      if (!bridge) {
+        state.license.error = "La activación no está disponible en esta ventana.";
+        render();
+        return;
+      }
+      const email = emailInput?.value?.trim() ?? "";
+      const key = normalizeLicenseKey(keyInput?.value ?? "");
+      if (!isValidEmail(email)) {
+        state.license.error = "Escribe el correo con el que compraste la licencia.";
+        state.license.email = email;
+        render();
+        return;
+      }
+      if (!key) {
+        state.license.error = "La llave no tiene el formato CTIA-XXXX-XXXX-XXXX-XXXX.";
+        state.license.email = email;
+        render();
+        return;
+      }
+      state.license.busy = true;
+      state.license.error = "";
+      state.license.email = email;
+      render();
+      bridge.activate(email, key).then((result) => {
+        state.license.busy = false;
+        if (result?.ok) {
+          state.license.status = "active";
+          state.license.error = "";
+        } else {
+          state.license.error = typeof result?.error === "string" && result.error ? result.error : "No se pudo activar la licencia.";
+        }
+        render();
+      }).catch(() => {
+        state.license.busy = false;
+        state.license.error = "No se pudo contactar con la activación; inténtalo de nuevo.";
+        render();
+      });
+    });
+  }
+  const buy = app.querySelector("[data-license-buy]");
+  if (buy) {
+    buy.addEventListener("click", () => {
+      if (state.license.busy) return;
+      const email = emailInput?.value?.trim() ?? state.license.email;
+      if (!isValidEmail(email)) {
+        state.license.error = "Escribe primero el correo con el que vas a comprar la licencia.";
+        state.license.email = email;
+        render();
+        return;
+      }
+      state.license.busy = true;
+      state.license.error = "";
+      state.license.email = email;
+      render();
+      fetch("/api/license/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      })
+        .then((response) => response.json().then((data) => ({ ok: response.ok, data })))
+        .then(({ ok, data }) => {
+          state.license.busy = false;
+          if (ok && typeof data?.url === "string") {
+            // En escritorio el manejador de ventanas lo abre en el
+            // navegador del sistema; en la web es una pestaña nueva.
+            window.open(data.url, "_blank", "noopener,noreferrer");
+          } else {
+            state.license.error = typeof data?.error === "string" && data.error ? data.error : "No se pudo iniciar la compra.";
+          }
+          render();
+        })
+        .catch(() => {
+          state.license.busy = false;
+          state.license.error = "No hay conexión para iniciar la compra; inténtalo de nuevo.";
+          render();
+        });
+    });
+  }
+}
+
+async function initializeDesktopLicense() {
+  if (!state.desktop.isDesktop) {
+    state.license.status = "not-required";
+    return;
+  }
+  const bridge = licenseBridge();
+  if (!bridge) {
+    state.license.status = "inactive";
+    state.license.error = "La activación no está disponible en esta ventana.";
+    render();
+    return;
+  }
+  try {
+    const status = await bridge.getStatus();
+    if (status?.state === "active") {
+      state.license.status = "active";
+      state.license.email = typeof status.email === "string" ? status.email : "";
+    } else if (status?.state === "expired") {
+      state.license.status = "expired";
+      state.license.email = typeof status.email === "string" ? status.email : "";
+    } else if (status?.state === "unavailable") {
+      state.license.status = "unavailable";
+    } else {
+      state.license.status = "inactive";
+      state.license.email = typeof status?.email === "string" ? status.email : "";
+    }
+  } catch {
+    state.license.status = "inactive";
+    state.license.error = "No se pudo comprobar la licencia; inténtalo de nuevo.";
+  }
+  render();
+}
+
 render();
 app.addEventListener("pointerup", rememberTutorPanelSize, { passive: true });
 app.addEventListener("mouseup", rememberTutorPanelSize, { passive: true });
 void initializeAuthClient().catch(() => {});
 initializeDesktopConnectivity();
+void initializeDesktopLicense();
 initializeTutorConfig();
 if (state.section === "study") initializeStudyDatabase();
 function syncMobileKeyboardOffset() {

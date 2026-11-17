@@ -32,8 +32,12 @@ const CSP_DIRECTIVES = [
   "font-src 'self' https://fonts.gstatic.com",
   // Supabase (REST + realtime), captcha y la sesión en vivo de Anam.
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://js.hcaptcha.com https://*.hcaptcha.com https://*.anam.ai wss://*.anam.ai",
-  "frame-src https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com",
-  "media-src 'self'",
+  // Los vídeos de clases: iframe /preview de Drive (apertura/cierre).
+  "frame-src https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com https://drive.google.com",
+  // El <video> nativo de instrucciones sirve los bytes desde
+  // drive.usercontent.google.com (Bloque 63: antes no estaba y la
+  // cabecera bloqueaba esos vídeos en la web).
+  "media-src 'self' https://drive.usercontent.google.com",
   "worker-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",

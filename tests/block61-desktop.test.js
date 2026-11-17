@@ -93,8 +93,9 @@ test("la CSP del servidor de escritorio es idéntica a la de la web", () => {
   assert.equal(DESKTOP_CSP, WEB_CSP);
 });
 
-test("la versión de escritorio es 0.1.0 y la identidad es contaia.site", () => {
-  assert.equal(DESKTOP_VERSION, "0.1.0");
+test("la versión de escritorio es 0.2.1 y la identidad es contaia.site", () => {
+  // Bloque 63: 0.2.1 (fuses, MSIX, will-navigate, CSP meta, blindaje IPC).
+  assert.equal(DESKTOP_VERSION, "0.2.1");
   assert.equal(APP_ID, "site.contaia.desktop");
   assert.equal(APP_NAME, "ContaIA");
   assert.equal(DEFAULT_API_BASE, "https://contaia.site");
@@ -151,9 +152,9 @@ test("getDesktopInfo: solo existe cuando el preload expuso el puente", () => {
   assert.equal(getDesktopInfo({}), null);
   assert.equal(getDesktopInfo({ CONTAIA_DESKTOP: { isDesktop: false } }), null);
   assert.equal(isDesktopEnvironment({}), false);
-  assert.deepEqual(getDesktopInfo({ CONTAIA_DESKTOP: { isDesktop: true, version: "0.1.0", apiBase: "https://contaia.site" } }), {
+  assert.deepEqual(getDesktopInfo({ CONTAIA_DESKTOP: { isDesktop: true, version: "0.2.0", apiBase: "https://contaia.site" } }), {
     isDesktop: true,
-    version: "0.1.0",
+    version: "0.2.0",
     apiBase: "https://contaia.site",
   });
   assert.equal(isDesktopEnvironment({ CONTAIA_DESKTOP: { isDesktop: true } }), true);

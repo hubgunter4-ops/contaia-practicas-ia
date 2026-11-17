@@ -3640,4 +3640,25 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 /* Bloque 61: app de escritorio y conectividad. */
 .desktop-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid #d8d5c4; border-radius: 999px; background: #eef4ea; color: #2f5d3a; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .connectivity-banner { background: #fdf3d7; color: #6b4e00; border-bottom: 1px solid #ecd27a; padding: 8px 16px; font-size: 13px; line-height: 1.45; text-align: center; }
+/* Bloque 62: pantalla de activación de la licencia (escritorio). */
+.license-gate { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 32px 16px; background: #f5f4ec; }
+.license-card { width: 100%; max-width: 520px; background: #fff; border: 1px solid #d8d5c4; border-radius: 16px; padding: 28px; box-shadow: 0 8px 32px rgba(18, 59, 67, .08); }
+.license-brand { font-family: var(--font-serif); font-size: 20px; font-weight: 600; margin: 0; }
+.license-brand span { color: #126a57; }
+.license-card h1 { font-family: var(--font-serif); font-size: 28px; line-height: 1.15; letter-spacing: -.02em; margin: 12px 0 8px; }
+.license-card p { margin: 8px 0; }
+.license-field { display: block; margin: 14px 0; }
+.license-field > span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.license-field input { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #d8d5c4; border-radius: 8px; background: #fff; color: inherit; }
+.license-field input:focus { outline: 2px solid #126a57; outline-offset: 1px; border-color: #126a57; }
+.license-field input[name="key"] { font-family: ui-monospace, "SF Mono", Menlo, monospace; text-transform: uppercase; }
+.license-error { color: #883f30; background: #fbede8; border: 1px solid #e5b8ac; border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+.license-submit { width: 100%; cursor: pointer; border: 0; border-radius: 999px; background: #126a57; color: #fff; font: inherit; font-weight: 600; padding: 12px 18px; margin-top: 6px; }
+.license-submit:hover { background: #0e5546; }
+.license-submit:disabled { opacity: .55; cursor: default; }
+.license-hint { font-size: 14px; }
+.license-link { cursor: pointer; border: 0; background: none; color: #126a57; font: inherit; font-weight: 600; text-decoration: underline; padding: 0; }
+.license-link:disabled { opacity: .55; cursor: default; }
+.license-note { font-size: 13px; color: #587075; }
+.license-note a { color: #126a57; }
 @media (max-width: 1000px) { .desktop-badge { display: none; } }

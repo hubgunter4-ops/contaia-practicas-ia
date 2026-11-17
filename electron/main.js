@@ -4,24 +4,31 @@
 // servidor local en 127.0.0.1 y abre una ventana con él. El renderer
 // no se modifica para ser escritorio: las llamadas /api/* van al proxy
 // del servidor local, que las reenvía a contaia.site (configurable con
-// CONTAIA_API_BASE). Sin licencia en este bloque: la app corre el sitio
-// tal cual; la licencia (llave por correo, validación contra el
-// servidor, emisión vía webhook de Stripe → Supabase) es el bloque
-// siguiente.
+// CONTAIA_API_BASE). Sin licencia activada no se abre ninguna
+// herramienta: la pantalla de activación (correo + llave, Bloque 62)
+// valida contra el servidor; la llave se guarda cifrada con
+// safeStorage y la validación se cachea con gracia offline de 7 días.
 //
 // Seguridad: contextIsolation activo, nodeIntegration apagado, renderer
 // en sandbox; el preload solo expone la información de la app
-// (versión y origen de la API). Los enlaces externos se abren en el
+// (versión y origen de la API) y el puente de licencia (estado,
+// activación y desactivación por IPC; el renderer nunca ve la llave
+// guardada ni toca safeStorage). Los enlaces externos se abren en el
 // navegador del sistema, nunca en ventanas nuevas de la app. El
 // servidor solo escucha en loopback.
 
-import { app, BrowserWindow, ipcMain, screen, shell } from "electron";
+import { app, BrowserWindow, ipcMain, safeStorage, screen, shell } from "electron";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { APP_ID, APP_NAME, DESKTOP_VERSION, resolveApiBase, resolveDesktopUrl } from "./config.js";
 import { createDesktopServer, listenDesktopServer } from "./static-server.js";
 import { clampBounds, loadWindowState, saveWindowState } from "./window-state.js";
+import { createSecureStore } from "./secure-store.js";
+import { createLicenseManager } from "./license.js";
+// Bloque 63: navegación de confianza y validación del remitente IPC.
+import { classifyNavigation, isTrustedSenderOrigin } from "./navigation.js";
+import { isValidLicenseArgs } from "./license-args.cjs";
 
 // Dónde está el sitio construido (dist/):
 // - En desarrollo, la app corre desde electron/ y dist/ está en la raíz
@@ -46,6 +53,20 @@ function log(message) {
 
 let mainWindow = null;
 let localBaseUrl = "";
+
+// Bloque 63: remitente de confianza para los IPC. Solo acepta mensajes
+// cuyo frame cargó desde el origen local de la app; un iframe o sitio
+// externo, un file:// o un senderFrame nulo se rechazan (fallo cerrado,
+// sin detalles en el error). Segunda capa: will-navigate ya impide
+// cargar orígenes externos en la ventana; esto cubre los IPC aunque el
+// origen llegara a cambiar.
+function trustedOrigins() {
+  return [localBaseUrl, desktopUrlOverride].filter(Boolean);
+}
+
+function isTrustedSender(event) {
+  return isTrustedSenderOrigin(event?.senderFrame?.url, trustedOrigins());
+}
 
 function windowStatePath() {
   return path.join(app.getPath("userData"), "window-state.json");
@@ -104,6 +125,17 @@ function createWindow() {
     }
     return { action: "deny" };
   });
+  // Bloque 63: la navegación dentro de la ventana solo permite el
+  // origen local de la app (servidor en 127.0.0.1 o, en desarrollo, el
+  // desktopUrlOverride). Lo externo http(s) se abre en el navegador del
+  // sistema; cualquier otro esquema se deniega. Las navegaciones por
+  // hash del SPA no disparan will-navigate y no se ven afectadas.
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    const decision = classifyNavigation(url, [localBaseUrl, desktopUrlOverride]);
+    if (decision === "allow") return;
+    event.preventDefault();
+    if (decision === "external") void shell.openExternal(url);
+  });
   const target = desktopUrlOverride || localBaseUrl;
   log(`Cargando ${target}`);
   void mainWindow.loadURL(target);
@@ -123,8 +155,40 @@ async function start() {
   if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 
   // El preload pide estos datos por IPC síncrono antes de exponerlos.
+  // Bloque 63: solo se responde al remitente de confianza.
   ipcMain.on("contaia:desktop-info", (event) => {
+    if (!isTrustedSender(event)) return;
     event.returnValue = { version: DESKTOP_VERSION, apiBase };
+  });
+
+  // Bloque 62: licencia. La llave se guarda cifrada (secure-store.js,
+  // AES-256-GCM con la llave en safeStorage) y la validación se cachea
+  // con gracia offline de 7 días. Los argumentos se validan aquí: el
+  // renderer nunca toca el sistema de archivos ni safeStorage.
+  const licenseStore = createSecureStore({
+    safeStorage,
+    dir: app.getPath("userData"),
+    logger: (message) => log(message),
+  });
+  const licenseManager = createLicenseManager({ store: licenseStore, apiBase });
+  // Bloque 63: cada handler IPC exige remitente de confianza y el
+  // rechazo es silencioso y genérico (misma forma que "sin licencia"
+  // o "datos no válidos", sin filtrar detalles). La activación sigue
+  // validando tipos y longitudes ADEMÁS del remitente.
+  ipcMain.handle("contaia:license-status", (event) => {
+    if (!isTrustedSender(event)) return { state: "inactive", email: "" };
+    return licenseManager.getStatus();
+  });
+  ipcMain.handle("contaia:license-activate", (event, email, key) => {
+    if (!isTrustedSender(event)) return { ok: false, error: "Correo o llave no válidos." };
+    if (!isValidLicenseArgs(email, key)) {
+      return { ok: false, error: "Correo o llave no válidos." };
+    }
+    return licenseManager.activate(email, key);
+  });
+  ipcMain.handle("contaia:license-deactivate", (event) => {
+    if (!isTrustedSender(event)) return { ok: false, error: "No disponible." };
+    return licenseManager.deactivate();
   });
 
   if (!desktopUrlOverride) {

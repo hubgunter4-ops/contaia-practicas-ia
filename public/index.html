@@ -3,6 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Bloque 63: CSP como meta (defensa en profundidad donde no hay
+         cabeceras, y segunda capa en escritorio, donde el servidor local
+         ya envía la misma política por cabecera). Es la política de
+         src/security/headers.js SIN frame-ancestors (la meta la ignora;
+         eso sigue por cabeceras). Sin 'unsafe-inline' ni 'unsafe-eval'
+         en script-src; los vídeos de clases vienen de Drive. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.vercel-insights.com https://challenges.cloudflare.com https://js.hcaptcha.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self'; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://js.hcaptcha.com https://*.hcaptcha.com https://*.anam.ai wss://*.anam.ai; frame-src https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com https://drive.google.com; media-src 'self' https://drive.usercontent.google.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta name="theme-color" content="#f5f4ec" />
     <meta name="description" content="ContaIA Aprende ofrece una ruta guiada de práctica contable. ContaIA Herramientas analiza CFDI localmente y muestra con claridad qué módulos están disponibles." />
     <link rel="canonical" href="https://contaia.site/" />

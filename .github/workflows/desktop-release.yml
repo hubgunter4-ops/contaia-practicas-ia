@@ -7,9 +7,17 @@
 # cambio sería un coste sin valor; los tests unitarios del escritorio
 # (tests/block61-desktop.test.js) ya corren en tests.yml con el resto.
 #
-# Windows se construye en windows-latest (instalador NSIS, sin firmar:
-# no hay certificado de firma de código; es el único coste del plan y
-# queda para después) y Linux en ubuntu-latest (AppImage + deb).
+# Windows se construye en windows-latest (instalador NSIS + paquete
+# MSIX) y Linux en ubuntu-latest (AppImage + deb). La firma de Windows
+# (Bloque 62) se activa con secretos de GitHub (nunca hardcodeados):
+# certificado .pfx (WIN_CERT_PFX_B64 en base64 + WIN_CERT_PASSWORD) o
+# Azure Trusted Signing (AZURE_TRUSTED_SIGNING_ENDPOINT/ACCOUNT/PROFILE
+# + AZURE_TENANT_ID/CLIENT_ID/CLIENT_SECRET). Sin secretos, el
+# instalador NSIS se construye sin firmar (SmartScreen avisará de editor
+# desconocido hasta que el instalador gane reputación); el paquete MSIX
+# NO se construye sin firmar (Windows no instala un MSIX sin firmar):
+# el paso MSIX falla antes de empaquetar si no hay firma configurada
+# (Bloque 63, electron/require-msix-signing.mjs).
 name: Desktop release
 
 on:
@@ -59,12 +67,77 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Check Windows signing configuration
+        if: ${{ runner.os == 'Windows' }}
+        working-directory: electron
+        run: |
+          node --input-type=module -e "import { resolveWindowsSigning } from './signing.js'; import { existsSync } from 'node:fs'; const s = resolveWindowsSigning(process.env, { exists: existsSync }); console.log('Windows signing mode: ' + s.mode + (s.reason ? ' (' + s.reason + ')' : ''));"
+
+      - name: Prepare Windows signing (certificate file)
+        if: ${{ runner.os == 'Windows' && secrets.WIN_CERT_PFX_B64 != '' }}
+        shell: pwsh
+        env:
+          WIN_CERT_PFX_B64: ${{ secrets.WIN_CERT_PFX_B64 }}
+          WIN_CERT_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
+        run: |
+          $pfxPath = Join-Path $env:RUNNER_TEMP "contaia-cert.pfx"
+          [Convert]::FromBase64String($env:WIN_CERT_PFX_B64) | Set-Content -Path $pfxPath -Encoding Byte
+          Add-Content -Path $env:GITHUB_ENV -Value "WIN_CSC_LINK=$pfxPath"
+          Add-Content -Path $env:GITHUB_ENV -Value "CSC_KEY_PASSWORD=$env:WIN_CERT_PASSWORD"
+
+      - name: Prepare Windows signing (Azure Trusted Signing)
+        if: ${{ runner.os == 'Windows' && secrets.AZURE_TRUSTED_SIGNING_ENDPOINT != '' }}
+        shell: pwsh
+        env:
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT }}
+          AZURE_TRUSTED_SIGNING_PROFILE: ${{ secrets.AZURE_TRUSTED_SIGNING_PROFILE }}
+        run: |
+          Install-Module -Name TrustedSigning -Force -Scope CurrentUser
+          $signing = @{ win = @{ azureSignOptions = @{ endpoint = $env:AZURE_TRUSTED_SIGNING_ENDPOINT; codeSigningAccountName = $env:AZURE_TRUSTED_SIGNING_ACCOUNT; certificateProfileName = $env:AZURE_TRUSTED_SIGNING_PROFILE; publisherName = "ContaIA"; fileDigest = "SHA256"; timestampDigest = "SHA256" } } } | ConvertTo-Json -Depth 5
+          $signing | Out-File -FilePath "electron/signing-config.json" -Encoding utf8
+
       - name: Package desktop app
         working-directory: electron
-        run: npm run dist
+        shell: bash
+        run: |
+          if [ -f signing-config.json ]; then
+            npx electron-builder --win nsis --linux AppImage deb --config signing-config.json
+          else
+            npm run dist
+          fi
         env:
-          # En Windows el instalador no se firma (sin certificado).
+          # En Windows el instalador no se firma sin certificado
+          # configurado (ver los pasos de preparación de arriba).
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # Credenciales de Azure Identity para Trusted Signing
+          # (solo se usan si azureSignOptions está configurado).
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+
+      - name: Package MSIX (Windows, firmado)
+        if: ${{ runner.os == 'Windows' }}
+        working-directory: electron
+        shell: bash
+        run: |
+          # El paquete MSIX exige firma digital: require-msix-signing.mjs
+          # falla aquí (antes de empaquetar) si no hay certificado
+          # configurado, y nunca se produce un MSIX sin firmar en
+          # silencio. Sin secretos, este paso falla y el NSIS sin firmar
+          # del paso anterior sigue subiendo como artefacto.
+          if [ -f signing-config.json ]; then
+            node ./require-msix-signing.mjs && npx electron-builder --win appx --config signing-config.json
+          else
+            npm run dist:msix
+          fi
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # Credenciales de Azure Identity para Trusted Signing
+          # (solo se usan si azureSignOptions está configurado).
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
 
       - name: Upload installers
         if: ${{ !cancelled() }}
@@ -100,5 +173,5 @@ jobs:
           ls -la installers/
           gh release create "$TAG" \
             --title "ContaIA Escritorio $TAG" \
-            --notes "Primera app de escritorio de ContaIA (Electron, v0.1.0). Instalador de Windows (NSIS, sin firmar) y Linux (AppImage y deb). La app sirve el sitio en local y llama a la API en contaia.site; sin licencia todavía (es el bloque siguiente)." \
+            --notes "App de escritorio de ContaIA (Electron, v0.2.1): solo las 9 herramientas, con licencia (correo + llave, validación contra el servidor) y datos locales cifrados. Instalador de Windows (NSIS; firmado solo si hay certificado configurado en secretos) y paquete MSIX (firmado; no se publica sin firmar) y Linux (AppImage y deb). La app sirve el sitio en local y llama a la API en contaia.site." \
             installers/*

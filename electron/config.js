@@ -6,9 +6,11 @@
 // assets web. Aquí solo van las constantes que el proceso principal y
 // el preload necesitan compartir.
 
-// Versión de la app de escritorio (primer build). Debe coincidir con
+// Versión de la app de escritorio. Debe coincidir con
 // electron/package.json; el test del Bloque 61 lo fija.
-export const DESKTOP_VERSION = "0.1.0";
+// 0.2.0 (Bloque 62): licencias + almacén cifrado + firma de Windows.
+// 0.2.1 (Bloque 63): fuses, MSIX, will-navigate, CSP meta y blindaje IPC.
+export const DESKTOP_VERSION = "0.2.1";
 export const APP_ID = "site.contaia.desktop";
 export const APP_NAME = "ContaIA";
 

@@ -121,8 +121,8 @@ export function resolveDesktopPath(pathname) {
   let relative = "";
   if (SPA_ROUTES.has(decoded)) relative = "index.html";
   else if (/^\/descripcion\/([^/]+)\/?$/.test(decoded) && DESCRIPTION_ROUTES.has(decoded.replace(/^\/descripcion\/|\/$/g, ""))) relative = "index.html";
-  else if (decoded === "/favicon.svg" || decoded === "/robots.txt" || decoded === "/sitemap.xml" || decoded === "/manus-routes.json") relative = decoded.slice(1);
-  else if (decoded === "/tutor-config.js" || decoded === "/analytics.js") relative = decoded.slice(1);
+  else if (decoded === "/favicon.svg" || decoded === "/robots.txt" || decoded === "/sitemap.xml" || decoded === "/manus-routes.json" || decoded === "/licencia-exito.html") relative = decoded.slice(1);
+  else if (decoded === "/tutor-config.js" || decoded === "/analytics.js" || decoded === "/licencia-exito.js") relative = decoded.slice(1);
   else if (/^\/brand\/[^/]+$/.test(decoded)) relative = decoded.slice(1);
   else if (/^\/vendor\/[^/]+$/.test(decoded)) relative = decoded.slice(1);
   else if (decoded.startsWith("/assets/")) relative = decoded.slice(1);

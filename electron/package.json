@@ -7,6 +7,15 @@
       "buildResources": ".",
       "output": "../dist-desktop"
     },
+    "electronFuses": {
+      "enableCookieEncryption": true,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "enableNodeCliInspectArguments": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "grantFileProtocolExtraPrivileges": false,
+      "onlyLoadAppFromAsar": true,
+      "runAsNode": false
+    },
     "files": [
       {
         "from": "../dist",
@@ -18,6 +27,11 @@
       "static-server.js",
       "window-state.js",
       "security-headers.js",
+      "secure-store.js",
+      "license.js",
+      "license-args.cjs",
+      "navigation.js",
+      "signing.js",
       "package.json"
     ],
     "linux": {
@@ -43,10 +57,25 @@
       "artifactName": "ContaIA-Setup-${version}.${ext}",
       "icon": "icon.ico",
       "target": "nsis"
+    },
+    "appx": {
+      "applicationId": "site.contaia.desktop",
+      "identityName": "ContaIA.Desktop",
+      "displayName": "ContaIA",
+      "publisherDisplayName": "ContaIA",
+      "languages": [
+        "es-MX",
+        "en-US"
+      ],
+      "capabilities": [
+        "runFullTrust",
+        "internetClient"
+      ]
     }
   },
   "description": "ContaIA como app de escritorio (Electron): la misma web de herramientas, servida en local, con la API en contaia.site.",
   "devDependencies": {
+    "@electron/fuses": "^1.8.0",
     "electron": "^45.0.0",
     "electron-builder": "^26.0.0"
   },
@@ -55,9 +84,10 @@
   "private": true,
   "scripts": {
     "dist": "electron-builder --win nsis --linux AppImage deb",
+    "dist:msix": "node ./require-msix-signing.mjs && electron-builder --win appx",
     "pack": "electron-builder --linux dir",
     "start": "electron ."
   },
   "type": "module",
-  "version": "0.1.0"
+  "version": "0.2.1"
 }

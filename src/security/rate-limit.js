@@ -74,6 +74,15 @@ export const API_RATE_LIMITS = Object.freeze({
   // arrancar cada vista y desde monitores externos: mismo límite
   // generoso que las otras configuraciones públicas, 120/10 min por IP.
   health: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 120 }),
+  // Bloque 62: licencias del software de escritorio. La validación es
+  // 30/10 min por IP (frena la fuerza bruta de llaves sin molestar a
+  // un usuario que se equivoca al teclear); la compra es 10/10 min;
+  // el canje de la llave tras el pago es 30/10 min; el webhook de
+  // Stripe es 120/10 min porque Stripe reintenta y llega en ráfagas.
+  licenseValidate: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 30 }),
+  licenseCheckout: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 10 }),
+  licenseRedeem: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 30 }),
+  stripeWebhook: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 120 }),
 });
 
 // Una instancia compartida por ruta; los manejadores la reutilizan para

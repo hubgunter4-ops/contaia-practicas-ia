@@ -11,6 +11,7 @@ import { handleTools } from "./src/tools/server.js";
 import { handleDocuments } from "./src/documents/server.js";
 import { handleAuth } from "./src/auth/server.js";
 import { handleHealth } from "./src/health/server.js";
+import { handleLicenseCheckout, handleLicenseRedeem, handleLicenseValidate, handleStripeWebhook } from "./src/license/server.js";
 import { applySecurityHeaders } from "./src/security/headers.js";
 import { withApiLogging } from "./src/observability/request-log.js";
 
@@ -55,7 +56,7 @@ function resolvePublicPath(pathname) {
   }
   let relative;
   if (decoded === "/" || decoded === "/registro" || decoded === "/confirmar-correo" || decoded === "/recuperar-contrasena" || decoded === "/privacidad" || decoded === "/terminos" || decoded === "/cookies" || decoded === "/contacto" || decoded === "/ayuda" || /^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor)\/?$/.test(decoded)) relative = "public/index.html";
-  else if (decoded === "/favicon.svg" || decoded === "/manus-routes.json" || decoded === "/robots.txt" || decoded === "/sitemap.xml") relative = `public${decoded}`;
+  else if (decoded === "/favicon.svg" || decoded === "/manus-routes.json" || decoded === "/robots.txt" || decoded === "/sitemap.xml" || decoded === "/licencia-exito.html") relative = `public${decoded}`;
   else if (/^\/brand\/(contaia-logo(?:-(?:64|192))?\.png|contaia-logo\.mp4|contaia-logo\.webp|contaia-logo\.gif|nora-redesign\.webp|nora-idle-3s\.mp4|cfdi-icon\.mp4|cfdi-icon\.webp|cfdi-demo-video\.mp4|cfdi-demo-video\.webp|landing-bg\.mp4|landing-bg\.webp|asistente-icon\.mp4|asistente-icon\.webp|asistente-icon\.gif|asistente-icon\.jpg|asistente-video\.mp4|asistente-video\.webp|conciliacion-icon\.mp4|conciliacion-icon\.webp|conciliacion-icon\.gif|conciliacion-icon\.jpg|polizas-icon\.mp4|polizas-icon\.webp|polizas-icon\.gif|polizas-icon\.jpg|libro-diario-icon\.mp4|libro-diario-icon\.webp|libro-diario-icon\.gif|libro-diario-icon\.jpg|diot-icon\.mp4|diot-icon\.webp|diot-icon\.gif|diot-icon\.jpg|papeles-icon\.mp4|papeles-icon\.webp|papeles-icon\.gif|nomina-icon\.mp4|nomina-icon\.webp|nomina-icon\.gif|monitor-icon\.mp4|monitor-icon\.webp|monitor-icon\.gif)$/.test(decoded) || decoded === "/brand/contaia-logo-home.jpg") relative = `public${decoded}`;
   else if (decoded === "/vendor/anam-sdk.js") relative = "dist/vendor/anam-sdk.js";
   else if (decoded === "/vendor/document-reader.js") relative = "dist/vendor/document-reader.js";
@@ -65,6 +66,7 @@ function resolvePublicPath(pathname) {
   else if (decoded === "/vendor/pdf.worker.mjs") relative = "dist/vendor/pdf.worker.mjs";
   else if (decoded === "/tutor-config.js") relative = "public/tutor-config.js";
   else if (decoded === "/analytics.js") relative = "public/analytics.js";
+  else if (decoded === "/licencia-exito.js") relative = "public/licencia-exito.js";
   else if (decoded.startsWith("/assets/")) relative = `public${decoded}`;
   else if (decoded.startsWith("/videos/")) {
     const videosRoot = path.resolve(root, "public/videos");
@@ -135,6 +137,10 @@ const server = createServer(async (request, response) => {
       if (pathname === "/api/usage") return handleUsage(apiRequest, apiResponse);
       if (pathname === "/api/tutor/anam-session") return handleAnamSession(apiRequest, apiResponse);
       if (pathname === "/api/health") return handleHealth(apiRequest, apiResponse);
+      if (pathname === "/api/license/validate") return handleLicenseValidate(apiRequest, apiResponse);
+      if (pathname === "/api/license/checkout") return handleLicenseCheckout(apiRequest, apiResponse);
+      if (pathname === "/api/license/redeem") return handleLicenseRedeem(apiRequest, apiResponse);
+      if (pathname === "/api/stripe/webhook") return handleStripeWebhook(apiRequest, apiResponse);
       apiResponse.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" });
       apiResponse.end("No encontrado");
     });
