@@ -54,3 +54,64 @@ test("reenvía el token CAPTCHA efímero al login por alias sin devolverlo", asy
     globalThis.fetch = originalFetch;
   }
 });
+
+const USER_ID = "00000000-0000-4000-8000-000000000001";
+const fakeSession = { access_token: "tok", refresh_token: "ref", expires_at: 9999999999, expires_in: 3600, token_type: "bearer", user: { id: USER_ID, email: "persona@ejemplo.com", user_metadata: {} } };
+const fakeClient = (session, error = null) => () => ({ auth: { async signInWithPassword() { return { data: { session, user: session?.user || null }, error }; } } });
+const captureRecorder = (result = { recorded: true }) => {
+  const seen = [];
+  const factory = () => ({ async record(event) { seen.push(event); return result; } });
+  return { factory, seen };
+};
+const authEnv = {
+  SUPABASE_URL: "https://rjdhfajtttejskhuplzq.supabase.co",
+  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_AAAAAAAAAAAAAAAA",
+};
+
+test("registra el inicio de sesión por correo como evento auth/login", async () => {
+  const { factory, seen } = captureRecorder();
+  const response = new ResponseMock();
+  await handleAuth(request("POST", { identifier: "persona@ejemplo.com", password: "contraseña-segura" }), response, authEnv, { createClientImpl: fakeClient(fakeSession), usageRecorderFactory: factory });
+  assert.equal(response.statusCode, 200);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].tool_key, "auth");
+  assert.equal(seen[0].action, "login");
+  assert.equal(seen[0].user_id, USER_ID);
+});
+
+test("el inicio de sesión sigue aunque el registro falle", async () => {
+  const { factory, seen } = captureRecorder({ recorded: false });
+  const response = new ResponseMock();
+  await handleAuth(request("POST", { identifier: "persona@ejemplo.com", password: "contraseña-segura" }), response, authEnv, { createClientImpl: fakeClient(fakeSession), usageRecorderFactory: factory });
+  assert.equal(response.statusCode, 200);
+  assert.equal(seen.length, 1);
+});
+
+test("un inicio de sesión fallido no registra nada", async () => {
+  const { factory, seen } = captureRecorder();
+  const response = new ResponseMock();
+  await handleAuth(request("POST", { identifier: "persona@ejemplo.com", password: "contraseña-segura" }), response, authEnv, { createClientImpl: fakeClient(null, { message: "Invalid login credentials" }), usageRecorderFactory: factory });
+  assert.equal(response.statusCode, 401);
+  assert.equal(seen.length, 0);
+});
+
+test("registra el inicio de sesión por alias", async () => {
+  const originalFetch = globalThis.fetch;
+  const { factory, seen } = captureRecorder();
+  globalThis.fetch = async () => ({ status: 200, async text() { return JSON.stringify({ session: fakeSession }); } });
+  try {
+    const response = new ResponseMock();
+    await handleAuth(request("POST", { identifier: "usuario.demo", password: "contraseña-segura" }), response, { SUPABASE_URL: "https://rjdhfajtttejskhuplzq.supabase.co" }, { usageRecorderFactory: factory });
+    assert.equal(response.statusCode, 200);
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].tool_key, "auth");
+    assert.equal(seen[0].action, "login");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("recordLoginEvent nunca lanza sin sesión ni configuración", async () => {
+  const result = await __test.recordLoginEvent({});
+  assert.equal(result.recorded, false);
+});

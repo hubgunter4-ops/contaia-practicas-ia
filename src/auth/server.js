@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { applySecurityHeaders } from "../security/headers.js";
+import { createUsageRecorder, normalizeUsageEvent } from "../usage/usage.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -121,9 +122,30 @@ function publicSession(session) {
   };
 }
 
-export async function handleAuth(request, response, env = process.env) {
+// Registro best-effort del inicio de sesión en usage_events (tool_key "auth",
+// action "login"): el panel SIEM lo lee como cualquier otro evento real, así
+// que iniciar sesión en ContaIA ya deja actividad registrada. Nunca
+// interrumpe el login: si Supabase no está configurado, la tabla no existe
+// o el insert falla, se devuelve { recorded: false } y el inicio de sesión
+// sigue su curso. Se inserta con el token del propio usuario (RLS
+// auth.uid() = user_id), sin ninguna clave service_role, y sin metadatos.
+async function recordLoginEvent({ env = process.env, token = "", userId = "", usageRecorderFactory = null, createClientImpl = createClient } = {}) {
+  try {
+    const event = normalizeUsageEvent({ userId, toolKey: "auth", action: "login", quantity: 1, provider: "local", metadata: {} });
+    const recorder = usageRecorderFactory
+      ? usageRecorderFactory({ env, token, createClientImpl })
+      : createUsageRecorder({ env, token, createClientImpl });
+    return await recorder.record(event);
+  } catch {
+    return { recorded: false };
+  }
+}
+
+export async function handleAuth(request, response, env = process.env, deps = {}) {
   // Bloque 44: cabeceras en la respuesta (el límite por IP de 8/10 min
   // que ya existía no se toca).
+  const createClientImpl = deps.createClientImpl || createClient;
+  const usageRecorderFactory = deps.usageRecorderFactory || null;
   applySecurityHeaders(response);
   applyCors(request, response, env);
   if (!originAllowed(request, env)) return sendJson(response, 403, { error: "Origen no autorizado." });
@@ -143,21 +165,31 @@ export async function handleAuth(request, response, env = process.env) {
       if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)) return sendJson(response, 503, { error: "La autenticación no está configurada." });
       const upstream = await fetch(`${url}/functions/v1/login-by-alias`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ identifier, password, captchaToken }) });
       const payload = await upstream.text();
+      if (upstream.status === 200) {
+        try {
+          const parsed = JSON.parse(payload);
+          const session = parsed?.session || parsed;
+          if (session?.access_token && session?.user?.id) {
+            await recordLoginEvent({ env, token: session.access_token, userId: session.user.id, usageRecorderFactory, createClientImpl });
+          }
+        } catch { /* el login no depende del registro */ }
+      }
       response.writeHead(upstream.status, { "Content-Type": "application/json; charset=utf-8", "Content-Length": Buffer.byteLength(payload), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin" });
       return response.end(payload);
     }
     const { url, key } = supabaseConfig(env);
-    const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+    const client = createClientImpl(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
     const options = captchaToken ? { captchaToken } : undefined;
     const { data, error } = await client.auth.signInWithPassword({ email: identifier, password, ...(options ? { options } : {}) });
     if (error || !data.session || !data.user) {
       const failure = authFailure(error);
       return sendJson(response, failure.status, { error: failure.error });
     }
+    await recordLoginEvent({ env, token: data.session.access_token, userId: data.user.id, usageRecorderFactory, createClientImpl });
     return sendJson(response, 200, { session: publicSession(data.session) });
   } catch (error) {
     return sendJson(response, Number.isInteger(error?.status) ? error.status : 500, { error: Number.isInteger(error?.status) ? error.message : "No se pudo iniciar sesión." });
   }
 }
 
-export const __test = { normalizeIdentifier, normalizePassword, publicSession };
+export const __test = { normalizeIdentifier, normalizePassword, publicSession, recordLoginEvent };

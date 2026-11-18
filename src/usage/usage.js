@@ -26,6 +26,9 @@ export const USAGE_TOOL_KEYS = Object.freeze([
   "monitor",
   "nomina",
   "curso",
+  // "auth" solo lo escribe el servidor al iniciar sesión (src/auth/server.js):
+  // así el panel SIEM registra los inicios de sesión como actividad real.
+  "auth",
 ]);
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
