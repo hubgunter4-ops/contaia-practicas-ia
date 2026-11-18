@@ -60,6 +60,7 @@ import { initLandingBackground, landingBackgroundHTML } from "./landing/landing-
 import { cfdiDemoVideoHTML } from "./landing/cfdi-demo.js";
 import { renderInterestForm } from "./landing/signup-form.js";
 import { initPublicReveal } from "./landing/reveal.js";
+import { initPromoVideo, promoVideoHTML } from "./landing/promo-video.js";
 import { buildCfdiSourceSnapshot, CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
 
 const app = document.querySelector("#app");
@@ -2472,7 +2473,7 @@ function renderPublicLanding() {
           <a class="public-secondary-cta" href="#demo-cfdi">Probar el analizador <span aria-hidden="true">→</span></a>
         </div>
         <button type="button" class="hero-title-neon-toggle" data-action="hero-title-neon-toggle" aria-pressed="false" aria-label="Pausar la animación neón del título">Pausar animación ❚❚</button>
-        <div class="public-hero-art" data-reveal data-reveal-delay="200">${noraMascotHTML({ state: "idle" })}${noraDemoCaptionHTML({ variant: "hero", context: "landing", reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false })}</div>
+        <div class="public-hero-art" data-reveal data-reveal-delay="200">${promoVideoHTML()}</div>
       </section>
       <section class="public-signup-card" id="crear-cuenta" aria-labelledby="public-signup-title" data-reveal>
         <div class="public-signup-copy" data-reveal><p class="public-lead-eyebrow">EMPIEZA GRATIS</p><h2 id="public-signup-title">Crea tu cuenta gratis</h2><p>Déjanos tu correo y elige por dónde empezar. Te llevamos al registro con esa ruta seleccionada.</p></div>
@@ -3029,6 +3030,7 @@ function render() {
   bindNavMenus(app);
   initNoraMascots(app);
   initNoraDemoCaptions(app);
+  initPromoVideo(app);
   initToolVideoIcons(app);
   initToolImageIcons(app);
   initBrandLogos(app);
