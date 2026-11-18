@@ -4,6 +4,9 @@ import { handleCfdiConfig } from "../src/cfdi/server.js";
 
 class ResponseMock {
   constructor() { this.headers = {}; this.statusCode = 0; this.body = ""; }
+  // Como en Node, setHeader guarda la cabecera y writeHead la conserva
+  // salvo que la sobrescriba con el mismo nombre.
+  setHeader(name, value) { this.headers[name] = value; }
   writeHead(status, headers = {}) { this.statusCode = status; Object.assign(this.headers, headers); }
   end(body = "") { this.body = body; }
 }
@@ -90,4 +93,19 @@ test("rechaza orígenes externos no autorizados", async () => {
   await handleCfdiConfig(req("GET", "https://attacker.example"), response, baseConfig);
   assert.equal(response.statusCode, 403);
   assert.equal(JSON.parse(response.body).error, "Origen no autorizado.");
+  assert.equal(response.headers["Access-Control-Allow-Origin"], undefined);
+});
+
+test("emite Access-Control-Allow-Origin para un origen permitido (GET y OPTIONS)", async () => {
+  const env = { ...baseConfig, TUTOR_ALLOWED_ORIGINS: "https://browdb.space, https://www.browdb.space" };
+  const getResponse = new ResponseMock();
+  await handleCfdiConfig(req("GET", "https://browdb.space"), getResponse, env);
+  assert.equal(getResponse.statusCode, 200);
+  assert.equal(getResponse.headers["Access-Control-Allow-Origin"], "https://browdb.space");
+  assert.equal(getResponse.headers.Vary, "Origin");
+
+  const optionsResponse = new ResponseMock();
+  await handleCfdiConfig(req("OPTIONS", "https://www.browdb.space"), optionsResponse, env);
+  assert.equal(optionsResponse.statusCode, 204);
+  assert.equal(optionsResponse.headers["Access-Control-Allow-Origin"], "https://www.browdb.space");
 });

@@ -29,6 +29,20 @@ function originAllowed(request, env) {
   return sameOrigin || allowed || (parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname));
 }
 
+// CORS para orígenes permitidos (p. ej. browdb.space): sin esta cabecera
+// el navegador bloquea leer la respuesta aunque el servidor devuelva 200.
+// Solo se emite para el origen exacto que ya pasó originAllowed; sigue el
+// mismo patrón que src/tutor/anam-session.js (applyCors).
+function applyCors(request, response, env) {
+  const origin = request.headers?.origin;
+  if (!origin || !originAllowed(request, env)) return;
+  if (typeof response.setHeader !== "function") return;
+  try {
+    response.setHeader("Access-Control-Allow-Origin", origin);
+    response.setHeader("Vary", "Origin");
+  } catch { /* respuesta ya enviada */ }
+}
+
 function getClientIp(request) {
   const forwarded = request.headers?.["x-forwarded-for"];
   return (typeof forwarded === "string" ? forwarded.split(",")[0].trim() : request.socket?.remoteAddress) || "unknown";
@@ -111,6 +125,7 @@ export async function handleAuth(request, response, env = process.env) {
   // Bloque 44: cabeceras en la respuesta (el límite por IP de 8/10 min
   // que ya existía no se toca).
   applySecurityHeaders(response);
+  applyCors(request, response, env);
   if (!originAllowed(request, env)) return sendJson(response, 403, { error: "Origen no autorizado." });
   if (request.method === "OPTIONS") {
     response.writeHead(204, { "Cache-Control": "no-store", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept", "X-Content-Type-Options": "nosniff" });

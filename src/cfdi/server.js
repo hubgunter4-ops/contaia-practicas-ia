@@ -56,6 +56,20 @@ function originAllowed(request, env) {
   return sameOrigin || allowed || (parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname));
 }
 
+// CORS para orígenes permitidos (p. ej. browdb.space): sin esta cabecera
+// el navegador bloquea leer la respuesta aunque el servidor devuelva 200.
+// Solo se emite para el origen exacto que ya pasó originAllowed; sigue el
+// mismo patrón que src/tutor/anam-session.js (applyCors).
+function applyCors(request, response, env) {
+  const origin = request.headers?.origin;
+  if (!origin || !originAllowed(request, env)) return;
+  if (typeof response.setHeader !== "function") return;
+  try {
+    response.setHeader("Access-Control-Allow-Origin", origin);
+    response.setHeader("Vary", "Origin");
+  } catch { /* respuesta ya enviada */ }
+}
+
 function publicCaptchaConfig(env) {
   const validSitekey = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{20,200}$/.test(value.trim())
     ? value.trim()
@@ -75,6 +89,7 @@ export async function handleCfdiConfig(request, response, env = process.env) {
   // ruta no tenía ninguno). La configuración es pública y se pide al
   // arrancar, así que el límite es generoso: 120/10 min por IP.
   applySecurityHeaders(response);
+  applyCors(request, response, env);
   const limit = rateLimiterFor("cfdiConfig").check(request);
   if (!limit.allowed) {
     response.setHeader("Retry-After", String(limit.retryAfterSeconds));
@@ -111,6 +126,7 @@ export async function handleCfdiConfig(request, response, env = process.env) {
 // un estado). No se guarda nada en Supabase. Límite 30/10 min por IP.
 export async function handleCfdiValidar(request, response, { env = process.env, fetchImpl = fetch } = {}) {
   applySecurityHeaders(response);
+  applyCors(request, response, env);
   const limit = rateLimiterFor("cfdiValidar").check(request);
   if (!limit.allowed) {
     response.setHeader("Retry-After", String(limit.retryAfterSeconds));
