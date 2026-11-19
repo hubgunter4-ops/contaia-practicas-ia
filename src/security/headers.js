@@ -33,7 +33,10 @@ const CSP_DIRECTIVES = [
   // Supabase (REST + realtime), captcha y la sesión en vivo de Anam.
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://js.hcaptcha.com https://*.hcaptcha.com https://*.anam.ai wss://*.anam.ai",
   "frame-src https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com",
-  "media-src 'self'",
+  // El video promocional del hero vive en Drive (los binarios no van al
+  // repo): sin este origen el navegador bloquea el <video> y se queda en
+  // 0:00 con "No se ha podido reproducir el contenido multimedia".
+  "media-src 'self' https://drive.usercontent.google.com",
   "worker-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",

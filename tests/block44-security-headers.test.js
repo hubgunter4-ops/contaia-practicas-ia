@@ -37,6 +37,10 @@ test("la CSP no permite scripts inline y bloquea el enmarcado de la página", ()
   assert.ok(directives.get("connect-src").some((origin) => origin === "https://*.anam.ai"));
   assert.ok(directives.get("style-src").includes("https://fonts.googleapis.com"));
   assert.ok(directives.get("font-src").includes("https://fonts.gstatic.com"));
+  // El video promocional del hero vive en Drive: media-src debe permitirlo
+  // o el navegador bloquea el <video> y se queda en 0:00.
+  assert.ok(directives.get("media-src").includes("'self'"));
+  assert.ok(directives.get("media-src").includes("https://drive.usercontent.google.com"));
   assert.equal(SECURITY_HEADERS["X-Frame-Options"], "DENY");
   assert.equal(SECURITY_HEADERS["X-Content-Type-Options"], "nosniff");
   // La sesión en vivo de Nora (Anam) necesita cámara y micrófono; el resto, no.
