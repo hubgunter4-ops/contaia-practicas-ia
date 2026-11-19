@@ -1,8 +1,11 @@
 // ContaIA · Video promocional de la portada (2 min, sin avatar).
 // Reemplaza el carrusel del bot en el hero: se reproduce UNA vez al
 // hacer scroll hasta él, con pausa y volumen (controles nativos).
-// - El archivo vive en Drive (los binarios no van al repo): la URL es
-//   la misma forma que directVideoUrl() en src/course-videos.js.
+// - El archivo vive en public/brand/promo-video.mp4 (mismo origen):
+//   Drive ya no permite incrustar sus vídeos en otras páginas
+//   (Cross-Origin-Resource-Policy: same-site) y el navegador lo
+//   rechazaba con 0:00, así que el vídeo se sirve desde contaia.site,
+//   igual que public/brand/cfdi-demo-video.mp4.
 // - Autoplay con sonido: los navegadores lo bloquean sin interacción
 //   previa. Se intenta con sonido; si el navegador lo rechaza, se
 //   reproduce silenciado y aparece el botón "Activar sonido".
@@ -13,8 +16,7 @@
 // El módulo es puro en la importación (sin acceso al DOM al cargar)
 // para poder probarlo en Node, igual que src/landing/reveal.js.
 
-export const PROMO_VIDEO_DRIVE_ID = "1ncFBbBdFEiYG2kg7dmjIAdo3e7IDCM1g";
-export const PROMO_VIDEO_URL = `https://drive.usercontent.google.com/download?id=${PROMO_VIDEO_DRIVE_ID}&export=download`;
+export const PROMO_VIDEO_URL = "/brand/promo-video.mp4";
 // Duración real del v2 sin subtítulos (116 s: los fundidos de 0,4 s
 // entre bloques recortan los 120 s nominales).
 export const PROMO_VIDEO_DURATION_SECONDS = 116;

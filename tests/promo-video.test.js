@@ -100,9 +100,10 @@ function setup({ playRejects = false, reducedMotion = false } = {}) {
   return { figure, video, unmuteButton, root };
 }
 
-test("el HTML del vídeo promocional trae la URL de Drive, controles y botón de sonido oculto", () => {
+test("el HTML del vídeo promocional trae la URL local, controles y botón de sonido oculto", () => {
   const html = promoVideoHTML();
-  assert.ok(html.includes(PROMO_VIDEO_URL), "usa la URL directa de Drive");
+  assert.equal(PROMO_VIDEO_URL, "/brand/promo-video.mp4", "el vídeo se sirve desde el mismo origen");
+  assert.ok(html.includes(PROMO_VIDEO_URL), "usa la URL local");
   assert.match(html, /<video[^>]*controls/, "controles nativos (pausa y volumen)");
   assert.match(html, /playsinline/, "reproduce dentro de la página en móvil");
   assert.match(html, /preload="metadata"/, "no descarga el vídeo antes de tiempo");
