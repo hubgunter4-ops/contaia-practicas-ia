@@ -3,6 +3,24 @@ import { exercises } from "./exercises.js";
 
 export const PROGRESS_STORAGE_KEY = "contaia.progress.v1";
 
+// Regla del examen: el examen solo aparece cuando se termina el curso,
+// y el cambio que lo desbloquea es marcar como completado el último
+// módulo (modulo-10). No lo desbloquea completar un módulo anterior ni
+// una práctica: solo se registra el cambio del último módulo, y solo
+// cuenta si los otros 9 módulos también están completados.
+export const LAST_MODULE_ID = "modulo-10";
+
+export function courseExamUnlocked(progress, moduleList = courseModules) {
+  const sanitized = normalizeProgress(
+    progress,
+    new Set(moduleList.map((module) => module.id)),
+    new Set(),
+  );
+  const completed = new Set(sanitized.completedModules);
+  if (!completed.has(LAST_MODULE_ID)) return false;
+  return moduleList.length > 0 && moduleList.every((module) => completed.has(module.id));
+}
+
 const validModuleIds = new Set(courseModules.map((module) => module.id));
 const validExerciseIds = new Set(exercises.map((exercise) => exercise.id));
 const emptyProgress = () => ({
