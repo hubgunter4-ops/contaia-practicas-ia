@@ -218,7 +218,12 @@ function toolVideoIconHTML(toolId) {
   const preparation = TOOL_ANIMATED_ICON_PREPARATION_IDS.includes(toolId)
     ? " tool-anim-icon--preparation"
     : "";
-  return `<span class="tool-anim-video" data-tool-video-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><video class="tool-anim-video-el" data-tool-video data-src="${video}" poster="${poster}" autoplay muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video><img class="tool-anim-video-poster" src="${poster}" alt="" loading="lazy" decoding="async" data-tool-video-poster/>${ICON_WRAPPER(toolId, ICONS[toolId], `tool-anim-video-fallback${preparation}`)}</span>`;
+  // Solo el Asistente (cfdi-ai) es redondo, como la burbuja circular de
+  // Nora: el vídeo es cuadrado (480×480) con el átomo centrado, así que
+  // el recorte circular (ver .tool-anim-video--round en src/styles.css)
+  // no lo descentra. Las otras 8 herramientas conservan su marco.
+  const round = toolId === "cfdi-ai" ? " tool-anim-video--round" : "";
+  return `<span class="tool-anim-video${round}" data-tool-video-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><video class="tool-anim-video-el" data-tool-video data-src="${video}" poster="${poster}" autoplay muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video><img class="tool-anim-video-poster" src="${poster}" alt="" loading="lazy" decoding="async" data-tool-video-poster/>${ICON_WRAPPER(toolId, ICONS[toolId], `tool-anim-video-fallback${preparation}`)}</span>`;
 }
 
 export function toolAnimatedIconHTML(toolId) {

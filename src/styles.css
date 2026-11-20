@@ -3222,6 +3222,10 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
    datos), pero su bloque queda centrado. */
 .public-landing--dark .public-flow-step-head { max-width: 720px; margin: 0 auto; text-align: center; }
 .public-landing--dark .public-flow-icon { display: grid; width: 120px; height: 120px; place-items: center; margin: 0 auto 24px; border: 1px solid var(--landing-dark-line); border-radius: 28px; background: var(--landing-dark-surface); color: var(--landing-dark-jade); }
+/* El héroe del Asistente es círculo completo, como la burbuja de Nora:
+   sin esta regla el marco cuadrado redondeado dejaría ver su superficie
+   en las esquinas del vídeo redondo. Solo cfdi-ai lleva la variante. */
+.public-landing--dark .public-flow-icon:has(.tool-anim-video--round) { border-radius: 50%; }
 .public-landing--dark .public-flow-icon .tool-anim-icon { width: 84px; height: 84px; }
 .public-landing--dark .public-flow-eyebrow { margin: 0 0 10px; color: var(--landing-dark-jade); font: 10px/1.3 var(--font-mono); letter-spacing: .12em; }
 .public-landing--dark .public-flow-section h3 { margin: 0 0 12px; color: #f5f4ec; font-family: var(--font-serif); font-size: clamp(30px, 4vw, 44px); font-weight: 500; letter-spacing: -.02em; line-height: 1.08; }
@@ -3325,6 +3329,14 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .tool-anim-video-fallback { display: none; width: 100%; height: 100%; }
 .tool-anim-video.has-error .tool-anim-video-el, .tool-anim-video.has-error .tool-anim-video-poster { display: none; }
 .tool-anim-video.has-error .tool-anim-video-fallback { display: block; }
+/* Icono del Asistente redondo, como la burbuja circular de Nora (solo
+   cfdi-ai, ver toolVideoIconHTML): el vídeo, el póster y el SVG de
+   fallback son cuadrados y el átomo está centrado, así que el recorte
+   circular con object-fit: cover no lo descentra; solo se pierden las
+   esquinas del fondo. La proporción 1:1 la fija el marco cuadrado que
+   lo contiene (.public-flow-icon, 120 px / 96 px en móvil). */
+.tool-anim-video--round { aspect-ratio: 1 / 1; border-radius: 50%; }
+.tool-anim-video--round .tool-anim-video-el, .tool-anim-video--round .tool-anim-video-poster, .tool-anim-video--round .tool-anim-video-fallback { width: 100%; height: 100%; object-fit: cover; }
 /* Bloque 41: logo de marca animado (balanza y escudo). Mismo patrón que
    los iconos de vídeo: el <video> no lleva src inicial; antes de cargar
    se ve el póster; si el vídeo falla o con movimiento reducido, queda la

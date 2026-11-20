@@ -68,6 +68,33 @@ test("la landing usa el micro vídeo del orbe para el Asistente, con el mismo pa
   assert.equal(TOOL_VIDEO_ICONS["cfdi-ai"].poster, ASSISTANT_ICON_POSTER_URL);
 });
 
+test("el icono de vídeo del Asistente es redondo como la burbuja de Nora, y solo él", () => {
+  const html = toolAnimatedIconHTML("cfdi-ai");
+  assert.match(html, /class="tool-anim-video tool-anim-video--round"/);
+  // El comportamiento de vídeo no cambia: autoplay, muted, loop, playsinline y póster/fallback.
+  assert.match(html, /autoplay/);
+  assert.match(html, /muted/);
+  assert.match(html, /\bloop\b/);
+  assert.match(html, /playsinline/);
+  assert.match(html, /tool-anim-video-poster/);
+  assert.match(html, /tool-anim-video-fallback/);
+  // Las otras 8 herramientas no llevan la variante redonda.
+  for (const id of TOOL_VIDEO_ICON_IDS) {
+    if (id === "cfdi-ai") continue;
+    assert.doesNotMatch(toolAnimatedIconHTML(id), /tool-anim-video--round/, `${id} no debe ser redondo`);
+  }
+  // El CSS recorta vídeo, póster y fallback en círculo 1:1.
+  const styles = readFileSync(`${projectRoot}src/styles.css`, "utf8");
+  assert.match(styles, /\.tool-anim-video--round \{ aspect-ratio: 1 \/ 1; border-radius: 50%; \}/);
+  assert.match(styles, /\.tool-anim-video--round \.tool-anim-video-el, \.tool-anim-video--round \.tool-anim-video-poster, \.tool-anim-video--round \.tool-anim-video-fallback \{ width: 100%; height: 100%; object-fit: cover; \}/);
+  // El héroe grande del flujo (la ficha de la herramienta en la landing)
+  // usa el mismo renderizador, así que el átomo grande también es
+  // redondo, y su marco pasa a círculo para no dejar esquinas visibles.
+  const main = readFileSync(`${projectRoot}src/main.js`, "utf8");
+  assert.match(main, /class="public-flow-icon"[^>]*>\$\{toolAnimatedIconHTML\(tool\.id\)\}/);
+  assert.match(styles, /\.public-landing--dark \.public-flow-icon:has\(\.tool-anim-video--round\) \{ border-radius: 50%; \}/);
+});
+
 test("el vídeo del Asistente existe, es 480×480 y no lleva audio", (t) => {
   const videoPath = `${projectRoot}public${ASSISTANT_ICON_VIDEO_URL}`;
   const posterPath = `${projectRoot}public${ASSISTANT_ICON_POSTER_URL}`;
