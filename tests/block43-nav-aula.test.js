@@ -6,10 +6,11 @@ const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 
 // Bloque 43: navegación y aula en web y móvil (vídeo del usuario, 2026-11-11).
-// 1) El logo de la barra lleva a inicio. 2) Clases y Herramientas despliegan
-// con JS (abren visibles, cierran fuera/Escape/elección, navegar funciona).
-// 3) El aula y #nora no se desbordan en horizontal. 4) Sin pantalla en blanco
-// al navegar entre secciones.
+// 1) El logo de la barra lleva a inicio. 2) Solo Herramientas despliega
+// con JS (abre visible, cierra fuera/Escape/elección, navegar funciona);
+// el desplegable de Clases se retiró con el modo solo-herramientas
+// (decisión 3). 3) El aula y #nora no se desbordan en horizontal.
+// 4) Sin pantalla en blanco al navegar entre secciones.
 
 test("Bloque 43: el logo de la barra es un botón a inicio y la marca se ve en móvil", () => {
   assert.match(
@@ -19,8 +20,8 @@ test("Bloque 43: el logo de la barra es un botón a inicio y la marca se ve en m
   );
   assert.match(
     main,
-    /const nav = event\.target\.closest\("\[data-nav\]"\);\s*if \(nav\) \{\s*const destination = nav\.dataset\.nav;\s*if \(state\.section !== "lab" \|\| state\.current !== destination\) resetTutor\(destination\);\s*state\.section = "lab";\s*state\.current = destination;/,
-    "el manejador del shell debe resolver data-nav hacia el panel principal",
+    /const nav = event\.target\.closest\("\[data-nav\]"\);\s*if \(nav\) \{\s*const destination = nav\.dataset\.nav;\s*if \(state\.section !== "lab" \|\| state\.current !== destination\) resetTutor\(destination\);\s*state\.section = "tools";\s*state\.current = destination;/,
+    "el manejador del shell debe resolver data-nav hacia Herramientas (solo herramientas)",
   );
   assert.ok(
     !/\.breadcrumb \{ display: none; \}/.test(styles),
@@ -89,27 +90,26 @@ test("Bloque 43: los menús cierran con Escape, al tocar fuera y al elegir; eleg
     /summary\?\.setAttribute\("aria-expanded", String\(menu\.open\)\)/,
     "el desplegable debe sincronizar aria-expanded al abrir y cerrar",
   );
-  assert.match(
+  assert.doesNotMatch(
     main,
-    /<summary class="section-tab[^>]*aria-expanded="false" aria-controls="section-classes"/,
-    "el resumen de Clases debe nacer cerrado y apuntar a su desplegable",
+    /aria-controls="section-classes"/,
+    "solo herramientas: ya no hay desplegable de Clases en la barra",
   );
   assert.match(
     main,
     /<summary class="section-tab[^>]*aria-expanded="false" aria-controls="section-tools"/,
     "el resumen de Herramientas debe nacer cerrado",
   );
-  // Elegir una clase desde la barra navegaba a nada: data-class-module solo
-  // se resolvía dentro de la isla de aprendizaje.
+  // Solo herramientas: no hay clases; data-class-module lleva a Herramientas.
   assert.match(
     main,
-    /const classroomModule = event\.target\.closest\("\[data-class-module\]"\);\s*if \(classroomModule\) \{\s*const moduleId = classroomModule\.dataset\.classModule;\s*if \(!courseModules\.some\(\(\{ id \}\) => id === moduleId\)\) return;\s*const continuingCurrentClass = moduleId === state\.activeModuleId;\s*state\.section = "course";/,
-    "el manejador del shell debe resolver data-class-module hacia el curso",
+    /const classroomModule = event\.target\.closest\("\[data-class-module\]"\);\s*if \(classroomModule\) \{\s*state\.section = "tools";\s*render\(\);/,
+    "data-class-module debe redirigir a Herramientas",
   );
-  assert.match(
+  assert.doesNotMatch(
     main,
-    /state\.activeModuleId = moduleId;\s*state\.coursePhaseIndex = 0;\s*state\.highestUnlockedPhase = 0;/,
-    "elegir otra clase debe reiniciar su fase y su progreso de sesión",
+    /state\.section = "course"/,
+    "ninguna rama debe navegar al curso",
   );
 });
 

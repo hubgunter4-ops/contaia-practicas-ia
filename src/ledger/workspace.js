@@ -19,11 +19,14 @@ import {
   formatLedgerMinor,
   ledgerTotals,
   lineAmountMinor,
+  postLedgerEntry,
   prefillFromInvoice,
   stepRequirements,
   tAccounts,
   validateLedgerEntry,
 } from "./ledger.js";
+import { buildAuditWorkbookDownload } from "../journal/audit-exporter.js";
+import { buildPostedLedgerCsv, buildPostedLedgerWorkbookSpec, postedLedgerEntries } from "../journal/posting.js";
 
 function createCompanyLocalId() {
   try { return `company-${crypto.randomUUID()}`; } catch { return `company-local-${Date.now()}`; }
@@ -173,14 +176,58 @@ function renderConfirmStep() {
     ${validation.errors.length ? `<div class="journal-validation journal-validation--error" role="alert"><b>Bloqueos de confirmación</b><ul>${validation.errors.map((error) => `<li>${escapeHtml(error)}</li>`).join("")}</ul></div>` : ""}
     ${validation.warnings.length && !ledgerState.warningsAcknowledged ? `<p class="journal-inline-error" role="alert">Reconoce las advertencias del paso 3 antes de confirmar.</p>` : ""}
     <div class="ledger-confirm-actions"><button type="button" class="button button-primary" data-ledger-confirm ${validation.canApprove ? "" : "disabled"}>${validation.canApprove ? "Guardar borrador en tu cuenta" : "Resolver bloqueos para guardar"}</button></div>
-    <p class="journal-detail-disclaimer">El borrador se guarda en tu cuenta y se conserva al volver a entrar. No hay exportación todavía.</p>
+    <p class="journal-detail-disclaimer">El borrador se guarda en tu cuenta y se conserva al volver a entrar. La exportación solo incluye asientos contabilizados.</p>
   </section>`;
 }
 
 function renderSavedEntries() {
   if (!ledgerState.savedEntries.length) return "";
-  return `<section class="ledger-saved" aria-labelledby="ledger-saved-title"><div class="journal-section-heading"><div><p class="eyebrow">BORRADORES GUARDADOS · EN TU CUENTA</p><h2 id="ledger-saved-title">Asientos guardados en tu cuenta</h2></div><span class="journal-count-pill">${ledgerState.savedEntries.length} guardado(s)</span></div>
-  <div class="ledger-saved-list">${ledgerState.savedEntries.map((entry) => `<article class="ledger-saved-item"><div><b>${escapeHtml(entry.folio)}</b><span>${escapeHtml(entry.date || "—")} · ${escapeHtml(entry.concept || "Sin concepto")}</span><small>${escapeHtml(entry.origin === LEDGER_ORIGIN_CFDI ? "Desde CFDI" : "Manual")} · ${entry.lines.length} partidas</small></div><div class="ledger-saved-totals"><span>Cargos ${escapeHtml(formatLedgerMinor(entry.totals.debit))}</span><span>Abonos ${escapeHtml(formatLedgerMinor(entry.totals.credit))}</span><em class="journal-status is-approved">Guardado en tu cuenta</em></div></article>`).join("")}</div></section>`;
+  const postedCount = postedLedgerEntries(ledgerState.savedEntries).length;
+  return `<section class="ledger-saved" aria-labelledby="ledger-saved-title"><div class="journal-section-heading"><div><p class="eyebrow">BORRADORES GUARDADOS · EN TU CUENTA</p><h2 id="ledger-saved-title">Asientos guardados en tu cuenta</h2></div><span class="journal-count-pill">${ledgerState.savedEntries.length} guardado(s) · ${postedCount} contabilizado(s)</span></div>
+  <div class="ledger-saved-actions"><button type="button" class="button button-quiet" data-ledger-export-posted-xlsx ${postedCount ? "" : "disabled"}>Exportar contabilizados (XLSX)</button><button type="button" class="button button-quiet" data-ledger-export-posted-csv ${postedCount ? "" : "disabled"}>Exportar contabilizados (CSV)</button></div>
+  <div class="ledger-saved-list">${ledgerState.savedEntries.map((entry) => `<article class="ledger-saved-item"><div><b>${escapeHtml(entry.folio)}</b><span>${escapeHtml(entry.date || "—")} · ${escapeHtml(entry.concept || "Sin concepto")}</span><small>${escapeHtml(entry.origin === LEDGER_ORIGIN_CFDI ? "Desde CFDI" : "Manual")} · ${entry.lines.length} partidas</small></div><div class="ledger-saved-totals"><span>Cargos ${escapeHtml(formatLedgerMinor(entry.totals.debit))}</span><span>Abonos ${escapeHtml(formatLedgerMinor(entry.totals.credit))}</span>${entry.status === "posted" ? `<em class="journal-status is-posted">Contabilizado localmente${entry.postedAt ? ` · ${escapeHtml(new Date(entry.postedAt).toLocaleString("es-MX"))}` : ""}</em>` : `<em class="journal-status is-approved">Guardado en tu cuenta</em><button type="button" class="button button-primary" data-ledger-post data-folio="${escapeHtml(entry.folio)}">Contabilizar</button>`}</div></article>`).join("")}</div></section>`;
+}
+
+// Fase 5a: exporta solo los asientos con la marca de contabilizado.
+async function downloadPostedLedgerReport(onUpdate, format = "xlsx") {
+  const posted = postedLedgerEntries(ledgerState.savedEntries);
+  if (!posted.length) {
+    ledgerState.notice = "No hay asientos contabilizados para exportar. Guarda un asiento y pulsa «Contabilizar» primero.";
+    onUpdate();
+    return;
+  }
+  const accountLabel = (accountId) => {
+    const account = (ledgerState.catalog?.accounts || []).find((item) => item.accountId === accountId);
+    return account ? `${account.codeText} · ${account.name}` : accountId;
+  };
+  try {
+    if (format === "csv") {
+      const csv = buildPostedLedgerCsv(ledgerState.savedEntries, { period: ledgerState.period, accountLabel });
+      const blob = new Blob([csv.content], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url; link.download = csv.fileName; link.hidden = true;
+      document.body.append(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      ledgerState.notice = `CSV descargado localmente: ${csv.rowCount} asiento(s) contabilizado(s).`;
+      onUpdate();
+      return;
+    }
+    const xlsx = await import("/vendor/reconciliation-xlsx.js");
+    const spec = buildPostedLedgerWorkbookSpec(ledgerState.savedEntries, { period: ledgerState.period, accountLabel });
+    const bytes = buildAuditWorkbookDownload(xlsx, spec);
+    const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = spec.fileName; link.hidden = true;
+    document.body.append(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    ledgerState.notice = `XLSX descargado localmente: ${posted.length} asiento(s) contabilizado(s).`;
+  } catch (error) {
+    ledgerState.error = `No se pudo crear la exportación local: ${error instanceof Error ? error.message : "error desconocido"}`;
+  } finally {
+    onUpdate();
+  }
 }
 
 function stepPanel(hasSavedAnalysis = false) {
@@ -218,7 +265,7 @@ export function renderLedgerWorkspace({ hasSavedAnalysis = false } = {}) {
     state: `Paso ${ledgerState.step} de 4 · ${["Origen", "Líneas", "Revisión", "Confirmación"][ledgerState.step - 1]}`,
     nextStep: ledgerState.step === 1 ? "Elige el origen y los datos del asiento." : ledgerState.step === 2 ? "Agrega líneas hasta que cargos = abonos." : ledgerState.step === 3 ? "Revisa la balanza, las cuentas T y la página de diario." : "Confirma para guardar el borrador en tu cuenta.",
     pending: validation.errors,
-    boundary: "Todo ocurre en tu navegador. El borrador no se contabiliza ni se exporta; con sesión se guarda en tu cuenta.",
+    boundary: "Todo ocurre en tu navegador. Contabilizar es solo una marca local sobre un asiento guardado; la exportación solo incluye asientos contabilizados. Con sesión se guarda en tu cuenta.",
     tone: validation.errors.length ? "attention" : "ready",
   })}
   ${ledgerState.error ? `<p class="journal-inline-error" role="alert">${escapeHtml(ledgerState.error)}</p>` : ""}
@@ -387,6 +434,17 @@ export function bindLedgerWorkspace(host, { onUpdate = () => {}, onUseSavedAnaly
       const result = confirmEntry(ledgerState);
       if (!result.ok) { ledgerState.error = `No se puede guardar: ${result.errors[0] || "revisa los bloqueos."}`; onUpdate(); return; }
       onUpdate();
+      return;
     }
+    // Fase 5a: contabilizar solo desde guardado, por acción explícita.
+    const post = event.target.closest("[data-ledger-post]");
+    if (post) {
+      const result = postLedgerEntry(ledgerState, post.dataset.folio);
+      if (!result.ok) { ledgerState.error = "Solo un asiento guardado puede contabilizarse."; onUpdate(); return; }
+      onUpdate();
+      return;
+    }
+    if (event.target.closest("[data-ledger-export-posted-xlsx]")) { void downloadPostedLedgerReport(onUpdate, "xlsx"); return; }
+    if (event.target.closest("[data-ledger-export-posted-csv]")) { void downloadPostedLedgerReport(onUpdate, "csv"); return; }
   });
 }

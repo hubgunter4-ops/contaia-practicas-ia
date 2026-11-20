@@ -119,7 +119,7 @@ export function renderMonitorWorkspace() {
       state: "revisión local",
       nextStep,
       pending: pendingItems,
-      boundary: "El Monitor agrega señales locales de esta sesión. No valida ante el SAT, no presenta declaraciones, no contabiliza y no guarda fuera de la sesión.",
+      boundary: "El Monitor agrega señales locales de esta sesión. No valida ante el SAT, no presenta declaraciones y no contabiliza. Con sesión iniciada, las alertas se guardan fuera de la sesión y se restauran al volver.",
     })}
     <div class="monitor-kpis" role="group" aria-label="Contadores por severidad">
       ${renderKpiCard({ label: "Bloqueantes", value: summary.bySeverity.blocking, tone: "blocking" })}

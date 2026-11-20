@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { courseModules } from "../src/course.js";
 import { exercises } from "../src/exercises.js";
-import { createPortfolioMarkdown, loadProgress, PROGRESS_STORAGE_KEY, saveProgress } from "../src/progress.js";
+import { createPortfolioMarkdown, loadProgress, PROGRESS_STORAGE_KEY, resolveContinueCard, saveProgress } from "../src/progress.js";
 
 function memoryStorage(initial = null) {
   let value = initial;
@@ -62,4 +62,60 @@ test("el portafolio incluye estados e IDs válidos, pero excluye texto y selecci
   assert.match(markdown, /1 de 10 módulos/);
   assert.doesNotMatch(markdown, new RegExp(privateText));
   assert.doesNotMatch(markdown, /opcion-privada/);
+});
+
+test("Fase 4: sin progreso, la tarjeta continúa con el primer módulo y la primera práctica", () => {
+  const card = resolveContinueCard({}, courseModules, exercises);
+  assert.equal(card.isEmpty, true);
+  assert.equal(card.isComplete, false);
+  assert.deepEqual([card.completedModules, card.totalModules], [0, 10]);
+  assert.deepEqual([card.completedExercises, card.totalExercises], [0, 9]);
+  assert.equal(card.nextModule.id, "modulo-01");
+  assert.equal(card.nextExercise.id, "prompt");
+  assert.equal(Object.isFrozen(card), true);
+});
+
+test("Fase 4: con progreso parcial, el módulo activo incompleto manda y la práctica es la primera pendiente", () => {
+  const card = resolveContinueCard({
+    completedModules: ["modulo-01", "modulo-02"],
+    completedExercises: ["prompt", "clasificacion"],
+    activeModuleId: "modulo-03",
+  }, courseModules, exercises);
+  assert.equal(card.isEmpty, false);
+  assert.equal(card.isComplete, false);
+  assert.deepEqual([card.completedModules, card.totalModules], [2, 10]);
+  assert.deepEqual([card.completedExercises, card.totalExercises], [2, 9]);
+  assert.equal(card.nextModule.id, "modulo-03");
+  assert.equal(card.nextExercise.id, "conciliacion");
+});
+
+test("Fase 4: si el módulo activo ya está completo, el siguiente es el primer módulo pendiente", () => {
+  const card = resolveContinueCard({
+    completedModules: ["modulo-01"],
+    completedExercises: [],
+    activeModuleId: "modulo-01",
+  }, courseModules, exercises);
+  assert.equal(card.nextModule.id, "modulo-02");
+});
+
+test("Fase 4: con todo completo, el módulo es el último para repasar y no hay práctica siguiente", () => {
+  const card = resolveContinueCard({
+    completedModules: courseModules.map((module) => module.id),
+    completedExercises: exercises.map((exercise) => exercise.id),
+    activeModuleId: "modulo-10",
+  }, courseModules, exercises);
+  assert.equal(card.isComplete, true);
+  assert.equal(card.nextModule.id, "modulo-10");
+  assert.equal(card.nextExercise, null);
+});
+
+test("Fase 4: los IDs desconocidos no cuentan en la tarjeta de continuación", () => {
+  const card = resolveContinueCard({
+    completedModules: ["modulo-01", "fantasma"],
+    completedExercises: ["prompt", "fantasma"],
+    activeModuleId: "fantasma",
+  }, courseModules, exercises);
+  assert.deepEqual([card.completedModules, card.totalModules], [1, 10]);
+  assert.deepEqual([card.completedExercises, card.totalExercises], [1, 9]);
+  assert.equal(card.nextModule.id, "modulo-02");
 });

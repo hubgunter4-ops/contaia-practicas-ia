@@ -235,6 +235,72 @@ function renderReviewStep() {
 
 function safeFilenamePart(value) { return String(value || "pendiente").replace(/[^a-z0-9_-]/gi, "-").slice(0, 40); }
 
+// Fase 5b: lista de presentación manual en el portal del SAT.
+//
+// Valor conservador por defecto: la presentación es manual en el portal
+// del SAT; ContaIA nunca presenta ni valida la declaración. La lista
+// solo existe cuando la preparación es descargable y el archivo oficial
+// es válido (canDownload && official.ok); fuera de eso devuelve null y
+// no se muestra nada. Los pasos del portal son manuales y ocurren fuera
+// de ContaIA: ningún ítem se marca como hecho por ContaIA, no hay
+// llamada al SAT, no hay envío simulado y no hay acuse falso. Solo los
+// dos primeros ítems se derivan del estado local (descarga y manifiesto);
+// los demás quedan pendientes hasta que el usuario los haga en el portal.
+export function buildDiotFilingChecklist({ official = null, downloadedAt = "", manifiesto = "" } = {}) {
+  if (!official?.ok) return null;
+  const manifestoOption = DIOT_MANIFESTO_OPTIONS.find((option) => option.code === String(manifiesto || ""));
+  const emptyFieldsWarning = (official.warnings || []).find((warning) => warning.code === "official_non_creditable_empty");
+  const downloadedLabel = downloadedAt ? `Descargado el ${new Date(downloadedAt).toLocaleString("es-MX")}. Si cambias la preparación, descarga el archivo de nuevo.` : "Descarga el archivo oficial .txt con el botón de arriba. La descarga se genera en este navegador y no presenta nada ante el SAT.";
+  return [
+    {
+      id: "file-downloaded",
+      label: `Archivo oficial descargado · ${official.fileName} (${official.rowCount} renglón(es))`,
+      detail: downloadedLabel,
+      done: Boolean(downloadedAt),
+      manual: false,
+    },
+    {
+      id: "manifesto-chosen",
+      label: "Manifiesto del campo 54 elegido",
+      detail: manifestoOption ? `Campo 54: ${manifestoOption.label}. No se asume un valor por defecto.` : "Elige el manifiesto del campo 54 en la descarga; sin él no se genera el archivo oficial.",
+      done: Boolean(manifestoOption),
+      manual: false,
+    },
+    {
+      id: "empty-fields-reviewed",
+      label: "Campos vacíos revisados: IVA no acreditable (28–47), devoluciones y región fronteriza",
+      detail: emptyFieldsWarning?.message || "Los campos de IVA no acreditable (28–47), devoluciones y región fronteriza quedan vacíos en el archivo: revísalos y, si aplican, captúralos en el portal del SAT.",
+      done: false,
+      manual: true,
+    },
+    {
+      id: "sat-portal-signin",
+      label: "Entrar al portal del SAT con e.firma o contraseña",
+      detail: "Paso manual fuera de ContaIA: la autenticación en el portal la haces tú; ContaIA no guarda ni usa tu e.firma o contraseña del SAT.",
+      done: false,
+      manual: true,
+    },
+    {
+      id: "sat-portal-upload",
+      label: `Cargar el archivo ${official.fileName} en el portal del SAT`,
+      detail: "Paso manual fuera de ContaIA: carga el archivo descargado en el portal y revisa ahí los mensajes de validación del SAT.",
+      done: false,
+      manual: true,
+    },
+    {
+      id: "sat-portal-receipt",
+      label: "Revisar el acuse en el portal del SAT",
+      detail: "El acuse lo obtienes en el portal del SAT. ContaIA no genera, simula ni guarda acuses.",
+      done: false,
+      manual: true,
+    },
+  ];
+}
+
+function renderFilingChecklist(checklist) {
+  return `<section class="diot-filing-checklist" aria-labelledby="diot-filing-title"><h3 id="diot-filing-title">Presentación manual en el portal del SAT</h3><p>Presentación manual en el portal del SAT — ContaIA no presenta ni valida la declaración; el acuse lo obtienes en el portal.</p><ol>${checklist.map((item) => `<li class="${item.done ? "is-done" : "is-pending"}"><span aria-hidden="true">${item.done ? "✓" : "○"}</span><div><b>${escapeHtml(item.label)}</b><small>${escapeHtml(item.detail)}</small></div></li>`).join("")}</ol><p class="diot-source-note">Nada se presenta ni se valida ante el SAT desde ContaIA.</p></section>`;
+}
+
 function renderDownloadStep() {
   const records = selectedRecords();
   const result = validation();
@@ -247,7 +313,10 @@ function renderDownloadStep() {
   const officialSummary = official.ok
     ? `${official.fileName} · ${official.rowCount} renglón(es) · 54 campos`
     : `Pendiente: ${official.errors[0]?.message || "revisa la preparación."}`;
-  return `<section class="diot-download-stage" aria-labelledby="diot-download-title"><div class="diot-section-heading"><div><p class="eyebrow">05 · DESCARGA LOCAL</p><h2 id="diot-download-title">Vista previa de revisión</h2><p>La descarga se genera en este navegador. No presenta, envía ni valida una declaración ante el SAT.</p></div><span class="diot-status ${statusClass(diotStatusLabel(result, diotState.downloadedAt))}">${escapeHtml(diotStatusLabel(result, diotState.downloadedAt))}</span></div><section class="diot-preview"><h3>Archivo de trabajo</h3><div class="diot-preview-grid"><div><span>Nombre</span><b>diot-revision-${escapeHtml(safeFilenamePart(period))}</b></div><div><span>Esquema</span><b>${escapeHtml(diotState.schema.schemaVersion)}</b></div><div><span>Filas incluidas</span><b>${result.included.length}</b></div><div><span>Excluidas con motivo</span><b>${excluded}</b></div><div><span>Incidencias restantes</span><b>${result.errors.length} bloqueo(s) · ${result.warnings.length} advertencia(s)</b></div><div><span>Última descarga local</span><b>${escapeHtml(generated)}</b></div><div><span>Archivo oficial SAT</span><b>${escapeHtml(officialSummary)}</b></div></div></section><section class="diot-official-manifesto"><h3>Archivo oficial para el portal del SAT</h3><p>Genera el archivo .txt con el layout oficial de 54 campos del instructivo del SAT (V2, enero 2025): un renglón por tercero y tipo de operación, separado por pipes. La presentación y el acuse los haces tú en el portal del SAT; ContaIA no valida el archivo ante el SAT ni presenta la declaración por ti.</p><label class="diot-field"><span>Manifiesto · campo 54 (obligatorio)</span><select data-diot-manifiesto><option value="">Selecciona el manifiesto</option>${DIOT_MANIFESTO_OPTIONS.map((option) => `<option value="${option.code}" ${diotState.manifiesto === option.code ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select></label><small>El manifiesto declara si se dio efectos fiscales a los comprobantes. No se asume un valor por defecto.</small></section><p class="diot-export-notice">El CSV/JSON sigue siendo solo un archivo de trabajo local. El archivo oficial (.txt) se presenta en el portal del SAT; la presentación, autenticación y acuse ocurren fuera de ContaIA.</p><div class="diot-download-actions"><button type="button" class="button button-quiet" data-diot-step="review">← Revisar</button><button type="button" class="button button-primary" data-diot-download="official" ${canDownloadOfficial ? "" : "disabled"}>Descargar archivo oficial · .txt</button><button type="button" class="button button-quiet" data-diot-download="csv" ${canDownload ? "" : "disabled"}>Descargar para revisar · CSV</button><button type="button" class="button button-quiet" data-diot-download="json" ${canDownload ? "" : "disabled"}>Descargar copia JSON</button></div>${diotState.error ? `<p class="diot-issue is-error" role="alert"><b>${escapeHtml(diotState.error)}</b></p>` : ""}${diotState.notice ? `<p class="diot-source-note" role="status">${escapeHtml(diotState.notice)}</p>` : ""}</section>`;
+  const filingChecklist = canDownloadOfficial
+    ? buildDiotFilingChecklist({ official, downloadedAt: diotState.downloadedAt, manifiesto: diotState.manifiesto })
+    : null;
+  return `<section class="diot-download-stage" aria-labelledby="diot-download-title"><div class="diot-section-heading"><div><p class="eyebrow">05 · DESCARGA LOCAL</p><h2 id="diot-download-title">Vista previa de revisión</h2><p>La descarga se genera en este navegador. No presenta, envía ni valida una declaración ante el SAT.</p></div><span class="diot-status ${statusClass(diotStatusLabel(result, diotState.downloadedAt))}">${escapeHtml(diotStatusLabel(result, diotState.downloadedAt))}</span></div><section class="diot-preview"><h3>Archivo de trabajo</h3><div class="diot-preview-grid"><div><span>Nombre</span><b>diot-revision-${escapeHtml(safeFilenamePart(period))}</b></div><div><span>Esquema</span><b>${escapeHtml(diotState.schema.schemaVersion)}</b></div><div><span>Filas incluidas</span><b>${result.included.length}</b></div><div><span>Excluidas con motivo</span><b>${excluded}</b></div><div><span>Incidencias restantes</span><b>${result.errors.length} bloqueo(s) · ${result.warnings.length} advertencia(s)</b></div><div><span>Última descarga local</span><b>${escapeHtml(generated)}</b></div><div><span>Archivo oficial SAT</span><b>${escapeHtml(officialSummary)}</b></div></div></section><section class="diot-official-manifesto"><h3>Archivo oficial para el portal del SAT</h3><p>Genera el archivo .txt con el layout oficial de 54 campos del instructivo del SAT (V2, enero 2025): un renglón por tercero y tipo de operación, separado por pipes. La presentación y el acuse los haces tú en el portal del SAT; ContaIA no valida el archivo ante el SAT ni presenta la declaración por ti.</p><label class="diot-field"><span>Manifiesto · campo 54 (obligatorio)</span><select data-diot-manifiesto><option value="">Selecciona el manifiesto</option>${DIOT_MANIFESTO_OPTIONS.map((option) => `<option value="${option.code}" ${diotState.manifiesto === option.code ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select></label><small>El manifiesto declara si se dio efectos fiscales a los comprobantes. No se asume un valor por defecto.</small></section><p class="diot-export-notice">El CSV/JSON sigue siendo solo un archivo de trabajo local. El archivo oficial (.txt) se presenta en el portal del SAT; la presentación, autenticación y acuse ocurren fuera de ContaIA.</p><div class="diot-download-actions"><button type="button" class="button button-quiet" data-diot-step="review">← Revisar</button><button type="button" class="button button-primary" data-diot-download="official" ${canDownloadOfficial ? "" : "disabled"}>Descargar archivo oficial · .txt</button><button type="button" class="button button-quiet" data-diot-download="csv" ${canDownload ? "" : "disabled"}>Descargar para revisar · CSV</button><button type="button" class="button button-quiet" data-diot-download="json" ${canDownload ? "" : "disabled"}>Descargar copia JSON</button></div>${filingChecklist ? renderFilingChecklist(filingChecklist) : ""}${diotState.error ? `<p class="diot-issue is-error" role="alert"><b>${escapeHtml(diotState.error)}</b></p>` : ""}${diotState.notice ? `<p class="diot-source-note" role="status">${escapeHtml(diotState.notice)}</p>` : ""}</section>`;
 }
 
 function renderAssistantPanel() {

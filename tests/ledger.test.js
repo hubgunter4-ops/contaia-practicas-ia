@@ -9,6 +9,7 @@ import {
   createLedgerState,
   folioFor,
   ledgerTotals,
+  postLedgerEntry,
   prefillFromInvoice,
   resetLedgerState,
   stepRequirements,
@@ -218,4 +219,39 @@ test("Bloque 9: el icono animado de Libro diario existe y no es variante en prep
   assert.match(html, /tool-anim-book/);
   assert.match(html, /tool-anim-balance-ledger/);
   assert.doesNotMatch(html, /preparation/);
+});
+
+// Fase 5a: contabilizar un asiento guardado es solo una marca explícita.
+test("Fase 5a: postLedgerEntry marca un asiento guardado como contabilizado", () => {
+  const state = balancedState();
+  const saved = confirmEntry(state);
+  assert.equal(saved.ok, true);
+  const posted = postLedgerEntry(state, "LD-0001", { now: new Date("2026-11-10T13:00:00.000Z") });
+  assert.equal(posted.ok, true);
+  assert.equal(posted.entry.status, "posted");
+  assert.equal(posted.entry.postedAt, "2026-11-10T13:00:00.000Z");
+  assert.equal(state.savedEntries[0].status, "posted");
+  assert.match(state.notice, /contabilizado localmente/);
+  // No se puede contabilizar dos veces ni un folio inexistente.
+  assert.deepEqual(postLedgerEntry(state, "LD-0001"), { ok: false, reason: "not_saved" });
+  assert.deepEqual(postLedgerEntry(state, "LD-9999"), { ok: false, reason: "not_found" });
+});
+
+test("Fase 5a: la vista muestra Contabilizar en guardados y la exportación solo con contabilizados", async () => {
+  const { renderLedgerWorkspace, ledgerState, resetLedgerWorkspace } = await import("../src/ledger/workspace.js");
+  resetLedgerWorkspace();
+  const state = balancedState();
+  Object.assign(ledgerState, state);
+  const saved = confirmEntry(ledgerState);
+  assert.equal(saved.ok, true);
+  let html = renderLedgerWorkspace();
+  assert.match(html, /data-ledger-post/);
+  assert.match(html, /Contabilizar/);
+  assert.match(html, /data-ledger-export-posted-xlsx[^>]*disabled/);
+  const posted = postLedgerEntry(ledgerState, "LD-0001", { now: new Date("2026-11-10T13:00:00.000Z") });
+  assert.equal(posted.ok, true);
+  html = renderLedgerWorkspace();
+  assert.match(html, /Contabilizado localmente/);
+  assert.doesNotMatch(html, /data-ledger-post/);
+  assert.doesNotMatch(html, /data-ledger-export-posted-xlsx[^>]*disabled/);
 });

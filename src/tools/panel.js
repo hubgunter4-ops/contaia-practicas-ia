@@ -1,6 +1,6 @@
-import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, formatToolCounts, nextToolInFlow } from "./catalog.js";
+import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, TOOL_GROUPS, formatToolCounts, nextToolInFlow, toolShortLabel } from "./catalog.js";
 import { TOOL_GIF_ICON_IDS, toolAnimatedIconHTML, toolPanelIconHTML } from "../landing/tool-icons.js";
-import { renderNoraContextCard, renderToolHeader } from "./tool-shell.js";
+import { renderNoraContextCard, renderToolHeader, renderToolShell } from "./tool-shell.js";
 import { renderPremiumPlanPanel } from "./premium-ux.js";
 
 export { TOOL_DEFINITIONS } from "./catalog.js";
@@ -50,7 +50,8 @@ const CONNECTION_ENVIRONMENTS = Object.freeze([
   { key: "production", label: "Producción" },
 ]);
 const CONNECTION_LEGEND_STATES = Object.freeze(["not_configured", "pending", "connected", "requires_review", "error"]);
-const TOOL_LABELS = Object.freeze({ ...Object.fromEntries(TOOL_DEFINITIONS.map(({ id, title }) => [id, title])), accounting: "Contabilidad" });
+// Fase 2: las etiquetas cortas viven en el catálogo (toolShortLabel); antes
+// estaban duplicadas aquí en TOOL_LABELS.
 
 function normalizeConnectionStatus(status) {
   if (["degraded", "review_required", "requires_review"].includes(status)) return "requires_review";
@@ -163,6 +164,27 @@ function renderToolCard(tool, workspace = {}) {
   </article>`;
 }
 
+// Fase 1: las tarjetas se agrupan por objetivo (TOOL_GROUPS) y, dentro de
+// cada grupo, en orden de flujo. El orden del catálogo (flowStep 1..7) no
+// cambia: la lista de pasos de arriba sigue mostrando el recorrido, y cada
+// grupo anuncia en texto cuántas herramientas tiene y en qué disponibilidad
+// están, para que el estado no dependa solo del color.
+function renderToolObjectiveGroup(group, workspace) {
+  const tools = TOOL_DEFINITIONS.filter((tool) => tool.group === group.id)
+    .sort((a, b) => a.flowStep - b.flowStep || a.id.localeCompare(b.id));
+  if (!tools.length) return "";
+  const counts = [
+    [tools.length, tools.length === 1 ? "herramienta" : "herramientas"],
+    [tools.filter((tool) => tool.availability === "ready").length, TOOL_AVAILABILITY.ready.label],
+    [tools.filter((tool) => tool.availability === "local-review").length, TOOL_AVAILABILITY["local-review"].label],
+    [tools.filter((tool) => tool.availability === "preparation").length, TOOL_AVAILABILITY.preparation.label],
+  ].filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`).join(" · ");
+  return `<section class="tools-objective" data-tool-group="${escapeHtml(group.id)}" aria-labelledby="tools-objective-${escapeHtml(group.id)}">
+    <div class="tools-objective-heading"><div><p class="eyebrow">${escapeHtml(group.eyebrow)}</p><h2 id="tools-objective-${escapeHtml(group.id)}">${escapeHtml(group.title)}</h2><p>${escapeHtml(group.description)}</p></div><span class="tools-objective-count">${escapeHtml(counts)}</span></div>
+    <div class="tools-grid">${tools.map((tool) => renderToolCard(tool, workspace)).join("")}</div>
+  </section>`;
+}
+
 function renderToolFlow(workspace) {
   const steps = TOOL_FLOW_STEPS.map(({ step, title, toolIds }) => {
     // Un paso puede mezclar disponibilidades (Paso 7: Nómina y Monitor en
@@ -177,7 +199,7 @@ function renderToolFlow(workspace) {
     <div class="tools-section-heading tools-modules-heading"><div><p class="eyebrow">RECORRIDO RECOMENDADO · EN ORDEN</p><h2 id="tools-flow-title">Sigue el flujo, paso a paso</h2></div><span class="tools-count">${escapeHtml(formatToolCounts())}</span></div>
     <p class="tools-flow-copy">El flujo empieza en tus CFDI y termina en el Monitor, pasando por la conciliación, las pólizas, el libro diario y la DIOT. Nómina queda al final porque calcula el neto después de tener los comprobantes y las pólizas.</p>
     <ol class="tools-flow-steps" aria-label="Pasos del flujo de trabajo">${steps}</ol>
-    <div class="tools-grid">${TOOL_DEFINITIONS.map((tool) => renderToolCard(tool, workspace)).join("")}</div>
+    ${TOOL_GROUPS.map((group) => renderToolObjectiveGroup(group, workspace)).join("")}
   </section>`;
 }
 
@@ -189,22 +211,9 @@ function maskRfc(value = "") {
 function renderProfileForm(workspace) {
   const profile = workspace.profileForm || {};
   const editing = Boolean(profile.id);
-  const header = renderToolHeader({
-    id: "fiscal-profile",
-    eyebrow: "PERFIL FISCAL · CONFIGURACIÓN",
-    title: editing ? "Revisa el perfil fiscal" : "Configura un perfil fiscal",
-    description: "Administra la información fiscal de tu cuenta. El formulario no comparte sus datos con Nora ni con proveedores.",
-    statusLabel: editing ? profile.active === false ? "Perfil inactivo" : "Perfil activo" : "Aún sin guardar",
-    statusKind: editing ? profile.active === false ? "attention" : "ready" : "info",
-    className: "tools-module-header",
-    headingLevel: 2,
-    titleId: "tools-profile-form-title",
-    actions: [{ label: "Cancelar", toolsUi: "cancel", arrow: false }],
-  });
-  return `<section class="tools-inline-panel tools-module-panel" aria-labelledby="tools-profile-form-title">${header}
-    <div class="tools-module-summary"><span class="tools-module-summary-icon" aria-hidden="true">${toolIcon("accounting")}</span><div><b>${editing ? "Perfil guardado en tu cuenta privada" : "Perfil aún no configurado"}</b><span>Los campos son para administración de cuenta. No ingreses contraseñas, certificados, e.firma, CSD ni claves.</span></div></div>
-    ${renderNoraContextCard({ eyebrow: "NORA · PERFIL FISCAL", title: "¿Necesitas orientación sobre estos campos?", description: "Nora puede explicar el propósito del perfil; abrir el asistente no comparte este formulario ni sus datos.", actionLabel: "Consultar orientación", avatarState: "explaining", className: "tools-module-nora" })}
-    <form class="tools-data-form" data-tools-profile-form>
+  // Fase 2: el formulario se monta con el shell compartido (encabezado,
+  // resumen, área de trabajo y ayuda de Nora, en ese orden canónico).
+  const formHtml = `<form class="tools-data-form" data-tools-profile-form>
       <label>Razón o nombre fiscal<input name="legal_name" required maxlength="300" autocomplete="organization" value="${escapeHtml(profile.legal_name)}"/></label>
       <label>RFC<input name="rfc" required maxlength="13" pattern="[A-Za-zÑñ&amp;]{3,4}[0-9]{6}[A-Za-z0-9]{2,3}" autocapitalize="characters" autocomplete="off" value="${escapeHtml(profile.rfc)}"/><small>Se guarda en tu perfil privado y se muestra parcialmente oculto en el panel.</small></label>
       <div class="tools-form-grid"><label>Régimen fiscal<input name="tax_regime" maxlength="120" value="${escapeHtml(profile.tax_regime)}"/></label><label>Código postal fiscal<input name="fiscal_zip" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" autocomplete="postal-code" value="${escapeHtml(profile.fiscal_zip)}"/></label></div>
@@ -213,8 +222,26 @@ function renderProfileForm(workspace) {
       <p class="tools-form-privacy">El perfil se envía a la API autenticada de ContaIA y queda sujeto a las políticas RLS. No ingreses contraseñas, e.firma, CSD, certificados ni claves.</p>
       <label class="tools-checkbox"><input type="checkbox" name="acknowledge" required/><span>Confirmo que puedo registrar estos datos y que se guardarán en mi cuenta privada.</span></label>
       <button type="submit" class="button button-primary" ${workspace.saving ? "disabled" : ""}>${workspace.saving ? "Guardando…" : editing ? "Guardar cambios" : "Crear perfil"}</button>
-    </form>
-  </section>`;
+    </form>`;
+  return `<section class="tools-inline-panel tools-module-panel" aria-labelledby="tools-profile-form-title">${renderToolShell({
+    header: {
+      id: "fiscal-profile",
+      eyebrow: "PERFIL FISCAL · CONFIGURACIÓN",
+      title: editing ? "Revisa el perfil fiscal" : "Configura un perfil fiscal",
+      description: "Administra la información fiscal de tu cuenta. El formulario no comparte sus datos con Nora ni con proveedores.",
+    },
+    statusLabel: editing ? profile.active === false ? "Perfil inactivo" : "Perfil activo" : "Aún sin guardar",
+    statusKind: editing ? profile.active === false ? "attention" : "ready" : "info",
+    className: "tools-module-header",
+    headingLevel: 2,
+    titleId: "tools-profile-form-title",
+    actions: [{ label: "Cancelar", toolsUi: "cancel", arrow: false }],
+    summaryHtml: `<div class="tools-module-summary"><span class="tools-module-summary-icon" aria-hidden="true">${toolIcon("accounting")}</span><div><b>${editing ? "Perfil guardado en tu cuenta privada" : "Perfil aún no configurado"}</b><span>Los campos son para administración de cuenta. No ingreses contraseñas, certificados, e.firma, CSD ni claves.</span></div></div>`,
+    workspaceHtml: formHtml,
+    nora: { eyebrow: "NORA · PERFIL FISCAL", title: "¿Necesitas orientación sobre estos campos?", description: "Nora puede explicar el propósito del perfil; abrir el asistente no comparte este formulario ni sus datos.", actionLabel: "Consultar orientación", avatarState: "explaining", className: "tools-module-nora" },
+    nextStep: false,
+    studyLink: false,
+  })}</section>`;
 }
 
 function renderConnectionForm(workspace) {
@@ -226,28 +253,33 @@ function renderConnectionForm(workspace) {
   const statusKey = normalizeConnectionStatus(existing?.status);
   const connectionState = CONNECTION_STATES[statusKey];
   const statusKind = statusKey === "pending" ? "pending" : statusKey === "requires_review" ? "attention" : statusKey === "error" ? "error" : "info";
-  const header = renderToolHeader({
-    id: "connection-record",
-    eyebrow: `CONEXIONES · ${environmentLabel.toUpperCase()}`,
-    title: `Registro de ${TOOL_LABELS[toolKey] || "herramienta"}`,
-    description: "Guarda un estado administrativo por perfil y ambiente. Este formulario no conecta ni verifica servicios externos.",
+  // Fase 2: el formulario se monta con el shell compartido. La etiqueta
+  // corta ("Contabilidad", etc.) sale del catálogo (toolShortLabel).
+  const formHtml = `<form class="tools-data-form" data-tools-connection-form>
+      <input type="hidden" name="tool_key" value="${escapeHtml(toolKey)}"/>
+      <label>Ambiente<select name="environment"><option value="sandbox" ${environment === "sandbox" ? "selected" : ""}>Pruebas (sandbox)</option><option value="production" ${environment === "production" ? "selected" : ""}>Producción</option></select></label>
+      <p class="tools-form-privacy">Esto solo registra un estado “Pendiente” para el perfil seleccionado. No configura ni verifica una integración y no envía información a un proveedor. No pegues credenciales, tokens, certificados ni e.firma aquí.</p>
+      <button type="submit" class="button button-primary" ${workspace.saving ? "disabled" : ""}>${workspace.saving ? "Guardando…" : existing ? "Actualizar registro" : "Guardar como pendiente"}</button>
+    </form>`;
+  return `<section class="tools-inline-panel tools-module-panel" aria-labelledby="tools-connection-form-title">${renderToolShell({
+    header: {
+      id: "connection-record",
+      eyebrow: `CONEXIONES · ${environmentLabel.toUpperCase()}`,
+      title: `Registro de ${toolShortLabel(toolKey) || "herramienta"}`,
+      description: "Guarda un estado administrativo por perfil y ambiente. Este formulario no conecta ni verifica servicios externos.",
+    },
     statusLabel: `${existing ? connectionState.label : "Sin configurar"} · ${environmentLabel.toLowerCase()}`,
     statusKind,
     className: "tools-module-header",
     headingLevel: 2,
     titleId: "tools-connection-form-title",
     actions: [{ label: "Cancelar", toolsUi: "cancel", arrow: false }],
-  });
-  return `<section class="tools-inline-panel tools-module-panel" aria-labelledby="tools-connection-form-title">${header}
-    <div class="tools-module-summary"><span class="tools-module-summary-icon" aria-hidden="true">${toolIcon(toolKey)}</span><div><b>Estado del registro · ${existing ? escapeHtml(connectionState.label) : "Sin configurar"}</b><span>${escapeHtml(connectionState.description)} Ninguna credencial se solicita ni se envía a un proveedor.</span></div></div>
-    ${renderNoraContextCard({ eyebrow: "NORA · CONEXIONES", title: "¿Qué significa este estado?", description: "Nora puede explicar el registro administrativo. El chat no recibe el perfil, el ambiente ni credenciales al abrirse.", actionLabel: "Consultar a Nora", avatarState: "explaining", className: "tools-module-nora" })}
-    <form class="tools-data-form" data-tools-connection-form>
-      <input type="hidden" name="tool_key" value="${escapeHtml(toolKey)}"/>
-      <label>Ambiente<select name="environment"><option value="sandbox" ${environment === "sandbox" ? "selected" : ""}>Pruebas (sandbox)</option><option value="production" ${environment === "production" ? "selected" : ""}>Producción</option></select></label>
-      <p class="tools-form-privacy">Esto solo registra un estado “Pendiente” para el perfil seleccionado. No configura ni verifica una integración y no envía información a un proveedor. No pegues credenciales, tokens, certificados ni e.firma aquí.</p>
-      <button type="submit" class="button button-primary" ${workspace.saving ? "disabled" : ""}>${workspace.saving ? "Guardando…" : existing ? "Actualizar registro" : "Guardar como pendiente"}</button>
-    </form>
-  </section>`;
+    summaryHtml: `<div class="tools-module-summary"><span class="tools-module-summary-icon" aria-hidden="true">${toolIcon(toolKey)}</span><div><b>Estado del registro · ${existing ? escapeHtml(connectionState.label) : "Sin configurar"}</b><span>${escapeHtml(connectionState.description)} Ninguna credencial se solicita ni se envía a un proveedor.</span></div></div>`,
+    workspaceHtml: formHtml,
+    nora: { eyebrow: "NORA · CONEXIONES", title: "¿Qué significa este estado?", description: "Nora puede explicar el registro administrativo. El chat no recibe el perfil, el ambiente ni credenciales al abrirse.", actionLabel: "Consultar a Nora", avatarState: "explaining", className: "tools-module-nora" },
+    nextStep: false,
+    studyLink: false,
+  })}</section>`;
 }
 
 function renderConnections(workspace) {
@@ -315,6 +347,13 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
   const profileDetails = selectedProfile
     ? `<p>${escapeHtml(maskRfc(selectedProfile.rfc))}${selectedProfile.tax_regime ? ` · Régimen ${escapeHtml(selectedProfile.tax_regime)}` : ""}</p>`
     : `<p>Guarda RFC, régimen y domicilio fiscal para habilitar conexiones por empresa.</p>`;
+  // Fase 1: el estado del perfil se dice con texto, no solo con color ni
+  // con el nombre: arriba del todo, antes de las señales de actividad.
+  const profileStateText = workspace.loading && !workspace.loaded
+    ? "Consultando…"
+    : selectedProfile
+      ? selectedProfile.active === false ? "Perfil inactivo" : "Perfil seleccionado"
+      : "Sin configurar";
   const forms = workspace.profileForm ? renderProfileForm(workspace) : workspace.connectionForm ? renderConnectionForm(workspace) : "";
   const toolHeader = renderToolHeader({
     id: "tools",
@@ -332,15 +371,15 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
   return `<main id="contenido" class="content tools-page" tabindex="-1">
     <div class="tools-page-kicker"><span class="kicker-rule"></span><span>OPERAR · REVISAR · DECIDIR</span></div>
     ${toolHeader}
+    <section class="tools-profile-strip" aria-label="Perfil fiscal"><div class="tools-profile-mark">RFC</div><div class="tools-profile-summary"><p class="eyebrow">PERFIL FISCAL</p><h2>${escapeHtml(selectedProfile?.legal_name || (workspace.loading ? "Cargando perfil fiscal…" : "Aún no has configurado una empresa"))}</h2><p class="tools-profile-state">${escapeHtml(profileStateText)}</p>${profileDetails}${profiles.length > 1 ? profileSelect : ""}</div><div class="tools-profile-actions"><button type="button" class="button button-quiet" data-tools-ui="profile-new" ${workspace.saving ? "disabled" : ""}>Agregar perfil</button><button type="button" class="button button-quiet" data-tools-ui="profile-edit" ${!selectedProfile || workspace.saving ? "disabled" : ""}>Editar</button></div></section>
     ${renderWorkspaceSignals(workspace, selectedProfile)}
-    <section class="tools-profile-strip" aria-label="Perfil fiscal"><div class="tools-profile-mark">RFC</div><div class="tools-profile-summary"><p class="eyebrow">PERFIL FISCAL</p><h2>${escapeHtml(selectedProfile?.legal_name || (workspace.loading ? "Cargando perfil fiscal…" : "Aún no has configurado una empresa"))}</h2>${profileDetails}${profiles.length > 1 ? profileSelect : ""}</div><div class="tools-profile-actions"><button type="button" class="button button-quiet" data-tools-ui="profile-new" ${workspace.saving ? "disabled" : ""}>Agregar perfil</button><button type="button" class="button button-quiet" data-tools-ui="profile-edit" ${!selectedProfile || workspace.saving ? "disabled" : ""}>Editar</button></div></section>
     ${currentError ? `<p class="tools-notice is-error" role="alert">${escapeHtml(currentError)}</p>` : ""}${currentNotice ? `<p class="tools-notice" role="status">${escapeHtml(currentNotice)}</p>` : ""}
     ${workspace.loading && !workspace.loaded ? `<p class="tools-load-status" role="status">Conectando con tu espacio privado…</p>` : ""}
     ${forms}
     ${renderPremiumPlanPanel({ snapshot: workspace.planSnapshot, notice: currentNotice })}
     <section class="tools-connections" aria-labelledby="tools-connections-title"><div class="tools-section-heading"><div><p class="eyebrow">ESTADO POR AMBIENTE</p><h2 id="tools-connections-title">Conexiones por perfil</h2></div><button type="button" class="button button-quiet" data-tools-ui="refresh" ${workspace.loading || workspace.saving ? "disabled" : ""}>Actualizar</button></div><p class="tools-connections-note">El estado es un registro administrativo: solo una verificación externa confirma una conexión. «Pendiente» no significa que exista una conexión real.</p><div class="tools-status-legend" aria-label="Leyenda de estados de conexión"><span class="tools-status-legend-label">Estados:</span>${CONNECTION_LEGEND_STATES.map((status) => renderConnectionStatusBadge(status)).join("")}</div>${renderConnections(workspace)}</section>
     ${renderToolFlow(workspace)}
-    <section class="tools-resources" aria-label="Acompañamiento y estudio"><article class="tools-resource-card"><span class="tools-resource-mark" aria-hidden="true">${toolIcon("diot")}</span><div><p class="eyebrow">BASE DE ESTUDIO</p><h2>Repasa antes de actuar</h2><p>Consulta conceptos, procedimientos y materiales educativos disponibles.</p></div><button type="button" class="button button-quiet" data-section="study">Abrir estudio <span aria-hidden="true">→</span></button></article><article class="tools-resource-card"><span class="tools-resource-mark" aria-hidden="true">${toolIcon("folder")}</span><div><p class="eyebrow">DOCUMENTOS CON NORA</p><h2>Leer archivos de apoyo</h2><p>Desde el asistente puedes adjuntar XML, CSV, XLSX, PDF, DOCX o TXT. Evita compartir datos fiscales identificables; el archivo solo se envía a la ruta documental cuando la instrucción solicita una operación.</p></div><button type="button" class="button button-quiet" data-section="advisor">Abrir documentos <span aria-hidden="true">→</span></button></article>${renderNoraContextCard({ title: "Nora te acompaña con contexto", description: "Pregunta sobre el uso de ContaIA o pide orientación educativa. No se comparte el perfil ni los archivos al abrir el asistente.", actionLabel: "Abrir Nora", avatarState: "ready", className: "tools-nora-card" })}</section>
+    <section class="tools-resources" aria-label="Acompañamiento"><article class="tools-resource-card"><span class="tools-resource-mark" aria-hidden="true">${toolIcon("folder")}</span><div><p class="eyebrow">DOCUMENTOS CON NORA</p><h2>Leer archivos de apoyo</h2><p>Desde el asistente puedes adjuntar XML, CSV, XLSX, PDF, DOCX o TXT. Evita compartir datos fiscales identificables; el archivo solo se envía a la ruta documental cuando la instrucción solicita una operación.</p></div><button type="button" class="button button-quiet" data-section="advisor">Abrir documentos <span aria-hidden="true">→</span></button></article>${renderNoraContextCard({ title: "Nora te acompaña con contexto", description: "Pregunta sobre el uso de ContaIA o pide orientación educativa. No se comparte el perfil ni los archivos al abrir el asistente.", actionLabel: "Abrir Nora", avatarState: "ready", className: "tools-nora-card" })}</section>
     <footer class="tools-disclaimer"><span aria-hidden="true">!</span><p><b>Control antes de enviar.</b> Las herramientas pueden preparar, validar y explicar información. El timbrado, la cancelación, la nómina y cualquier presentación fiscal requieren conexión autorizada y confirmación humana.</p></footer>
   </main>`;
 }

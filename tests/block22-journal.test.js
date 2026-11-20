@@ -155,3 +155,60 @@ test("el handoff sigue funcionando cuando no hay análisis vivo", async () => {
   assert.match(host.innerHTML, /Factura A-1/);
   await island.destroy("test");
 });
+
+// Fase 5a: contabilizar es una marca explícita desde aprobado.
+test("una póliza contabilizada sobrevive al cambio de fuentes como una aprobada", () => {
+  resetJournalWorkspace();
+  renderJournalWorkspace({ analysis: ANALYSIS_A });
+  const [sourceA] = journalState.sources;
+  const draft = manualDraft(sourceA);
+  const posted = manualDraft(sourceA);
+  posted.status = "posted";
+  posted.postedAt = "2026-03-10T12:00:00.000Z";
+  journalState.drafts = [draft, posted];
+  renderJournalWorkspace({ analysis: ANALYSIS_B });
+  assert.equal(journalState.drafts[0].status, "superseded");
+  assert.equal(journalState.drafts[1].status, "posted");
+  assert.match(journalState.notice, /contabilizados/);
+  const html = renderJournalWorkspace({ analysis: ANALYSIS_B });
+  assert.match(html, /Contabilizada localmente/);
+});
+
+test("el detalle de un borrador aprobado ofrece Contabilizar y el contabilizado no ofrece aprobar ni rechazar", () => {
+  resetJournalWorkspace();
+  renderJournalWorkspace({ analysis: ANALYSIS_A });
+  const [sourceA] = journalState.sources;
+  const approved = manualDraft(sourceA);
+  approved.status = "approved";
+  approved.approvedAt = "2026-03-09T10:00:00.000Z";
+  journalState.drafts = [approved];
+  journalState.activeDraftId = approved.draftId;
+  let html = renderJournalWorkspace({ analysis: ANALYSIS_A });
+  assert.match(html, /data-journal-post/);
+  assert.match(html, /Contabilizar/);
+  assert.doesNotMatch(html, /data-journal-approve/);
+  const posted = { ...approved, status: "posted", postedAt: "2026-03-10T12:00:00.000Z" };
+  journalState.drafts = [posted];
+  journalState.activeDraftId = posted.draftId;
+  html = renderJournalWorkspace({ analysis: ANALYSIS_A });
+  assert.match(html, /Contabilizada localmente el/);
+  assert.doesNotMatch(html, /data-journal-post/);
+  assert.doesNotMatch(html, /data-journal-approve/);
+  assert.doesNotMatch(html, /data-journal-reject/);
+});
+
+test("la exportación solo se habilita cuando hay pólizas contabilizadas", () => {
+  resetJournalWorkspace();
+  renderJournalWorkspace({ analysis: ANALYSIS_A });
+  const [sourceA] = journalState.sources;
+  const draft = manualDraft(sourceA);
+  journalState.drafts = [draft];
+  let html = renderJournalWorkspace({ analysis: ANALYSIS_A });
+  assert.match(html, /data-journal-export-posted-xlsx[^>]*disabled/);
+  assert.match(html, /Aún no hay pólizas contabilizadas/);
+  const posted = { ...draft, status: "posted", postedAt: "2026-03-10T12:00:00.000Z" };
+  journalState.drafts = [posted];
+  html = renderJournalWorkspace({ analysis: ANALYSIS_A });
+  assert.doesNotMatch(html, /data-journal-export-posted-xlsx[^>]*disabled/);
+  assert.match(html, /1 póliza\(s\) contabilizada\(s\) lista\(s\) para exportar/);
+});

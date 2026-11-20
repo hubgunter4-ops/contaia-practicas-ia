@@ -7,8 +7,10 @@
 // guarda solo los importes capturados y el último resultado.
 
 import { renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
+import { downloadLocalArtifact } from "../diot/exporter.js";
 import { formatMinor, normalizeMoney } from "../journal/money.js";
 import { calculatePayroll } from "./engine.js";
+import { buildPayrollCsv, buildPayrollReceipt } from "./receipt.js";
 
 const STEPS = Object.freeze([
   Object.freeze({ id: "datos", number: "01", label: "Datos" }),
@@ -21,14 +23,16 @@ const EXAMPLE_FORM = Object.freeze({
   salarioMensual: "",
   dias: "30",
   horasExtras: "1200",
+  horasExtrasExenta: "0",
   primaVacacional: "0",
+  primaVacacionalExenta: "0",
   otrasDeducciones: Object.freeze([]),
 });
 
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>\"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[character]));
 
 function emptyForm() {
-  return { salarioDiario: "", salarioMensual: "", dias: "30", horasExtras: "", primaVacacional: "", otrasDeducciones: [] };
+  return { salarioDiario: "", salarioMensual: "", dias: "30", horasExtras: "", horasExtrasExenta: "", primaVacacional: "", primaVacacionalExenta: "", otrasDeducciones: [] };
 }
 
 function emptyState() {
@@ -60,7 +64,9 @@ export function applySavedPayrollState(state, saved) {
     salarioMensual: String(form.salarioMensual ?? ""),
     dias: String(form.dias ?? "30"),
     horasExtras: String(form.horasExtras ?? ""),
+    horasExtrasExenta: String(form.horasExtrasExenta ?? ""),
     primaVacacional: String(form.primaVacacional ?? ""),
+    primaVacacionalExenta: String(form.primaVacacionalExenta ?? ""),
     otrasDeducciones: Array.isArray(form.otrasDeducciones)
       ? form.otrasDeducciones.map((item) => ({ label: String(item?.label ?? ""), amount: String(item?.amount ?? "") }))
       : [],
@@ -83,7 +89,7 @@ function moneyToCents(text) {
 function collectInputs() {
   const form = payrollState.form;
   const errors = [];
-  const parsed = { diasTrabajados: 30, horasExtrasCents: 0, primaVacacionalCents: 0, otrasDeducciones: [] };
+  const parsed = { diasTrabajados: 30, horasExtrasCents: 0, horasExtrasExentasCents: 0, primaVacacionalCents: 0, primaVacacionalExentaCents: 0, otrasDeducciones: [] };
   const dailyText = String(form.salarioDiario ?? "").trim();
   const monthlyText = String(form.salarioMensual ?? "").trim();
   if (dailyText && monthlyText) errors.push("Captura el salario diario o el mensual, no los dos.");
@@ -103,9 +109,15 @@ function collectInputs() {
   const extras = moneyToCents(form.horasExtras);
   if (String(form.horasExtras ?? "").trim() && extras === null) errors.push("Las horas extras no son un importe válido.");
   else parsed.horasExtrasCents = extras ?? 0;
+  const extrasExentas = moneyToCents(form.horasExtrasExenta);
+  if (String(form.horasExtrasExenta ?? "").trim() && extrasExentas === null) errors.push("La parte exenta de las horas extras no es un importe válido.");
+  else parsed.horasExtrasExentasCents = extrasExentas ?? 0;
   const prima = moneyToCents(form.primaVacacional);
   if (String(form.primaVacacional ?? "").trim() && prima === null) errors.push("La prima vacacional no es un importe válido.");
   else parsed.primaVacacionalCents = prima ?? 0;
+  const primaExenta = moneyToCents(form.primaVacacionalExenta);
+  if (String(form.primaVacacionalExenta ?? "").trim() && primaExenta === null) errors.push("La parte exenta de la prima vacacional no es un importe válido.");
+  else parsed.primaVacacionalExentaCents = primaExenta ?? 0;
   (form.otrasDeducciones || []).forEach((item, index) => {
     const label = String(item?.label ?? "").trim();
     const amountText = String(item?.amount ?? "").trim();
@@ -148,9 +160,12 @@ function moneyRow(label, cents, { strong = false, note = "" } = {}) {
 }
 
 function renderResult(result) {
-  const { percepciones, isr, imss, deducciones, netoCents, warnings, sbc } = result;
+  const { percepciones, exenciones, isr, imss, deducciones, netoCents, warnings, sbc } = result;
   const bracket = isr.bracket;
   const bracketLabel = `Renglón ${isr.bracketIndex + 1} de la tarifa mensual 2026`;
+  const exencionesSafe = exenciones ?? { horasExtrasCents: 0, primaVacacionalCents: 0, totalCents: 0 };
+  const prorrateoAplicado = isr.prorrateoAplicado === true;
+  const determinadoMensualCents = Number.isInteger(isr.determinadoMensualCents) ? isr.determinadoMensualCents : isr.determinadoCents;
   const imssRows = imss.breakdown.map((item) => moneyRow(item.label, item.amountCents, { note: `${(item.ratePer100k / 1000).toFixed(3).replace(/\.?0+$/, "")} % sobre ${item.basis === "excess3Uma" ? "el excedente de 3 UMA" : "el SBC"}` })).join("");
   const otherRows = result.inputs.otrasDeducciones.map((item) => moneyRow(item.label, item.amountCents)).join("");
   return `<section class="payroll-result" aria-label="Resultado del cálculo">
@@ -169,8 +184,11 @@ function renderResult(result) {
       <caption>ISR · tarifa mensual 2026 (Art. 96 LISR)</caption>
       <tbody>
         <tr><th scope="row">Base gravable</th><td>${escapeHtml(formatMinor(result.baseGravableCents))}</td></tr>
+        ${exencionesSafe.primaVacacionalCents > 0 ? moneyRow("Menos: prima vacacional exenta", -exencionesSafe.primaVacacionalCents, { note: "capturada por el usuario (LISR Art. 93 fracc. XIV)" }) : ""}
+        ${exencionesSafe.horasExtrasCents > 0 ? moneyRow("Menos: horas extras exentas", -exencionesSafe.horasExtrasCents, { note: "capturada por el usuario (LISR Art. 93 fracc. I)" }) : ""}
         <tr><th scope="row">${escapeHtml(bracketLabel)}</th><td>${escapeHtml(formatMinor(bracket.fixedFeeCents))} + ${(bracket.ratePer100k / 1000).toFixed(2)} % sobre el excedente de ${escapeHtml(formatMinor(bracket.lowerCents))}</td></tr>
-        ${moneyRow("ISR determinado", isr.determinadoCents)}
+        ${prorrateoAplicado ? moneyRow("ISR determinado mensual (sin prorratear)", determinadoMensualCents) : ""}
+        ${moneyRow(prorrateoAplicado ? `ISR determinado prorrateado (${result.inputs.diasTrabajados}/30.4, aproximación)` : "ISR determinado", isr.determinadoCents, { note: prorrateoAplicado ? "aproximación: el Anexo 8 publica tarifas por periodo" : "" })}
         ${moneyRow("Subsidio para el empleo", -isr.subsidioCents, { note: isr.subsidioCents > 0 ? "hasta $11,492.66 de base" : "sin derecho: base mayor a $11,492.66" })}
         ${moneyRow("ISR a retener", isr.retenidoCents, { strong: true, note: isr.exentoSalarioMinimo ? "exento por salario mínimo" : "" })}
       </tbody>
@@ -226,10 +244,12 @@ function renderPercepcionesStep() {
   const deductions = form.otrasDeducciones || [];
   return `<section class="payroll-step-panel" aria-label="Percepciones y deducciones">
     <h2>Percepciones y deducciones</h2>
-    <p>En esta versión todo lo capturado aquí se trata como gravado: no se aplican las exenciones de ley a prima vacacional ni a horas extras.</p>
+    <p>Sin exenciones capturadas, todo lo de aquí se trata como gravado. Si parte de la prima vacacional o de las horas extras está exenta, captura ese importe (LISR Art. 93 fraccs. I y XIV): el motor lo resta de la base gravable, pero no calcula los topes de ley, así que confirma el importe exento con tu contador.</p>
     <div class="payroll-form-grid">
       <label>Horas extras (MXN)<input type="text" inputmode="decimal" name="horasExtras" data-payroll-field="horasExtras" value="${escapeHtml(form.horasExtras)}" placeholder="0" autocomplete="off" /></label>
+      <label>Parte exenta de las horas extras (MXN)<input type="text" inputmode="decimal" name="horasExtrasExenta" data-payroll-field="horasExtrasExenta" value="${escapeHtml(form.horasExtrasExenta ?? "")}" placeholder="0" autocomplete="off" /></label>
       <label>Prima vacacional (MXN)<input type="text" inputmode="decimal" name="primaVacacional" data-payroll-field="primaVacacional" value="${escapeHtml(form.primaVacacional)}" placeholder="0" autocomplete="off" /></label>
+      <label>Parte exenta de la prima vacacional (MXN)<input type="text" inputmode="decimal" name="primaVacacionalExenta" data-payroll-field="primaVacacionalExenta" value="${escapeHtml(form.primaVacacionalExenta ?? "")}" placeholder="0" autocomplete="off" /></label>
     </div>
     <fieldset class="payroll-deductions">
       <legend>Otras deducciones (opcional)</legend>
@@ -274,8 +294,10 @@ export function renderPayrollWorkspace({ hasSession = false } = {}) {
     ${payrollState.notice ? `<p class="payroll-notice" role="status">${escapeHtml(payrollState.notice)}</p>` : ""}
     ${payrollState.activeStep === "datos" ? renderDatosStep() : ""}
     ${payrollState.activeStep === "percepciones" ? renderPercepcionesStep() : ""}
-    ${payrollState.activeStep === "resultado" ? (payrollState.result ? renderResult(payrollState.result) : `<p class="payroll-empty">Aún no hay cálculo. Captura los datos y pulsa «Calcular nómina».</p>`) : ""}
+    ${payrollState.activeStep === "resultado" ? (payrollState.result ? `${renderResult(payrollState.result)}${buildPayrollReceipt(payrollState.result)}` : `<p class="payroll-empty">Aún no hay cálculo. Captura los datos y pulsa «Calcular nómina».</p>`) : ""}
     ${payrollState.activeStep === "resultado" && payrollState.result ? `<div class="payroll-actions">
+      <button type="button" class="button button-quiet" data-payroll-print>Imprimir recibo</button>
+      <button type="button" class="button button-quiet" data-payroll-download-csv>Descargar CSV</button>
       <button type="button" class="button button-quiet" data-payroll-next="datos">Nuevo cálculo</button>
       <button type="button" class="button button-quiet" data-payroll-discard>Descartar borrador</button>
     </div>` : ""}
@@ -331,6 +353,16 @@ export function bindPayrollWorkspace(host, { onUpdate = () => {}, onDiscard = ()
       return;
     }
     if (event.target.closest("[data-payroll-discard]")) { onDiscard(); return; }
+    if (event.target.closest("[data-payroll-print]")) {
+      if (typeof window !== "undefined" && typeof window.print === "function") window.print();
+      return;
+    }
+    if (event.target.closest("[data-payroll-download-csv]")) {
+      if (payrollState.result) {
+        downloadLocalArtifact({ content: buildPayrollCsv(payrollState.result), type: "text/csv;charset=utf-8", filename: "recibo-nomina.csv" });
+      }
+      return;
+    }
   });
   listen("submit", (event) => {
     const form = event.target.closest("[data-payroll-form]");

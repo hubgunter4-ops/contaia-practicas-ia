@@ -4,6 +4,7 @@ import {
   DIOT_OFFICIAL_FIELDS, DIOT_OFFICIAL_LAYOUT, buildDiotOfficialFile, centsToPesos, mergeDiotOfficialRows, validateDiotOfficialFile,
 } from "../src/diot/official.js";
 import { loadDiotSession, saveDiotSession } from "../src/diot/session-persistence.js";
+import { buildDiotFilingChecklist } from "../src/diot/workspace.js";
 
 const money = (minor) => ({ minor: String(minor), scale: 2, currency: "MXN", quality: "manual_confirmed" });
 
@@ -183,4 +184,80 @@ test("Bloque 50: el manifiesto persiste en la sesión y se restaura", () => {
   assert.equal(loaded.manifiesto, "01");
   assert.equal(loaded.overrides["diot-cfdi:test-1"].importKind, "customs");
   assert.equal(loadDiotSession(storage, { scope: "otro-ambito" }), null);
+});
+
+test("Bloque 50 (Fase 5b): la lista de presentación deriva del archivo oficial y sus advertencias", () => {
+  const official = buildDiotOfficialFile({ records: [record()], period: "2026-10", manifiesto: "01" });
+  assert.equal(official.ok, true);
+  // Sin archivo oficial válido no hay lista: no se promete una presentación.
+  assert.equal(buildDiotFilingChecklist({ official: buildDiotOfficialFile({ records: [record()], period: "2026-10", manifiesto: "" }), downloadedAt: "", manifiesto: "" }), null);
+  assert.equal(buildDiotFilingChecklist({ official: null }), null);
+  assert.equal(buildDiotFilingChecklist({}), null);
+
+  const checklist = buildDiotFilingChecklist({ official, downloadedAt: "", manifiesto: "01" });
+  assert.equal(checklist.length, 6);
+  assert.deepEqual(checklist.map((item) => item.id), ["file-downloaded", "manifesto-chosen", "empty-fields-reviewed", "sat-portal-signin", "sat-portal-upload", "sat-portal-receipt"]);
+  // (a) archivo: nombre y renglones vienen del resultado oficial; sin descarga, pendiente.
+  assert.match(checklist[0].label, /diot-2026-10\.txt/);
+  assert.match(checklist[0].label, /1 renglón\(es\)/);
+  assert.equal(checklist[0].done, false);
+  assert.equal(checklist[0].manual, false);
+  // (b) manifiesto: elegido explícito, sin valor por defecto.
+  assert.equal(checklist[1].done, true);
+  assert.match(checklist[1].detail, /01 · Sí/);
+  assert.equal(buildDiotFilingChecklist({ official, downloadedAt: "", manifiesto: "" })[1].done, false);
+  // (c) campos vacíos: el detalle es la advertencia oficial, no un texto inventado.
+  const emptyWarning = official.warnings.find((warning) => warning.code === "official_non_creditable_empty");
+  assert.ok(emptyWarning);
+  assert.equal(checklist[2].detail, emptyWarning.message);
+  assert.match(checklist[2].label, /28–47/);
+  assert.equal(checklist[2].done, false);
+  assert.equal(checklist[2].manual, true);
+  // (d) portal: tres pasos manuales, nunca marcados por ContaIA.
+  assert.match(checklist[3].label, /e\.firma/);
+  assert.match(checklist[4].label, /Cargar el archivo diot-2026-10\.txt/);
+  assert.match(checklist[5].label, /acuse/);
+  for (const item of checklist.slice(2)) {
+    assert.equal(item.done, false);
+    assert.equal(item.manual, true);
+  }
+  // Nada simula una presentación ni un acuse: se niega explícitamente.
+  assert.match(checklist.map((item) => `${item.label} ${item.detail}`).join(" "), /no genera, simula ni guarda acuses/);
+  assert.equal(checklist.map((item) => `${item.label} ${item.detail}`).join(" ").includes("acuse generado"), false);
+  assert.match(checklist.map((item) => item.detail).join(" "), /no presenta nada ante el SAT/);
+
+  // Con descarga registrada, solo el ítem del archivo cambia a hecho.
+  const downloaded = buildDiotFilingChecklist({ official, downloadedAt: "2026-11-18T20:00:00.000Z", manifiesto: "01" });
+  assert.equal(downloaded[0].done, true);
+  assert.match(downloaded[0].detail, /Descargado el/);
+  assert.equal(downloaded[2].done, false);
+  assert.equal(downloaded[5].done, false);
+});
+
+test("Bloque 50 (Fase 5b): la descarga del archivo oficial se recuerda en la sesión", () => {
+  const store = new Map();
+  const storage = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => { store.set(key, value); },
+    removeItem: (key) => { store.delete(key); },
+  };
+  const saved = saveDiotSession(storage, {
+    context: { period: "2026-10", taxpayerType: "moral", companyRole: "receiver", currency: "MXN" },
+    selectedSourceIds: ["diot-cfdi:test-1"],
+    overrides: {},
+    manifiesto: "01",
+    downloadedAt: "2026-11-18T20:00:00.000Z",
+  }, { scope: "test-scope" });
+  assert.equal(saved.ok, true);
+  const loaded = loadDiotSession(storage, { scope: "test-scope" });
+  assert.equal(loaded.downloadedAt, "2026-11-18T20:00:00.000Z");
+  assert.equal(loaded.manifiesto, "01");
+  // Sin descarga, el campo queda vacío y no inventa una marca de tiempo.
+  saveDiotSession(storage, {
+    context: { period: "2026-10", taxpayerType: "moral", companyRole: "receiver", currency: "MXN" },
+    selectedSourceIds: ["diot-cfdi:test-1"],
+    overrides: {},
+    manifiesto: "01",
+  }, { scope: "test-scope" });
+  assert.equal(loadDiotSession(storage, { scope: "test-scope" }).downloadedAt, "");
 });

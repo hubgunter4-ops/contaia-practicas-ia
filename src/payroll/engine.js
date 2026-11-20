@@ -7,11 +7,14 @@
 //
 // Reglas de la v1 (las limitaciones están en BLOCK55.md):
 // - Periodo mensual; el sueldo base es salario diario × días trabajados.
-// - La tarifa ISR mensual 2026 se aplica tal cual, sin prorrateo por
-//   periodo: para periodos menores a un mes el resultado es una
-//   aproximación y se avisa.
-// - Todas las percepciones capturadas se tratan como gravadas: la v1 no
-//   aplica las exenciones de ley a prima vacacional ni a horas extras.
+// - La tarifa ISR mensual 2026 se prorratea por días/30.4 cuando el
+//   periodo es menor a un mes: es una aproximación explícita y se avisa
+//   (el Anexo 8 publica tarifas por periodo; la tarifa por periodo
+//   exacta queda pendiente de fuente).
+// - Exenciones: el usuario captura la parte exenta de la prima
+//   vacacional y de las horas extras (LISR Art. 93 fraccs. I y XIV);
+//   la v1 no calcula los topes de ley, solo valida que el importe
+//   exento no supere el bruto capturado y lo resta de la base gravable.
 // - El SBC usa el factor mínimo de integración del primer año (1.0493)
 //   y se topa a 25 UMA diarias.
 // - Salario mínimo (diario ≤ $315.04): no se retiene ISR (Art. 96 LISR)
@@ -61,6 +64,21 @@ export function computeIsrDetermined(baseCents) {
 export function computeEmploymentSubsidy(baseCents, isrDeterminedCents) {
   if (baseCents <= 0 || baseCents > EMPLOYMENT_SUBSIDY.incomeCapCents) return 0;
   return Math.min(EMPLOYMENT_SUBSIDY.monthlyCents, isrDeterminedCents);
+}
+
+/**
+ * Prorrateo del ISR determinado mensual por días trabajados
+ * (días / 30.4), redondeado mitad hacia arriba en centavos.
+ * A partir de 30 días no se prorratea: el mes ya está completo.
+ * Es una aproximación explícita: el Anexo 8 publica tarifas por
+ * periodo y la tarifa por periodo exacta no está en las tablas v1.
+ */
+export function computeProratedIsr(determinedCents, daysWorked) {
+  if (daysWorked >= 30) return { proratedCents: determinedCents, applied: false };
+  return {
+    proratedCents: roundHalfUpDiv(determinedCents * daysWorked * 10, Math.round(DAYS_PER_MONTH * 10)),
+    applied: true,
+  };
 }
 
 /** SBC diario (centavos) desde el salario diario, con tope de 25 UMA. */
@@ -120,6 +138,8 @@ function validateOtherDeductions(input) {
  *   salarioDiarioCents o salarioMensualCents (uno de los dos),
  *   diasTrabajados (1–31, por defecto 30),
  *   horasExtrasCents y primaVacacionalCents (opcionales, por defecto 0),
+ *   horasExtrasExentasCents y primaVacacionalExentaCents (opcionales,
+ *   por defecto 0; cada una no puede superar su importe bruto),
  *   otrasDeducciones: [{ label, amountCents }] (opcional).
  * Devuelve { ok: true, result } o { ok: false, errors }.
  */
@@ -152,6 +172,18 @@ export function calculatePayroll(input = {}) {
   if (!isIntegerCents(primaVacacionalCents) || primaVacacionalCents < 0) {
     errors.push("La prima vacacional debe ser un entero en centavos (cero o más).");
   }
+  const horasExtrasExentasCents = input.horasExtrasExentasCents === undefined ? 0 : input.horasExtrasExentasCents;
+  if (!isIntegerCents(horasExtrasExentasCents) || horasExtrasExentasCents < 0) {
+    errors.push("La parte exenta de las horas extras debe ser un entero en centavos (cero o más).");
+  } else if (horasExtrasExentasCents > horasExtrasCents) {
+    errors.push("La parte exenta de las horas extras no puede ser mayor que las horas extras capturadas.");
+  }
+  const primaVacacionalExentaCents = input.primaVacacionalExentaCents === undefined ? 0 : input.primaVacacionalExentaCents;
+  if (!isIntegerCents(primaVacacionalExentaCents) || primaVacacionalExentaCents < 0) {
+    errors.push("La parte exenta de la prima vacacional debe ser un entero en centavos (cero o más).");
+  } else if (primaVacacionalExentaCents > primaVacacionalCents) {
+    errors.push("La parte exenta de la prima vacacional no puede ser mayor que la prima vacacional capturada.");
+  }
   const { deductions: otrasDeducciones, errors: deductionErrors } = validateOtherDeductions(input.otrasDeducciones);
   errors.push(...deductionErrors);
   if (errors.length > 0) return { ok: false, errors };
@@ -159,11 +191,13 @@ export function calculatePayroll(input = {}) {
   const isMinimumWage = salarioDiarioCents <= MINIMUM_WAGE.dailyCents;
   const sueldoBaseCents = salarioDiarioCents * diasTrabajados;
   const percepcionesTotalCents = sueldoBaseCents + horasExtrasCents + primaVacacionalCents;
-  const baseGravableCents = percepcionesTotalCents;
+  const exencionesTotalCents = horasExtrasExentasCents + primaVacacionalExentaCents;
+  const baseGravableCents = percepcionesTotalCents - exencionesTotalCents;
   const { sbcDailyCents, capped } = computeSbcDaily(salarioDiarioCents);
   const sbcBaseCents = sbcDailyCents * diasTrabajados;
 
-  const { determinedCents: determinadoCents, bracketIndex, bracket } = computeIsrDetermined(baseGravableCents);
+  const { determinedCents: determinadoMensualCents, bracketIndex, bracket } = computeIsrDetermined(baseGravableCents);
+  const { proratedCents: determinadoCents, applied: prorrateoAplicado } = computeProratedIsr(determinadoMensualCents, diasTrabajados);
   const subsidioCents = isMinimumWage ? 0 : computeEmploymentSubsidy(baseGravableCents, determinadoCents);
   const isrRetenidoCents = isMinimumWage ? 0 : Math.max(0, determinadoCents - subsidioCents);
 
@@ -179,9 +213,13 @@ export function calculatePayroll(input = {}) {
     warnings.push("Salario mínimo: no se retiene ISR (Art. 96 LISR) ni cuota obrera IMSS (Art. 36 LSS); la cuota obrera la absorbe el patrón.");
   }
   if (diasTrabajados < 30) {
-    warnings.push("Periodo menor a un mes: la tarifa ISR mensual se aplicó sin prorrateo, así que el ISR es una aproximación; el Anexo 8 publica tarifas por periodo.");
+    warnings.push(`Periodo menor a un mes: el ISR determinado mensual se prorrateó por ${diasTrabajados}/30.4 como aproximación; el Anexo 8 publica tarifas por periodo.`);
   }
-  warnings.push("En esta versión todas las percepciones se tratan como gravadas: no se aplican las exenciones de ley a prima vacacional ni a horas extras.");
+  if (exencionesTotalCents > 0) {
+    warnings.push("Exenciones capturadas por el usuario: se restaron de la base gravable tal como se capturaron; el motor no verifica los topes de ley (LISR Art. 93 fraccs. I y XIV), confirma los importes exentos con tu contador.");
+  } else {
+    warnings.push("Sin exenciones capturadas: todas las percepciones se tratan como gravadas. Puedes capturar la parte exenta de la prima vacacional y de las horas extras (LISR Art. 93 fraccs. I y XIV).");
+  }
   if (capped) warnings.push("El SBC se topó a 25 UMA diarias ($2,932.75) conforme al Art. 28 LSS.");
   if (netoCents < 0) warnings.push("Las deducciones superan las percepciones: el neto sale negativo; revisa los importes capturados.");
 
@@ -191,14 +229,16 @@ export function calculatePayroll(input = {}) {
       tablesYear: PAYROLL_TABLES_YEAR,
       inputs: {
         salarioDiarioCents, salarioMensualCents: hasMonthly ? input.salarioMensualCents : null,
-        diasTrabajados, horasExtrasCents, primaVacacionalCents, otrasDeducciones,
+        diasTrabajados, horasExtrasCents, primaVacacionalCents,
+        horasExtrasExentasCents, primaVacacionalExentaCents, otrasDeducciones,
       },
       percepciones: { sueldoBaseCents, horasExtrasCents, primaVacacionalCents, totalCents: percepcionesTotalCents },
+      exenciones: { horasExtrasCents: horasExtrasExentasCents, primaVacacionalCents: primaVacacionalExentaCents, totalCents: exencionesTotalCents },
       baseGravableCents,
       sbc: { diarioCents: sbcDailyCents, baseCents: sbcBaseCents, capped, factor: "1.0493" },
       isr: {
         bracketIndex, bracket: { lowerCents: bracket.lowerCents, upperCents: bracket.upperCents, fixedFeeCents: bracket.fixedFeeCents, ratePer100k: bracket.ratePer100k },
-        determinadoCents, subsidioCents, retenidoCents: isrRetenidoCents, exentoSalarioMinimo: isMinimumWage,
+        determinadoMensualCents, determinadoCents, prorrateoAplicado, subsidioCents, retenidoCents: isrRetenidoCents, exentoSalarioMinimo: isMinimumWage,
       },
       imss: { breakdown: imss.breakdown, totalCents: imss.totalCents, exentoSalarioMinimo: isMinimumWage },
       deducciones: { isrCents: isrRetenidoCents, imssCents: imss.totalCents, otrasCents: otrasDeduccionesCents, totalCents: deduccionesTotalCents },

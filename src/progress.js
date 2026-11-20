@@ -32,6 +32,40 @@ export function normalizeProgress(progress, moduleIds = validModuleIds, exercise
   };
 }
 
+// Fase 4 — "Continúa donde lo dejaste": resuelve la siguiente parada de
+// la ruta (módulo y práctica) a partir del progreso real. Solo usa
+// módulos y prácticas ya registrados: los ids desconocidos se descartan
+// en normalizeProgress. Sin progreso, el siguiente módulo es el primero
+// y la siguiente práctica es la primera; con todo completo, el módulo
+// es el último (para repasar) y no hay práctica siguiente.
+export function resolveContinueCard(progress, moduleList = courseModules, exerciseList = exercises) {
+  const sanitized = normalizeProgress(
+    progress,
+    new Set(moduleList.map((module) => module.id)),
+    new Set(exerciseList.map((exercise) => exercise.id)),
+  );
+  const completedModuleIds = new Set(sanitized.completedModules);
+  const completedExerciseIds = new Set(sanitized.completedExercises);
+  const activeModule = moduleList.find((module) => module.id === sanitized.activeModuleId);
+  const nextModule = (activeModule && !completedModuleIds.has(activeModule.id) ? activeModule : null)
+    ?? moduleList.find((module) => !completedModuleIds.has(module.id))
+    ?? moduleList.at(-1) ?? null;
+  const nextExercise = exerciseList.find((exercise) => !completedExerciseIds.has(exercise.id)) ?? null;
+  const isEmpty = sanitized.completedModules.length === 0 && sanitized.completedExercises.length === 0 && !sanitized.activeModuleId;
+  const isComplete = moduleList.length > 0 && moduleList.every((module) => completedModuleIds.has(module.id))
+    && exerciseList.length > 0 && exerciseList.every((exercise) => completedExerciseIds.has(exercise.id));
+  return Object.freeze({
+    completedModules: sanitized.completedModules.length,
+    totalModules: moduleList.length,
+    completedExercises: sanitized.completedExercises.length,
+    totalExercises: exerciseList.length,
+    nextModule: nextModule ? Object.freeze({ id: nextModule.id, week: nextModule.week, title: nextModule.title }) : null,
+    nextExercise: nextExercise ? Object.freeze({ id: nextExercise.id, title: nextExercise.title }) : null,
+    isEmpty,
+    isComplete,
+  });
+}
+
 export function loadProgress(storage) {
   try {
     const serialized = storage.getItem(PROGRESS_STORAGE_KEY);
