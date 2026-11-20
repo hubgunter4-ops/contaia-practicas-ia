@@ -206,7 +206,13 @@ function toolGifIconHTML(toolId) {
   // póster/fallback es la imagen fija original del usuario, no el SVG.
   // Sin loading="lazy" (regresión del Bloque 17: la <img> nace con
   // display:none y con lazy Chrome nunca la descargaría).
-  return `<span class="tool-anim-image" data-tool-image-icon data-tool-gif-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><img class="tool-anim-image-el" data-tool-image data-src="${url}" alt="" decoding="async"/><img class="tool-anim-image-fallback" src="${still}" alt="" decoding="async"/></span>`;
+  // Solo el Asistente (cfdi-ai) es redondo, como la burbuja circular de
+  // Nora (igual que el vídeo en toolVideoIconHTML): el GIF y la imagen
+  // fija son cuadrados con el átomo centrado, así que el recorte circular
+  // (ver .tool-anim-image--round en src/styles.css) no lo descentra.
+  // Las otras 7 herramientas con GIF conservan su marco.
+  const round = toolId === "cfdi-ai" ? " tool-anim-image--round" : "";
+  return `<span class="tool-anim-image${round}" data-tool-image-icon data-tool-gif-icon data-testid="tool-animated-icon-${toolId}" aria-hidden="true"><img class="tool-anim-image-el" data-tool-image data-src="${url}" alt="" decoding="async"/><img class="tool-anim-image-fallback" src="${still}" alt="" decoding="async"/></span>`;
 }
 
 function toolVideoIconHTML(toolId) {

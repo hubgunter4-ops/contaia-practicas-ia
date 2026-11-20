@@ -95,6 +95,37 @@ test("el icono de vídeo del Asistente es redondo como la burbuja de Nora, y sol
   assert.match(styles, /\.public-landing--dark \.public-flow-icon:has\(\.tool-anim-video--round\) \{ border-radius: 50%; \}/);
 });
 
+test("el GIF del panel del Asistente es redondo como la burbuja de Nora, y solo él", () => {
+  const html = toolPanelIconHTML("cfdi-ai");
+  assert.match(html, /class="tool-anim-image tool-anim-image--round"/);
+  // El comportamiento del GIF no cambia: data-src diferido, imagen fija
+  // como póster/fallback, sin vídeo y sin loading="lazy".
+  assert.match(html, /data-tool-gif-icon/);
+  assert.match(html, /data-tool-image-icon/);
+  assert.match(html, new RegExp(`data-src="${ASSISTANT_ICON_GIF_URL.replaceAll("/", "\\/")}"`));
+  assert.match(html, new RegExp(`<img[^>]*src="${ASSISTANT_ICON_STILL_URL.replaceAll("/", "\\/")}"`));
+  assert.doesNotMatch(html, /<video/, "el panel no usa el vídeo para el Asistente");
+  assert.doesNotMatch(html, /loading="lazy"/);
+  // Las otras 7 herramientas con GIF no llevan la variante redonda.
+  for (const id of TOOL_GIF_ICON_IDS) {
+    if (id === "cfdi-ai") continue;
+    assert.doesNotMatch(toolPanelIconHTML(id), /tool-anim-image--round/, `${id} no debe ser redondo`);
+  }
+  // El CSS recorta GIF e imagen fija en círculo 1:1.
+  const styles = readFileSync(`${projectRoot}src/styles.css`, "utf8");
+  assert.match(styles, /\.tool-anim-image--round \{ aspect-ratio: 1 \/ 1; border-radius: 50%; \}/);
+  assert.match(styles, /\.tool-anim-image--round \.tool-anim-image-el, \.tool-anim-image--round \.tool-anim-image-fallback \{ width: 100%; height: 100%; object-fit: cover; \}/);
+  // La tarjeta del panel usa el GIF y su marco pasa a círculo para no
+  // dejar esquinas visibles alrededor del GIF redondo.
+  const panel = renderToolsPanel();
+  const card = panel.split('data-tool-card="cfdi-ai"')[1].split("data-tool-card=")[0];
+  assert.match(card, /tool-anim-image--round/);
+  assert.match(card, /data-tool-gif-icon/);
+  const toolsCss = readFileSync(`${projectRoot}src/tools/tools.css`, "utf8");
+  assert.match(toolsCss, /\.tools-card\[data-tool-card="cfdi-ai"\] \.tools-card-icon \{ border-radius: 50%; \}/);
+  assert.match(toolsCss, /\.tools-module-summary-icon:has\(\.tool-anim-image--round\), \.tools-overview-icon:has\(\.tool-anim-image--round\) \{ border-radius: 50%; \}/);
+});
+
 test("el vídeo del Asistente existe, es 480×480 y no lleva audio", (t) => {
   const videoPath = `${projectRoot}public${ASSISTANT_ICON_VIDEO_URL}`;
   const posterPath = `${projectRoot}public${ASSISTANT_ICON_POSTER_URL}`;

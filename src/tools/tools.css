@@ -171,6 +171,13 @@
 .tools-card-action:hover:not(:disabled) { box-shadow: 0 7px 15px rgba(22,134,111,.14); }
 .tools-card-icon { overflow: hidden; }
 .tools-card-icon .tool-anim-video, .tools-overview-icon .tool-anim-video, .tools-module-summary-icon .tool-anim-video, .tools-card-icon .tool-anim-image, .tools-overview-icon .tool-anim-image, .tools-module-summary-icon .tool-anim-image { width: 100%; height: 100%; }
+/* La tarjeta del Asistente es redonda como la burbuja de Nora: el GIF
+   lleva la variante circular, así que su marco cuadrado dejaría ver sus
+   esquinas alrededor del círculo. Lo mismo vale para los iconos de
+   resumen/overview cuando muestran ese GIF (la ficha de conexión del
+   Asistente usa toolIcon con su clave). */
+.tools-card[data-tool-card="cfdi-ai"] .tools-card-icon { border-radius: 50%; }
+.tools-module-summary-icon:has(.tool-anim-image--round), .tools-overview-icon:has(.tool-anim-image--round) { border-radius: 50%; }
 .tools-card[data-tool-card="cfdi"] .tools-card-icon { background: #000; color: var(--tools-blue); }
 .tools-card[data-tool-card="accounting"] .tools-card-icon { background: var(--color-sand-soft); color: var(--fiscal-jade-ink); }
 .tools-card[data-tool-card="payroll"] .tools-card-icon { background: var(--tools-success-soft); color: var(--fiscal-jade-ink); }

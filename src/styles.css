@@ -3363,6 +3363,14 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .tool-anim-image.is-ready .tool-anim-image-el { display: block; }
 .tool-anim-image-fallback { display: block; width: 100%; height: 100%; }
 .tool-anim-image.is-ready .tool-anim-image-fallback { display: none; }
+/* GIF del Asistente redondo, como la burbuja circular de Nora (solo
+   cfdi-ai, ver toolGifIconHTML): el GIF y la imagen fija son cuadrados
+   con el átomo centrado, así que el recorte circular con object-fit:
+   cover no lo descentra; solo se pierden las esquinas del fondo. La
+   proporción 1:1 la fija el marco cuadrado que lo contiene (la tarjeta
+   del panel, 64 px; los resúmenes, 32–34 px). */
+.tool-anim-image--round { aspect-ratio: 1 / 1; border-radius: 50%; }
+.tool-anim-image--round .tool-anim-image-el, .tool-anim-image--round .tool-anim-image-fallback { width: 100%; height: 100%; object-fit: cover; }
 .tool-anim-scan { animation: tool-scan 2.6s ease-in-out infinite; }
 .tool-anim-draw { stroke-dasharray: 22; stroke-dashoffset: 22; animation: tool-draw 2.6s ease-in-out infinite; }
 .tool-anim-spark { transform-box: fill-box; transform-origin: center; animation: tool-spark 2.2s ease-in-out infinite; }
