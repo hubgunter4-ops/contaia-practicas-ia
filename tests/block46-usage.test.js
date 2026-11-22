@@ -12,6 +12,7 @@ import {
 } from "../src/usage/usage.js";
 import { reportUsageEvent } from "../src/usage/client.js";
 import { resetSharedRateLimiters } from "../src/security/rate-limit.js";
+import { AI_MODEL_APPROVALS_JSON } from "./ai-model-approval-fixture.js";
 
 // UUID claramente ficticios, solo para tests. El UUID real del piloto
 // NUNCA aparece aquí ni en el código.
@@ -52,6 +53,7 @@ const gatewayEnv = {
   AI_GATEWAY_ANTHROPIC_API_KEY: "gateway-anthropic-secret-test",
   AI_GATEWAY_ANTHROPIC_MODEL: "anthropic/claude-test",
   AI_GATEWAY_API_KEY: "gateway-key-test",
+  AI_MODEL_APPROVALS_JSON,
 };
 
 const chunkedReply = () => {
@@ -300,7 +302,7 @@ test("el piloto exento supera el límite 30/10 min del tutor y queda registrado"
   for (let index = 0; index < 30; index += 1) {
     const response = new MockResponse();
     await handleTutorStream(request(body, { ip }), response, {
-      env: gatewayEnv,
+      env: { ...gatewayEnv, AI_PROVIDER_DEFAULT: "openai" },
       fetchImpl: async () => chunkedReply(),
     });
     assert.equal(response.statusCode, 200);
@@ -308,7 +310,7 @@ test("el piloto exento supera el límite 30/10 min del tutor y queda registrado"
   const events = [];
   const exempt = new MockResponse();
   await handleTutorStream(request(body, { ip, headers: { Authorization: "Bearer token-piloto" } }), exempt, {
-    env: { ...gatewayEnv, PILOT_EXEMPT_USER_IDS: EXEMPT_UUID },
+    env: { ...gatewayEnv, AI_PROVIDER_DEFAULT: "openai", PILOT_EXEMPT_USER_IDS: EXEMPT_UUID },
     fetchImpl: async () => chunkedReply(),
     resolveAccount: async () => ({ accountId: EXEMPT_UUID }),
     usageRecorderFactory: capturingRecorder(events),
@@ -320,7 +322,7 @@ test("el piloto exento supera el límite 30/10 min del tutor y queda registrado"
 
   const blocked = new MockResponse();
   await handleTutorStream(request(body, { ip }), blocked, {
-    env: { ...gatewayEnv, PILOT_EXEMPT_USER_IDS: EXEMPT_UUID },
+    env: { ...gatewayEnv, AI_PROVIDER_DEFAULT: "openai", PILOT_EXEMPT_USER_IDS: EXEMPT_UUID },
     fetchImpl: async () => chunkedReply(),
     resolveAccount: async () => ({ accountId: OTHER_UUID }),
   });

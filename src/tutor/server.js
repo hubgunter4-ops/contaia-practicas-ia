@@ -568,7 +568,12 @@ async function callGatewayWithSdk(input, res, signal, settings, streamTextImpl =
   const [systemMessage, ...userMessages] = messages;
   let result;
   try {
-    result = streamTextImpl({ model: settings.model, instructions: systemMessage?.content ?? "", messages: userMessages, maxOutputTokens: 450, abortSignal: signal });
+    // El `onError` por defecto del AI SDK vuelca el error crudo con
+    // `console.error` (por ejemplo, `GatewayAuthenticationError` cuando
+    // falta la clave); el servidor ya traduce el fallo a un mensaje seguro
+    // y el cliente cae al tutor local, así que el SDK debe quedarse en
+    // silencio.
+    result = streamTextImpl({ model: settings.model, instructions: systemMessage?.content ?? "", messages: userMessages, maxOutputTokens: 450, abortSignal: signal, onError: () => {} });
   } catch (error) {
     throw mapSdkError(error);
   }
