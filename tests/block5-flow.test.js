@@ -13,6 +13,11 @@ const index = readFileSync(new URL("../public/index.html", import.meta.url), "ut
 
 const FLOW_ORDER = ["cfdi", "cfdi-ai", "reconciliation", "accounting", "ledger", "diot", "workpapers", "payroll", "monitor"];
 
+// Fase 1: el panel agrupa las tarjetas por objetivo (TOOL_GROUPS); el
+// catálogo y su orden de flujo 1..7 no cambian. Documentos (1-2),
+// Operaciones (3-4-7), Cumplimiento (5-7) y Reportes (6).
+const PANEL_ORDER = ["cfdi", "cfdi-ai", "reconciliation", "accounting", "ledger", "payroll", "diot", "monitor", "workpapers"];
+
 test("Bloque 5: el catálogo presenta las herramientas en el orden del flujo 1..7", () => {
   assert.deepEqual(TOOL_DEFINITIONS.map((tool) => tool.id), FLOW_ORDER);
   assert.deepEqual(TOOL_DEFINITIONS.map((tool) => tool.flowStep), [1, 2, 3, 4, 4, 5, 6, 7, 7]);
@@ -62,11 +67,12 @@ test("Bloque 5: cada tarjeta muestra su paso del flujo y el enlace al siguiente"
   assert.equal(cards.length, 9);
   assert.deepEqual(
     cards.map((card) => card.match(/data-tool-card="([a-z-]+)"/)?.[1]),
-    FLOW_ORDER,
+    PANEL_ORDER,
   );
-  for (const [index, card] of cards.entries()) {
-    const step = TOOL_DEFINITIONS[index].flowStep;
-    assert.match(card, new RegExp(`Paso ${step} de 7`), `falta Paso ${step} en ${TOOL_DEFINITIONS[index].id}`);
+  for (const card of cards) {
+    const cardId = card.match(/data-tool-card="([a-z-]+)"/)?.[1];
+    const step = TOOL_DEFINITIONS.find((tool) => tool.id === cardId).flowStep;
+    assert.match(card, new RegExp(`Paso ${step} de 7`), `falta Paso ${step} en ${cardId}`);
     assert.match(card, new RegExp(`data-flow-step="${step}"`));
   }
   for (const [from, to] of [["cfdi", "cfdi-ai"], ["cfdi-ai", "reconciliation"], ["reconciliation", "accounting"], ["accounting", "ledger"], ["ledger", "diot"], ["diot", "workpapers"], ["workpapers", "payroll"]]) {
@@ -126,7 +132,7 @@ test("Bloque 5: la ficha técnica no promete lo que los módulos no hacen", () =
   assert.match(html, /No presenta declaraciones ni valida el archivo ante el SAT/);
   assert.match(html, /No contabiliza\./);
   assert.match(html, /No timbra recibos, no genera CFDI de nómina/);
-  assert.match(html, /No valida ante el SAT, no presenta declaraciones, no contabiliza y no guarda fuera de la sesión; sin datos cargados muestra «Sin datos», no inventa alertas/);
+  assert.match(html, /No valida ante el SAT, no presenta declaraciones y no contabiliza; sin datos cargados muestra «Sin datos», no inventa alertas/);
   // P0 del Bloque 4 intactos: conciliación compara signo y CFDI sigue en 4.0.
   assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata, guardar lo cargado en tu cuenta y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\./);
   assert.match(html, /CFDI 4\.0/);

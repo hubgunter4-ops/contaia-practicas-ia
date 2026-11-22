@@ -37,6 +37,11 @@ export function pickDiotState(state) {
     selectedSourceIds: Array.isArray(state.selectedSourceIds) ? [...state.selectedSourceIds] : [],
     overrides: isPlainObject(state.overrides) ? state.overrides : {},
     manifiesto: ["01", "02"].includes(String(state.manifiesto || "")) ? String(state.manifiesto) : "",
+    // Fase 5b: se recuerda cuándo se descargó el archivo oficial, para
+    // la lista de presentación manual del paso 05. Es solo una marca de
+    // tiempo local de descarga; no es un acuse ni una presentación ante
+    // el SAT, y se borra (vuelve a "") cuando la preparación cambia.
+    downloadedAt: typeof state.downloadedAt === "string" ? state.downloadedAt : "",
   };
 }
 

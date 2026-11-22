@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   calculatePayroll, computeEmploymentSubsidy, computeImssWorker,
-  computeIsrDetermined, computeSbcDaily, findIsrBracket, roundHalfUpDiv,
+  computeIsrDetermined, computeProratedIsr, computeSbcDaily, findIsrBracket, roundHalfUpDiv,
 } from "../src/payroll/engine.js";
 import { ISR_MONTHLY_TARIFF } from "../src/payroll/tables.js";
 
@@ -124,22 +124,29 @@ test("Bloque 55: horas extras y prima vacacional se suman a la base", () => {
   assert.match(r.warnings.join(" "), /todas las percepciones se tratan como gravadas/);
 });
 
-test("Bloque 55: 15 días — el subsidio se topa al ISR determinado", () => {
+test("Bloque 55: 15 días — el ISR se prorratea y el subsidio se topa al prorrateado", () => {
   // Sueldo 400 × 15 = 6,000.00. SBC diario 419.72; base 6,295.80.
   // IMSS: 15.74 + 23.61 + 39.35 + 70.83 + 4.07 (excedente
-  // 1,016.85 × 0.40 %) = 153.60. ISR renglón 2: (6,000.00 − 844.60)
-  // × 6.40 % = 5,155.40 × 0.064 = 329.95; + 16.22 = 346.17.
-  // Subsidio 535.65 topado a 346.17 → retenido 0.
-  // Neto 6,000.00 − 153.60 = 5,846.40. Avisa del periodo menor.
+  // 1,016.85 × 0.40 %) = 153.60. ISR mensual renglón 2: (6,000.00 −
+  // 844.60) × 6.40 % = 5,155.40 × 0.064 = 329.95; + 16.22 = 346.17.
+  // CAMBIO Fase 5c (prorrateo): el determinado mensual se prorratea
+  // por 15/30.4 como aproximación explícita: 346.17 × 15 / 30.4 =
+  // 170.81. El subsidio (535.65 fijo) se topa al determinado
+  // PRORRATEADO: 170.81 → retenido 0. Neto 6,000.00 − 153.60 =
+  // 5,846.40 (igual que antes, porque el retenido ya era 0). Avisa
+  // del periodo menor y del prorrateo.
   const outcome = calculatePayroll({ salarioDiarioCents: 40000, diasTrabajados: 15 });
   assert.equal(outcome.ok, true);
   const r = outcome.result;
-  assert.equal(r.isr.determinadoCents, 34617);
-  assert.equal(r.isr.subsidioCents, 34617);
+  assert.equal(r.isr.determinadoMensualCents, 34617);
+  assert.equal(r.isr.prorrateoAplicado, true);
+  assert.equal(r.isr.determinadoCents, 17081);
+  assert.equal(r.isr.subsidioCents, 17081);
   assert.equal(r.isr.retenidoCents, 0);
   assert.equal(r.imss.totalCents, 15360);
   assert.equal(r.netoCents, 584640);
   assert.match(r.warnings.join(" "), /Periodo menor a un mes/);
+  assert.match(r.warnings.join(" "), /prorrateó por 15\/30\.4/);
 });
 
 test("Bloque 55: salario alto — el SBC se topa a 25 UMA diarias", () => {
@@ -224,4 +231,125 @@ test("Bloque 55: subsidio y SBC por separado", () => {
   assert.equal(imss.totalCents, 0);
   assert.equal(findIsrBracket(1).index, 0);
   assert.equal(findIsrBracket(999999999).index, 10);
+});
+
+test("Bloque 55 (Fase 5c): el prorrateo multiplica el ISR por días/30.4", () => {
+  // 346.17 × 15 / 30.4 = 170.81 (caso de 15 días); a 30 días o más
+  // no se prorratea y el determinado queda intacto.
+  assert.deepEqual(computeProratedIsr(34617, 15), { proratedCents: 17081, applied: true });
+  assert.deepEqual(computeProratedIsr(34617, 30), { proratedCents: 34617, applied: false });
+  assert.deepEqual(computeProratedIsr(34617, 31), { proratedCents: 34617, applied: false });
+  assert.deepEqual(computeProratedIsr(0, 15), { proratedCents: 0, applied: true });
+});
+
+test("Bloque 55 (Fase 5c): 30 días no prorratea el ISR", () => {
+  const outcome = calculatePayroll({ salarioDiarioCents: 50000, diasTrabajados: 30 });
+  assert.equal(outcome.ok, true);
+  const r = outcome.result;
+  assert.equal(r.isr.prorrateoAplicado, false);
+  assert.equal(r.isr.determinadoMensualCents, r.isr.determinadoCents);
+  assert.equal(r.isr.determinadoCents, 140282);
+  assert.doesNotMatch(r.warnings.join(" "), /Periodo menor a un mes/);
+});
+
+test("Bloque 55 (Fase 5c): 15 días con ISR a retener — el prorrateo baja el retenido", () => {
+  // Sueldo 800 × 15 = 12,000.00. ISR mensual renglón 3: (12,000.00 −
+  // 7,168.52) × 10.88 % = 4,831.48 × 0.1088 = 525.67; + 420.95 =
+  // 946.62. Prorrateado 946.62 × 15 / 30.4 = 467.08. Base 12,000.00
+  // supera el tope del subsidio (11,492.66) → subsidio 0, retenido
+  // 467.08. SBC diario 839.44; base 12,591.60. IMSS: 31.48 + 47.22 +
+  // 78.70 + 141.66 + 29.25 (excedente 7,312.65 × 0.40 %) = 328.31.
+  // Neto 12,000.00 − 467.08 − 328.31 = 11,204.61.
+  const outcome = calculatePayroll({ salarioDiarioCents: 80000, diasTrabajados: 15 });
+  assert.equal(outcome.ok, true);
+  const r = outcome.result;
+  assert.equal(r.isr.determinadoMensualCents, 94662);
+  assert.equal(r.isr.prorrateoAplicado, true);
+  assert.equal(r.isr.determinadoCents, 46708);
+  assert.equal(r.isr.subsidioCents, 0);
+  assert.equal(r.isr.retenidoCents, 46708);
+  assert.equal(r.imss.totalCents, 32831);
+  assert.equal(r.netoCents, 1120461);
+});
+
+test("Bloque 55 (Fase 5c): las exenciones capturadas se restan de la base gravable", () => {
+  // Salario 600 × 30 = 18,000.00 + 2,000.00 + 1,500.00 = 21,500.00.
+  // Exenciones: 500.00 de horas extras + 1,000.00 de prima = 1,500.00.
+  // Base gravable 20,000.00. ISR renglón 6: (20,000.00 − 17,533.65)
+  // × 21.36 % = 2,466.35 × 0.2136 = 526.81; + 1,856.84 = 2,383.65.
+  // El IMSS no cambia (el SBC no incluye las extras): 481.90, igual
+  // que sin exenciones. Neto 21,500.00 − 2,383.65 − 481.90 = 18,634.45.
+  const outcome = calculatePayroll({
+    salarioDiarioCents: 60000, diasTrabajados: 30,
+    horasExtrasCents: 200000, primaVacacionalCents: 150000,
+    horasExtrasExentasCents: 50000, primaVacacionalExentaCents: 100000,
+  });
+  assert.equal(outcome.ok, true);
+  const r = outcome.result;
+  assert.equal(r.percepciones.totalCents, 2150000);
+  assert.deepEqual(r.exenciones, { horasExtrasCents: 50000, primaVacacionalCents: 100000, totalCents: 150000 });
+  assert.equal(r.baseGravableCents, 2000000);
+  assert.equal(r.isr.determinadoCents, 238365);
+  assert.equal(r.isr.retenidoCents, 238365);
+  assert.equal(r.imss.totalCents, 48190);
+  assert.equal(r.netoCents, 1863445);
+  assert.match(r.warnings.join(" "), /Exenciones capturadas por el usuario/);
+  assert.doesNotMatch(r.warnings.join(" "), /Sin exenciones capturadas/);
+});
+
+test("Bloque 55 (Fase 5c): la exención baja la base y activa el subsidio", () => {
+  // Salario 380 × 30 = 11,400.00 + 1,000.00 de prima = 12,400.00.
+  // SIN exención la base (12,400.00) supera el tope del subsidio
+  // (11,492.66): ISR renglón 3 = 990.14, subsidio 0.
+  // CON la prima exenta (1,000.00) la base queda en 11,400.00:
+  // ISR renglón 3: (11,400.00 − 7,168.52) × 10.88 % = 4,231.48 ×
+  // 0.1088 = 460.39; + 420.95 = 881.34. Subsidio 535.65 → retenido
+  // 345.69. SBC diario 398.73; base 11,961.90. IMSS: 29.90 + 44.86 +
+  // 74.76 + 134.57 + 5.62 (excedente 1,404.00 × 0.40 %) = 289.71.
+  // Neto 12,400.00 − 345.69 − 289.71 = 11,764.60.
+  const sinExencion = calculatePayroll({
+    salarioDiarioCents: 38000, diasTrabajados: 30, primaVacacionalCents: 100000,
+  });
+  assert.equal(sinExencion.ok, true);
+  assert.equal(sinExencion.result.baseGravableCents, 1240000);
+  assert.equal(sinExencion.result.isr.subsidioCents, 0);
+  assert.equal(sinExencion.result.isr.retenidoCents, 99014);
+
+  const conExencion = calculatePayroll({
+    salarioDiarioCents: 38000, diasTrabajados: 30,
+    primaVacacionalCents: 100000, primaVacacionalExentaCents: 100000,
+  });
+  assert.equal(conExencion.ok, true);
+  const r = conExencion.result;
+  assert.equal(r.baseGravableCents, 1140000);
+  assert.equal(r.isr.determinadoCents, 88134);
+  assert.equal(r.isr.subsidioCents, 53565);
+  assert.equal(r.isr.retenidoCents, 34569);
+  assert.equal(r.imss.totalCents, 28971);
+  assert.equal(r.netoCents, 1176460);
+});
+
+test("Bloque 55 (Fase 5c): la exención no puede superar su importe bruto", () => {
+  const base = { salarioDiarioCents: 50000, diasTrabajados: 30, horasExtrasCents: 100000, primaVacacionalCents: 50000 };
+  assert.match(
+    calculatePayroll({ ...base, horasExtrasExentasCents: 100001 }).errors.join(" "),
+    /exenta de las horas extras no puede ser mayor/,
+  );
+  assert.match(
+    calculatePayroll({ ...base, primaVacacionalExentaCents: 50001 }).errors.join(" "),
+    /exenta de la prima vacacional no puede ser mayor/,
+  );
+  assert.match(
+    calculatePayroll({ ...base, horasExtrasExentasCents: -1 }).errors.join(" "),
+    /exenta de las horas extras/,
+  );
+  assert.match(
+    calculatePayroll({ ...base, primaVacacionalExentaCents: 10.5 }).errors.join(" "),
+    /exenta de la prima vacacional/,
+  );
+  // Exenta igual al bruto: todo el concepto queda fuera de la base.
+  const outcome = calculatePayroll({ ...base, horasExtrasExentasCents: 100000, primaVacacionalExentaCents: 50000 });
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.result.baseGravableCents, 1500000);
+  assert.equal(outcome.result.exenciones.totalCents, 150000);
 });

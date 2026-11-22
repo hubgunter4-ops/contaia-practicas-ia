@@ -71,6 +71,7 @@ a { color: inherit; }
 .breadcrumb i { color: #c0b8aa; font-style: normal; }
 .breadcrumb strong { color: var(--ink); font-weight: 500; letter-spacing: 0; }
 .topbar-right { display: flex; align-items: center; gap: 20px; color: #77736b; font-size: 12px; }
+.pwa-ios-hint { max-width: 200px; line-height: 1.3; color: #6c6256; }
 .edition { display: flex; align-items: center; gap: 7px; }
 .edition-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
 .progress-mini { font-family: var(--mono); font-size: 11px; }
@@ -2757,6 +2758,11 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .home-next-module > div > b { color: #20372d; font-size: 15px; }
 .home-next-module .button-primary { flex: none; min-height: 39px; border-color: var(--learning-jade); background: var(--learning-jade); color: #fff; }
 .home-next-module .button-primary:hover:not(:disabled) { border-color: #116b59; background: #116b59; }
+.home-next-practice { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 10px; padding: 12px; border-left: 3px solid var(--learning-jade); background: #f2f7f1; }
+.home-next-practice > div { min-width: 0; display: grid; gap: 4px; }
+.home-next-practice > div > span { color: #718474; font: 9px var(--mono); letter-spacing: .09em; }
+.home-next-practice > div > b { color: #20372d; font-size: 15px; }
+.home-next-practice .button-quiet { flex: none; min-height: 39px; }
 .home-nora-card { display: grid; grid-template-columns: 48px minmax(0,1fr); gap: 10px; align-content: start; padding: 14px; border: 1px solid #d8e5d8; background: #f2f7f1; }
 .home-nora-avatar { display: block; width: 48px; height: 48px; border: 1px solid #bfd6cb; border-radius: 50%; background: #fff; object-fit: cover; }
 .home-nora-card .eyebrow { margin: 1px 0 5px; color: #688078; font-size: 8px; }
@@ -2795,6 +2801,8 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
   .home-learning-heading h2 { font-size: 22px; }
   .home-next-module { align-items: stretch; flex-direction: column; }
   .home-next-module .button { width: 100%; }
+  .home-next-practice { align-items: stretch; flex-direction: column; }
+  .home-next-practice .button { width: 100%; }
   .home-course-route { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .home-nora-avatar { width: 42px; height: 42px; }
 }
@@ -3214,6 +3222,10 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
    datos), pero su bloque queda centrado. */
 .public-landing--dark .public-flow-step-head { max-width: 720px; margin: 0 auto; text-align: center; }
 .public-landing--dark .public-flow-icon { display: grid; width: 120px; height: 120px; place-items: center; margin: 0 auto 24px; border: 1px solid var(--landing-dark-line); border-radius: 28px; background: var(--landing-dark-surface); color: var(--landing-dark-jade); }
+/* El héroe del Asistente es círculo completo, como la burbuja de Nora:
+   sin esta regla el marco cuadrado redondeado dejaría ver su superficie
+   en las esquinas del vídeo redondo. Solo cfdi-ai lleva la variante. */
+.public-landing--dark .public-flow-icon:has(.tool-anim-video--round) { border-radius: 50%; }
 .public-landing--dark .public-flow-icon .tool-anim-icon { width: 84px; height: 84px; }
 .public-landing--dark .public-flow-eyebrow { margin: 0 0 10px; color: var(--landing-dark-jade); font: 10px/1.3 var(--font-mono); letter-spacing: .12em; }
 .public-landing--dark .public-flow-section h3 { margin: 0 0 12px; color: #f5f4ec; font-family: var(--font-serif); font-size: clamp(30px, 4vw, 44px); font-weight: 500; letter-spacing: -.02em; line-height: 1.08; }
@@ -3317,6 +3329,14 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .tool-anim-video-fallback { display: none; width: 100%; height: 100%; }
 .tool-anim-video.has-error .tool-anim-video-el, .tool-anim-video.has-error .tool-anim-video-poster { display: none; }
 .tool-anim-video.has-error .tool-anim-video-fallback { display: block; }
+/* Icono del Asistente redondo, como la burbuja circular de Nora (solo
+   cfdi-ai, ver toolVideoIconHTML): el vídeo, el póster y el SVG de
+   fallback son cuadrados y el átomo está centrado, así que el recorte
+   circular con object-fit: cover no lo descentra; solo se pierden las
+   esquinas del fondo. La proporción 1:1 la fija el marco cuadrado que
+   lo contiene (.public-flow-icon, 120 px / 96 px en móvil). */
+.tool-anim-video--round { aspect-ratio: 1 / 1; border-radius: 50%; }
+.tool-anim-video--round .tool-anim-video-el, .tool-anim-video--round .tool-anim-video-poster, .tool-anim-video--round .tool-anim-video-fallback { width: 100%; height: 100%; object-fit: cover; }
 /* Bloque 41: logo de marca animado (balanza y escudo). Mismo patrón que
    los iconos de vídeo: el <video> no lleva src inicial; antes de cargar
    se ve el póster; si el vídeo falla o con movimiento reducido, queda la
@@ -3343,6 +3363,14 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .tool-anim-image.is-ready .tool-anim-image-el { display: block; }
 .tool-anim-image-fallback { display: block; width: 100%; height: 100%; }
 .tool-anim-image.is-ready .tool-anim-image-fallback { display: none; }
+/* GIF del Asistente redondo, como la burbuja circular de Nora (solo
+   cfdi-ai, ver toolGifIconHTML): el GIF y la imagen fija son cuadrados
+   con el átomo centrado, así que el recorte circular con object-fit:
+   cover no lo descentra; solo se pierden las esquinas del fondo. La
+   proporción 1:1 la fija el marco cuadrado que lo contiene (la tarjeta
+   del panel, 64 px; los resúmenes, 32–34 px). */
+.tool-anim-image--round { aspect-ratio: 1 / 1; border-radius: 50%; }
+.tool-anim-image--round .tool-anim-image-el, .tool-anim-image--round .tool-anim-image-fallback { width: 100%; height: 100%; object-fit: cover; }
 .tool-anim-scan { animation: tool-scan 2.6s ease-in-out infinite; }
 .tool-anim-draw { stroke-dasharray: 22; stroke-dashoffset: 22; animation: tool-draw 2.6s ease-in-out infinite; }
 .tool-anim-spark { transform-box: fill-box; transform-origin: center; animation: tool-spark 2.2s ease-in-out infinite; }

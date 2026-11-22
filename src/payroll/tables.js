@@ -108,5 +108,22 @@ export const SBC = Object.freeze({
   source: "Factor mínimo de integración 1.0493 (LFT/LSS); tope 25 UMA, Art. 28 LSS",
 });
 
+// --- Exenciones de percepciones (captura manual en la v1) ---
+// Fuente: LISR Art. 93: fracc. I (tiempo extraordinario: para los
+// trabajadores que no perciben el salario mínimo, el 50 % de las
+// remuneraciones por tiempo extraordinario, sin que la exención exceda
+// 5 veces el salario mínimo general por semana) y fracc. XIV (primas
+// vacacionales hasta 15 días de salario mínimo general por año de
+// calendario; por la desindexación, las referencias al salario mínimo
+// se entienden en UMA). Verificado el 2026-11-18 (texto del Art. 93
+// en leyes-mx.com y guías que citan las fracciones I y XIV).
+// La v1 NO calcula estos topes: el usuario captura el importe exento
+// de cada concepto y el motor solo valida que no supere el importe
+// bruto capturado. Calcular los topes de ley queda pendiente.
+export const PAYROLL_EXEMPTIONS = Object.freeze({
+  source: "LISR Art. 93 fraccs. I (tiempo extraordinario) y XIV (prima vacacional)",
+  note: "La v1 no calcula los topes de ley: el importe exento lo captura el usuario.",
+});
+
 // Mes promedio legal para convertir salario mensual a diario: 30.4 días.
 export const DAYS_PER_MONTH = 30.4;

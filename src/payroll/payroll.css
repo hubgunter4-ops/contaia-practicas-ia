@@ -2,37 +2,37 @@
    y las clases genéricas del shell; solo añade lo propio de la calculadora. */
 .payroll-workspace { width: min(100%, 1100px); margin-inline: auto; padding: 22px clamp(14px, 2.6vw, 34px) 56px; }
 .payroll-steps { display: flex; gap: 4px; overflow-x: auto; margin: 0 0 14px; padding: 0 0 3px; border-bottom: 1px solid var(--fiscal-line); list-style: none; }
-.payroll-step { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 12px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: #607270; font-size: 11px; font-weight: 700; white-space: nowrap; cursor: pointer; }
-.payroll-step:hover, .payroll-step:focus-visible { color: var(--fiscal-petroleum); background: #edf3ef; }
-.payroll-step.is-active { border-bottom-color: var(--fiscal-jade); color: var(--fiscal-petroleum); background: #edf3ef; }
+.payroll-step { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 12px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--tools-muted); font-size: 11px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.payroll-step:hover, .payroll-step:focus-visible { color: var(--fiscal-petroleum); background: var(--tools-hover); }
+.payroll-step.is-active { border-bottom-color: var(--fiscal-jade); color: var(--fiscal-petroleum); background: var(--tools-hover); }
 .payroll-step span { color: var(--fiscal-jade); font: 700 9px var(--mono); }
-.payroll-step-panel { margin-bottom: 14px; padding: clamp(14px, 2vw, 22px); border: 1px solid var(--fiscal-line); border-radius: 10px; background: #fffefa; box-shadow: 0 5px 18px rgba(18,59,67,.045); }
+.payroll-step-panel { margin-bottom: 14px; padding: clamp(14px, 2vw, 22px); border: 1px solid var(--fiscal-line); border-radius: 10px; background: var(--tools-panel-warm); box-shadow: 0 5px 18px rgba(18,59,67,.045); }
 .payroll-step-panel h2 { margin: 0 0 6px; color: var(--fiscal-petroleum); font-size: clamp(18px, 2.2vw, 25px); letter-spacing: -.025em; }
-.payroll-step-panel > p { max-width: 700px; margin: 0 0 14px; color: #627270; font-size: 12px; line-height: 1.45; }
+.payroll-step-panel > p { max-width: 700px; margin: 0 0 14px; color: var(--tools-muted); font-size: 12px; line-height: 1.45; }
 .payroll-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px 13px; }
-.payroll-form-grid label, .payroll-deduction-row label { display: grid; min-width: 0; gap: 5px; color: #395253; font-size: 11px; font-weight: 700; }
-.payroll-form-grid input, .payroll-deduction-row input { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid #cbd5cd; border-radius: 6px; background: #fff; color: #263f42; font: inherit; font-size: 12px; }
+.payroll-form-grid label, .payroll-deduction-row label { display: grid; min-width: 0; gap: 5px; color: var(--tools-ink); font-size: 11px; font-weight: 700; }
+.payroll-form-grid input, .payroll-deduction-row input { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--tools-line-soft); border-radius: 6px; background: var(--tools-panel); color: var(--tools-ink); font: inherit; font-size: 12px; }
 .payroll-form-grid input:focus-visible, .payroll-deduction-row input:focus-visible { outline: 3px solid rgba(22,134,111,.3); outline-offset: 2px; border-color: var(--fiscal-jade); }
 .payroll-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.payroll-deductions { margin-top: 16px; padding: 12px; border: 1px solid #dce3da; border-radius: 8px; background: #fff; }
+.payroll-deductions { margin-top: 16px; padding: 12px; border: 1px solid var(--tools-line-soft); border-radius: 8px; background: var(--tools-panel); }
 .payroll-deductions legend { padding: 0 6px; color: var(--fiscal-petroleum); font-size: 12px; font-weight: 700; }
 .payroll-deduction-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; margin-bottom: 10px; }
-.payroll-empty { padding: 14px; border: 1px dashed #cbd7cd; border-radius: 8px; background: #f8faf5; color: #60716e; font-size: 12px; line-height: 1.5; }
-.payroll-table { width: 100%; margin-bottom: 14px; border-collapse: collapse; background: #fff; }
+.payroll-empty { padding: 14px; border: 1px dashed var(--tools-line-soft); border-radius: 8px; background: var(--tools-hover); color: var(--tools-muted); font-size: 12px; line-height: 1.5; }
+.payroll-table { width: 100%; margin-bottom: 14px; border-collapse: collapse; background: var(--tools-panel); }
 .payroll-table caption { padding: 8px 10px; color: var(--fiscal-petroleum); font-size: 12px; font-weight: 700; text-align: left; }
-.payroll-table th, .payroll-table td { padding: 8px 10px; border-bottom: 1px solid #e5ebe3; font-size: 12px; text-align: left; vertical-align: top; }
+.payroll-table th, .payroll-table td { padding: 8px 10px; border-bottom: 1px solid var(--tools-line-soft); font-size: 12px; text-align: left; vertical-align: top; }
 .payroll-table td { font-family: var(--mono); text-align: right; white-space: nowrap; }
-.payroll-table th small { display: block; color: #687975; font-weight: 400; }
+.payroll-table th small { display: block; color: var(--tools-muted); font-weight: 400; }
 .payroll-row-total th, .payroll-row-total td { font-weight: 700; color: var(--fiscal-petroleum); }
 .payroll-result h2 { margin: 0 0 10px; color: var(--fiscal-petroleum); font-size: clamp(18px, 2.2vw, 25px); }
-.payroll-example-badge { padding: 10px 12px; border: 1px solid #e4d48f; border-left: 4px solid var(--fiscal-validation); border-radius: 8px; background: #fff9df; color: #765b1b; font-size: 12px; }
-.payroll-warnings { padding: 12px 14px; border: 1px solid #e4d48f; border-radius: 8px; background: #fff9df; color: #765b1b; font-size: 12px; line-height: 1.5; }
+.payroll-example-badge { padding: 10px 12px; border: 1px solid var(--tools-warning-border); border-left: 4px solid var(--fiscal-validation); border-radius: 8px; background: var(--tools-warning-soft); color: var(--tools-warning-text); font-size: 12px; }
+.payroll-warnings { padding: 12px 14px; border: 1px solid var(--tools-warning-border); border-radius: 8px; background: var(--tools-warning-soft); color: var(--tools-warning-text); font-size: 12px; line-height: 1.5; }
 .payroll-warnings p { margin: 0 0 4px; }
 .payroll-warnings ul { margin: 0; padding-left: 18px; }
-.payroll-issue { padding: 10px 12px; border: 1px solid #e5b2a4; border-radius: 8px; background: #fff1ec; color: #7b322b; font-size: 12px; }
-.payroll-issue-list { margin: 0 0 12px; padding-left: 18px; color: #7b322b; font-size: 12px; }
-.payroll-notice { padding: 10px 12px; border: 1px solid #9ccab7; border-radius: 8px; background: #edf7f1; color: #1f694f; font-size: 12px; }
-.payroll-save-line { margin: 14px 0 0; color: #647572; font-size: 11px; line-height: 1.45; }
+.payroll-issue { padding: 10px 12px; border: 1px solid var(--tools-danger-border); border-radius: 8px; background: var(--tools-danger-soft); color: var(--tools-danger-text); font-size: 12px; }
+.payroll-issue-list { margin: 0 0 12px; padding-left: 18px; color: var(--tools-danger-text); font-size: 12px; }
+.payroll-notice { padding: 10px 12px; border: 1px solid var(--tools-line-soft); border-radius: 8px; background: var(--tools-hover); color: var(--fiscal-jade-ink); font-size: 12px; }
+.payroll-save-line { margin: 14px 0 0; color: var(--tools-muted); font-size: 11px; line-height: 1.45; }
 @media (max-width: 760px) {
   .payroll-form-grid { grid-template-columns: minmax(0, 1fr); }
   .payroll-deduction-row { grid-template-columns: minmax(0, 1fr); }

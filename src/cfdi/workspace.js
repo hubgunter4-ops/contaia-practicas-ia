@@ -16,7 +16,7 @@ import {
   satValidationKey,
   selloFin,
 } from "./sat-validation.js";
-import { renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
+import { renderToolShell } from "../tools/tool-shell.js";
 import { reportUsageEvent } from "../usage/client.js";
 import { skeletonCfdiResults, skeletonList } from "../skeleton.js";
 
@@ -535,18 +535,36 @@ export function renderCfdiWorkspace() {
   const nextStep = cfdiState.status === "processing" ? "Espera a que termine el análisis en este navegador." : cfdiState.error ? "Corrige el problema indicado y vuelve a seleccionar el archivo si hace falta." : cfdiState.analysis ? "Revisa alertas, relaciones y estimaciones antes de guardar o compartir un resumen." : cfdiState.queuedFiles.length ? "Revisa el lote y confirma el análisis local." : "Selecciona XML o ZIP para comenzar la revisión.";
   const pendingItems = cfdiState.status === "processing" ? ["El análisis está en curso."] : cfdiState.error ? ["Revisar el error antes de reintentar."] : cfdiState.analysis ? ["Las alertas requieren validación humana; no equivalen a una revisión del SAT."] : cfdiState.queuedFiles.length ? ["Confirmar la revisión del lote para iniciar el análisis."] : ["Añadir al menos un archivo XML o ZIP."];
   const guidanceTone = cfdiState.error ? "error" : cfdiState.status === "processing" ? "pending" : cfdiState.analysis ? "attention" : "info";
-  const guidance = renderToolGuidance({ state: statusLabel, nextStep, pending: pendingItems, boundary: "El análisis ocurre en este navegador; la validación ante el SAT confirma el estado del folio, no los importes, y no sustituye un dictamen profesional.", tone: guidanceTone });
-  const toolHeader = renderToolHeader({
-    id: "cfdi",
-    eyebrow: "DOCUMENTOS FISCALES · CFDI 4.0",
-    title: "Analiza tus comprobantes.",
-    description: "Importa XML o ZIP, revisa el lote y analiza localmente antes de decidir qué hacer. El archivo original no se sube.",
+  // Fase 3: el workspace CFDI se monta con el shell compartido. El
+  // encabezado conserva su texto propio (la vista pide "Analiza tus
+  // comprobantes." en vez del título del catálogo); el aviso de origen
+  // es el resumen, la carga/revisión del lote, los resultados y el
+  // historial privado quedan como área de trabajo, y la guía pasa a su
+  // lugar canónico tras el área de trabajo. La tarjeta de Nora del shell
+  // (Fase 4) usa el contexto de esta herramienta: su texto cambia según
+  // haya o no un análisis local (`noraData`), y queda al pie de la
+  // página, después de la guía; la ayuda contextual dentro de los
+  // resultados sigue siendo el asistente local de CFDI. No cambia el
+  // procesamiento local, la cola de revisión ni la privacidad: el XML
+  // no se envía a Nora ni a Supabase, y el resumen a Nora sigue siendo
+  // solo por acción explícita.
+  const shell = renderToolShell({
+    toolId: "cfdi",
+    header: {
+      eyebrow: "DOCUMENTOS FISCALES · CFDI 4.0",
+      title: "Analiza tus comprobantes.",
+      description: "Importa XML o ZIP, revisa el lote y analiza localmente antes de decidir qué hacer. El archivo original no se sube.",
+    },
     statusLabel,
     statusKind,
     className: "cfdi-hero",
     actions: [{ label: "Volver a Herramientas", section: "tools", arrow: false }, { label: cfdiState.status === "processing" ? "Analizando…" : "Seleccionar XML o ZIP", primary: true, cfdiAction: "choose-files", disabled: cfdiState.status === "processing" }],
+    summaryHtml: pending,
+    workspaceHtml: `${renderCfdiAiAvailability()}<section class="cfdi-workspace" aria-label="Carga y análisis de CFDI"><div class="cfdi-workspace-main"><section class="cfdi-upload-card" aria-labelledby="cfdi-upload-title"><div class="cfdi-upload-heading"><div><span>01 · CARGA CONTROLADA</span><h2 id="cfdi-upload-title">Añade uno o varios archivos</h2></div><span class="cfdi-format-pill">.XML · .ZIP</span></div><label class="cfdi-dropzone" for="cfdi-files" data-cfdi-drop><input id="cfdi-files" type="file" data-cfdi-files multiple ${cfdiState.status === "processing" ? "disabled" : ""} accept=".xml,.zip,application/xml,text/xml,application/zip"/><span class="cfdi-upload-icon" aria-hidden="true">↑</span><b>${cfdiState.status === "processing" ? "Procesando localmente…" : cfdiState.queuedFiles.length ? "Añade más archivos al lote" : "Selecciona o arrastra XML / ZIP"}</b><small>Hasta ${MAX_BATCH_FILES.toLocaleString("es-MX")} archivos por lote · XML de hasta 5 MB · ZIP de hasta 100 MB · 1 GB XML extraídos</small></label><p class="cfdi-file-count" data-cfdi-file-count>${cfdiState.queuedFiles.length ? `${cfdiState.queuedFiles.length} archivo(s) en revisión; el análisis comienza al confirmar.` : cfdiState.fileCount ? `${cfdiState.fileCount} archivo(s) procesados en memoria` : "Los nombres solo se muestran durante la revisión; no se conservan al guardar."}</p>${renderBatchReview()}${status}<p class="cfdi-privacy-note"><b>Privacidad:</b> el XML no se envía a Nora ni a Supabase. Guardar el resultado es opcional y puede conservar RFC, nombres, UUID y folios solo en tu cuenta privada.</p></section>${analysis ? body : `<section class="cfdi-preflight">${body}</section>`}</div><aside class="cfdi-storage-column">${renderStoragePanel()}</aside></section><footer class="cfdi-disclaimer"><b>Alcance del análisis</b><p>La lógica de extracción y prorrateo replica el parser de PDFC. Un pago sin factura cargada puede mostrar una estimación de IVA al 16%; se marca como estimación. Las alertas son comprobaciones aritméticas y de relación, no un dictamen profesional. La validación ante el SAT, cuando la pides para un CFDI, confirma que el folio fue autorizado y su estado actual (Vigente o Cancelado), no que los importes estén bien.</p></footer>`,
+    guidance: { state: statusLabel, nextStep, pending: pendingItems, boundary: "El análisis ocurre en este navegador; la validación ante el SAT confirma el estado del folio, no los importes, y no sustituye un dictamen profesional.", tone: guidanceTone },
+    noraData: { hasAnalysis: Boolean(analysis) },
   });
-  return `<main id="contenido" class="content cfdi-page" data-cfdi-page tabindex="-1">${toolHeader}${guidance}${pending}${renderCfdiAiAvailability()}<section class="cfdi-workspace" aria-label="Carga y análisis de CFDI"><div class="cfdi-workspace-main"><section class="cfdi-upload-card" aria-labelledby="cfdi-upload-title"><div class="cfdi-upload-heading"><div><span>01 · CARGA CONTROLADA</span><h2 id="cfdi-upload-title">Añade uno o varios archivos</h2></div><span class="cfdi-format-pill">.XML · .ZIP</span></div><label class="cfdi-dropzone" for="cfdi-files" data-cfdi-drop><input id="cfdi-files" type="file" data-cfdi-files multiple ${cfdiState.status === "processing" ? "disabled" : ""} accept=".xml,.zip,application/xml,text/xml,application/zip"/><span class="cfdi-upload-icon" aria-hidden="true">↑</span><b>${cfdiState.status === "processing" ? "Procesando localmente…" : cfdiState.queuedFiles.length ? "Añade más archivos al lote" : "Selecciona o arrastra XML / ZIP"}</b><small>Hasta ${MAX_BATCH_FILES.toLocaleString("es-MX")} archivos por lote · XML de hasta 5 MB · ZIP de hasta 100 MB · 1 GB XML extraídos</small></label><p class="cfdi-file-count" data-cfdi-file-count>${cfdiState.queuedFiles.length ? `${cfdiState.queuedFiles.length} archivo(s) en revisión; el análisis comienza al confirmar.` : cfdiState.fileCount ? `${cfdiState.fileCount} archivo(s) procesados en memoria` : "Los nombres solo se muestran durante la revisión; no se conservan al guardar."}</p>${renderBatchReview()}${status}<p class="cfdi-privacy-note"><b>Privacidad:</b> el XML no se envía a Nora ni a Supabase. Guardar el resultado es opcional y puede conservar RFC, nombres, UUID y folios solo en tu cuenta privada.</p></section>${analysis ? body : `<section class="cfdi-preflight">${body}</section>`}</div><aside class="cfdi-storage-column">${renderStoragePanel()}</aside></section><footer class="cfdi-disclaimer"><b>Alcance del análisis</b><p>La lógica de extracción y prorrateo replica el parser de PDFC. Un pago sin factura cargada puede mostrar una estimación de IVA al 16%; se marca como estimación. Las alertas son comprobaciones aritméticas y de relación, no un dictamen profesional. La validación ante el SAT, cuando la pides para un CFDI, confirma que el folio fue autorizado y su estado actual (Vigente o Cancelado), no que los importes estén bien.</p></footer></main>`;
+  return `<main id="contenido" class="content cfdi-page" data-cfdi-page tabindex="-1">${shell}</main>`;
 }
 
 async function loadSupabaseClient(signal) {

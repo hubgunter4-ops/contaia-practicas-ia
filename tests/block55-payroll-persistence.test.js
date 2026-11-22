@@ -121,3 +121,24 @@ test("Bloque 55: el contador ya no tiene herramientas en preparación", () => {
   assert.equal(payroll.section, "payroll");
   assert.equal(payroll.actionLabel, "Abrir calculadora");
 });
+
+// Fase 5c: la parte exenta capturada sobrevive al guardado/carga del borrador.
+test("Fase 5c: pickPayrollState conserva las partes exentas capturadas", () => {
+  const storage = fakeStorage();
+  const state = {
+    form: {
+      salarioDiario: "600", salarioMensual: "", dias: "30",
+      horasExtras: "2000", horasExtrasExenta: "500",
+      primaVacacional: "1500", primaVacacionalExenta: "1000",
+      otrasDeducciones: [],
+    },
+    result: null,
+    exampleLoaded: false,
+  };
+  const saved = savePayrollSession(storage, state);
+  assert.equal(saved.ok, true);
+  const loaded = loadPayrollSession(storage);
+  assert.equal(loaded.form.horasExtrasExenta, "500");
+  assert.equal(loaded.form.primaVacacionalExenta, "1000");
+  assert.equal(loaded.form.horasExtras, "2000");
+});

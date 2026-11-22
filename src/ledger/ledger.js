@@ -4,11 +4,14 @@
 // (validateJournalDraft) y el catálogo de cuentas: un asiento de diario es
 // un borrador de póliza con origen manual o con referencia CFDI, y la
 // aprobación exige cargos = abonos en centavos, igual que en Pólizas.
-// Todo queda en sesión: confirmar solo guarda el borrador en memoria, no
-// contabiliza, no exporta y no persiste fuera de la pestaña.
+// Todo queda en sesión: confirmar solo guarda el borrador en memoria.
+// Fase 5a: "contabilizar" es una marca de estado explícita ("posted")
+// sobre un asiento guardado — ver src/journal/posting.js — y la
+// exportación solo incluye asientos con esa marca.
 import { createJournalCatalog } from "../journal/catalog.js";
 import { addMinor, decimalToMinor, formatMinor, subtractMinor } from "../journal/money.js";
 import { validateJournalDraft } from "../journal/validation.js";
+import { postLedgerEntry as markLedgerEntryPosted } from "../journal/posting.js";
 
 export const LEDGER_CURRENCY = "MXN";
 export const LEDGER_ORIGIN_MANUAL = "manual";
@@ -244,6 +247,20 @@ export function confirmEntry(state, { now = new Date() } = {}) {
   state.warningsAcknowledged = false;
   state.notice = `Asiento ${saved.folio} guardado en tu cuenta. No se contabilizó.`;
   return { ok: true, entry: saved };
+}
+
+// Fase 5a: contabiliza un asiento guardado, por folio. Solo la acción
+// explícita del usuario lo marca; confirmar, generar o cambiar las
+// fuentes nunca lo hacen. Devuelve `{ ok: true, entry }` o
+// `{ ok: false, reason }` ("not_found" | "not_saved").
+export function postLedgerEntry(state, folio, { now = new Date() } = {}) {
+  const index = state.savedEntries.findIndex((entry) => entry.folio === folio);
+  if (index < 0) return { ok: false, reason: "not_found" };
+  const result = markLedgerEntryPosted(state.savedEntries[index], { now });
+  if (!result.ok) return result;
+  state.savedEntries = [...state.savedEntries.slice(0, index), result.entry, ...state.savedEntries.slice(index + 1)];
+  state.notice = `Asiento ${folio} marcado como contabilizado localmente. No se creó un asiento en un ERP.`;
+  return { ok: true, entry: result.entry };
 }
 
 export function resetLedgerState(state) {

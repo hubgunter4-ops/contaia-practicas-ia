@@ -5,7 +5,7 @@ import { buildClassroomScene, CLASSROOM_PHASES, renderClassroom } from "./classr
 import { restructuredScriptFor } from "./classroom/moments.js";
 import { clearClassroomFootprints, loadClassroomFootprints, saveClassroomFootprint } from "./classroom/footprints.js";
 import { buildSrt, checkLabPieces, defaultClassroomLessonId, flattenClassroomLessons, INSTRUCTION_GUIDES, VIDEO_TRANSCRIPTS } from "./course-videos.js";
-import { createPortfolioMarkdown, loadProgress, normalizeProgress, saveProgress } from "./progress.js";
+import { courseExamUnlocked, createPortfolioMarkdown, loadProgress, normalizeProgress, resolveContinueCard, saveProgress } from "./progress.js";
 import { chooseNewestProgress, fetchAccountProgress, upsertAccountProgress } from "./progress-sync.js";
 import { loadTutorConfig, requestTutorReply, withLocalProvider, LOCAL_PROVIDER, GATEWAY_PROVIDER_ID, tutorModeLabel, tutorModeBadgeHTML } from "./tutor/api.js";
 import { createSpeechSpeaker } from "./tutor/speech.js";
@@ -41,6 +41,10 @@ import { workpapersState } from "./workpapers/workspace.js";
 import { resetWorkpapersWorkspace } from "./workpapers/workspace.js";
 import { resetMonitorWorkspace } from "./monitor/workspace.js";
 import { clearAllMonitorSignals } from "./monitor/signals.js";
+import { deleteToolState, getToolStateClient } from "./app/tool-state-store.js";
+import { readToolsTheme, toggleToolsTheme } from "./app/tools-theme.js";
+import { renderDownloadsSection } from "./downloads/downloads.js";
+import { installButtonHTML, iosInstallHintHTML, isIOSDevice, registerServiceWorker, resolvePwaInstallState, shouldRegisterServiceWorker } from "./app/pwa.js";
 import { renderToolFeatureSheet, renderToolTechSheet, renderToolsPanel } from "./tools/panel.js";
 import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, formatToolCounts, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, openToolConnectionForm, resetToolsWorkspace, saveFiscalProfile, saveToolConnection, toolsWorkspace } from "./tools/workspace.js";
@@ -64,6 +68,11 @@ import { initPromoVideo, promoVideoHTML } from "./landing/promo-video.js";
 import { buildCfdiSourceSnapshot, CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
 
 const app = document.querySelector("#app");
+// PWA instalable (solo herramientas): el evento beforeinstallprompt lo
+// guarda main.js; la decisión vive en src/app/pwa.js (probada con tests).
+let deferredInstallPrompt = null;
+let pwaInstallAvailable = false;
+let pwaIosHintVisible = false;
 let lastPageTransitionKey = "";
 const sourceCapabilityBroker = createSourceCapabilityBroker();
 // Bloque 37: el proveedor de fuentes CFDI vive toda la sesión en `main.js`
@@ -764,7 +773,7 @@ async function syncLearningIsland() {
   }
 }
 const state = {
-  section: "course",
+  section: "tools",
   current: "home",
   toolsNotice: "",
   attempted: new Set(),
@@ -852,13 +861,24 @@ try { progressStorage = window.localStorage; } catch { /* El navegador puede blo
 // recarga con el mismo usuario no es un cambio de usuario.
 let activeStorageScope = readSessionScope(getSessionStorage());
 const VIEW_STATE_KEY = "active-view.v1";
-const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"]);
+const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools", "downloads"]);
 const VIEW_HASHES = new Map([
   ["course", "clases"], ["lab", "practicas"], ["study", "estudio"], ["advisor", "nora"],
   ["cfdi", "cfdi"], ["reconciliation", "conciliacion"], ["journal", "polizas"], ["ledger", "libro-diario"],
   ["diot", "diot"], ["workpapers", "papeles-trabajo"], ["monitor", "monitor"], ["payroll", "nomina"], ["tools", "herramientas"],
+  ["downloads", "descargas"],
 ]);
 const SECTION_BY_VIEW_HASH = new Map([...VIEW_HASHES].map(([section, hash]) => [hash, section]));
+// Solo herramientas (decisión 3, 2026-11-19): este despliegue no expone
+// el curso. Las secciones de aprendizaje (course/lab/study) se redirigen
+// a Herramientas en cada punto de entrada de navegación. VIEW_HASHES y
+// RESTORABLE_SECTIONS se conservan para que los enlaces antiguos
+// (#clases, #practicas, #estudio) y la vista guardada se resuelvan a
+// Herramientas en vez de quedarse sin ruta.
+const COURSE_SECTIONS = new Set(["course", "lab", "study"]);
+function resolveToolsOnlySection(section) {
+  return COURSE_SECTIONS.has(section) ? "tools" : section;
+}
 let accountProgressReady = false;
 let accountProgressQueue = Promise.resolve();
 let pendingAnonymousProgress = null;
@@ -880,7 +900,8 @@ function restoreViewState(scope = activeStorageScope) {
     if (!raw) return false;
     const saved = JSON.parse(raw);
     if (!saved || !RESTORABLE_SECTIONS.has(saved.section)) return false;
-    state.section = saved.section;
+    // Solo herramientas: una vista guardada de curso vuelve a Herramientas.
+    state.section = resolveToolsOnlySection(saved.section);
     state.current = typeof saved.current === "string" && (saved.current === "home" || exercises.some(({ id }) => id === saved.current))
       ? saved.current
       : "home";
@@ -893,8 +914,9 @@ function restoreViewFromUrl() {
   const hash = decodeURIComponent(location.hash.replace(/^#/, "")).trim().toLowerCase();
   const section = SECTION_BY_VIEW_HASH.get(hash);
   if (!section) return false;
-  state.section = section;
-  if (section !== "lab") state.current = "home";
+  // Solo herramientas: #clases, #practicas y #estudio van a Herramientas.
+  state.section = resolveToolsOnlySection(section);
+  if (state.section !== "lab") state.current = "home";
   return true;
 }
 
@@ -2235,32 +2257,21 @@ function sidebar() {
 }
 
 function mobileNavigation() {
+  // Solo herramientas: sin cursos; «Inicio» es redundante con
+  // Herramientas (ambos llevan al panel), así que la barra móvil queda en
+  // Herramientas y Nora.
   return `<nav class="mobile-bottom-nav" aria-label="Navegación móvil">
-    <button type="button" class="mobile-nav-item ${state.section === "lab" ? "is-active" : ""}" data-nav="home" aria-current="${state.section === "lab" ? "page" : "false"}">${uiIcon("home")}<small>Inicio</small></button>
-    <button type="button" class="mobile-nav-item ${state.section === "course" ? "is-active" : ""}" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}">${uiIcon("book")}<small>Aprende</small></button>
-    <button type="button" class="mobile-nav-item ${state.section === "study" ? "is-active" : ""}" data-section="study" aria-current="${state.section === "study" ? "page" : "false"}">${uiIcon("book")}<small>Estudio</small></button>
-    <button type="button" class="mobile-nav-item ${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor", "payroll"].includes(state.section) ? "is-active" : ""}" data-section="tools" aria-current="${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor", "payroll"].includes(state.section) ? "page" : "false"}">${uiIcon("grid")}<small>Herramientas</small></button>
+    <button type="button" class="mobile-nav-item ${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor", "payroll", "downloads"].includes(state.section) ? "is-active" : ""}" data-section="tools" aria-current="${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor", "payroll", "downloads"].includes(state.section) ? "page" : "false"}">${uiIcon("grid")}<small>Herramientas</small></button>
     <button type="button" class="mobile-nav-item ${state.section === "advisor" ? "is-active" : ""}" data-section="advisor" aria-current="${state.section === "advisor" ? "page" : "false"}">${uiIcon("nora")}<small>Nora</small></button>
   </nav>`;
 }
 
 function topbar() {
-  const done = state.completed.size;
-  const pageLabel = state.section === "course" ? "ContaIA Aprende · Aula" : state.section === "advisor" ? "Nora · Asistente" : state.section === "cfdi" ? "ContaIA Herramientas · CFDI" : state.section === "reconciliation" ? "ContaIA Herramientas · Conciliación" : state.section === "journal" ? "ContaIA Herramientas · Pólizas sugeridas" : state.section === "diot" ? "ContaIA Herramientas · DIOT asistida" : state.section === "workpapers" ? "ContaIA Herramientas · Papeles de trabajo IA" : state.section === "monitor" ? "ContaIA Herramientas · Monitor fiscal" : state.section === "tools" ? "ContaIA Herramientas" : state.section === "study" ? "Aprende · Base de estudio" : state.current === "home" ? "Aprende · Inicio" : "Aprende · Ejercicio";
-  const activeClassIndex = Math.max(0, courseModules.findIndex(({ id }) => id === state.activeModuleId));
-  const activeClassComplete = state.completedModules.has(courseModules[activeClassIndex]?.id);
-  const nextClassIndex = activeClassComplete
-    ? courseModules.findIndex(({ id }) => !state.completedModules.has(id))
-    : courseModules.findIndex(({ id }, index) => index > activeClassIndex && !state.completedModules.has(id));
-  const classOptions = courseModules.map((module, index) => {
-    const isComplete = state.completedModules.has(module.id);
-    const isActive = module.id === state.activeModuleId;
-    const status = isComplete ? "Completada" : isActive ? "En curso" : index === nextClassIndex ? "Siguiente" : "Por empezar";
-    const actionLabel = isActive ? isComplete ? "Revisar clase" : "Continuar clase" : "Abrir";
-    return `<button type="button" class="class-menu-item ${isActive ? "is-active" : ""} ${isComplete ? "is-complete" : ""} ${index === nextClassIndex ? "is-next" : ""}" data-class-module="${escapeHtml(module.id)}" aria-current="${isActive ? "step" : "false"}"><span>${String(index + 1).padStart(2, "0")}</span><b>${escapeHtml(module.title)}</b><small class="class-menu-status">${status}</small><small class="class-menu-action">${actionLabel}</small><i aria-hidden="true">${isComplete ? "✓" : index === nextClassIndex ? "→" : ""}</i></button>`;
-  }).join("");
-  const toolsActive = ["tools", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "lab", "study"].includes(state.section);
-  const isToolsProduct = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor"].includes(state.section);
+  // Solo herramientas (decisión 3): la barra solo ofrece Herramientas
+  // (las 9 herramientas, Descargas y Nora) y el acceso a la cuenta.
+  const pageLabel = state.section === "advisor" ? "Nora · Asistente" : state.section === "cfdi" ? "ContaIA Herramientas · CFDI" : state.section === "reconciliation" ? "ContaIA Herramientas · Conciliación" : state.section === "journal" ? "ContaIA Herramientas · Pólizas sugeridas" : state.section === "diot" ? "ContaIA Herramientas · DIOT asistida" : state.section === "workpapers" ? "ContaIA Herramientas · Papeles de trabajo IA" : state.section === "monitor" ? "ContaIA Herramientas · Monitor fiscal" : state.section === "downloads" ? "ContaIA Herramientas · Descargas" : "ContaIA Herramientas";
+  const toolsActive = ["tools", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "downloads"].includes(state.section);
+  const isToolsProduct = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "downloads"].includes(state.section);
   // Desplegable de Herramientas en orden de flujo (Bloque 5):
   // CFDI → Pregunta a Nora → Conciliación → Pólizas → Libro diario → DIOT → Papeles → Monitor.
   const tools = [
@@ -2273,17 +2284,14 @@ function topbar() {
     ["diot", "DIOT asistida", "file"],
     ["workpapers", "Papeles de trabajo IA", "file"],
     ["monitor", "Monitor fiscal", "grid"],
-    ["lab", "Laboratorio práctico", "check"],
-    ["study", "Base de estudio", "book"],
+    ["downloads", "Descargas", "upload"],
   ].map(([section, label, icon]) => `<button class="section-tab ${state.section === section ? "is-active" : ""}" type="button" data-section="${section}" aria-current="${state.section === section ? "page" : "false"}">${uiIcon(icon)}<span>${label}</span></button>`);
   const advisorToggle = state.section === "advisor" ? "" : `<button class="section-tab advisor-tab" type="button" data-action="tutor-toggle" aria-expanded="${!state.tutor.collapsed}" aria-controls="tutor-panel-body">${uiIcon("nora")}<span>Asesoría</span></button>`;
   return `<header class="topbar"><div class="breadcrumb"><button type="button" class="topbar-brand" data-nav="home" aria-label="ContaIA, ir a inicio"><img class="topbar-brand-logo" src="/brand/contaia-logo-64.png" alt="" aria-hidden="true" /><span>CONTAIA</span></button><i aria-hidden="true">/</i><strong>${pageLabel}</strong></div>
     <nav class="section-tabs" aria-label="Secciones principales">
-      <button class="section-tab ${state.section === "course" ? "is-active" : ""}" type="button" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}"><b>01</b>${uiIcon("book")}<span>ContaIA Aprende</span></button>
-      <details class="class-menu"><summary class="section-tab ${state.section === "course" ? "is-active" : ""}" aria-label="Abrir lista de clases" aria-expanded="false" aria-controls="section-classes"><b>02</b>${uiIcon("menu")}<span>Clases</span>${uiIcon("chevron")}</summary><div class="class-menu-popover" id="section-classes" role="group" aria-label="Ruta de las ${courseModules.length} clases">${classOptions}<p>${state.completedModules.size} de ${courseModules.length} clases completadas · clase actual ${String(activeClassIndex + 1).padStart(2, "0")} · avance guardado localmente</p></div></details>
-      <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-expanded="false" aria-controls="section-tools"><b>03</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.slice(0, 9).join("")}</section><section class="tools-menu-group" role="group" aria-label="Práctica y estudio"><p class="tools-menu-label">PRÁCTICA Y ESTUDIO</p>${tools.slice(9).join("")}${advisorToggle}</section></div></details>
+      <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-expanded="false" aria-controls="section-tools"><b>01</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.join("")}${advisorToggle}</section></div></details>
     </nav>
-    <div class="topbar-right"><span class="edition"><span class="edition-dot"></span>${isToolsProduct ? "ContaIA Herramientas" : state.section === "advisor" ? "Nora · apoyo transversal" : "ContaIA Aprende"}</span>${state.section === "lab" ? `<span class="progress-mini"><b>${done}</b> / ${exercises.length} prácticas</span>` : ""}<span class="auth-controls">${renderAuthControls()}</span></div>
+    <div class="topbar-right"><span class="edition"><span class="edition-dot"></span>${isToolsProduct ? "ContaIA Herramientas" : state.section === "advisor" ? "Nora · apoyo transversal" : "ContaIA Herramientas"}</span>${pwaInstallControlHTML()}<span class="auth-controls">${renderAuthControls()}</span></div>
   </header>`;
 }
 
@@ -2291,11 +2299,18 @@ function renderHomeLearningDashboard() {
   if (state.progressLoading) {
     return `<section class="home-learning-dashboard" aria-label="Progreso de aprendizaje">${skeletonProgress()}</section>`;
   }
-  const completedCount = courseModules.filter(({ id }) => state.completedModules.has(id)).length;
-  const totalCount = courseModules.length;
+  // Fase 4: la tarjeta se resuelve desde el progreso real (módulos y
+  // prácticas ya registrados); sin progreso, la siguiente parada es la
+  // primera de la ruta.
+  const card = resolveContinueCard({
+    completedModules: [...state.completedModules],
+    completedExercises: [...state.completed],
+    activeModuleId: state.activeModuleId,
+  }, courseModules, exercises);
+  const completedCount = card.completedModules;
+  const totalCount = card.totalModules;
   const percent = totalCount ? Math.round((completedCount / totalCount) * 100) : 0;
-  const currentModule = courseModules.find(({ id }) => id === state.activeModuleId && !state.completedModules.has(id));
-  const nextModule = currentModule || courseModules.find(({ id }) => !state.completedModules.has(id)) || courseModules.at(-1);
+  const nextModule = card.nextModule;
   const route = courseModules.map((module, index) => {
     const complete = state.completedModules.has(module.id);
     const current = module.id === nextModule?.id && !complete;
@@ -2303,7 +2318,20 @@ function renderHomeLearningDashboard() {
     return `<li class="home-route-step ${complete ? "is-complete" : ""} ${current ? "is-current" : ""}"><button type="button" data-class-module="${escapeHtml(module.id)}" aria-label="Abrir módulo ${index + 1}: ${escapeHtml(module.title)} · ${status}"><span>${complete ? "✓" : String(index + 1).padStart(2, "0")}</span><small>${escapeHtml(module.title)}</small></button></li>`;
   }).join("");
   const homeNoraAvatar = completedCount === totalCount ? "celebrating" : "idle";
-  return `<section class="home-learning-dashboard" aria-label="Progreso de aprendizaje"><div class="home-learning-top"><div class="home-learning-progress"><div class="home-learning-heading"><div><p class="eyebrow">TU CURSO · AVANCE LOCAL</p><h2>Continúa donde lo dejaste</h2></div><span class="home-learning-count">${completedCount} / ${totalCount}</span></div><div class="home-course-progress-track" role="progressbar" aria-label="Módulos del curso completados" aria-valuenow="${completedCount}" aria-valuemin="0" aria-valuemax="${totalCount}"><span style="width:${percent}%"></span></div><p class="home-course-progress-copy">${completedCount === totalCount ? "Has completado los módulos disponibles; puedes volver a cualquiera para repasar." : `${completedCount} de ${totalCount} módulos completados · este avance permanece en este navegador.`}</p>${nextModule ? `<div class="home-next-module"><div><span>${completedCount === totalCount ? "REPASO RECOMENDADO" : "SIGUIENTE EN TU RUTA"}</span><b>${escapeHtml(nextModule.title)}</b></div><button type="button" class="button button-primary" data-class-module="${escapeHtml(nextModule.id)}">${completedCount === totalCount ? "Repasar módulo" : "Continuar módulo"} <span aria-hidden="true">→</span></button></div>` : `<p class="home-course-progress-copy">No hay módulos disponibles en esta vista.</p>`}</div><aside class="home-nora-card"><img class="home-nora-avatar" src="/assets/nora/nora-${homeNoraAvatar}.webp" alt="" aria-hidden="true" loading="lazy"/><div><p class="eyebrow">NORA · GUÍA DE APRENDIZAJE</p><h3>¿Quieres aclarar el siguiente paso?</h3><p>Pregunta sobre un concepto o procedimiento; comparte información solo cuando tú quieras y evita datos fiscales identificables.</p><button type="button" class="home-nora-link" data-section="advisor">Consultar a Nora <span aria-hidden="true">↗</span></button></div></aside></div><ol class="home-course-route" aria-label="Ruta visual de módulos">${route}</ol></section>`;
+  const nextPractice = card.nextExercise
+    ? `<div class="home-next-practice"><div><span>PRÁCTICA SIGUIENTE</span><b>${escapeHtml(card.nextExercise.title)}</b></div><button type="button" class="button button-quiet" data-nav="${escapeHtml(card.nextExercise.id)}">Abrir práctica <span aria-hidden="true">→</span></button></div>`
+    : `<p class="home-course-progress-copy">Prácticas completadas: ${card.completedExercises} de ${card.totalExercises}.</p>`;
+  // Examen: solo aparece cuando se termina el curso. La regla es
+  // courseExamUnlocked: solo se registra el cambio del último módulo
+  // (modulo-10) como completado, con los 10 módulos terminados. Las
+  // prácticas no lo desbloquean. Al marcar modulo-10, persistProgress()
+  // guarda y sincroniza el avance y refreshLearningIsland() vuelve a
+  // pintar este panel, así el botón aparece en ese momento.
+  const examUnlocked = courseExamUnlocked({ completedModules: [...state.completedModules] }, courseModules);
+  const examBlock = examUnlocked
+    ? `<div class="home-next-module"><div><span>EXAMEN INTERACTIVO · CURSO TERMINADO</span><b>10 módulos · 30 preguntas · Apruebas con 24 de 30</b></div><a class="button button-primary" href="https://examen.contaia.site/">Examen interactivo <span aria-hidden="true">→</span></a></div>`
+    : `<p class="home-course-progress-copy">El examen interactivo se abre cuando terminas el curso: completa el último módulo (Módulo 10) con los 10 módulos terminados.</p>`;
+  return `<section class="home-learning-dashboard" aria-label="Progreso de aprendizaje"><div class="home-learning-top"><div class="home-learning-progress"><div class="home-learning-heading"><div><p class="eyebrow">TU CURSO · AVANCE LOCAL</p><h2>Continúa donde lo dejaste</h2></div><span class="home-learning-count">${completedCount} / ${totalCount}</span></div><div class="home-course-progress-track" role="progressbar" aria-label="Módulos del curso completados" aria-valuenow="${completedCount}" aria-valuemin="0" aria-valuemax="${totalCount}"><span style="width:${percent}%"></span></div><p class="home-course-progress-copy">${completedCount === totalCount ? "Has completado los módulos disponibles; puedes volver a cualquiera para repasar." : `${completedCount} de ${totalCount} módulos completados · ${card.completedExercises} de ${card.totalExercises} prácticas completadas · este avance permanece en este navegador.`}</p>${nextModule ? `<div class="home-next-module"><div><span>${completedCount === totalCount ? "REPASO RECOMENDADO" : "SIGUIENTE EN TU RUTA"}</span><b>${escapeHtml(nextModule.title)}</b></div><button type="button" class="button button-primary" data-class-module="${escapeHtml(nextModule.id)}">${completedCount === totalCount ? "Repasar módulo" : "Continuar módulo"} <span aria-hidden="true">→</span></button></div>` : `<p class="home-course-progress-copy">No hay módulos disponibles en esta vista.</p>`}${nextPractice}${examBlock}</div><aside class="home-nora-card"><img class="home-nora-avatar" src="/assets/nora/nora-${homeNoraAvatar}.webp" alt="" aria-hidden="true" loading="lazy"/><div><p class="eyebrow">NORA · GUÍA DE APRENDIZAJE</p><h3>¿Quieres aclarar el siguiente paso?</h3><p>Pregunta sobre un concepto o procedimiento; comparte información solo cuando tú quieras y evita datos fiscales identificables.</p><button type="button" class="home-nora-link" data-section="advisor">Consultar a Nora <span aria-hidden="true">↗</span></button></div></aside></div><ol class="home-course-route" aria-label="Ruta visual de módulos">${route}</ol></section>`;
 }
 
 function renderHome() {
@@ -2628,7 +2656,7 @@ const PUBLIC_FEATURES = Object.freeze({
     summary: "El Monitor agrega las alertas reales de CFDI, Pólizas, Conciliación, DIOT y Papeles, con su severidad y su herramienta de origen, más los vencimientos del calendario fiscal general.",
     icon: "file",
     bullets: ["Alertas reales de las cinco herramientas, con severidad y origen.", "Tablero de contadores por severidad y vencimientos próximos.", "Sin datos cargados muestra «Sin datos»: no inventa alertas."],
-    note: "Es revisión local: no valida ante el SAT, no presenta declaraciones, no contabiliza y no guarda fuera de la sesión.",
+    note: "Es revisión local: no valida ante el SAT, no presenta declaraciones y no contabiliza. Con sesión iniciada, las alertas se guardan en tu cuenta y se restauran al volver.",
     cta: "Crear cuenta y abrir el Monitor",
   },
 });
@@ -3141,10 +3169,16 @@ function renderView() {
     const queryDestination = requestedDestination === "anam" ? "asistente" : requestedDestination;
     const destination = routeDestination || (Object.prototype.hasOwnProperty.call(PUBLIC_FEATURES, queryDestination) ? queryDestination : "");
     // Destino (slug de descripción) → sección in-app, desde el catálogo.
-    if (destination) state.section = toolByDescriptionSlug(destination)?.section ?? (destination === "curso" ? "course" : "tools");
+    // Solo herramientas: el destino "curso" (/descripcion/curso,
+    // ?destino=curso) también va a Herramientas.
+    if (destination) state.section = toolByDescriptionSlug(destination)?.section ?? "tools";
     if (destination) window.history.replaceState(null, "", "/");
     state.publicDestinationApplied = destination || true;
   }
+  // Solo herramientas: punto de control único. Ninguna sección de
+  // aprendizaje puede llegar a renderizarse, venga de donde venga
+  // (vista guardada, hash, destino público o clic).
+  state.section = resolveToolsOnlySection(state.section);
   const exercise = state.section === "lab" ? exercises.find((item) => item.id === state.current) : null;
   const content = isLearningSection() ? `<div data-learning-island-host aria-live="polite">${state.section === "study" ? skeletonStudyList() : skeletonModuleList()}</div>`
     : state.section === "advisor" ? renderOpenAssistant()
@@ -3156,13 +3190,14 @@ function renderView() {
       : state.section === "workpapers" ? `<div data-workpapers-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "monitor" ? `<div data-monitor-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "payroll" ? `<div data-payroll-island-host aria-live="polite">${skeletonModuleList()}</div>`
+      : state.section === "downloads" ? renderDownloadsSection({ user: currentUser() })
       : state.section === "tools" ? renderToolsPanel({ notice: state.toolsNotice, workspace: toolsWorkspace })
       : state.section === "study" ? renderStudy()
         : exercise ? renderExercise(exercise) : renderHome();
   const showSidebar = ["lab", "study"].includes(state.section);
-  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "tools"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
-  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll"].includes(state.section) ? "app-shell--fiscal" : "";
-  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis), assistantOpen: isAssistantPanelOpen() })}${renderFloatingAssistant()}`;
+  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "tools", "downloads"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
+  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "downloads"].includes(state.section) ? "app-shell--fiscal" : "";
+  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}" data-tools-theme="${readToolsTheme()}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis), assistantOpen: isAssistantPanelOpen() })}${renderFloatingAssistant()}`;
   if (persistentVideo) {
     const placeholder = app.querySelector("[data-anam-video]");
     if (placeholder) placeholder.replaceWith(persistentVideo);
@@ -3336,33 +3371,11 @@ function handleLearningClick(event) {
   }
   const classroomModule = event.target.closest("[data-class-module]");
   if (classroomModule) {
-    const moduleId = classroomModule.dataset.classModule;
-    if (!courseModules.some(({ id }) => id === moduleId)) return;
-    const continuingCurrentClass = moduleId === state.activeModuleId;
-    state.section = "course";
-    if (!continuingCurrentClass) {
-      resetTutor();
-      state.activeModuleId = moduleId;
-      state.coursePhaseIndex = 0;
-      state.highestUnlockedPhase = 0;
-      state.practiceStepIndex = 0;
-      // Bloque B (38): las elecciones de la micro-acción y del error
-      // pertenecen a la clase anterior.
-      state.classroomConceptChoice = null;
-      state.classroomErrorChoice = null;
-      const newModule = courseModules.find(({ id }) => id === moduleId) ?? courseModules[0];
-      const newExercise = exercises.find(({ id }) => newModule.exerciseIds?.includes(id));
-      state.classroomLessonId = defaultClassroomLessonId(newModule, newExercise);
-      state.classroomVideoOpen = false;
-      state.classroomInsElapsed = 0;
-      state.classroomInsPlaying = false;
-      state.classroomInsFinished = false;
-      stopClassroomInsTimer();
-      persistProgress();
-    }
-    refreshLearningIsland();
-    if (!continuingCurrentClass) narrateClassroomInstruction();
-    document.querySelector("#classroom-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // Solo herramientas (decisión 3): no hay clases en este despliegue;
+    // cualquier enlace a una clase lleva a Herramientas.
+    state.section = "tools";
+    render();
+    window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
   const classroomPhase = event.target.closest("[data-class-phase]");
@@ -3406,7 +3419,8 @@ function handleLearningClick(event) {
   if (nav) {
     const destination = nav.dataset.nav;
     if (state.section !== "lab" || state.current !== destination) resetTutor(destination);
-    state.section = "lab";
+    // Solo herramientas: el inicio y las prácticas van a Herramientas.
+    state.section = "tools";
     state.current = destination;
     state.tutor.collapsed = true;
     render();
@@ -3435,20 +3449,9 @@ function handleLearningClick(event) {
       } catch { /* Nunca abrir URLs no válidas o con protocolos activos. */ }
       return;
     }
-    if (destination.section === "lab") {
-      resetTutor(destination.exerciseId);
-      state.section = "lab";
-      state.current = destination.exerciseId;
-      state.tutor.collapsed = true;
-    } else {
-      state.section = "course";
-      state.openCourseModuleId = destination.moduleId ?? null;
-      if (destination.moduleId) state.activeModuleId = destination.moduleId;
-      if (destination.glossaryTerm) {
-        state.glossaryOpen = true;
-        state.glossary = { moduleId: "global", term: destination.glossaryTerm };
-      }
-    }
+    // Solo herramientas: los destinos de curso y prácticas van a Herramientas.
+    state.section = "tools";
+    state.tutor.collapsed = true;
     render();
     document.querySelector("#contenido")?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -3461,6 +3464,15 @@ function handleLearningClick(event) {
     // la isla no llegan al manejador de la app (stopPropagation), así
     // que la alternancia vive aquí también.
     void toggleAnamSession();
+    return;
+  }
+  if (action.dataset.action === "pwa-install") {
+    void promptPwaInstall();
+    return;
+  }
+  if (action.dataset.action === "pwa-ios-hint") {
+    pwaIosHintVisible = !pwaIosHintVisible;
+    render();
     return;
   }
   if (action.dataset.action === "tutor-open") {
@@ -3854,6 +3866,14 @@ app.addEventListener("click", (event) => {
     }
     return;
   }
+  // Fase 5e: interruptor de modo oscuro de Herramientas. No necesita
+  // re-render: el atributo cambia las variables CSS y toggleToolsTheme
+  // ya sincroniza la etiqueta de todos los botones.
+  const themeToggle = event.target.closest?.("[data-tools-theme-toggle]");
+  if (themeToggle) {
+    toggleToolsTheme();
+    return;
+  }
   const publicNavLink = event.target.closest?.(".public-nav a");
   if (publicNavLink) {
     const header = publicNavLink.closest(".public-header");
@@ -3869,11 +3889,13 @@ app.addEventListener("click", (event) => {
   // fuera de la isla de aprendizaje: el único data-nav vivía en
   // handleLearningClick, que solo recibe clics dentro de la isla. Sin esta
   // rama esos botones no hacían nada.
+  // Solo herramientas (decisión 3): el inicio y las prácticas van a
+  // Herramientas; no hay panel de prácticas en este despliegue.
   const nav = event.target.closest("[data-nav]");
   if (nav) {
     const destination = nav.dataset.nav;
     if (state.section !== "lab" || state.current !== destination) resetTutor(destination);
-    state.section = "lab";
+    state.section = "tools";
     state.current = destination;
     state.tutor.collapsed = true;
     render();
@@ -3881,37 +3903,21 @@ app.addEventListener("click", (event) => {
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
-  // Bloque 43: lo mismo vale para data-class-module del desplegable «Clases»
-  // de la barra: solo existía dentro de la isla, así que elegir una clase
-  // desde la barra no navegaba. Réplica de la rama de handleLearningClick,
-  // con render() en vez de refreshLearningIsland() porque desde el shell la
-  // sección puede no ser ya el curso.
+  // Solo herramientas (decisión 3): no hay clases en este despliegue;
+  // cualquier enlace a una clase (p. ej. desde contenido antiguo) lleva
+  // a Herramientas.
   const classroomModule = event.target.closest("[data-class-module]");
   if (classroomModule) {
-    const moduleId = classroomModule.dataset.classModule;
-    if (!courseModules.some(({ id }) => id === moduleId)) return;
-    const continuingCurrentClass = moduleId === state.activeModuleId;
-    state.section = "course";
-    if (!continuingCurrentClass) {
-      resetTutor();
-      state.activeModuleId = moduleId;
-      state.coursePhaseIndex = 0;
-      state.highestUnlockedPhase = 0;
-      state.practiceStepIndex = 0;
-      // Bloque B (38): las elecciones de la micro-acción y del error
-      // pertenecen a la clase anterior.
-      state.classroomConceptChoice = null;
-      state.classroomErrorChoice = null;
-      persistProgress();
-    }
+    state.section = "tools";
     render();
-    if (!continuingCurrentClass) narrateClassroomInstruction();
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
   const section = event.target.closest("[data-section]");
   if (section) {
-    state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools"].includes(section.dataset.section) ? section.dataset.section : "course";
+    // Solo herramientas: course/lab/study se redirigen a Herramientas y
+    // cualquier valor desconocido también cae en Herramientas.
+    state.section = resolveToolsOnlySection(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools", "downloads"].includes(section.dataset.section) ? section.dataset.section : "tools");
     if (state.section === "advisor") {
       state.openAssistant.returnSection = "";
       // Bloque 56: al entrar en la página completa el panel flotante se
@@ -4096,7 +4102,9 @@ app.addEventListener("click", (event) => {
     return;
   }
   if (action.dataset.action === "open-assistant-close") {
-    const target = state.openAssistant.returnSection && state.openAssistant.returnSection !== "advisor" ? state.openAssistant.returnSection : "course";
+    // Solo herramientas: el retorno puede ser una sección de curso
+    // guardada en la sesión; en ese caso vuelve a Herramientas.
+    const target = resolveToolsOnlySection(state.openAssistant.returnSection && state.openAssistant.returnSection !== "advisor" ? state.openAssistant.returnSection : "tools");
     state.openAssistant.returnSection = "";
     state.section = target;
     render();
@@ -4132,7 +4140,15 @@ app.addEventListener("click", (event) => {
     return;
   }
   if (action.dataset.action === "auth-signout") {
-    void signOut();
+    // Fase 5d: la foto del Monitor se borra del servidor ANTES de
+    // cerrar sesión, con la sesión aún viva. Después de signOut() la
+    // RLS (auth.uid() = user_id) ya no dejaría borrarla y la foto
+    // resucitaría en el próximo inicio de sesión. El borrado nunca
+    // bloquea el cierre: si falla, la sesión se cierra igual.
+    void (async () => {
+      await deleteToolState(getToolStateClient(), "monitor");
+      await signOut();
+    })();
     return;
   }
   if (action.dataset.action === "tutor-open") {
@@ -4363,10 +4379,60 @@ app.addEventListener("change", (event) => {
   }
 });
 
+// PWA instalable (solo herramientas, sin cursos). El botón «Instalar
+// app» solo aparece cuando el navegador ofrece instalar (Chrome/Edge);
+// en iPhone/iPad se muestra la pista manual (Safari no ofrece prompt).
+function pwaInstallControlHTML() {
+  const isStandalone = window.matchMedia?.("(display-mode: standalone)").matches
+    || window.navigator?.standalone === true;
+  const state = resolvePwaInstallState({
+    hasPrompt: pwaInstallAvailable,
+    isStandalone: Boolean(isStandalone),
+    isIOS: isIOSDevice(window.navigator?.userAgent ?? ""),
+  });
+  if (state.canInstall) return installButtonHTML(state);
+  if (!state.showIosHint) return "";
+  return `<button class="button button-quiet pwa-install-button" type="button" data-action="pwa-ios-hint" aria-expanded="${pwaIosHintVisible}">Instalar app</button>${pwaIosHintVisible ? iosInstallHintHTML(state) : ""}`;
+}
+
+async function initPwa() {
+  if (!shouldRegisterServiceWorker({
+    secureContext: window.isSecureContext,
+    serviceWorkerInNavigator: "serviceWorker" in navigator,
+    hostname: location.hostname,
+  })) return;
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    pwaInstallAvailable = true;
+    render();
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    pwaInstallAvailable = false;
+    render();
+  });
+  await registerServiceWorker(navigator);
+}
+
+async function promptPwaInstall() {
+  if (!deferredInstallPrompt) return;
+  const promptEvent = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+  pwaInstallAvailable = false;
+  render();
+  try {
+    await promptEvent.prompt();
+  } catch {
+    // El prompt ya no vale; el navegador lo volverá a ofrecer si toca.
+  }
+}
+
 render();
 app.addEventListener("pointerup", rememberTutorPanelSize, { passive: true });
 app.addEventListener("mouseup", rememberTutorPanelSize, { passive: true });
 void initializeAuthClient().catch(() => {});
+void initPwa();
 initializeTutorConfig();
 if (state.section === "study") initializeStudyDatabase();
 function syncMobileKeyboardOffset() {
@@ -4549,6 +4615,13 @@ document.addEventListener("contaia:auth-updated", (event) => {
     clearLedgerSession(getSessionStorage());
     clearWorkpaperBook();
     clearAllMonitorSignals();
+    // Fase 5d: aquí NO se borra la foto del Monitor en el servidor: a
+    // este manejador se llega después de que signOut() ya revocó la
+    // sesión (o de que se perdió sola), así que la RLS ya no dejaría
+    // borrar la fila. El borrado vive en el clic "auth-signout", antes
+    // de signOut(). En una pérdida de sesión sin clic (expiración) la
+    // foto sobrevive en el servidor, pero solo la puede leer el mismo
+    // usuario (RLS) y se restaura en su próximo inicio de sesión.
     clearAssistantDraft(getSessionStorage());
     clearClassroomFootprints(getSessionStorage());
   }
@@ -4556,7 +4629,8 @@ document.addEventListener("contaia:auth-updated", (event) => {
   writeSessionScope(getSessionStorage(), activeStorageScope);
   const appliedDestinationSection = state.publicDestinationApplied === "cfdi" ? "cfdi"
     : state.publicDestinationApplied === "asistente" ? "advisor"
-      : state.publicDestinationApplied === "curso" ? "course" : "";
+      // Solo herramientas: el destino "curso" se conserva como Herramientas.
+      : state.publicDestinationApplied === "curso" ? "tools" : "";
   const preserveAppliedDestination = sameStorageScope && appliedDestinationSection && state.section === appliedDestinationSection;
   if (!getAuthDestination() && !preserveAppliedDestination) restoreViewState(activeStorageScope);
   if (!userId) resetToolsWorkspace();
@@ -4598,9 +4672,17 @@ function syncViewFromUrl() {
   if (!currentUser() || location.pathname !== "/") return;
   const hash = decodeURIComponent(location.hash.replace(/^#/, "")).trim().toLowerCase();
   const section = SECTION_BY_VIEW_HASH.get(hash);
-  if (!section || section === state.section) return;
-  state.section = section;
-  if (section !== "lab") state.current = "home";
+  if (!section) return;
+  // Solo herramientas: #clases, #practicas y #estudio redirigen a
+  // Herramientas y el hash se normaliza a #herramientas.
+  const resolved = resolveToolsOnlySection(section);
+  if (resolved !== section) {
+    window.history.replaceState(null, "", "/#herramientas");
+    if (resolved === state.section) return;
+  }
+  if (resolved === state.section) return;
+  state.section = resolved;
+  if (resolved !== "lab") state.current = "home";
   render();
 }
 window.addEventListener("hashchange", syncViewFromUrl);

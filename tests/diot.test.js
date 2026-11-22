@@ -114,3 +114,71 @@ test("el workspace comunica cinco etapas, privacidad local y Nora sin fuentes au
   assert.match(html, /no comparte tus fuentes al abrir/i);
   assert.equal(diotState.sources.length, 1);
 });
+
+// Fase 5b: deja el paso 05 en estado descargable (fila clasificada,
+// advertencias derivadas reconocidas y manifiesto elegido). El primer
+// render fija las fuentes; el segundo ya no resetea la preparación.
+function setupDownloadableState({ manifiesto = "01", downloadedAt = "" } = {}) {
+  resetDiotWorkspace();
+  renderDiotWorkspace({ analysis: analysisFixture() });
+  diotState.context = { ...completeContext };
+  diotState.selectedSourceIds = [diotState.sources[0].sourceId];
+  diotState.overrides[diotState.sources[0].sourceId] = {
+    thirdPartyType: "national",
+    partyIdentifier: "AAA010101AAA",
+    partyName: "Proveedor de prueba",
+    operationType: "goods",
+    category: "taxable",
+  };
+  diotState.manifiesto = manifiesto;
+  diotState.warningsAcknowledged = true;
+  diotState.downloadedAt = downloadedAt;
+  diotState.activeStep = "download";
+  return renderDiotWorkspace({ analysis: analysisFixture() });
+}
+
+function filingChecklistSection(html) {
+  const start = html.indexOf("diot-filing-checklist");
+  assert.notEqual(start, -1);
+  return html.slice(start, html.indexOf("</section>", start));
+}
+
+test("Fase 5b: la lista de presentación manual solo aparece cuando la preparación es descargable", () => {
+  resetDiotWorkspace();
+  diotState.activeStep = "download";
+  const empty = renderDiotWorkspace({ analysis: analysisFixture() });
+  assert.equal(empty.includes("diot-filing-checklist"), false);
+  assert.equal(empty.includes("Presentación manual en el portal del SAT — ContaIA no presenta ni valida la declaración; el acuse lo obtienes en el portal."), false);
+
+  // Con fila y contexto pero sin manifiesto no hay archivo oficial: sigue oculta.
+  const noManifesto = setupDownloadableState({ manifiesto: "" });
+  assert.equal(noManifesto.includes("diot-filing-checklist"), false);
+
+  const ready = setupDownloadableState();
+  assert.match(ready, /diot-filing-checklist/);
+  assert.match(ready, /Presentación manual en el portal del SAT — ContaIA no presenta ni valida la declaración; el acuse lo obtienes en el portal\./);
+  assert.match(ready, /diot-2025-03\.txt/);
+  assert.match(ready, /Manifiesto del campo 54 elegido/);
+  assert.match(ready, /Campos vacíos revisados: IVA no acreditable \(28–47\)/);
+  assert.match(ready, /Entrar al portal del SAT con e\.firma/);
+  assert.match(ready, /Revisar el acuse en el portal del SAT/);
+  // Los botones de descarga no cambian.
+  assert.match(ready, /Descargar archivo oficial · \.txt/);
+  assert.match(ready, /Descargar para revisar · CSV/);
+  assert.match(ready, /Descargar copia JSON/);
+  resetDiotWorkspace();
+});
+
+test("Fase 5b: la lista marca el archivo descargado solo con downloadedAt y nunca marca los pasos del portal", () => {
+  const pending = filingChecklistSection(setupDownloadableState());
+  assert.match(pending, /Archivo oficial descargado · diot-2025-03\.txt/);
+  assert.equal((pending.match(/is-done/g) || []).length, 1); // solo el manifiesto
+  assert.equal((pending.match(/is-pending/g) || []).length, 5);
+
+  const downloaded = filingChecklistSection(setupDownloadableState({ downloadedAt: "2026-11-18T20:00:00.000Z" }));
+  assert.equal((downloaded.match(/is-done/g) || []).length, 2); // archivo + manifiesto
+  assert.equal((downloaded.match(/is-pending/g) || []).length, 4);
+  assert.match(downloaded, /Descargado el/);
+  assert.match(downloaded, /Nada se presenta ni se valida ante el SAT desde ContaIA/);
+  resetDiotWorkspace();
+});

@@ -1,8 +1,8 @@
 // ContaIA · Bloque 54: textos coherentes con la persistencia del Bloque 53.
 // Cubre: las cinco herramientas ya no afirman solo-sesión donde el Bloque 53
 // guarda en la cuenta (fichas, catálogo, carteles de privacidad, avisos y
-// tarjetas); el Monitor sigue diciendo que no guarda fuera de la sesión
-// (decisión del Bloque 53); y lo que sigue siendo solo-sesión por diseño
+// tarjetas); el Monitor ya guarda en la cuenta desde la Fase 5d (su texto
+// cambió con ella); y lo que sigue siendo solo-sesión por diseño
 // conserva su texto: reglas confirmadas de Pólizas (viven en sessionStorage
 // con la clave del companyLocalId, no en tool_states), decisiones de
 // Conciliación (decisions.js: solo sessionStorage), papel sin confirmar,
@@ -28,7 +28,9 @@ test("Bloque 54: Libro diario dice en tu cuenta en ficha, botón, aviso y tarjet
   assert.match(main, /el borrador se guarda en tu cuenta\. No contabiliza ni exporta asientos/);
   assert.doesNotMatch(main, /el borrador solo vive en esta sesión|ni guarda fuera del navegador/);
   assert.match(ledgerSrc, /Guardar borrador en tu cuenta/);
-  assert.match(ledgerSrc, /El borrador se guarda en tu cuenta y se conserva al volver a entrar\. No hay exportación todavía/);
+  // Fase 5a: ya hay exportación, pero solo de asientos contabilizados.
+  assert.match(ledgerSrc, /El borrador se guarda en tu cuenta y se conserva al volver a entrar\. La exportación solo incluye asientos contabilizados/);
+  assert.match(ledgerSrc, /Contabilizar/);
   assert.match(ledgerSrc, /BORRADORES GUARDADOS · EN TU CUENTA/);
   assert.match(ledgerSrc, /Asientos guardados en tu cuenta/);
   assert.match(ledgerSrc, /Guardado en tu cuenta/);
@@ -43,6 +45,7 @@ test("Bloque 54: Libro diario dice en tu cuenta en ficha, botón, aviso y tarjet
   const html = renderLedgerWorkspace({ hasSavedAnalysis: false });
   assert.match(html, /Asientos guardados en tu cuenta/);
   assert.match(html, /Guardado en tu cuenta/);
+  assert.match(html, /data-ledger-post/);
   assert.doesNotMatch(html, /SOLO SESIÓN|Asientos guardados en esta sesión|Guardado en sesión/);
   resetLedgerWorkspace();
 });
@@ -108,9 +111,11 @@ test("Bloque 54: DIOT dice en tu cuenta y Papeles confirma en tu cuenta", () => 
   assert.match(main, /la demo ficticia sigue disponible como modo «Práctica»/);
 });
 
-test("Bloque 54: el Monitor sigue sin guardar fuera de la sesión, a propósito", () => {
-  assert.match(main, /Es revisión local: no valida ante el SAT, no presenta declaraciones, no contabiliza y no guarda fuera de la sesión/);
+test("Bloque 54: el Monitor ya guarda fuera de la sesión (Fase 5d)", () => {
+  assert.match(main, /Es revisión local: no valida ante el SAT, no presenta declaraciones y no contabiliza\. Con sesión iniciada, las alertas se guardan en tu cuenta y se restauran al volver/);
   const monitor = toolById("monitor");
-  assert.match(monitor.detail, /Falta: guardar fuera de la sesión/);
-  assert.match(monitor.notDoes, /no guarda fuera de la sesión/);
+  assert.match(monitor.detail, /Con sesión iniciada, las alertas se guardan en tu cuenta y se restauran al volver/);
+  assert.match(monitor.detail, /Falta: validar ante el SAT/);
+  assert.doesNotMatch(monitor.detail, /Falta: guardar fuera de la sesión/);
+  assert.doesNotMatch(monitor.notDoes, /no guarda fuera de la sesión/);
 });

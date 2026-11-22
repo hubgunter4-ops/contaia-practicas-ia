@@ -3,6 +3,24 @@ import { exercises } from "./exercises.js";
 
 export const PROGRESS_STORAGE_KEY = "contaia.progress.v1";
 
+// Regla del examen: el examen solo aparece cuando se termina el curso,
+// y el cambio que lo desbloquea es marcar como completado el último
+// módulo (modulo-10). No lo desbloquea completar un módulo anterior ni
+// una práctica: solo se registra el cambio del último módulo, y solo
+// cuenta si los otros 9 módulos también están completados.
+export const LAST_MODULE_ID = "modulo-10";
+
+export function courseExamUnlocked(progress, moduleList = courseModules) {
+  const sanitized = normalizeProgress(
+    progress,
+    new Set(moduleList.map((module) => module.id)),
+    new Set(),
+  );
+  const completed = new Set(sanitized.completedModules);
+  if (!completed.has(LAST_MODULE_ID)) return false;
+  return moduleList.length > 0 && moduleList.every((module) => completed.has(module.id));
+}
+
 const validModuleIds = new Set(courseModules.map((module) => module.id));
 const validExerciseIds = new Set(exercises.map((exercise) => exercise.id));
 const emptyProgress = () => ({
@@ -30,6 +48,40 @@ export function normalizeProgress(progress, moduleIds = validModuleIds, exercise
     practiceStepIndex: integerOrZero(source.practiceStepIndex),
     updatedAt: typeof source.updatedAt === "string" && Number.isFinite(Date.parse(source.updatedAt)) ? source.updatedAt : "",
   };
+}
+
+// Fase 4 — "Continúa donde lo dejaste": resuelve la siguiente parada de
+// la ruta (módulo y práctica) a partir del progreso real. Solo usa
+// módulos y prácticas ya registrados: los ids desconocidos se descartan
+// en normalizeProgress. Sin progreso, el siguiente módulo es el primero
+// y la siguiente práctica es la primera; con todo completo, el módulo
+// es el último (para repasar) y no hay práctica siguiente.
+export function resolveContinueCard(progress, moduleList = courseModules, exerciseList = exercises) {
+  const sanitized = normalizeProgress(
+    progress,
+    new Set(moduleList.map((module) => module.id)),
+    new Set(exerciseList.map((exercise) => exercise.id)),
+  );
+  const completedModuleIds = new Set(sanitized.completedModules);
+  const completedExerciseIds = new Set(sanitized.completedExercises);
+  const activeModule = moduleList.find((module) => module.id === sanitized.activeModuleId);
+  const nextModule = (activeModule && !completedModuleIds.has(activeModule.id) ? activeModule : null)
+    ?? moduleList.find((module) => !completedModuleIds.has(module.id))
+    ?? moduleList.at(-1) ?? null;
+  const nextExercise = exerciseList.find((exercise) => !completedExerciseIds.has(exercise.id)) ?? null;
+  const isEmpty = sanitized.completedModules.length === 0 && sanitized.completedExercises.length === 0 && !sanitized.activeModuleId;
+  const isComplete = moduleList.length > 0 && moduleList.every((module) => completedModuleIds.has(module.id))
+    && exerciseList.length > 0 && exerciseList.every((exercise) => completedExerciseIds.has(exercise.id));
+  return Object.freeze({
+    completedModules: sanitized.completedModules.length,
+    totalModules: moduleList.length,
+    completedExercises: sanitized.completedExercises.length,
+    totalExercises: exerciseList.length,
+    nextModule: nextModule ? Object.freeze({ id: nextModule.id, week: nextModule.week, title: nextModule.title }) : null,
+    nextExercise: nextExercise ? Object.freeze({ id: nextExercise.id, title: nextExercise.title }) : null,
+    isEmpty,
+    isComplete,
+  });
 }
 
 export function loadProgress(storage) {

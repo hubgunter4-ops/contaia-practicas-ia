@@ -4,8 +4,8 @@
 // lanza), la comparación servidor-vs-sesión, el guardado con debounce,
 // el recorte de estado de cada módulo (Pólizas quita el sello completo
 // del CFDI y restos de XML), la validez de la migración SQL y los textos
-// actualizados (las cinco herramientas ya no dicen que no guardan fuera
-// de la sesión; el Monitor sigue sin guardar, con honestidad).
+// actualizados (las seis herramientas ya no dicen que no guardan fuera
+// de la sesión; el Monitor ya guarda fuera de la sesión desde la Fase 5d).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -246,14 +246,15 @@ test("Bloque 53: la migración crea tool_states con RLS solo para el dueño", ()
   assert.doesNotMatch(migration, /(e\.firma|CSD|password)\s+(text|varchar|bytea|uuid)/);
 });
 
-test("Bloque 53: las cinco herramientas ya no dicen que no guardan fuera de la sesión", () => {
+test("Bloque 53: las seis herramientas ya no dicen que no guardan fuera de la sesión", () => {
   for (const id of TOOL_STATE_KEYS) {
     const tool = TOOL_DEFINITIONS.find((item) => item.id === (id === "journal" ? "accounting" : id === "ledger" ? "ledger" : id === "reconciliation" ? "reconciliation" : id === "diot" ? "diot" : "workpapers"));
     assert.ok(tool, `falta la ficha de ${id}`);
     assert.doesNotMatch(`${tool.detail} ${tool.notDoes}`, /guardar fuera de la sesión|guarda fuera de la sesión/);
   }
+  // Fase 5d: el Monitor ya guarda fuera de la sesión, como las demás.
   const monitor = TOOL_DEFINITIONS.find((item) => item.id === "monitor");
-  assert.match(`${monitor.detail} ${monitor.notDoes}`, /guarda fuera de la sesión/);
+  assert.doesNotMatch(`${monitor.detail} ${monitor.notDoes}`, /guarda fuera de la sesión/);
 });
 
 test("Bloque 53: ASSET_VERSION subió para que los módulos nuevos lleguen ya", () => {
