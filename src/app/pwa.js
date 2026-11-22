@@ -1,4 +1,4 @@
-// ContaIA · PWA instalable (solo herramientas, sin cursos).
+// ContaIA · PWA instalable (Aprende y Herramientas).
 //
 // Módulo casi puro: la lógica de decisión (¿se registra el service
 // worker? ¿se muestra el botón de instalar? ¿es iOS?) no toca el DOM
@@ -14,14 +14,14 @@
 //    botón: nunca se promete una instalación que el navegador no ofrece.
 // 3. En iPhone/iPad (Safari no dispara beforeinstallprompt) se muestra
 //    en su lugar la pista «Compartir → Añadir a pantalla de inicio».
-// 4. La app instalada abre en /#herramientas (Herramientas) con sesión;
+// 4. La app instalada abre en /#clases (Aprende) con sesión;
 //    sin sesión abre la landing, como en el navegador.
 
 export const PWA_MANIFEST_URL = "/manifest.webmanifest";
 export const PWA_SW_URL = "/sw.js";
 export const PWA_SW_SCOPE = "/";
-export const PWA_START_URL = "/#herramientas";
-export const PWA_CACHE_NAME = "contaia-herramientas-v1";
+export const PWA_START_URL = "/#clases";
+export const PWA_CACHE_NAME = "contaia-v2";
 
 const IOS_PATTERN = /(iphone|ipad|ipod)/i;
 
