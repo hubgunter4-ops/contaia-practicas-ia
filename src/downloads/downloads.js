@@ -5,9 +5,9 @@
 // DOM ni la red; main.js lo monta como sección "downloads" (#descargas)
 // y le pasa el usuario actual (currentUser()).
 //
-// Estado honesto (2026-11-19): el instalador
-// Contaia-Setup-0.1.0-beta.1.exe YA existe (producido 2026-11-19
-// 08:25 CST, 143.477.617 bytes, SHA-256 verificado) y está en
+// Estado honesto (2026-11-22): el instalador
+// Contaia-Setup-0.1.0-beta.1.exe YA existe (producido 2026-11-22
+// 15:12 CST, 161.662.764 bytes, SHA-256 verificado) y está en
 // public/downloads/. La sección muestra el enlace con tamaño y hash
 // solo con sesión iniciada; sin sesión sigue cerrada.
 //
@@ -36,7 +36,7 @@ export const BETA_INSTALLER_PATH = "/downloads/Contaia-Setup-0.1.0-beta.1.exe";
  *  origen externo admitido para el instalador. */
 export const BETA_INSTALLER_EXTERNAL_URL = "https://github.com/hubgunter4-ops/contaia-practicas-ia/releases/download/v0.1.0-beta.1/Contaia-Setup-0.1.0-beta.1.exe";
 export const BETA_PLATFORM_LABEL = "Windows 10/11 de 64 bits";
-export const BETA_EXPECTED_SIZE_LABEL = "del orden de 80–150 MB";
+export const BETA_EXPECTED_SIZE_LABEL = "del orden de 150–160 MB";
 export const BETA_BUILD_COMMAND = "npx electron-builder --config electron-builder.beta.yml --win nsis";
 export const BETA_STATUS_PENDING = "En construcción — pendiente del build en Windows";
 
@@ -47,8 +47,8 @@ export const BETA_STATUS_PENDING = "En construcción — pendiente del build en 
 export const BETA_INSTALLER_FILE = Object.freeze({
   href: "/downloads/Contaia-Setup-0.1.0-beta.1.exe",
   externalHref: "https://github.com/hubgunter4-ops/contaia-practicas-ia/releases/download/v0.1.0-beta.1/Contaia-Setup-0.1.0-beta.1.exe",
-  sizeBytes: 143477617,
-  sha256: "b83c6ba1c5d8bd98ba1dd5121475d0715b95f41b4e3bb7590a75dbaa36db8bcd",
+  sizeBytes: 161662764,
+  sha256: "62dae6af0803b2b6a67c0a17a65b64214e9ba6813c34d8f891b31e311ae5affb",
 });
 
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
