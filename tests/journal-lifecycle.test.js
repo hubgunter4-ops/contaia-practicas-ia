@@ -292,7 +292,7 @@ test("bloquea la cuenta ausente aunque el asiento conserve importes exactos", ()
   const draft = onlyDraft(generate({ facturas: [invoice()], configuredAccounts }));
   assert.equal(errorMatching(draft, /Configura la cuenta outputVat/), true);
   assert.equal(draft.lines.some((entry) => entry.accountId === "" && entry.amountSource === "outputVat"), true);
-  assert.equal(draft.validation.errors.some((error) => /sin cuenta|no existe/.test(error)), true);
+  assert.equal(draft.validation.errors.some((error) => /Partida \d+: elige una cuenta del catálogo|no existe/.test(error)), true);
 });
 
 test("mantiene CFDI E en revisión hasta tener relación y aplicación humana, y bloquea impuestos no soportados", () => {

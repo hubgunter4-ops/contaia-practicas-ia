@@ -105,7 +105,11 @@ export function renderMonitorWorkspace() {
 
   const dueSoon = dueDates.filter((due) => due.daysUntil <= 30).length;
 
-  return `<section class="monitor-page">
+  // H-03: el workspace vive dentro de `<main class="content">`, como
+  // Pólizas y CFDI: las reglas de `.tool-guidance` en platform-theme.css
+  // solo aplican bajo `.content`. Sin ese envoltorio el bloque de estado
+  // salía como texto plano y pegado al borde.
+  return `<main id="contenido" class="content" data-monitor-page tabindex="-1"><section class="monitor-page">
     <div class="monitor-header">${renderToolHeader({
       eyebrow: "PASO 7 · REVISIÓN LOCAL",
       title: "Monitor fiscal",
@@ -165,7 +169,7 @@ export function renderMonitorWorkspace() {
       <p class="monitor-section-note">Cada fuente registra sus señales al salir de su herramienta. Al cerrar sesión, todas se borran.</p>
       <ul class="monitor-sources">${sources.map(renderSourceStatus).join("")}</ul>
     </section>
-  </section>`;
+  </section></main>`;
 }
 
 export function bindMonitorWorkspace(host, { onUpdate = () => {}, cleanupScope } = {}) {

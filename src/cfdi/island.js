@@ -63,7 +63,6 @@ export async function mountIsland({ host, islandId = "cfdi", session = {}, signa
     onExplainSafe: (request) => aiOrchestrator.explain({ ...request, sessionEpoch: session.epoch ?? 0 }),
   });
   scope.add(() => disposeCfdiIsland());
-  scope.add(() => host.replaceChildren());
   render();
 
   try {
@@ -71,7 +70,13 @@ export async function mountIsland({ host, islandId = "cfdi", session = {}, signa
     if (signal?.aborted || localAbort.signal.aborted) throw abortError(signal.reason || localAbort.signal.reason);
     render();
   } catch (error) {
+    // H-02: un montaje abortado (navegación sustituida) no debe borrar lo
+    // ya pintado: el error se traga en silencio cuando el gestor ya fue
+    // sustituido y la página quedaba en blanco sin mensaje. El borrado
+    // del host vive en destroy(), que lo hace explícito tras scope.run.
+    const aborted = signal?.aborted || localAbort.signal.aborted || error?.name === "AbortError";
     await scope.run("mount-failed");
+    if (!aborted) host.replaceChildren();
     throw error;
   }
 

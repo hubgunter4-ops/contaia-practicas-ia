@@ -11,17 +11,20 @@ export function validateJournalDraft(draft, catalog) {
   const totals = new Map();
   const lines = Array.isArray(draft?.lines) ? draft.lines : [];
   if (lines.length < 2) errors.push("La propuesta necesita al menos dos partidas.");
-  for (const line of lines) {
+  // H-04: los mensajes nombran la partida por su posición ("Partida 1"),
+  // nunca por su ID interno (`line-1-…`): el ID no le dice nada al usuario.
+  for (const [index, line] of lines.entries()) {
+    const label = `Partida ${index + 1}`;
     const account = accounts.get(line.accountId);
     const currency = normalizeCurrency(line.amount?.currency);
-    if (!account) errors.push(`La cuenta ${line.accountId || "sin cuenta"} no existe en el catálogo.`);
+    if (!account) errors.push(line.accountId ? `La cuenta ${line.accountId} no existe en el catálogo.` : `${label}: elige una cuenta del catálogo.`);
     if (account && !isAccountEligible(account, currency)) errors.push(`La cuenta ${account.codeText} está inactiva, no es imputable o no admite ${currency || "esta moneda"}.`);
-    if (!currency) errors.push(`La partida ${line.lineId || "sin ID"} no tiene moneda válida.`);
+    if (!currency) errors.push(`${label}: elige una moneda.`);
     const validAmount = typeof line.amount?.minor === "string" && line.amount.minor.length <= 64 && /^\d+$/.test(line.amount.minor);
-    if (!validAmount) errors.push(`La partida ${line.lineId || "sin ID"} no tiene importe exacto positivo.`);
+    if (!validAmount) errors.push(`${label}: escribe un importe positivo.`);
     if (line.amount?.scale !== 2) errors.push("Todas las partidas deben usar la misma escala de centavos; no se suman escalas distintas.");
-    if (!line.side || !["debit", "credit"].includes(line.side)) errors.push(`La partida ${line.lineId || "sin ID"} no tiene lado cargo/abono válido.`);
-    if (validAmount && BigInt(line.amount.minor) === 0n) errors.push(`La partida ${line.lineId || "sin ID"} debe tener un importe positivo.`);
+    if (!line.side || !["debit", "credit"].includes(line.side)) errors.push(`${label}: elige cargo o abono.`);
+    if (validAmount && BigInt(line.amount.minor) === 0n) errors.push(`${label}: escribe un importe positivo.`);
     if (currency && validAmount && ["debit", "credit"].includes(line.side) && line.amount.scale === 2) {
       const current = totals.get(currency) || { debit: [], credit: [] };
       current[line.side].push(line.amount.minor);
