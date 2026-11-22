@@ -19,7 +19,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({
     id: "cfdi-ai", icon: "AI", group: "documents", flowStep: 2, descriptionSlug: "asistente", section: "advisor", appHash: "nora", eyebrow: "PASO 2 · ASISTENCIA", title: "Asistente IA CFDI", shortLabel: "Asistente IA CFDI",
     description: "Consulta alertas, pagos y siguientes pasos después de un análisis local; las herramientas calculan el resultado en tu navegador.",
-    availability: "ready", actionLabel: "Abrir asistente", detail: "Router local · planner seguro opcional · revisión humana",
+    availability: "ready", actionLabel: "Abrir asistente", detail: "Análisis en tu navegador · revisión humana",
     legalBasis: "CFF Arts. 29 y 29-A; respuestas locales, revisión humana",
     needs: "Un lote CFDI ya analizado en esta sesión.",
     steps: Object.freeze(["Analiza un lote CFDI", "Pregunta sobre alertas o pagos", "Revisa la respuesta y verifica el dato"]),
@@ -187,3 +187,4 @@ export function toolShellHeader(toolId) {
 export function toolByDescriptionSlug(slug) {
   return TOOL_DEFINITIONS.find((tool) => tool.descriptionSlug === slug) ?? null;
 }
+

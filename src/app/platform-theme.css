@@ -324,6 +324,29 @@
   background: var(--tools-navy);
   color: #EFF6F1;
 }
+/* El Analizador CFDI monta su contenido por isla asíncrona: antes de
+   que llegue .tool-shell-header, la barra superior caía en el fondo
+   blanco de styles.css, mientras en el resto de Herramientas es
+   oscura desde el primer pintado. El host de la isla existe desde el
+   inicio, así que con este alcance la barra es oscura al entrar. */
+.app-shell--fiscal:has([data-cfdi-island-host]) .topbar {
+  min-height: 64px;
+  height: 64px;
+  padding-inline: clamp(18px, 3vw, 42px);
+  border-bottom: 1px solid rgba(255, 255, 255, .1);
+  background: var(--tools-navy);
+  color: #EFF6F1;
+}
+.app-shell--fiscal:has([data-cfdi-island-host]) .breadcrumb,
+.app-shell--fiscal:has([data-cfdi-island-host]) .topbar-right { color: #B9CFC2; }
+.app-shell--fiscal:has([data-cfdi-island-host]) .breadcrumb i { color: #7FA99B; }
+.app-shell--fiscal:has([data-cfdi-island-host]) .breadcrumb strong { color: #fff; }
+.app-shell--fiscal:has([data-cfdi-island-host]) .edition-dot { background: #5CC9A7; }
+.app-shell--fiscal:has([data-cfdi-island-host]) .section-tab { color: #CFE3D6; border-radius: 7px; }
+.app-shell--fiscal:has([data-cfdi-island-host]) .section-tab b { color: #9DBFB2; }
+.app-shell--fiscal:has([data-cfdi-island-host]) .section-tab:hover { border-color: rgba(140, 200, 180, .35); background: rgba(22, 134, 111, .25); color: #fff; }
+.app-shell--fiscal:has([data-cfdi-island-host]) .section-tab.is-active { border-color: #16866F; background: var(--tools-blue); color: #fff; box-shadow: 0 5px 12px rgba(18, 59, 67, .2); }
+.app-shell--fiscal:has([data-cfdi-island-host]) .section-tab.is-active b { color: #D8EFE6; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .brand-button { padding: 4px 8px 18px; color: #fff; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .brand-mark { color: #5CC9A7; }
 .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) .brand-copy strong { color: #CFE3D6; }
@@ -665,6 +688,17 @@
 .app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .section-tab.is-active b { color: #D8EFE6; }
 .app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .class-menu-popover,
 .app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .tools-menu-popover { border-color: var(--tools-line); background: #ffffff; color: var(--tools-ink); }
+/* El desplegable Herramientas tiene fondo blanco, pero la regla de
+   .section-tab del aula pinta sus ítems en menta claro (#CFE3D6,
+   pensado para la barra oscura): sin esta anulación eran casi
+   invisibles (contraste ~1,2:1). Es el mismo caso que el Bloque 36
+   corrigió en las otras cáscaras; en el aula faltaba. */
+.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .tools-menu-popover .section-tab,
+.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .class-menu-popover .section-tab { color: var(--tools-ink); }
+.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .tools-menu-popover .section-tab:hover,
+.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .tools-menu-popover .section-tab.is-active,
+.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .class-menu-popover .section-tab:hover,
+.app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .class-menu-popover .section-tab.is-active { border-color: #BFD8CC; background: var(--tools-sky); color: var(--tools-navy); }
 .app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .classroom-route-cta { border-color: var(--tools-blue); background: var(--tools-blue); color: #ffffff; }
 .app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .classroom-route-cta:hover:not(:disabled) { border-color: var(--tools-blue-strong); background: var(--tools-blue-strong); }
 
@@ -694,3 +728,4 @@
   .app-shell--platform:not(.app-shell--fiscal) *::before,
   .app-shell--platform:not(.app-shell--fiscal) *::after { animation: none !important; transition: none !important; }
 }
+

@@ -69,7 +69,7 @@ function renderConnectionStatusBadge(status, environment = "") {
 
 function renderToolConnectionSummary(tool, workspace = {}) {
   if (tool.id === "cfdi-ai") {
-    return `<div class="tools-card-connection tools-card-connection--local tools-card-connection--ai"><span class="tools-card-connection-label">MODELO OPERATIVO</span><span class="tools-connection-status is-connected" data-connection-status="connected" aria-label="Asistente local-first con planner opcional"><span class="tools-connection-status-icon" aria-hidden="true">✓</span><span class="tools-connection-status-label">Local-first · después del análisis</span></span><small>Las reglas y resultados permanecen en el navegador; el planner remoto solo interpreta preguntas depuradas.</small></div>`;
+    return `<div class="tools-card-connection tools-card-connection--local tools-card-connection--ai"><span class="tools-card-connection-label">MODELO OPERATIVO</span><span class="tools-connection-status is-connected" data-connection-status="connected" aria-label="Asistente en tu navegador, con ayuda de Nora cuando hace falta"><span class="tools-connection-status-icon" aria-hidden="true">✓</span><span class="tools-connection-status-label">En tu navegador · después del análisis</span></span><small>Las reglas y resultados permanecen en el navegador; a Nora solo le llegan preguntas ya depuradas, sin tus archivos.</small></div>`;
   }
   if (tool.id === "workpapers") {
     return `<div class="tools-card-connection tools-card-connection--local"><span class="tools-card-connection-label">FASE 2 REAL · EN TU CUENTA</span><span class="tools-connection-status is-not-configured" data-connection-status="not_configured" aria-label="Papeles reales, guardados en tu cuenta"><span class="tools-connection-status-icon" aria-hidden="true">○</span><span class="tools-connection-status-label">Papeles reales · en tu cuenta</span></span><small>Construye papeles de IVA, auditoría y caja con tus CFDI autorizados, con XLSX y fórmulas reales. La demo con datos ficticios sigue como modo «Práctica».</small></div>`;
@@ -219,7 +219,7 @@ function renderProfileForm(workspace) {
       <div class="tools-form-grid"><label>Régimen fiscal<input name="tax_regime" maxlength="120" value="${escapeHtml(profile.tax_regime)}"/></label><label>Código postal fiscal<input name="fiscal_zip" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" autocomplete="postal-code" value="${escapeHtml(profile.fiscal_zip)}"/></label></div>
       <div class="tools-form-grid"><label>Correo fiscal<input name="fiscal_email" type="email" maxlength="254" autocomplete="email" value="${escapeHtml(profile.fiscal_email)}"/></label><label>Teléfono<input name="phone" type="tel" maxlength="120" autocomplete="tel" value="${escapeHtml(profile.phone)}"/></div>
       <label class="tools-checkbox"><input type="hidden" name="active" value="false"/><input type="checkbox" name="active" value="true" ${profile.active === false ? "" : "checked"}/><span>Perfil activo</span></label>
-      <p class="tools-form-privacy">El perfil se envía a la API autenticada de ContaIA y queda sujeto a las políticas RLS. No ingreses contraseñas, e.firma, CSD, certificados ni claves.</p>
+      <p class="tools-form-privacy">El perfil se envía a la API autenticada de ContaIA y solo tu cuenta puede consultarlo. No ingreses contraseñas, e.firma, CSD, certificados ni claves.</p>
       <label class="tools-checkbox"><input type="checkbox" name="acknowledge" required/><span>Confirmo que puedo registrar estos datos y que se guardarán en mi cuenta privada.</span></label>
       <button type="submit" class="button button-primary" ${workspace.saving ? "disabled" : ""}>${workspace.saving ? "Guardando…" : editing ? "Guardar cambios" : "Crear perfil"}</button>
     </form>`;
@@ -283,7 +283,7 @@ function renderConnectionForm(workspace) {
 }
 
 function renderConnections(workspace) {
-  if (workspace.loading) return `<p class="tools-empty-state" role="status">Cargando conexiones…</p>`;
+  if (workspace.loading) return `<p class="tools-empty-state" role="status"><span class="tools-spinner" aria-hidden="true"></span>Cargando conexiones…</p>`;
   if (!workspace.selectedProfileId) return `<p class="tools-empty-state">Crea o selecciona un perfil fiscal para consultar sus conexiones.</p>`;
   if (workspace.connectionsLoading) return `<p class="tools-empty-state" role="status">Cargando conexiones de este perfil…</p>`;
   const connections = Array.isArray(workspace.connections) ? workspace.connections : [];
@@ -371,10 +371,10 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
   return `<main id="contenido" class="content tools-page" tabindex="-1">
     <div class="tools-page-kicker"><span class="kicker-rule"></span><span>OPERAR · REVISAR · DECIDIR</span></div>
     ${toolHeader}
-    <section class="tools-profile-strip" aria-label="Perfil fiscal"><div class="tools-profile-mark">RFC</div><div class="tools-profile-summary"><p class="eyebrow">PERFIL FISCAL</p><h2>${escapeHtml(selectedProfile?.legal_name || (workspace.loading ? "Cargando perfil fiscal…" : "Aún no has configurado una empresa"))}</h2><p class="tools-profile-state">${escapeHtml(profileStateText)}</p>${profileDetails}${profiles.length > 1 ? profileSelect : ""}</div><div class="tools-profile-actions"><button type="button" class="button button-quiet" data-tools-ui="profile-new" ${workspace.saving ? "disabled" : ""}>Agregar perfil</button><button type="button" class="button button-quiet" data-tools-ui="profile-edit" ${!selectedProfile || workspace.saving ? "disabled" : ""}>Editar</button></div></section>
+    <section class="tools-profile-strip" aria-label="Perfil fiscal"><div class="tools-profile-mark">RFC</div><div class="tools-profile-summary"><p class="eyebrow">PERFIL FISCAL</p><h2>${workspace.loading ? `<span class="tools-spinner" aria-hidden="true"></span>` : ""}${escapeHtml(selectedProfile?.legal_name || (workspace.loading ? "Cargando perfil fiscal…" : "Aún no has configurado una empresa"))}</h2><p class="tools-profile-state">${escapeHtml(profileStateText)}</p>${profileDetails}${profiles.length > 1 ? profileSelect : ""}</div><div class="tools-profile-actions"><button type="button" class="button button-quiet" data-tools-ui="profile-new" ${workspace.saving ? "disabled" : ""}>Agregar perfil</button><button type="button" class="button button-quiet" data-tools-ui="profile-edit" ${!selectedProfile || workspace.saving ? "disabled" : ""}>Editar</button></div></section>
     ${renderWorkspaceSignals(workspace, selectedProfile)}
     ${currentError ? `<p class="tools-notice is-error" role="alert">${escapeHtml(currentError)}</p>` : ""}${currentNotice ? `<p class="tools-notice" role="status">${escapeHtml(currentNotice)}</p>` : ""}
-    ${workspace.loading && !workspace.loaded ? `<p class="tools-load-status" role="status">Conectando con tu espacio privado…</p>` : ""}
+    ${workspace.loading && !workspace.loaded ? `<p class="tools-load-status" role="status"><span class="tools-spinner" aria-hidden="true"></span>Conectando con tu espacio privado…</p>` : ""}
     ${forms}
     ${renderPremiumPlanPanel({ snapshot: workspace.planSnapshot, notice: currentNotice })}
     <section class="tools-connections" aria-labelledby="tools-connections-title"><div class="tools-section-heading"><div><p class="eyebrow">ESTADO POR AMBIENTE</p><h2 id="tools-connections-title">Conexiones por perfil</h2></div><button type="button" class="button button-quiet" data-tools-ui="refresh" ${workspace.loading || workspace.saving ? "disabled" : ""}>Actualizar</button></div><p class="tools-connections-note">El estado es un registro administrativo: solo una verificación externa confirma una conexión. «Pendiente» no significa que exista una conexión real.</p><div class="tools-status-legend" aria-label="Leyenda de estados de conexión"><span class="tools-status-legend-label">Estados:</span>${CONNECTION_LEGEND_STATES.map((status) => renderConnectionStatusBadge(status)).join("")}</div>${renderConnections(workspace)}</section>
@@ -383,3 +383,4 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
     <footer class="tools-disclaimer"><span aria-hidden="true">!</span><p><b>Control antes de enviar.</b> Las herramientas pueden preparar, validar y explicar información. El timbrado, la cancelación, la nómina y cualquier presentación fiscal requieren conexión autorizada y confirmación humana.</p></footer>
   </main>`;
 }
+

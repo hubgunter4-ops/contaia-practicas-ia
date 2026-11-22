@@ -425,7 +425,7 @@ function renderCfdiAiResult() {
 }
 
 function renderCfdiAiConfirmation() {
-  return `<section class="cfdi-ai-confirm" aria-labelledby="cfdi-ai-confirm-title"><div><span>PRIMERA CONFIRMACIÓN · RESUMEN DEPURADO</span><h4 id="cfdi-ai-confirm-title">¿Quieres preparar esta explicación con Nora?</h4><p>Solo se compartirá un resumen numérico <b>cfdi-summary-v1</b> con conteos, revisiones, monedas y diferencias agregadas. No se compartirán XML, archivos, RFC, UUID, folios, nombres ni movimientos originales.</p></div><ul><li>El análisis local permanece intacto.</li><li>Nora no recalcula desde el XML.</li><li>El envío todavía no ocurre: se abrirá el Asistente de Nora para que revises el borrador y pulses Enviar.</li></ul><form data-cfdi-ai-explain-form><label class="cfdi-ai-consent"><input type="checkbox" name="confirmSafeContext" ${cfdiState.aiConfirmChecked ? "checked" : ""} ${cfdiState.aiExplainBusy ? "disabled" : ""}/><span>Confirmo compartir únicamente este resumen depurado con Nora.</span></label><div class="cfdi-ai-form-actions"><button type="button" class="button button-quiet" data-cfdi-ai-cancel ${cfdiState.aiExplainBusy ? "disabled" : ""}>Cancelar</button><button type="submit" class="button button-primary" ${!cfdiState.aiConfirmChecked || cfdiState.aiExplainBusy ? "disabled" : ""}>${cfdiState.aiExplainBusy ? "Preparando…" : "Continuar con Nora"}</button></div>${cfdiState.aiExplainError ? `<p class="cfdi-ai-error" role="alert">${escapeHtml(cfdiState.aiExplainError)}</p>` : ""}</form></section>`;
+  return `<section class="cfdi-ai-confirm" aria-labelledby="cfdi-ai-confirm-title"><div><span>PRIMERA CONFIRMACIÓN · RESUMEN DEPURADO</span><h4 id="cfdi-ai-confirm-title">¿Quieres preparar esta explicación con Nora?</h4><p>Solo se compartirá un resumen numérico con conteos, revisiones, monedas y diferencias agregadas. No se compartirán XML, archivos, RFC, UUID, folios, nombres ni movimientos originales.</p></div><ul><li>El análisis local permanece intacto.</li><li>Nora no recalcula desde el XML.</li><li>El envío todavía no ocurre: se abrirá el Asistente de Nora para que revises el borrador y pulses Enviar.</li></ul><form data-cfdi-ai-explain-form><label class="cfdi-ai-consent"><input type="checkbox" name="confirmSafeContext" ${cfdiState.aiConfirmChecked ? "checked" : ""} ${cfdiState.aiExplainBusy ? "disabled" : ""}/><span>Confirmo compartir únicamente este resumen depurado con Nora.</span></label><div class="cfdi-ai-form-actions"><button type="button" class="button button-quiet" data-cfdi-ai-cancel ${cfdiState.aiExplainBusy ? "disabled" : ""}>Cancelar</button><button type="submit" class="button button-primary" ${!cfdiState.aiConfirmChecked || cfdiState.aiExplainBusy ? "disabled" : ""}>${cfdiState.aiExplainBusy ? "Preparando…" : "Continuar con Nora"}</button></div>${cfdiState.aiExplainError ? `<p class="cfdi-ai-error" role="alert">${escapeHtml(cfdiState.aiExplainError)}</p>` : ""}</form></section>`;
 }
 
 function renderCfdiAiAvailability() {
@@ -435,7 +435,7 @@ function renderCfdiAiAvailability() {
 
 function renderCfdiLocalAssistant() {
   const submitLabel = cfdiState.aiBusy ? "Revisando localmente…" : "Consultar análisis";
-  return `<section class="cfdi-ai-query" aria-labelledby="cfdi-ai-title"><div class="cfdi-section-title"><div><span>ASISTENTE IA CFDI · CONSULTA LOCAL</span><h2 id="cfdi-ai-title">Revisa el análisis con una pregunta</h2><p>El router determinista ejecuta reglas ya calculadas en este navegador. El planner remoto solo recibe una pregunta depurada cuando la consulta no está cubierta por las reglas locales.</p></div><span class="cfdi-ai-badge">LOCAL-FIRST</span></div><div class="cfdi-ai-quick-actions" aria-label="Consultas rápidas">${cfdiAiQuickQueries.map(([id, label, prompt]) => `<button type="button" class="button button-quiet" data-cfdi-ai-quick="${escapeHtml(prompt)}" data-cfdi-ai-quick-id="${id}" ${cfdiState.aiBusy ? "disabled" : ""}>${escapeHtml(label)}</button>`).join("")}</div><form class="cfdi-ai-form" data-cfdi-ai-form><label for="cfdi-ai-message">Consulta permitida</label><textarea id="cfdi-ai-message" name="message" rows="2" maxlength="2000" placeholder="Ej. Muéstrame las alertas del análisis" ${cfdiState.aiBusy ? "disabled" : ""}>${escapeHtml(cfdiState.aiQuery)}</textarea><div class="cfdi-ai-form-actions"><small>Las respuestas son señales de revisión, no un dictamen fiscal.</small><button type="submit" class="button button-primary" ${cfdiState.aiBusy ? "disabled" : ""}>${submitLabel}</button></div>${cfdiState.aiError ? `<p class="cfdi-ai-error" role="alert">${escapeHtml(cfdiState.aiError)}</p>` : ""}</form>${cfdiState.aiBusy ? `<p class="cfdi-ai-progress" role="status">Revisando el análisis local…</p>` : ""}${renderCfdiAiResult()}</section>`;
+  return `<section class="cfdi-ai-query" aria-labelledby="cfdi-ai-title"><div class="cfdi-section-title"><div><span>ASISTENTE IA CFDI · CONSULTA LOCAL</span><h2 id="cfdi-ai-title">Revisa el análisis con una pregunta</h2><p>Primero reviso el análisis con reglas ya calculadas en este navegador. Solo si tu pregunta no se puede responder así, le envío a Nora una pregunta ya depurada, sin tus archivos ni tus datos.</p></div><span class="cfdi-ai-badge">LOCAL-FIRST</span></div><div class="cfdi-ai-quick-actions" aria-label="Consultas rápidas">${cfdiAiQuickQueries.map(([id, label, prompt]) => `<button type="button" class="button button-quiet" data-cfdi-ai-quick="${escapeHtml(prompt)}" data-cfdi-ai-quick-id="${id}" ${cfdiState.aiBusy ? "disabled" : ""}>${escapeHtml(label)}</button>`).join("")}</div><form class="cfdi-ai-form" data-cfdi-ai-form><label for="cfdi-ai-message">Consulta permitida</label><textarea id="cfdi-ai-message" name="message" rows="2" maxlength="2000" placeholder="Ej. Muéstrame las alertas del análisis" ${cfdiState.aiBusy ? "disabled" : ""}>${escapeHtml(cfdiState.aiQuery)}</textarea><div class="cfdi-ai-form-actions"><small>Las respuestas son señales de revisión, no un dictamen fiscal.</small><button type="submit" class="button button-primary" ${cfdiState.aiBusy ? "disabled" : ""}>${submitLabel}</button></div>${cfdiState.aiError ? `<p class="cfdi-ai-error" role="alert">${escapeHtml(cfdiState.aiError)}</p>` : ""}</form>${cfdiState.aiBusy ? `<p class="cfdi-ai-progress" role="status">Revisando el análisis local…</p>` : ""}${renderCfdiAiResult()}</section>`;
 }
 
 function renderSourceHandoff() {
@@ -507,7 +507,7 @@ function renderStoragePanel() {
     ? `<div class="cfdi-auth-row"><span>Sesión privada activa</span><button type="button" data-cfdi-signout>Cerrar sesión</button></div>`
     : `<form class="cfdi-auth-form" data-cfdi-auth><label for="cfdi-email">Correo para enlace de acceso</label><div><input id="cfdi-email" type="email" autocomplete="email" required maxlength="254" value="${escapeHtml(cfdiState.email)}" placeholder="tu@correo.com" ${cfdiState.configStatus !== "ready" || cfdiState.authBusy ? "disabled" : ""}/><button type="submit" ${cfdiState.configStatus !== "ready" || cfdiState.authBusy ? "disabled" : ""}>${cfdiState.authBusy ? "Enviando…" : "Enviar enlace"}</button></div><small>El acceso se solicita solo al pulsar. No guardes XML: el historial conserva resultados normalizados.</small>${cfdiState.authMessage ? `<p class="${cfdiState.authError ? "cfdi-error" : "cfdi-success-text"}" role="status">${escapeHtml(cfdiState.authMessage)}</p>` : ""}</form>`;
   const save = cfdiState.analysis ? `<form class="cfdi-save-form" data-cfdi-save><label for="cfdi-run-title">Nombre de este análisis</label><input id="cfdi-run-title" name="title" maxlength="120" value="Análisis CFDI" required ${!signedIn || cfdiState.saveBusy ? "disabled" : ""}/><label class="cfdi-consent"><input name="acknowledge" type="checkbox" required ${!signedIn || cfdiState.saveBusy ? "disabled" : ""}/><span>Entiendo que el resultado puede incluir RFC, nombres, UUID y folios. Se guardará en mi cuenta privada; el XML y el nombre local del archivo no se almacenan.</span></label><button type="submit" ${!signedIn || cfdiState.saveBusy ? "disabled" : ""}>${cfdiState.saveBusy ? "Guardando…" : "Guardar resultado en Supabase"}</button></form>` : `<p class="cfdi-history-empty">Carga y analiza archivos antes de guardar un resultado.</p>`;
-  return `<section class="cfdi-storage" aria-labelledby="cfdi-storage-title"><div class="cfdi-section-title"><div><span>SUPABASE · ACCESO PERSONAL</span><h2 id="cfdi-storage-title">Historial privado</h2></div><span class="cfdi-lock" aria-label="Acceso restringido">RLS</span></div>${configNotice}${auth}${save}${cfdiState.operationMessage ? `<p class="${cfdiState.operationError ? "cfdi-error" : "cfdi-success-text"}" role="status">${escapeHtml(cfdiState.operationMessage)}</p>` : ""}<div class="cfdi-history-head"><b>Tus análisis</b><button type="button" data-cfdi-refresh ${!signedIn || cfdiState.historyBusy ? "disabled" : ""}>Actualizar</button></div>${renderHistory()}</section>`;
+  return `<section class="cfdi-storage" aria-labelledby="cfdi-storage-title"><div class="cfdi-section-title"><div><span>SUPABASE · ACCESO PERSONAL</span><h2 id="cfdi-storage-title">Historial privado</h2></div><span class="cfdi-lock" aria-label="Acceso restringido">Privado</span></div>${configNotice}${auth}${save}${cfdiState.operationMessage ? `<p class="${cfdiState.operationError ? "cfdi-error" : "cfdi-success-text"}" role="status">${escapeHtml(cfdiState.operationMessage)}</p>` : ""}<div class="cfdi-history-head"><b>Tus análisis</b><button type="button" data-cfdi-refresh ${!signedIn || cfdiState.historyBusy ? "disabled" : ""}>Actualizar</button></div>${renderHistory()}</section>`;
 }
 
 function renderProcessingStatus() {
@@ -634,7 +634,7 @@ async function loadHistory() {
     cfdiState.savedRuns = Array.isArray(data) ? data : [];
   } catch {
     cfdiState.operationError = true;
-    cfdiState.operationMessage = "No se pudo leer el historial. Revisa el acceso de la cuenta y la migración RLS.";
+    cfdiState.operationMessage = "No se pudo leer el historial. Revisa el acceso de la cuenta o inténtalo de nuevo más tarde.";
   } finally {
     cfdiState.historyBusy = false;
     document.dispatchEvent(new CustomEvent("contaia:cfdi-updated"));
@@ -693,7 +693,7 @@ async function analyzeFiles(files) {
     cfdiState.processingStep = 0;
     cfdiState.restoredFromSession = false;
     cfdiState.restoredAt = "";
-    cfdiState.operationMessage = "El XML fue analizado localmente en un Web Worker y no se ha guardado.";
+    cfdiState.operationMessage = "El XML se analizó en este navegador y no se ha guardado.";
     cfdiState.operationError = false;
     // Bloque 37: el análisis queda guardado solo en esta sesión para
     // poder cambiar de página y volver sin volver a subir los archivos.
@@ -775,7 +775,7 @@ async function saveAnalysis(form) {
     await loadHistory();
   } catch {
     cfdiState.operationError = true;
-    cfdiState.operationMessage = "No se pudo guardar. Verifica que la migración esté aplicada y que tu sesión tenga permiso RLS.";
+    cfdiState.operationMessage = "No se pudo guardar. Verifica tu sesión e inténtalo de nuevo.";
   } finally {
     cfdiState.saveBusy = false;
     document.dispatchEvent(new CustomEvent("contaia:cfdi-updated"));
@@ -1125,3 +1125,4 @@ export function bindCfdiWorkspace(app, { onUpdate = () => {}, onAskNora = () => 
     if (saveForm) { event.preventDefault(); void saveAnalysis(saveForm); }
   }, listenerOptions);
 }
+

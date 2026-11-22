@@ -116,6 +116,15 @@
 .tools-checkbox input { width: 16px; height: 16px; accent-color: var(--wine); }
 .tools-form-privacy, .tools-connections-note { margin: 0; color: var(--tools-muted); font-size: 12px; line-height: 1.5; }
 .tools-load-status, .tools-empty-state { margin: 12px 0; color: var(--tools-muted); font-size: 13px; }
+/* Indicador de carga del perfil: antes solo había texto ("Cargando
+   perfil fiscal…") y una espera de ~15 s se veía como una página
+   parada. El spinner gira junto al texto mientras carga. */
+.tools-load-status { display: flex; align-items: center; gap: 8px; }
+.tools-empty-state:has(.tools-spinner) { display: flex; align-items: center; gap: 8px; }
+.tools-spinner { display: inline-block; width: 16px; height: 16px; flex: none; border: 2px solid var(--tools-line-strong); border-top-color: var(--tools-blue); border-radius: 50%; animation: tools-spin .8s linear infinite; }
+.tools-profile-strip h2 .tools-spinner { margin-right: 8px; vertical-align: -2px; }
+@keyframes tools-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tools-spinner { animation: none; border-top-color: var(--tools-line-strong); } }
 .tools-notice.is-error { border-left-color: var(--color-coral-ink); background: var(--tools-danger-soft); color: var(--color-coral-ink); }
 .tools-connections .tools-section-heading { margin-bottom: 9px; }
 .tools-connections .tools-section-heading h2 { font-size: 23px; }
@@ -519,3 +528,4 @@
   .tool-shell-foot { flex-direction: column; align-items: stretch; }
   .tool-shell-foot .button { width: 100%; }
 }
+
