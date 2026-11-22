@@ -138,6 +138,30 @@ test("si el SDK del gateway falla con 403, el servidor responde 503 sin exponer 
   assert.equal(response.body.includes("gateway-key-test"), false);
 });
 
+test("el SDK del gateway no vuelca el error crudo a la consola cuando falta la clave", async () => {
+  const errors = [];
+  const originalConsoleError = console.error;
+  const originalApiKey = process.env.AI_GATEWAY_API_KEY;
+  console.error = (...args) => { errors.push(args); };
+  delete process.env.AI_GATEWAY_API_KEY;
+  try {
+    const response = new MockResponse();
+    await handleTutorStream(request({
+      provider: "gateway",
+      message: "¿Qué es el CFDI?",
+      context: { section: "course", moduleId: "modulo-01" },
+    }, { ip: "127.0.9.6" }), response, {
+      env: gatewayOnlyEnv,
+    });
+    assert.equal(errors.length, 0);
+    assert.match(response.body, /event: error/);
+  } finally {
+    console.error = originalConsoleError;
+    if (originalApiKey === undefined) delete process.env.AI_GATEWAY_API_KEY;
+    else process.env.AI_GATEWAY_API_KEY = originalApiKey;
+  }
+});
+
 test("el planner CFDI sigue usando OpenAI aunque el gateway sea el predeterminado", async () => {
   let providerRequest;
   const response = new MockResponse();
