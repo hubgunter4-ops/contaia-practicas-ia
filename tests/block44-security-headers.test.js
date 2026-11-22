@@ -41,6 +41,11 @@ test("la CSP no permite scripts inline y bloquea el enmarcado de la página", ()
   // o el navegador bloquea el <video> y se queda en 0:00.
   assert.ok(directives.get("media-src").includes("'self'"));
   assert.ok(directives.get("media-src").includes("https://drive.usercontent.google.com"));
+  // Los videos de apertura/cierre del aula se incrustan con un iframe
+  // /preview de Drive (drivePreviewUrl en src/course-videos.js): frame-src
+  // debe permitirlo o el navegador bloquea el iframe con
+  // "This content is blocked".
+  assert.ok(directives.get("frame-src").includes("https://drive.google.com"));
   assert.equal(SECURITY_HEADERS["X-Frame-Options"], "DENY");
   assert.equal(SECURITY_HEADERS["X-Content-Type-Options"], "nosniff");
   // La sesión en vivo de Nora (Anam) necesita cámara y micrófono; el resto, no.
