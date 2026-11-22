@@ -76,8 +76,8 @@ test("Fase 2: el shell compone encabezado del catálogo, guía, Nora y siguiente
   assert.match(html, /Nora te acompaña en CFDI 4\.0/);
   assert.match(html, /data-tool-action="cfdi-ai"/);
   assert.match(html, /Siguiente: Asistente IA CFDI/);
-  // Solo herramientas (decisión 3): el shell ya no enlaza a la Base de
-  // estudio por defecto; studyLink es opt-in explícito.
+  // Fase 2: el shell no enlaza a la Base de estudio por defecto;
+  // studyLink es opt-in explícito.
   assert.doesNotMatch(html, /data-section="study"/);
   assert.doesNotMatch(html, /Repasa en la Base de estudio/);
   assert.doesNotMatch(html, /tool-shell-results/);

@@ -29,12 +29,12 @@ function pngSize(relative) {
 
 const manifest = JSON.parse(readText("public/manifest.webmanifest"));
 
-test("el manifiesto es válido y apunta solo a Herramientas", () => {
-  assert.equal(manifest.name, "ContaIA Herramientas");
+test("el manifiesto es válido y apunta a Aprende", () => {
+  assert.equal(manifest.name, "ContaIA");
   assert.equal(manifest.short_name, "ContaIA");
   assert.equal(manifest.start_url, PWA_START_URL);
-  assert.equal(manifest.start_url, "/#herramientas");
-  assert.equal(manifest.id, "/#herramientas");
+  assert.equal(manifest.start_url, "/#clases");
+  assert.equal(manifest.id, "/#clases");
   assert.equal(manifest.scope, "/");
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.theme_color, "#123B43");
@@ -69,7 +69,7 @@ test("el service worker existe, versiona su caché y nunca cachea API, descargas
   assert.match(sw, /token/);
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);
-  // La cáscara precacheada es solo herramientas: nada de cursos.
+  // La cáscara precacheada no incluye archivos de curso por nombre.
   assert.doesNotMatch(sw, /course\.js/);
   assert.doesNotMatch(sw, /classroom/);
   assert.doesNotMatch(sw, /docs\/curso/);

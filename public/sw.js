@@ -1,8 +1,9 @@
-// ContaIA · Service worker de la PWA (solo herramientas, sin cursos).
+// ContaIA · Service worker de la PWA (Aprende y Herramientas).
 //
 // Estrategia:
 // - install: precachea solo la cáscara de la app (HTML, entrada JS/CSS y
-//   logo). NUNCA se precachea ningún archivo de cursos.
+//   logo). Los archivos del curso se cachean al usarse, como assets
+//   estáticos del mismo origen.
 // - fetch: cache-first para assets estáticos del mismo origen
 //   (/src/, /brand/, /vendor/, .js/.css/.png/.webp/.svg/.woff2) con
 //   actualización en segundo plano; network-first para la navegación y
@@ -19,7 +20,7 @@
 // La caché se versiona por nombre (CACHE_NAME). Al cambiar la cáscara,
 // subir la versión aquí: la caché vieja se elimina en activate.
 
-const CACHE_NAME = "contaia-herramientas-v1";
+const CACHE_NAME = "contaia-v2";
 const SHELL_URLS = [
   "/",
   "/src/main.js",

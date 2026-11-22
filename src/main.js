@@ -68,7 +68,7 @@ import { initPromoVideo, promoVideoHTML } from "./landing/promo-video.js";
 import { buildCfdiSourceSnapshot, CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
 
 const app = document.querySelector("#app");
-// PWA instalable (solo herramientas): el evento beforeinstallprompt lo
+// PWA instalable: el evento beforeinstallprompt lo
 // guarda main.js; la decisión vive en src/app/pwa.js (probada con tests).
 let deferredInstallPrompt = null;
 let pwaInstallAvailable = false;
@@ -773,7 +773,7 @@ async function syncLearningIsland() {
   }
 }
 const state = {
-  section: "tools",
+  section: "course",
   current: "home",
   toolsNotice: "",
   attempted: new Set(),
@@ -869,16 +869,6 @@ const VIEW_HASHES = new Map([
   ["downloads", "descargas"],
 ]);
 const SECTION_BY_VIEW_HASH = new Map([...VIEW_HASHES].map(([section, hash]) => [hash, section]));
-// Solo herramientas (decisión 3, 2026-11-19): este despliegue no expone
-// el curso. Las secciones de aprendizaje (course/lab/study) se redirigen
-// a Herramientas en cada punto de entrada de navegación. VIEW_HASHES y
-// RESTORABLE_SECTIONS se conservan para que los enlaces antiguos
-// (#clases, #practicas, #estudio) y la vista guardada se resuelvan a
-// Herramientas en vez de quedarse sin ruta.
-const COURSE_SECTIONS = new Set(["course", "lab", "study"]);
-function resolveToolsOnlySection(section) {
-  return COURSE_SECTIONS.has(section) ? "tools" : section;
-}
 let accountProgressReady = false;
 let accountProgressQueue = Promise.resolve();
 let pendingAnonymousProgress = null;
@@ -900,8 +890,7 @@ function restoreViewState(scope = activeStorageScope) {
     if (!raw) return false;
     const saved = JSON.parse(raw);
     if (!saved || !RESTORABLE_SECTIONS.has(saved.section)) return false;
-    // Solo herramientas: una vista guardada de curso vuelve a Herramientas.
-    state.section = resolveToolsOnlySection(saved.section);
+    state.section = saved.section;
     state.current = typeof saved.current === "string" && (saved.current === "home" || exercises.some(({ id }) => id === saved.current))
       ? saved.current
       : "home";
@@ -914,9 +903,8 @@ function restoreViewFromUrl() {
   const hash = decodeURIComponent(location.hash.replace(/^#/, "")).trim().toLowerCase();
   const section = SECTION_BY_VIEW_HASH.get(hash);
   if (!section) return false;
-  // Solo herramientas: #clases, #practicas y #estudio van a Herramientas.
-  state.section = resolveToolsOnlySection(section);
-  if (state.section !== "lab") state.current = "home";
+  state.section = section;
+  if (section !== "lab") state.current = "home";
   return true;
 }
 
@@ -2257,20 +2245,31 @@ function sidebar() {
 }
 
 function mobileNavigation() {
-  // Solo herramientas: sin cursos; «Inicio» es redundante con
-  // Herramientas (ambos llevan al panel), así que la barra móvil queda en
-  // Herramientas y Nora.
   return `<nav class="mobile-bottom-nav" aria-label="Navegación móvil">
+    <button type="button" class="mobile-nav-item ${state.section === "lab" ? "is-active" : ""}" data-nav="home" aria-current="${state.section === "lab" ? "page" : "false"}">${uiIcon("home")}<small>Inicio</small></button>
+    <button type="button" class="mobile-nav-item ${state.section === "course" ? "is-active" : ""}" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}">${uiIcon("book")}<small>Aprende</small></button>
+    <button type="button" class="mobile-nav-item ${state.section === "study" ? "is-active" : ""}" data-section="study" aria-current="${state.section === "study" ? "page" : "false"}">${uiIcon("book")}<small>Estudio</small></button>
     <button type="button" class="mobile-nav-item ${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor", "payroll", "downloads"].includes(state.section) ? "is-active" : ""}" data-section="tools" aria-current="${["tools", "cfdi", "reconciliation", "journal", "diot", "workpapers", "monitor", "payroll", "downloads"].includes(state.section) ? "page" : "false"}">${uiIcon("grid")}<small>Herramientas</small></button>
     <button type="button" class="mobile-nav-item ${state.section === "advisor" ? "is-active" : ""}" data-section="advisor" aria-current="${state.section === "advisor" ? "page" : "false"}">${uiIcon("nora")}<small>Nora</small></button>
   </nav>`;
 }
 
 function topbar() {
-  // Solo herramientas (decisión 3): la barra solo ofrece Herramientas
-  // (las 9 herramientas, Descargas y Nora) y el acceso a la cuenta.
-  const pageLabel = state.section === "advisor" ? "Nora · Asistente" : state.section === "cfdi" ? "ContaIA Herramientas · CFDI" : state.section === "reconciliation" ? "ContaIA Herramientas · Conciliación" : state.section === "journal" ? "ContaIA Herramientas · Pólizas sugeridas" : state.section === "diot" ? "ContaIA Herramientas · DIOT asistida" : state.section === "workpapers" ? "ContaIA Herramientas · Papeles de trabajo IA" : state.section === "monitor" ? "ContaIA Herramientas · Monitor fiscal" : state.section === "downloads" ? "ContaIA Herramientas · Descargas" : "ContaIA Herramientas";
-  const toolsActive = ["tools", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "downloads"].includes(state.section);
+  const done = state.completed.size;
+  const pageLabel = state.section === "course" ? "ContaIA Aprende · Aula" : state.section === "advisor" ? "Nora · Asistente" : state.section === "cfdi" ? "ContaIA Herramientas · CFDI" : state.section === "reconciliation" ? "ContaIA Herramientas · Conciliación" : state.section === "journal" ? "ContaIA Herramientas · Pólizas sugeridas" : state.section === "diot" ? "ContaIA Herramientas · DIOT asistida" : state.section === "workpapers" ? "ContaIA Herramientas · Papeles de trabajo IA" : state.section === "monitor" ? "ContaIA Herramientas · Monitor fiscal" : state.section === "downloads" ? "ContaIA Herramientas · Descargas" : state.section === "tools" ? "ContaIA Herramientas" : state.section === "study" ? "Aprende · Base de estudio" : state.current === "home" ? "Aprende · Inicio" : "Aprende · Ejercicio";
+  const activeClassIndex = Math.max(0, courseModules.findIndex(({ id }) => id === state.activeModuleId));
+  const activeClassComplete = state.completedModules.has(courseModules[activeClassIndex]?.id);
+  const nextClassIndex = activeClassComplete
+    ? courseModules.findIndex(({ id }) => !state.completedModules.has(id))
+    : courseModules.findIndex(({ id }, index) => index > activeClassIndex && !state.completedModules.has(id));
+  const classOptions = courseModules.map((module, index) => {
+    const isComplete = state.completedModules.has(module.id);
+    const isActive = module.id === state.activeModuleId;
+    const status = isComplete ? "Completada" : isActive ? "En curso" : index === nextClassIndex ? "Siguiente" : "Por empezar";
+    const actionLabel = isActive ? isComplete ? "Revisar clase" : "Continuar clase" : "Abrir";
+    return `<button type="button" class="class-menu-item ${isActive ? "is-active" : ""} ${isComplete ? "is-complete" : ""} ${index === nextClassIndex ? "is-next" : ""}" data-class-module="${escapeHtml(module.id)}" aria-current="${isActive ? "step" : "false"}"><span>${String(index + 1).padStart(2, "0")}</span><b>${escapeHtml(module.title)}</b><small class="class-menu-status">${status}</small><small class="class-menu-action">${actionLabel}</small><i aria-hidden="true">${isComplete ? "✓" : index === nextClassIndex ? "→" : ""}</i></button>`;
+  }).join("");
+  const toolsActive = ["tools", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "lab", "study", "downloads"].includes(state.section);
   const isToolsProduct = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "downloads"].includes(state.section);
   // Desplegable de Herramientas en orden de flujo (Bloque 5):
   // CFDI → Pregunta a Nora → Conciliación → Pólizas → Libro diario → DIOT → Papeles → Monitor.
@@ -2285,13 +2284,17 @@ function topbar() {
     ["workpapers", "Papeles de trabajo IA", "file"],
     ["monitor", "Monitor fiscal", "grid"],
     ["downloads", "Descargas", "upload"],
+    ["lab", "Laboratorio práctico", "check"],
+    ["study", "Base de estudio", "book"],
   ].map(([section, label, icon]) => `<button class="section-tab ${state.section === section ? "is-active" : ""}" type="button" data-section="${section}" aria-current="${state.section === section ? "page" : "false"}">${uiIcon(icon)}<span>${label}</span></button>`);
   const advisorToggle = state.section === "advisor" ? "" : `<button class="section-tab advisor-tab" type="button" data-action="tutor-toggle" aria-expanded="${!state.tutor.collapsed}" aria-controls="tutor-panel-body">${uiIcon("nora")}<span>Asesoría</span></button>`;
   return `<header class="topbar"><div class="breadcrumb"><button type="button" class="topbar-brand" data-nav="home" aria-label="ContaIA, ir a inicio"><img class="topbar-brand-logo" src="/brand/contaia-logo-64.png" alt="" aria-hidden="true" /><span>CONTAIA</span></button><i aria-hidden="true">/</i><strong>${pageLabel}</strong></div>
     <nav class="section-tabs" aria-label="Secciones principales">
-      <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-expanded="false" aria-controls="section-tools"><b>01</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.join("")}${advisorToggle}</section></div></details>
+      <button class="section-tab ${state.section === "course" ? "is-active" : ""}" type="button" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}"><b>01</b>${uiIcon("book")}<span>ContaIA Aprende</span></button>
+      <details class="class-menu"><summary class="section-tab ${state.section === "course" ? "is-active" : ""}" aria-label="Abrir lista de clases" aria-expanded="false" aria-controls="section-classes"><b>02</b>${uiIcon("menu")}<span>Clases</span>${uiIcon("chevron")}</summary><div class="class-menu-popover" id="section-classes" role="group" aria-label="Ruta de las ${courseModules.length} clases">${classOptions}<p>${state.completedModules.size} de ${courseModules.length} clases completadas · clase actual ${String(activeClassIndex + 1).padStart(2, "0")} · avance guardado localmente</p></div></details>
+      <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-expanded="false" aria-controls="section-tools"><b>03</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.slice(0, 10).join("")}</section><section class="tools-menu-group" role="group" aria-label="Práctica y estudio"><p class="tools-menu-label">PRÁCTICA Y ESTUDIO</p>${tools.slice(10).join("")}${advisorToggle}</section></div></details>
     </nav>
-    <div class="topbar-right"><span class="edition"><span class="edition-dot"></span>${isToolsProduct ? "ContaIA Herramientas" : state.section === "advisor" ? "Nora · apoyo transversal" : "ContaIA Herramientas"}</span>${pwaInstallControlHTML()}<span class="auth-controls">${renderAuthControls()}</span></div>
+    <div class="topbar-right"><span class="edition"><span class="edition-dot"></span>${isToolsProduct ? "ContaIA Herramientas" : state.section === "advisor" ? "Nora · apoyo transversal" : "ContaIA Aprende"}</span>${state.section === "lab" ? `<span class="progress-mini"><b>${done}</b> / ${exercises.length} prácticas</span>` : ""}${pwaInstallControlHTML()}<span class="auth-controls">${renderAuthControls()}</span></div>
   </header>`;
 }
 
@@ -3169,16 +3172,10 @@ function renderView() {
     const queryDestination = requestedDestination === "anam" ? "asistente" : requestedDestination;
     const destination = routeDestination || (Object.prototype.hasOwnProperty.call(PUBLIC_FEATURES, queryDestination) ? queryDestination : "");
     // Destino (slug de descripción) → sección in-app, desde el catálogo.
-    // Solo herramientas: el destino "curso" (/descripcion/curso,
-    // ?destino=curso) también va a Herramientas.
-    if (destination) state.section = toolByDescriptionSlug(destination)?.section ?? "tools";
+    if (destination) state.section = toolByDescriptionSlug(destination)?.section ?? (destination === "curso" ? "course" : "tools");
     if (destination) window.history.replaceState(null, "", "/");
     state.publicDestinationApplied = destination || true;
   }
-  // Solo herramientas: punto de control único. Ninguna sección de
-  // aprendizaje puede llegar a renderizarse, venga de donde venga
-  // (vista guardada, hash, destino público o clic).
-  state.section = resolveToolsOnlySection(state.section);
   const exercise = state.section === "lab" ? exercises.find((item) => item.id === state.current) : null;
   const content = isLearningSection() ? `<div data-learning-island-host aria-live="polite">${state.section === "study" ? skeletonStudyList() : skeletonModuleList()}</div>`
     : state.section === "advisor" ? renderOpenAssistant()
@@ -3371,11 +3368,33 @@ function handleLearningClick(event) {
   }
   const classroomModule = event.target.closest("[data-class-module]");
   if (classroomModule) {
-    // Solo herramientas (decisión 3): no hay clases en este despliegue;
-    // cualquier enlace a una clase lleva a Herramientas.
-    state.section = "tools";
-    render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    const moduleId = classroomModule.dataset.classModule;
+    if (!courseModules.some(({ id }) => id === moduleId)) return;
+    const continuingCurrentClass = moduleId === state.activeModuleId;
+    state.section = "course";
+    if (!continuingCurrentClass) {
+      resetTutor();
+      state.activeModuleId = moduleId;
+      state.coursePhaseIndex = 0;
+      state.highestUnlockedPhase = 0;
+      state.practiceStepIndex = 0;
+      // Bloque B (38): las elecciones de la micro-acción y del error
+      // pertenecen a la clase anterior.
+      state.classroomConceptChoice = null;
+      state.classroomErrorChoice = null;
+      const newModule = courseModules.find(({ id }) => id === moduleId) ?? courseModules[0];
+      const newExercise = exercises.find(({ id }) => newModule.exerciseIds?.includes(id));
+      state.classroomLessonId = defaultClassroomLessonId(newModule, newExercise);
+      state.classroomVideoOpen = false;
+      state.classroomInsElapsed = 0;
+      state.classroomInsPlaying = false;
+      state.classroomInsFinished = false;
+      stopClassroomInsTimer();
+      persistProgress();
+    }
+    refreshLearningIsland();
+    if (!continuingCurrentClass) narrateClassroomInstruction();
+    document.querySelector("#classroom-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
   const classroomPhase = event.target.closest("[data-class-phase]");
@@ -3419,8 +3438,7 @@ function handleLearningClick(event) {
   if (nav) {
     const destination = nav.dataset.nav;
     if (state.section !== "lab" || state.current !== destination) resetTutor(destination);
-    // Solo herramientas: el inicio y las prácticas van a Herramientas.
-    state.section = "tools";
+    state.section = "lab";
     state.current = destination;
     state.tutor.collapsed = true;
     render();
@@ -3449,9 +3467,20 @@ function handleLearningClick(event) {
       } catch { /* Nunca abrir URLs no válidas o con protocolos activos. */ }
       return;
     }
-    // Solo herramientas: los destinos de curso y prácticas van a Herramientas.
-    state.section = "tools";
-    state.tutor.collapsed = true;
+    if (destination.section === "lab") {
+      resetTutor(destination.exerciseId);
+      state.section = "lab";
+      state.current = destination.exerciseId;
+      state.tutor.collapsed = true;
+    } else {
+      state.section = "course";
+      state.openCourseModuleId = destination.moduleId ?? null;
+      if (destination.moduleId) state.activeModuleId = destination.moduleId;
+      if (destination.glossaryTerm) {
+        state.glossaryOpen = true;
+        state.glossary = { moduleId: "global", term: destination.glossaryTerm };
+      }
+    }
     render();
     document.querySelector("#contenido")?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -3889,13 +3918,11 @@ app.addEventListener("click", (event) => {
   // fuera de la isla de aprendizaje: el único data-nav vivía en
   // handleLearningClick, que solo recibe clics dentro de la isla. Sin esta
   // rama esos botones no hacían nada.
-  // Solo herramientas (decisión 3): el inicio y las prácticas van a
-  // Herramientas; no hay panel de prácticas en este despliegue.
   const nav = event.target.closest("[data-nav]");
   if (nav) {
     const destination = nav.dataset.nav;
     if (state.section !== "lab" || state.current !== destination) resetTutor(destination);
-    state.section = "tools";
+    state.section = "lab";
     state.current = destination;
     state.tutor.collapsed = true;
     render();
@@ -3903,21 +3930,37 @@ app.addEventListener("click", (event) => {
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
-  // Solo herramientas (decisión 3): no hay clases en este despliegue;
-  // cualquier enlace a una clase (p. ej. desde contenido antiguo) lleva
-  // a Herramientas.
+  // Bloque 43: lo mismo vale para data-class-module del desplegable «Clases»
+  // de la barra: solo existía dentro de la isla, así que elegir una clase
+  // desde la barra no navegaba. Réplica de la rama de handleLearningClick,
+  // con render() en vez de refreshLearningIsland() porque desde el shell la
+  // sección puede no ser ya el curso.
   const classroomModule = event.target.closest("[data-class-module]");
   if (classroomModule) {
-    state.section = "tools";
+    const moduleId = classroomModule.dataset.classModule;
+    if (!courseModules.some(({ id }) => id === moduleId)) return;
+    const continuingCurrentClass = moduleId === state.activeModuleId;
+    state.section = "course";
+    if (!continuingCurrentClass) {
+      resetTutor();
+      state.activeModuleId = moduleId;
+      state.coursePhaseIndex = 0;
+      state.highestUnlockedPhase = 0;
+      state.practiceStepIndex = 0;
+      // Bloque B (38): las elecciones de la micro-acción y del error
+      // pertenecen a la clase anterior.
+      state.classroomConceptChoice = null;
+      state.classroomErrorChoice = null;
+      persistProgress();
+    }
     render();
+    if (!continuingCurrentClass) narrateClassroomInstruction();
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
   const section = event.target.closest("[data-section]");
   if (section) {
-    // Solo herramientas: course/lab/study se redirigen a Herramientas y
-    // cualquier valor desconocido también cae en Herramientas.
-    state.section = resolveToolsOnlySection(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools", "downloads"].includes(section.dataset.section) ? section.dataset.section : "tools");
+    state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools", "downloads"].includes(section.dataset.section) ? section.dataset.section : "course";
     if (state.section === "advisor") {
       state.openAssistant.returnSection = "";
       // Bloque 56: al entrar en la página completa el panel flotante se
@@ -4102,9 +4145,7 @@ app.addEventListener("click", (event) => {
     return;
   }
   if (action.dataset.action === "open-assistant-close") {
-    // Solo herramientas: el retorno puede ser una sección de curso
-    // guardada en la sesión; en ese caso vuelve a Herramientas.
-    const target = resolveToolsOnlySection(state.openAssistant.returnSection && state.openAssistant.returnSection !== "advisor" ? state.openAssistant.returnSection : "tools");
+    const target = state.openAssistant.returnSection && state.openAssistant.returnSection !== "advisor" ? state.openAssistant.returnSection : "course";
     state.openAssistant.returnSection = "";
     state.section = target;
     render();
@@ -4379,7 +4420,7 @@ app.addEventListener("change", (event) => {
   }
 });
 
-// PWA instalable (solo herramientas, sin cursos). El botón «Instalar
+// PWA instalable. El botón «Instalar
 // app» solo aparece cuando el navegador ofrece instalar (Chrome/Edge);
 // en iPhone/iPad se muestra la pista manual (Safari no ofrece prompt).
 function pwaInstallControlHTML() {
@@ -4629,8 +4670,7 @@ document.addEventListener("contaia:auth-updated", (event) => {
   writeSessionScope(getSessionStorage(), activeStorageScope);
   const appliedDestinationSection = state.publicDestinationApplied === "cfdi" ? "cfdi"
     : state.publicDestinationApplied === "asistente" ? "advisor"
-      // Solo herramientas: el destino "curso" se conserva como Herramientas.
-      : state.publicDestinationApplied === "curso" ? "tools" : "";
+      : state.publicDestinationApplied === "curso" ? "course" : "";
   const preserveAppliedDestination = sameStorageScope && appliedDestinationSection && state.section === appliedDestinationSection;
   if (!getAuthDestination() && !preserveAppliedDestination) restoreViewState(activeStorageScope);
   if (!userId) resetToolsWorkspace();
@@ -4672,17 +4712,9 @@ function syncViewFromUrl() {
   if (!currentUser() || location.pathname !== "/") return;
   const hash = decodeURIComponent(location.hash.replace(/^#/, "")).trim().toLowerCase();
   const section = SECTION_BY_VIEW_HASH.get(hash);
-  if (!section) return;
-  // Solo herramientas: #clases, #practicas y #estudio redirigen a
-  // Herramientas y el hash se normaliza a #herramientas.
-  const resolved = resolveToolsOnlySection(section);
-  if (resolved !== section) {
-    window.history.replaceState(null, "", "/#herramientas");
-    if (resolved === state.section) return;
-  }
-  if (resolved === state.section) return;
-  state.section = resolved;
-  if (resolved !== "lab") state.current = "home";
+  if (!section || section === state.section) return;
+  state.section = section;
+  if (section !== "lab") state.current = "home";
   render();
 }
 window.addEventListener("hashchange", syncViewFromUrl);
