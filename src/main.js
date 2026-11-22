@@ -3661,6 +3661,7 @@ function handleLearningClick(event) {
       ? `Revisé tus instrucciones del Módulo ${module.week}: tienes ${pieces.found.length} de 5 piezas. Te faltan: ${pieces.missing.map((id) => pieceLabels[id] ?? id).join(", ")}. ¿Quieres que te ayude con alguna?`
       : `Revisé tus instrucciones del Módulo ${module.week}: tienen las 5 piezas. Bien hecho; revísalas una vez más antes de usarlas.`);
     render();
+    document.querySelector("#classroom-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
   if (action.dataset.action === "classroom-lab-ask") {
@@ -3955,7 +3956,7 @@ app.addEventListener("click", (event) => {
     }
     render();
     if (!continuingCurrentClass) narrateClassroomInstruction();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    document.querySelector("#classroom-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
   const section = event.target.closest("[data-section]");
