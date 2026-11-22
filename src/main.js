@@ -1500,6 +1500,26 @@ const tutorSpeaker = createSpeechSpeaker({
   },
 });
 
+// El usuario elige cómo responde Nora, no un proveedor: las etiquetas
+// internas ("OpenAI", "Claude", "AI Gateway · Kimi K2", "Local · sin
+// modelo") no se muestran en el chat. "En este navegador" es el tutor
+// local; "En línea" es cualquier proveedor remoto. Si hubiera dos
+// remotos configurados, la segunda opción se distingue para no tener
+// dos opciones idénticas en el desplegable.
+function tutorProviderPlainLabel(provider) {
+  return provider?.id === LOCAL_PROVIDER.id ? "En este navegador" : "En línea";
+}
+
+function tutorProviderOptions(providers, selectedId) {
+  const used = new Set();
+  return providers.map((item) => {
+    let label = tutorProviderPlainLabel(item);
+    if (used.has(label)) label = `${label} (otra opción)`;
+    used.add(label);
+    return `<option value="${escapeHtml(item.id)}" ${selectedId === item.id ? "selected" : ""}>${escapeHtml(label)}</option>`;
+  }).join("");
+}
+
 function renderTutorPanel(context) {
   const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
   // Bloque 20: el estado y la insignia reflejan el modo real que respondió
@@ -1511,7 +1531,7 @@ function renderTutorPanel(context) {
     : state.tutor.configState === "loading" ? "Conectando con la tutora…"
       : state.tutor.configError ? "Revisa la conexión de Nora"
         : effectiveLabel ? effectiveLabel
-        : provider ? `Tutora IA activa · ${provider.label}` : "IA sin configurar en el servidor";
+        : provider ? `Tutora IA activa · ${tutorProviderPlainLabel(provider)}` : "IA sin configurar en el servidor";
   const modeBadge = tutorModeBadgeHTML(effectiveMode);
   const fallbackNote = state.tutor.lastFallback
     ? `<p class="tutor-fallback-note" role="status">El gateway no respondió; esta respuesta es del tutor local.</p>` : "";
@@ -1519,7 +1539,7 @@ function renderTutorPanel(context) {
     : state.tutor.messages.map((message) => message.streaming && !message.text ? skeletonChatBubble()
       : `<div class="tutor-message tutor-message-${message.role}" data-testid="nora-message"><span class="tutor-message-label">${message.role === "assistant" ? "NORA · TUTORA IA" : "TÚ"}</span><p ${message.streaming ? 'data-tutor-stream="true"' : ""}>${escapeHtml(message.text || (message.streaming ? "Nora está pensando…" : ""))}</p></div>`).join("");
   const bodyId = "tutor-panel-body";
-  const providerPicker = state.tutor.providers.length > 1 ? `<label class="tutor-provider-label" for="tutor-provider">Modo <select id="tutor-provider" data-tutor-provider>${state.tutor.providers.map((item) => `<option value="${escapeHtml(item.id)}" ${state.tutor.provider === item.id ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></label>` : "";
+  const providerPicker = state.tutor.providers.length > 1 ? `<label class="tutor-provider-label" for="tutor-provider">Nora responde con <select id="tutor-provider" data-tutor-provider>${tutorProviderOptions(state.tutor.providers, state.tutor.provider)}</select></label>` : "";
   const phaseLabel = CLASSROOM_PHASES.find(({ id }) => id === context.coursePhase)?.label;
   const collapsed = state.tutor.collapsed;
   const width = Math.max(340, Math.min(state.tutor.panelWidth, window.innerWidth - 24));
@@ -1596,7 +1616,7 @@ function openAssistantStatusText() {
     : state.tutor.configState === "loading" ? "Conectando con Nora…"
     : state.tutor.configError ? "Revisa la conexión de Nora"
     : effectiveLabel ? effectiveLabel
-    : provider ? `Disponible · ${provider.label}` : "IA sin configurar en el servidor";
+    : provider ? `Disponible · ${tutorProviderPlainLabel(provider)}` : "IA sin configurar en el servidor";
 }
 
 // Propiedades del panel Anam compartidas por la página completa y el
@@ -1655,7 +1675,7 @@ function renderOpenAssistant() {
   const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
   const busy = tutorBusy();
   const connectionStatus = openAssistantStatusText();
-  const providerPicker = state.tutor.providers.length > 1 ? `<label class="open-provider-label" for="open-tutor-provider">Modo<select id="open-tutor-provider" data-tutor-provider>${state.tutor.providers.map((item) => `<option value="${escapeHtml(item.id)}" ${state.tutor.provider === item.id ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></label>` : "";
+  const providerPicker = state.tutor.providers.length > 1 ? `<label class="open-provider-label" for="open-tutor-provider">Nora responde con <select id="open-tutor-provider" data-tutor-provider>${tutorProviderOptions(state.tutor.providers, state.tutor.provider)}</select></label>` : "";
   const anamProps = anamPanelProps();
   const voiceLabel = state.tutor.voiceEnabled ? "Voz activada" : "Activar voz";
   const cfdiContextNotice = state.openAssistant.cfdiContext ? assistantCfdiNoticeHTML() : "";
@@ -2515,7 +2535,7 @@ function renderPublicLanding() {
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("file")}</span><span class="public-card-label">PRODUCTO 01 · OPERACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Herramientas</h2>
           <p class="public-card-copy">Analiza CFDI XML y ZIP en tu navegador, revisa relaciones de pagos y consulta hallazgos para decidir qué verificar.</p>
-          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA local-first están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local y se guardan en tu cuenta con sesión. El Monitor agrega las señales de esta sesión. Nómina ya calcula ISR e IMSS en revisión local.</p>
+          <p class="public-card-note"><span aria-hidden="true">◈</span> CFDI y su Asistente IA están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local y se guardan en tu cuenta con sesión. El Monitor agrega las señales de esta sesión. Nómina ya calcula ISR e IMSS en revisión local.</p>
           <a class="public-card-cta" href="/descripcion/cfdi">Explorar ContaIA Herramientas <span aria-hidden="true">→</span></a>
         </article>
         <article id="aprende" class="public-card public-card-course public-product-card" data-reveal data-reveal-delay="120">
@@ -4721,3 +4741,4 @@ function syncViewFromUrl() {
 window.addEventListener("hashchange", syncViewFromUrl);
 window.addEventListener("popstate", syncViewFromUrl);
 window.addEventListener("pagehide", () => { void stopAnamSession({ silent: true }); }, { once: true });
+

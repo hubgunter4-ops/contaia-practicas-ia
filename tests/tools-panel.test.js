@@ -152,7 +152,7 @@ test("cada herramienta distingue los cinco estados de conexión por ambiente", (
       const isWorkpapers = card.includes('data-tool-card="workpapers"');
       const isCfdiAi = card.includes('data-tool-card="cfdi-ai"');
       assert.match(card, isDiot ? /PREPARACIÓN DIOT/ : isWorkpapers ? /FASE 2 REAL · EN TU CUENTA/ : isCfdiAi ? /MODELO OPERATIVO/ : /CONEXIÓN BANCARIA/);
-      assert.match(card, isDiot ? /No conecta al SAT/ : isWorkpapers ? /Papeles reales · en tu cuenta/ : isCfdiAi ? /Local-first · después del análisis/ : /Sin conexión · archivos locales/);
+      assert.match(card, isDiot ? /No conecta al SAT/ : isWorkpapers ? /Papeles reales · en tu cuenta/ : isCfdiAi ? /En tu navegador · después del análisis/ : /Sin conexión · archivos locales/);
       if (!isCfdiAi) assert.doesNotMatch(card, /data-environment="production"|data-connection-status="connected"/);
       else assert.doesNotMatch(card, /data-environment="sandbox"|data-environment="production"/);
       continue;
@@ -231,3 +231,4 @@ test("Fase 1: las herramientas se agrupan por objetivo, cada grupo con su conteo
   assert.match(html, /Paso 1/);
   assert.match(html, /Paso 7/);
 });
+
