@@ -26,6 +26,13 @@ const validExerciseIds = new Set(exercises.map((exercise) => exercise.id));
 const emptyProgress = () => ({
   completedModules: [], completedExercises: [], activeModuleId: null,
   coursePhaseIndex: 0, highestUnlockedPhase: 0, practiceStepIndex: 0, updatedAt: "",
+  // F-01: lecciones del aula marcadas como hechas (ids `${modulo}-apertura`,
+  // `-instrucciones`, `-sesion`, `-practica`, `-cierre`). Las notas y los
+  // textos del laboratorio NO se sincronizan: quedan solo en el dispositivo.
+  // `null` significa "sin información" (snapshot anterior al cambio): al
+  // restaurar no se tocan las lecciones guardadas localmente. `[]` es un
+  // avance explícitamente vacío (por ejemplo, tras reiniciar el curso).
+  classroomLessons: null,
 });
 
 function cleanIds(values, allowedIds) {
@@ -33,7 +40,20 @@ function cleanIds(values, allowedIds) {
   return [...new Set(values.filter((id) => typeof id === "string" && allowedIds.has(id)))];
 }
 
-export function normalizeProgress(progress, moduleIds = validModuleIds, exerciseIds = validExerciseIds) {
+// Ids de lección del aula: kebab-case corto, sin espacios ni caracteres de
+// control. Cuando se pasa el conjunto de lecciones conocidas, solo se
+// aceptan sus ids; sin él, solo se valida el formato. `null`/`undefined`
+// se conservan como `null` ("sin información") para no borrar las
+// lecciones locales de snapshots anteriores al cambio.
+function cleanClassroomLessons(values, allowedIds = null) {
+  if (values === undefined || values === null) return null;
+  if (!Array.isArray(values)) return [];
+  return [...new Set(values.filter((id) => typeof id === "string"
+    && /^[a-z0-9][a-z0-9-]{0,119}$/.test(id)
+    && (!allowedIds || allowedIds.has(id))))];
+}
+
+export function normalizeProgress(progress, moduleIds = validModuleIds, exerciseIds = validExerciseIds, classroomLessonIds = null) {
   const source = progress && typeof progress === "object" ? progress : {};
   const activeModuleId = typeof source.activeModuleId === "string" && moduleIds.has(source.activeModuleId) ? source.activeModuleId : null;
   const integerOrZero = (value) => Number.isInteger(value) && value >= 0 ? value : 0;
@@ -47,6 +67,7 @@ export function normalizeProgress(progress, moduleIds = validModuleIds, exercise
     highestUnlockedPhase,
     practiceStepIndex: integerOrZero(source.practiceStepIndex),
     updatedAt: typeof source.updatedAt === "string" && Number.isFinite(Date.parse(source.updatedAt)) ? source.updatedAt : "",
+    classroomLessons: cleanClassroomLessons(source.classroomLessons, classroomLessonIds),
   };
 }
 

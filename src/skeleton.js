@@ -22,27 +22,38 @@ const block = (height = 72) =>
   `<span class="skeleton skeleton-block" style="--sk-h:${height}px"></span>`;
 
 /** Contenedor de carga: aria-busy en el contenedor, formas ocultas a SR. */
-export function skeletonWrap(inner) {
-  return `<div class="skeleton-wrap" aria-busy="true" data-testid="skeleton"><span class="sr-only">Cargando…</span><div class="skeleton-shapes" aria-hidden="true">${inner}</div></div>`;
+export function skeletonWrap(inner, { slowNote = false } = {}) {
+  return `<div class="skeleton-wrap" aria-busy="true" data-testid="skeleton"><span class="sr-only">Cargando…</span><div class="skeleton-shapes" aria-hidden="true">${inner}</div>${slowNote ? skeletonSlowNote() : ""}</div>`;
+}
+
+/**
+ * Nota de espera larga (D-02): solo se ve si la carga sigue tras 5 s.
+ * La visibilidad la controla el CSS (`.skeleton-slow-note`): aparece con
+ * un retraso de 5 s y es visible de inmediato con
+ * `prefers-reduced-motion`. Nunca sustituye al contenido ni al error: el
+ * código que renderiza sustituye todo el contenedor al resolver.
+ */
+export function skeletonSlowNote() {
+  return `<p class="skeleton-slow-note" role="status">Preparando tu espacio…</p>`;
 }
 
 /** Fila genérica de lista: círculo + dos líneas (módulos, historial, etc.). */
-export function skeletonList(count = 5) {
+export function skeletonList(count = 5, options = {}) {
   const rows = Array.from({ length: Math.max(1, count) }, () =>
     `<div class="skeleton-row">${circle(36)}<div class="skeleton-stack">${line("55%")}${line("85%")}</div></div>`).join("");
-  return skeletonWrap(`<div class="skeleton-list">${rows}</div>`);
+  return skeletonWrap(`<div class="skeleton-list">${rows}</div>`, options);
 }
 
 /** Alias semántico: lista de módulos del curso / aula. */
-export function skeletonModuleList(count = 5) {
-  return skeletonList(count);
+export function skeletonModuleList(count = 5, options = {}) {
+  return skeletonList(count, options);
 }
 
 /** Tarjetas genéricas (fichas de la base de estudio). */
-export function skeletonStudyList(count = 3) {
+export function skeletonStudyList(count = 3, options = {}) {
   const cards = Array.from({ length: Math.max(1, count) }, () =>
     `<div class="skeleton-card">${line("35%")}${line("70%")}${line("95%")}${line("60%")}</div>`).join("");
-  return skeletonWrap(`<div class="skeleton-cards">${cards}</div>`);
+  return skeletonWrap(`<div class="skeleton-cards">${cards}</div>`, options);
 }
 
 /** Hero de arranque: título, líneas de texto y botón. */
@@ -93,7 +104,7 @@ export function skeletonCfdiResults() {
 }
 
 /** Progreso del curso en la home: track + ruta de módulos. */
-export function skeletonProgress() {
+export function skeletonProgress(options = {}) {
   return skeletonWrap(`<div class="skeleton-progress"><div class="skeleton-stack">${line("35%")}${line("25%")}</div><span class="skeleton skeleton-track"></span><div class="skeleton-list">${Array.from({ length: 4 }, () =>
-    `<div class="skeleton-row">${circle(28)}<div class="skeleton-stack">${line("50%")}</div></div>`).join("")}</div></div>`);
+    `<div class="skeleton-row">${circle(28)}<div class="skeleton-stack">${line("50%")}</div></div>`).join("")}</div></div>`, options);
 }

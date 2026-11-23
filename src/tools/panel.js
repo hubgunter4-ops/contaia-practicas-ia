@@ -2,6 +2,7 @@ import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, TOOL_GROUPS, form
 import { TOOL_GIF_ICON_IDS, toolAnimatedIconHTML, toolPanelIconHTML } from "../landing/tool-icons.js";
 import { renderNoraContextCard, renderToolHeader, renderToolShell } from "./tool-shell.js";
 import { renderPremiumPlanPanel } from "./premium-ux.js";
+import { skeletonWrap } from "../skeleton.js";
 
 export { TOOL_DEFINITIONS } from "./catalog.js";
 
@@ -374,7 +375,7 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
     <section class="tools-profile-strip" aria-label="Perfil fiscal"><div class="tools-profile-mark">RFC</div><div class="tools-profile-summary"><p class="eyebrow">PERFIL FISCAL</p><h2>${workspace.loading ? `<span class="tools-spinner" aria-hidden="true"></span>` : ""}${escapeHtml(selectedProfile?.legal_name || (workspace.loading ? "Cargando perfil fiscal…" : "Aún no has configurado una empresa"))}</h2><p class="tools-profile-state">${escapeHtml(profileStateText)}</p>${profileDetails}${profiles.length > 1 ? profileSelect : ""}</div><div class="tools-profile-actions"><button type="button" class="button button-quiet" data-tools-ui="profile-new" ${workspace.saving ? "disabled" : ""}>Agregar perfil</button><button type="button" class="button button-quiet" data-tools-ui="profile-edit" ${!selectedProfile || workspace.saving ? "disabled" : ""}>Editar</button></div></section>
     ${renderWorkspaceSignals(workspace, selectedProfile)}
     ${currentError ? `<p class="tools-notice is-error" role="alert">${escapeHtml(currentError)}</p>` : ""}${currentNotice ? `<p class="tools-notice" role="status">${escapeHtml(currentNotice)}</p>` : ""}
-    ${workspace.loading && !workspace.loaded ? `<p class="tools-load-status" role="status"><span class="tools-spinner" aria-hidden="true"></span>Conectando con tu espacio privado…</p>` : ""}
+    ${workspace.loading && !workspace.loaded ? `<div class="tools-load-status" role="status" aria-busy="true">${skeletonWrap(`<span class="skeleton skeleton-line" style="--sk-w: 38%"></span><span class="skeleton skeleton-line" style="--sk-w: 68%"></span><span class="skeleton skeleton-line" style="--sk-w: 52%"></span>`, { slowNote: true })}</div>` : ""}
     ${forms}
     ${renderPremiumPlanPanel({ snapshot: workspace.planSnapshot, notice: currentNotice })}
     <section class="tools-connections" aria-labelledby="tools-connections-title"><div class="tools-section-heading"><div><p class="eyebrow">ESTADO POR AMBIENTE</p><h2 id="tools-connections-title">Conexiones por perfil</h2></div><button type="button" class="button button-quiet" data-tools-ui="refresh" ${workspace.loading || workspace.saving ? "disabled" : ""}>Actualizar</button></div><p class="tools-connections-note">El estado es un registro administrativo: solo una verificación externa confirma una conexión. «Pendiente» no significa que exista una conexión real.</p><div class="tools-status-legend" aria-label="Leyenda de estados de conexión"><span class="tools-status-legend-label">Estados:</span>${CONNECTION_LEGEND_STATES.map((status) => renderConnectionStatusBadge(status)).join("")}</div>${renderConnections(workspace)}</section>

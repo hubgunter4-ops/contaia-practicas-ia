@@ -7,6 +7,7 @@ import { clearClassroomFootprints, loadClassroomFootprints, saveClassroomFootpri
 import { buildSrt, checkLabPieces, defaultClassroomLessonId, flattenClassroomLessons, INSTRUCTION_GUIDES, VIDEO_TRANSCRIPTS } from "./course-videos.js";
 import { courseExamUnlocked, createPortfolioMarkdown, loadProgress, normalizeProgress, resolveContinueCard, saveProgress } from "./progress.js";
 import { chooseNewestProgress, fetchAccountProgress, upsertAccountProgress } from "./progress-sync.js";
+import { recordFunnelEvent } from "./usage/funnel.js";
 import { loadTutorConfig, requestTutorReply, withLocalProvider, LOCAL_PROVIDER, GATEWAY_PROVIDER_ID, tutorModeLabel, tutorModeBadgeHTML } from "./tutor/api.js";
 import { createSpeechSpeaker } from "./tutor/speech.js";
 import { GLOSSARY, findGlossaryEntry } from "./glossary.js";
@@ -49,7 +50,7 @@ import { renderToolFeatureSheet, renderToolTechSheet, renderToolsPanel } from ".
 import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, formatToolCounts, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, openToolConnectionForm, resetToolsWorkspace, saveFiscalProfile, saveToolConnection, toolsWorkspace } from "./tools/workspace.js";
 import { downloadDocumentArtifact, processDocumentFile } from "./documents/client.js";
-import { authInitErrorHTML, authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, retryAuthInit, updatePassword, signIn, signUp, signInWithGoogle, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
+import { authInitErrorHTML, authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, retryAuthInit, updatePassword, signIn, signUp, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
 import { captchaMarkup } from "./auth/captcha.js";
 import { createIslandManager } from "./app/island-manager.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
@@ -987,6 +988,8 @@ function persistProgress() {
     highestUnlockedPhase: state.highestUnlockedPhase,
     practiceStepIndex: state.practiceStepIndex,
     updatedAt: new Date().toISOString(),
+    // F-01: las lecciones del aula hechas también se guardan en la cuenta.
+    classroomLessons: Object.keys(state.classroomDone).filter((id) => state.classroomDone[id]),
   };
   const saved = saveProgress(snapshot, scopedStorage);
   state.progressUpdatedAt = snapshot.updatedAt;
@@ -1015,6 +1018,15 @@ function applyProgress(progress) {
   state.coursePhaseIndex = restored.coursePhaseIndex;
   state.highestUnlockedPhase = restored.highestUnlockedPhase;
   state.practiceStepIndex = restored.practiceStepIndex;
+  // F-01: las lecciones del aula hechas también se restauran desde la
+  // cuenta. `null` significa "sin información" (snapshot anterior al
+  // cambio): en ese caso se conservan las lecciones guardadas en este
+  // dispositivo. Las notas y los textos del laboratorio no se sincronizan.
+  if (restored.classroomLessons !== null) {
+    const knownLessons = new Set(flattenClassroomLessons(courseModules, exercises).map(({ lesson }) => lesson.id));
+    state.classroomDone = Object.fromEntries(restored.classroomLessons.filter((id) => knownLessons.has(id)).map((id) => [id, true]));
+    saveClassroomLessons();
+  }
   return restored;
 }
 
@@ -2311,7 +2323,7 @@ function topbar() {
   return `<header class="topbar"><div class="breadcrumb"><button type="button" class="topbar-brand" data-nav="home" aria-label="ContaIA, ir a inicio"><img class="topbar-brand-logo" src="/brand/contaia-logo-64.png" alt="" aria-hidden="true" /><span>CONTAIA</span></button><i aria-hidden="true">/</i><strong>${pageLabel}</strong></div>
     <nav class="section-tabs" aria-label="Secciones principales">
       <button class="section-tab ${state.section === "course" ? "is-active" : ""}" type="button" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}"><b>01</b>${uiIcon("book")}<span>ContaIA Aprende</span></button>
-      <details class="class-menu"><summary class="section-tab ${state.section === "course" ? "is-active" : ""}" aria-label="Abrir lista de clases" aria-expanded="false" aria-controls="section-classes"><b>02</b>${uiIcon("menu")}<span>Clases</span>${uiIcon("chevron")}</summary><div class="class-menu-popover" id="section-classes" role="group" aria-label="Ruta de las ${courseModules.length} clases">${classOptions}<p>${state.completedModules.size} de ${courseModules.length} clases completadas · clase actual ${String(activeClassIndex + 1).padStart(2, "0")} · avance guardado localmente</p></div></details>
+      <details class="class-menu"><summary class="section-tab ${state.section === "course" ? "is-active" : ""}" aria-label="Abrir lista de clases" aria-expanded="false" aria-controls="section-classes"><b>02</b>${uiIcon("menu")}<span>Clases</span>${uiIcon("chevron")}</summary><div class="class-menu-popover" id="section-classes" role="group" aria-label="Ruta de las ${courseModules.length} clases">${classOptions}<p>${state.completedModules.size} de ${courseModules.length} clases completadas · clase actual ${String(activeClassIndex + 1).padStart(2, "0")} · ${currentUser() ? "avance guardado en tu cuenta" : "avance guardado localmente"}</p></div></details>
       <details class="tools-menu"><summary class="section-tab ${toolsActive ? "is-active" : ""}" aria-label="${toolsActive ? `Abrir herramientas; sección actual: ${pageLabel}` : "Abrir herramientas"}" aria-expanded="false" aria-controls="section-tools"><b>03</b>${uiIcon("grid")}<span>Herramientas</span>${uiIcon("chevron")}</summary><div class="tools-menu-popover" id="section-tools" aria-label="Secciones de ContaIA"><section class="tools-menu-group" role="group" aria-label="Herramientas de ContaIA"><p class="tools-menu-label">HERRAMIENTAS DE CONTAIA</p>${tools.slice(0, 10).join("")}</section><section class="tools-menu-group" role="group" aria-label="Práctica y estudio"><p class="tools-menu-label">PRÁCTICA Y ESTUDIO</p>${tools.slice(10).join("")}${advisorToggle}</section></div></details>
     </nav>
     <div class="topbar-right"><span class="edition"><span class="edition-dot"></span>${isToolsProduct ? "ContaIA Herramientas" : state.section === "advisor" ? "Nora · apoyo transversal" : "ContaIA Aprende"}</span>${state.section === "lab" ? `<span class="progress-mini"><b>${done}</b> / ${exercises.length} prácticas</span>` : ""}${pwaInstallControlHTML()}<span class="auth-controls">${renderAuthControls()}</span></div>
@@ -2320,7 +2332,7 @@ function topbar() {
 
 function renderHomeLearningDashboard() {
   if (state.progressLoading) {
-    return `<section class="home-learning-dashboard" aria-label="Progreso de aprendizaje">${skeletonProgress()}</section>`;
+    return `<section class="home-learning-dashboard" aria-label="Progreso de aprendizaje">${skeletonProgress({ slowNote: true })}</section>`;
   }
   // Fase 4: la tarjeta se resuelve desde el progreso real (módulos y
   // prácticas ya registrados); sin progreso, la siguiente parada es la
@@ -2354,7 +2366,7 @@ function renderHomeLearningDashboard() {
   const examBlock = examUnlocked
     ? `<div class="home-next-module"><div><span>EXAMEN INTERACTIVO · CURSO TERMINADO</span><b>10 módulos · 30 preguntas · Apruebas con 24 de 30</b></div><a class="button button-primary" href="https://examen.contaia.site/">Examen interactivo <span aria-hidden="true">→</span></a></div>`
     : `<p class="home-course-progress-copy">El examen interactivo se abre cuando terminas el curso: completa el último módulo (Módulo 10) con los 10 módulos terminados.</p>`;
-  return `<section class="home-learning-dashboard" aria-label="Progreso de aprendizaje"><div class="home-learning-top"><div class="home-learning-progress"><div class="home-learning-heading"><div><p class="eyebrow">TU CURSO · AVANCE LOCAL</p><h2>Continúa donde lo dejaste</h2></div><span class="home-learning-count">${completedCount} / ${totalCount}</span></div><div class="home-course-progress-track" role="progressbar" aria-label="Módulos del curso completados" aria-valuenow="${completedCount}" aria-valuemin="0" aria-valuemax="${totalCount}"><span style="width:${percent}%"></span></div><p class="home-course-progress-copy">${completedCount === totalCount ? "Has completado los módulos disponibles; puedes volver a cualquiera para repasar." : `${completedCount} de ${totalCount} módulos completados · ${card.completedExercises} de ${card.totalExercises} prácticas completadas · este avance permanece en este navegador.`}</p>${nextModule ? `<div class="home-next-module"><div><span>${completedCount === totalCount ? "REPASO RECOMENDADO" : "SIGUIENTE EN TU RUTA"}</span><b>${escapeHtml(nextModule.title)}</b></div><button type="button" class="button button-primary" data-class-module="${escapeHtml(nextModule.id)}">${completedCount === totalCount ? "Repasar módulo" : "Continuar módulo"} <span aria-hidden="true">→</span></button></div>` : `<p class="home-course-progress-copy">No hay módulos disponibles en esta vista.</p>`}${nextPractice}${examBlock}</div><aside class="home-nora-card"><img class="home-nora-avatar" src="/assets/nora/nora-${homeNoraAvatar}.webp" alt="" aria-hidden="true" loading="lazy"/><div><p class="eyebrow">NORA · GUÍA DE APRENDIZAJE</p><h3>¿Quieres aclarar el siguiente paso?</h3><p>Pregunta sobre un concepto o procedimiento; comparte información solo cuando tú quieras y evita datos fiscales identificables.</p><button type="button" class="home-nora-link" data-section="advisor">Consultar a Nora <span aria-hidden="true">↗</span></button></div></aside></div><ol class="home-course-route" aria-label="Ruta visual de módulos">${route}</ol></section>`;
+  return `<section class="home-learning-dashboard" aria-label="Progreso de aprendizaje"><div class="home-learning-top"><div class="home-learning-progress"><div class="home-learning-heading"><div><p class="eyebrow">TU CURSO · ${currentUser() ? "AVANCE EN TU CUENTA" : "AVANCE LOCAL"}</p><h2>Continúa donde lo dejaste</h2></div><span class="home-learning-count">${completedCount} / ${totalCount}</span></div><div class="home-course-progress-track" role="progressbar" aria-label="Módulos del curso completados" aria-valuenow="${completedCount}" aria-valuemin="0" aria-valuemax="${totalCount}"><span style="width:${percent}%"></span></div><p class="home-course-progress-copy">${completedCount === totalCount ? "Has completado los módulos disponibles; puedes volver a cualquiera para repasar." : `${completedCount} de ${totalCount} módulos completados · ${card.completedExercises} de ${card.totalExercises} prácticas completadas · ${currentUser() ? "tu avance se guarda en tu cuenta y en este dispositivo." : "este avance permanece en este navegador."}`}</p>${nextModule ? `<div class="home-next-module"><div><span>${completedCount === totalCount ? "REPASO RECOMENDADO" : "SIGUIENTE EN TU RUTA"}</span><b>${escapeHtml(nextModule.title)}</b></div><button type="button" class="button button-primary" data-class-module="${escapeHtml(nextModule.id)}">${completedCount === totalCount ? "Repasar módulo" : "Continuar módulo"} <span aria-hidden="true">→</span></button></div>` : `<p class="home-course-progress-copy">No hay módulos disponibles en esta vista.</p>`}${nextPractice}${examBlock}</div><aside class="home-nora-card"><img class="home-nora-avatar" src="/assets/nora/nora-${homeNoraAvatar}.webp" alt="" aria-hidden="true" loading="lazy"/><div><p class="eyebrow">NORA · GUÍA DE APRENDIZAJE</p><h3>¿Quieres aclarar el siguiente paso?</h3><p>Pregunta sobre un concepto o procedimiento; comparte información solo cuando tú quieras y evita datos fiscales identificables.</p><button type="button" class="home-nora-link" data-section="advisor">Consultar a Nora <span aria-hidden="true">↗</span></button></div></aside></div><ol class="home-course-route" aria-label="Ruta visual de módulos">${route}</ol></section>`;
 }
 
 function renderHome() {
@@ -2542,7 +2554,7 @@ function renderPublicLanding() {
           <div class="public-card-top"><span class="public-card-icon" aria-hidden="true">${uiIcon("book")}</span><span class="public-card-label">PRODUCTO 02 · FORMACIÓN</span></div>
           <p class="public-product-name">ContaIA</p><h2>Aprende</h2>
           <p class="public-card-copy">Desarrolla criterio con diez módulos semanales, práctica guiada con casos ficticios y una ruta de 40 horas acompañada por Nora.</p>
-          <p class="public-card-note"><span aria-hidden="true">✦</span> Retoma el recorrido y consulta el avance guardado localmente en este navegador.</p>
+          <p class="public-card-note"><span aria-hidden="true">✦</span> Retoma el recorrido y consulta ${currentUser() ? "tu avance, guardado en tu cuenta." : "el avance guardado localmente en este navegador."}</p>
           <a class="public-card-cta" href="/descripcion/curso">Explorar ContaIA Aprende <span aria-hidden="true">→</span></a>
         </article>
       </section>
@@ -2552,6 +2564,7 @@ function renderPublicLanding() {
         <p class="public-demo-copy" data-reveal data-reveal-delay="160">Una demostración con un CFDI 4.0 ficticio, analizado aquí mismo con el mismo analizador de Herramientas. Nada se envía al servidor. El analizador con tus archivos se usa dentro de Herramientas, tras iniciar sesión.</p>
         <button class="public-primary-cta" type="button" data-action="cfdi-demo-run" data-reveal data-reveal-delay="240">Analizar ejemplo ficticio <span aria-hidden="true">→</span></button>
         <div data-cfdi-demo-result aria-live="polite" data-reveal data-reveal-delay="280"><p class="public-demo-empty">Pulsa el botón para ver el resultado real del análisis.</p></div>
+        <p class="public-demo-copy" data-reveal data-reveal-delay="320">¿Te convence? <a href="/registro">Crea tu cuenta para analizar tus propios CFDI y guardar tu historial</a></p>
         ${cfdiDemoVideoHTML()}
       </section>
       <section class="public-feed" id="avisos" aria-labelledby="public-feed-title" data-reveal>
@@ -2579,7 +2592,7 @@ function renderPublicLanding() {
         <div class="public-faq-list">
           <details class="public-faq-item" data-reveal><summary>¿Qué incluye ContaIA Herramientas?</summary><div class="public-faq-answer"><p>El analizador CFDI lee archivos XML o ZIP, organiza facturas, pagos y conceptos, relaciona complementos de pago con facturas y señala diferencias o alertas aritméticas para revisar. El procesamiento del XML ocurre localmente en tu navegador. A petición puedes validar el estado de cada CFDI ante el SAT (Vigente o Cancelado); esa consulta confirma el estado del folio, no que los importes estén bien, y no es un dictamen profesional.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="80"><summary>¿Cómo se integra Anam en el aprendizaje?</summary><div class="public-faq-answer"><p>Anam es un acompañamiento opcional con voz y video para apoyar la experiencia formativa junto a Nora. Se activa solo cuando tú lo decides y concedas los permisos necesarios; no sustituye las prácticas ni el criterio profesional.</p></div></details>
-          <details class="public-faq-item" data-reveal data-reveal-delay="160"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso en este navegador.</p></div></details>
+          <details class="public-faq-item" data-reveal data-reveal-delay="160"><summary>¿Qué incluye ContaIA Aprende?</summary><div class="public-faq-answer"><p>El curso tiene diez módulos semanales y 40 horas. Cada clase alterna activación, explicación, práctica guiada con casos ficticios, revisión y cierre. Nora acompaña el recorrido; Anam puede integrarse de forma opcional. Avanza paso a paso y revisa tu progreso${currentUser() ? " en tu cuenta." : " en este navegador."}</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="240"><summary>¿Qué módulos están disponibles hoy?</summary><div class="public-faq-answer"><p>CFDI y su Asistente están listos. Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local: con sesión se guardan en tu cuenta y sin sesión solo viven en esta pestaña. El Monitor fiscal agrega las señales de esta sesión. Papeles está en Fase 2 real, con exportación XLSX. Nómina ya calcula el neto mensual con ISR, subsidio e IMSS en revisión local, y su borrador se guarda en tu cuenta con sesión. El Centro de herramientas indica la disponibilidad de cada herramienta.</p></div></details>
           <details class="public-faq-item" data-reveal data-reveal-delay="320"><summary>¿Dónde puedo consultar a Nora?</summary><div class="public-faq-answer"><p>Nora acompaña el aprendizaje y también está disponible en el Asistente de Nora para preguntas fuera de una clase. Requiere cuenta. Comparte solo casos ficticios o información anonimizada; no es asesoría profesional.</p></div></details>
         </div>
@@ -2911,6 +2924,13 @@ function renderStudy() {
 }
 
 function renderCourse() {
+  // D-02: mientras se sincroniza el avance con la cuenta, el aula muestra
+  // siluetas en vez de la clase con el avance anterior; la nota de espera
+  // aparece solo si la carga sigue tras 5 s. El skeleton cede al
+  // contenido (o al error) cuando la sincronización termina.
+  if (state.progressLoading) {
+    return `<main id="contenido" class="content classroom-content" tabindex="-1"><div class="classroom-course-progress">${skeletonProgress({ slowNote: true })}</div>${skeletonModuleList(5, { slowNote: true })}</main>`;
+  }
   return renderClassroom({
     modules: courseModules,
     exercises,
@@ -2933,6 +2953,8 @@ function renderCourse() {
       notes: state.classroomNotes,
       labText: state.classroomLabText,
       labReview: state.classroomLabReview,
+      // F-01: con sesión, el avance vive en la cuenta y en el dispositivo.
+      cloudSync: Boolean(currentUser()),
     },
   });
 }
@@ -3197,7 +3219,7 @@ function renderView() {
     state.publicDestinationApplied = destination || true;
   }
   const exercise = state.section === "lab" ? exercises.find((item) => item.id === state.current) : null;
-  const content = isLearningSection() ? `<div data-learning-island-host aria-live="polite">${state.section === "study" ? skeletonStudyList() : skeletonModuleList()}</div>`
+  const content = isLearningSection() ? `<div data-learning-island-host aria-live="polite">${state.section === "study" ? skeletonStudyList(3, { slowNote: true }) : skeletonModuleList(5, { slowNote: true })}</div>`
     : state.section === "advisor" ? renderOpenAssistant()
       : state.section === "cfdi" ? `<div data-cfdi-island-host aria-live="polite">${skeletonCfdiResults()}</div>`
       : state.section === "reconciliation" ? `<div data-reconciliation-island-host aria-live="polite">${skeletonTable()}</div>`
@@ -3415,6 +3437,8 @@ function handleLearningClick(event) {
     refreshLearningIsland();
     if (!continuingCurrentClass) narrateClassroomInstruction();
     document.querySelector("#classroom-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // N-03: primera lección iniciada (una vez por cuenta y dispositivo).
+    void recordFunnelEvent({ eventKey: "lesson_started", storage: scopedStorage });
     return;
   }
   const classroomPhase = event.target.closest("[data-class-phase]");
@@ -3697,7 +3721,7 @@ function handleLearningClick(event) {
     return;
   }
   if (action.dataset.action === "clear-learning-progress") {
-    if (!window.confirm("¿Quieres borrar todo tu avance local y regresar a la primera clase?")) return;
+    if (!window.confirm("¿Quieres reiniciar el curso? Se borrará tu avance en este dispositivo y en tu cuenta, y volverás a la primera clase.")) return;
     clearLearningProgress();
     refreshLearningIsland();
     return;
@@ -4188,10 +4212,6 @@ app.addEventListener("click", (event) => {
     input.type = visible ? "text" : "password";
     action.setAttribute("aria-pressed", String(visible));
     action.setAttribute("aria-label", visible ? "Ocultar contraseña" : "Mostrar contraseña");
-    return;
-  }
-  if (action.dataset.action === "auth-google") {
-    void signInWithGoogle();
     return;
   }
   if (action.dataset.action === "auth-retry-init") {
