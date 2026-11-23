@@ -1,9 +1,17 @@
 import { requestTools } from "./client.js";
+import { getToolStateClient, getToolStateUserId, loadToolState, scheduleToolStateSave } from "../app/tool-state-store.js";
 
 const RFC_PATTERN = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{2,3}$/;
 const ZIP_PATTERN = /^[0-9]{5}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TOOL_KEYS = new Set(["cfdi", "accounting", "payroll", "diot", "monitor"]);
+
+/** Clave de tool_states donde vive la selección del perfil fiscal del
+ *  usuario (una fila por usuario): así la selección es guardado en la
+ *  nube por usuario, no memoria local que se pierde al recargar o al
+ *  cambiar de dispositivo. */
+export const TOOLS_STATE_TOOL_KEY = "tools";
+export const TOOLS_STATE_SCHEMA_VERSION = "1";
 
 export const toolsWorkspace = {
   profiles: [],
@@ -55,6 +63,47 @@ export function maskRfc(value = "") {
   return `${rfc.slice(0, 3)}••••••${rfc.slice(-3)}`;
 }
 
+/** Elige el perfil seleccionado: primero el guardado en la nube por el
+ *  usuario (si sigue existiendo), y si no hay ninguno, el primer perfil
+ *  activo o el primero de la lista. Sin guardado, la selección se
+ *  rehace sola en cada carga y el usuario tiene que volver a elegir. */
+export function resolveSelectedProfileId(profiles = [], savedSelectedProfileId = "") {
+  if (savedSelectedProfileId && profiles.some((profile) => profile.id === savedSelectedProfileId)) return savedSelectedProfileId;
+  return profiles.find((profile) => profile.active !== false)?.id ?? profiles[0]?.id ?? "";
+}
+
+/** Lee la selección guardada en la nube (tool_states, clave "tools").
+ *  Nunca lanza ni retrasa la carga: si no hay sesión o falla la
+ *  lectura, devuelve "" y se usa el primer perfil activo. */
+async function loadSavedSelectedProfileId() {
+  try {
+    const client = getToolStateClient();
+    const userId = getToolStateUserId();
+    if (!client || !userId) return "";
+    const loaded = await loadToolState(client, TOOLS_STATE_TOOL_KEY);
+    const selected = loaded?.state?.selectedProfileId;
+    return typeof selected === "string" ? selected : "";
+  } catch { return ""; }
+}
+
+/** Guarda la selección actual en la nube (debounce del store, como el
+ *  resto de herramientas). Best-effort: si no hay sesión o falla, la
+ *  sesión sigue y la selección se vuelve a derivar en la próxima carga. */
+function persistSelectedProfileId() {
+  try {
+    const client = getToolStateClient();
+    const userId = getToolStateUserId();
+    if (!client || !userId) return;
+    scheduleToolStateSave(client, {
+      toolKey: TOOLS_STATE_TOOL_KEY,
+      userId,
+      state: { selectedProfileId: toolsWorkspace.selectedProfileId },
+      schemaVersion: TOOLS_STATE_SCHEMA_VERSION,
+      savedAt: new Date().toISOString(),
+    });
+  } catch { /* el guardado en la nube no debe romper la sesión */ }
+}
+
 export async function loadToolsWorkspace() {
   const sequence = ++loadSequence;
   toolsWorkspace.loading = true;
@@ -68,12 +117,14 @@ export async function loadToolsWorkspace() {
   toolsWorkspace.signalsError = "";
   notify();
   try {
+    // La selección guardada se lee en paralelo a los perfiles para no
+    // alargar la carga: al volver a Herramientas (o recargar) el perfil
+    // elegido se restaura desde la nube, no desde la memoria.
+    const savedSelection = loadSavedSelectedProfileId();
     const result = await requestTools("profiles");
     if (sequence !== loadSequence) return;
     toolsWorkspace.profiles = Array.isArray(result.data) ? result.data : [];
-    if (!toolsWorkspace.profiles.some((profile) => profile.id === toolsWorkspace.selectedProfileId)) {
-      toolsWorkspace.selectedProfileId = toolsWorkspace.profiles.find((profile) => profile.active !== false)?.id ?? toolsWorkspace.profiles[0]?.id ?? "";
-    }
+    toolsWorkspace.selectedProfileId = resolveSelectedProfileId(toolsWorkspace.profiles, await savedSelection);
     toolsWorkspace.loaded = true;
     await loadProfileConnections(toolsWorkspace.selectedProfileId);
   } catch (error) {
@@ -99,7 +150,12 @@ export async function loadToolsWorkspace() {
 
 export async function loadProfileConnections(profileId = toolsWorkspace.selectedProfileId) {
   const sequence = ++connectionSequence;
+  const previousSelectedProfileId = toolsWorkspace.selectedProfileId;
   toolsWorkspace.selectedProfileId = profileId || "";
+  // La selección cambió (o es la primera tras restaurar): guardarla en
+  // la nube para que navegar, recargar o cambiar de dispositivo no
+  // obligue a volver a elegir el perfil.
+  if (toolsWorkspace.selectedProfileId !== previousSelectedProfileId) persistSelectedProfileId();
   toolsWorkspace.connections = [];
   toolsWorkspace.alerts = [];
   toolsWorkspace.deadlines = [];
@@ -238,3 +294,4 @@ export function resetToolsWorkspace() {
   });
   notify();
 }
+
