@@ -77,6 +77,10 @@ export function createLedgerState({ now = new Date() } = {}) {
     error: "",
     notice: "",
     warningsAcknowledged: false,
+    // H-04: los bloqueos de validación solo se muestran en la guía cuando
+    // el usuario ya editó algo o llegó a Revisión/Confirmación. Un asiento
+    // nuevo no nace con los errores a la vista.
+    validationShown: false,
   };
 }
 
@@ -245,6 +249,8 @@ export function confirmEntry(state, { now = new Date() } = {}) {
   state.entry = emptyEntry({ folio, date: currentDate(now), period: state.period, origin: state.origin });
   state.step = 1;
   state.warningsAcknowledged = false;
+  // H-04: el asiento nuevo empieza sin bloqueos a la vista.
+  state.validationShown = false;
   state.notice = `Asiento ${saved.folio} guardado en tu cuenta. No se contabilizó.`;
   return { ok: true, entry: saved };
 }

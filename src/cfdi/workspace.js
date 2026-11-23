@@ -588,12 +588,23 @@ async function loadSupabaseClient(signal) {
   const { data, error } = await client.auth.getSession();
   if (error) throw error;
   cfdiState.user = data.session?.user ?? null;
-  setAuthClient(client, cfdiState.user);
+  // H-02: el montaje no debe repintar la cáscara cuando nada cambió.
+  // Cada `contaia:auth-updated` termina en un render() que sustituye el
+  // host de la isla y aborta el montaje en curso: al volver a CFDI desde
+  // otra herramienta la página quedaba en blanco varios segundos (y al
+  // recargar en /#cfdi el cliente ya existe desde el arranque, así que
+  // no se notaba). Solo se notifica cuando el cliente o el usuario son
+  // distintos; un inicio o cierre de sesión real sigue notificándose.
+  if (window.__contaiaAuth?.client !== client || window.__contaiaAuth?.user?.id !== cfdiState.user?.id) {
+    setAuthClient(client, cfdiState.user);
+  }
   cfdiState.configStatus = "ready";
   cfdiState.configMessage = "";
   client.auth.onAuthStateChange((_event, session) => {
-    cfdiState.user = session?.user ?? null;
-    updateAuthUser(cfdiState.user);
+    const nextUser = session?.user ?? null;
+    const changed = cfdiState.user?.id !== nextUser?.id;
+    cfdiState.user = nextUser;
+    if (changed) updateAuthUser(nextUser);
     cfdiState.authMessage = session ? "Acceso privado activo." : "";
     if (cfdiIslandMounted) void loadHistory();
     document.dispatchEvent(new CustomEvent("contaia:cfdi-updated"));

@@ -24,7 +24,9 @@ export function createIslandManager({ host, registry, bus = createEventBus(), in
   async function destroyActive(reason = "navigation") {
     const previous = active;
     if (!previous) {
-      host.replaceChildren();
+      // H-02: sin isla activa no hay nada que desmontar; borrar el host
+      // aquí borraba el esqueleto de carga y dejaba la página en blanco
+      // mientras la isla se cargaba.
       return [];
     }
     active = null;
@@ -50,6 +52,10 @@ export function createIslandManager({ host, registry, bus = createEventBus(), in
     const controller = new AbortController();
     const currentTransitionId = ++transitionId;
     transition = { controller, target: islandId, transitionId: currentTransitionId };
+    // H-02: un montaje o una carga abortados no son un error visible:
+    // el host conserva el esqueleto o lo ya pintado en vez de quedar
+    // en blanco.
+    const isAborted = (error) => controller.signal.aborted || error?.name === "AbortError" || currentTransitionId !== transitionId;
 
     await destroyActive(meta.reason || "navigation");
     if (controller.signal.aborted || currentTransitionId !== transitionId) return null;
@@ -58,7 +64,10 @@ export function createIslandManager({ host, registry, bus = createEventBus(), in
     try {
       islandModule = await registry.load(islandId);
     } catch (error) {
-      host.replaceChildren();
+      // H-02: una carga abortada deja el esqueleto en el host; borrarlo
+      // dejaba la página en blanco (el error se traga en silencio cuando
+      // la navegación ya fue sustituida).
+      if (!isAborted(error)) host.replaceChildren();
       emit("island:mount-failed", { islandId, reason: "load", errorCode: safeErrorCode(error) });
       throw error;
     }
@@ -77,7 +86,10 @@ export function createIslandManager({ host, registry, bus = createEventBus(), in
         signal: controller.signal,
       });
     } catch (error) {
-      host.replaceChildren();
+      // H-02: un montaje abortado deja el esqueleto en el host; borrarlo
+      // dejaba la página en blanco (el error se traga en silencio cuando
+      // la navegación ya fue sustituida).
+      if (!isAborted(error)) host.replaceChildren();
       emit("island:mount-failed", { islandId, reason: "mount", errorCode: safeErrorCode(error) });
       throw error;
     }

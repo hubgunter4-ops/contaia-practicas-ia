@@ -250,7 +250,15 @@ export function renderLedgerWorkspace({ hasSavedAnalysis = false } = {}) {
     ? `${ledgerState.savedEntries.length} borrador(es) guardado(s) en sesión`
     : validation.canApprove ? "Asiento cuadrado, listo para confirmar" : "Asiento en revisión";
   const statusKind = validation.canApprove ? "ready" : "info";
-  return `${renderToolHeader({
+  // H-03: el workspace vive dentro de `<main class="content">`, como
+  // Pólizas y CFDI: las reglas de `.tool-guidance` en platform-theme.css
+  // solo aplican bajo `.content`. Sin ese envoltorio el bloque de estado
+  // salía como texto plano y pegado al borde.
+  // H-04: los bloqueos solo se muestran en la guía cuando el usuario ya
+  // editó algo (`validationShown`) o llegó a Revisión/Confirmación
+  // (pasos 3-4, donde los bloqueos ya se listan en el propio paso).
+  const showValidation = ledgerState.validationShown || ledgerState.step >= 3;
+  return `<main id="contenido" class="content" data-ledger-page tabindex="-1">${renderToolHeader({
     id: "ledger",
     eyebrow: "LIBRO DIARIO · CREACIÓN VISUAL",
     title: "Crea asientos de diario, línea por línea",
@@ -264,9 +272,9 @@ export function renderLedgerWorkspace({ hasSavedAnalysis = false } = {}) {
   ${renderToolGuidance({
     state: `Paso ${ledgerState.step} de 4 · ${["Origen", "Líneas", "Revisión", "Confirmación"][ledgerState.step - 1]}`,
     nextStep: ledgerState.step === 1 ? "Elige el origen y los datos del asiento." : ledgerState.step === 2 ? "Agrega líneas hasta que cargos = abonos." : ledgerState.step === 3 ? "Revisa la balanza, las cuentas T y la página de diario." : "Confirma para guardar el borrador en tu cuenta.",
-    pending: validation.errors,
+    pending: showValidation ? validation.errors : [],
     boundary: "Todo ocurre en tu navegador. Contabilizar es solo una marca local sobre un asiento guardado; la exportación solo incluye asientos contabilizados. Con sesión se guarda en tu cuenta.",
-    tone: validation.errors.length ? "attention" : "ready",
+    tone: showValidation && validation.errors.length ? "attention" : "ready",
   })}
   ${ledgerState.error ? `<p class="journal-inline-error" role="alert">${escapeHtml(ledgerState.error)}</p>` : ""}
   ${ledgerState.notice ? `<p class="journal-inline-note" role="status">${escapeHtml(ledgerState.notice)}</p>` : ""}
@@ -275,7 +283,7 @@ export function renderLedgerWorkspace({ hasSavedAnalysis = false } = {}) {
     ${stepPanel(hasSavedAnalysis)}
     ${stepNav()}
   </div>
-  ${renderSavedEntries()}`;
+  ${renderSavedEntries()}</main>`;
 }
 
 function refreshBalanceBar(host) {
@@ -306,6 +314,8 @@ export function bindLedgerWorkspace(host, { onUpdate = () => {}, onUseSavedAnaly
   const addListener = (type, handler) => cleanupScope?.addEventListener ? cleanupScope.addEventListener(host, type, handler) : host.addEventListener(type, handler);
 
   addListener("input", (event) => {
+    // H-04: cualquier edición del asiento habilita la muestra de bloqueos.
+    ledgerState.validationShown = true;
     const amount = event.target.closest?.("[data-ledger-line-amount]");
     if (amount) {
       const line = ledgerState.entry.lines[Number(amount.dataset.lineIndex)];
@@ -322,6 +332,8 @@ export function bindLedgerWorkspace(host, { onUpdate = () => {}, onUseSavedAnaly
   });
 
   addListener("change", (event) => {
+    // H-04: cualquier edición del asiento habilita la muestra de bloqueos.
+    ledgerState.validationShown = true;
     if (event.target.matches("[data-ledger-origin]")) {
       ledgerState.origin = event.target.value === LEDGER_ORIGIN_CFDI ? LEDGER_ORIGIN_CFDI : LEDGER_ORIGIN_MANUAL;
       ledgerState.entry.origin = ledgerState.origin;
