@@ -61,7 +61,6 @@ test("el panel lista perfiles por cuenta y oculta parcialmente el RFC", () => {
   assert.doesNotMatch(html, /CID010101AB1/);
   assert.match(html, /data-tools-profile-select/);
   assert.match(html, /data-tools-ui="profile-edit"/);
-  assert.match(html, /Conexiones por perfil/);
 });
 
 test("bloquea el selector de perfil mientras se guarda una operación", () => {
@@ -75,7 +74,7 @@ test("bloquea el selector de perfil mientras se guarda una operación", () => {
   assert.match(html, /data-tools-profile-select disabled/);
 });
 
-test("los formularios explican el tratamiento del perfil y las conexiones pendientes", () => {
+test("los formularios explican el tratamiento del perfil; no hay formulario de conexiones", () => {
   const profileHtml = renderToolsPanel({ workspace: { profileForm: {}, profiles: [], connections: [] } });
   assert.match(profileHtml, /data-tools-profile-form/);
   assert.match(profileHtml, /data-tool-shell="fiscal-profile"/);
@@ -85,22 +84,14 @@ test("los formularios explican el tratamiento del perfil y las conexiones pendie
   assert.match(profileHtml, /No ingreses contraseñas, e\.firma, CSD/);
   assert.match(profileHtml, /name="acknowledge" required/);
 
+  // Todo local: un formulario de conexión guardado ya no se pinta.
   const connectionHtml = renderToolsPanel({ workspace: {
     connectionForm: { tool_key: "accounting" }, selectedProfileId: "profile-1", connections: [], profiles: [],
   } });
-  assert.match(connectionHtml, /data-tools-connection-form/);
-  assert.match(connectionHtml, /data-tool-shell="connection-record"/);
-  assert.match(connectionHtml, /<h2 id="tools-connection-form-title">Registro de Contabilidad<\/h2>/);
-  assert.match(connectionHtml, /Sin configurar · pruebas/);
-  assert.match(connectionHtml, /tools-module-nora/);
-  assert.match(connectionHtml, /No configura ni verifica una integración/);
-
-  const connectedRecordHtml = renderToolsPanel({ workspace: {
-    connectionForm: { tool_key: "cfdi", environment: "production" },
-    selectedProfileId: "profile-1", connections: [{ tool_key: "cfdi", environment: "production", status: "connected" }], profiles: [],
-  } });
-  assert.match(connectedRecordHtml, /Conectada · producción/);
-  assert.match(connectedRecordHtml, /confirma su estado con el proveedor/);
+  assert.doesNotMatch(connectionHtml, /data-tools-connection-form/);
+  assert.doesNotMatch(connectionHtml, /data-tool-shell="connection-record"/);
+  assert.doesNotMatch(connectionHtml, /Registro de Contabilidad/);
+  assert.doesNotMatch(connectionHtml, /Conexiones por perfil/);
 });
 
 
@@ -121,7 +112,11 @@ test("cada herramienta muestra un icono propio con nombre accesible (CFDI usa el
 });
 
 
-test("cada herramienta distingue los cinco estados de conexión por ambiente", () => {
+test("las tarjetas no muestran estados de conexión por ambiente; las locales conservan su etiqueta", () => {
+  // Todo local: los registros de conexión ya no se pintan en la página,
+  // ni en las tarjetas ni en una sección propia. Las 4 tarjetas de modo
+  // local conservan su etiqueta ("En tu navegador", "Papeles reales",
+  // "Sin conexión · archivos locales", "Local · CFDI seleccionados").
   const html = renderToolsPanel({ workspace: {
     selectedProfileId: "profile-1",
     connections: [
@@ -131,18 +126,11 @@ test("cada herramienta distingue los cinco estados de conexión por ambiente", (
       { tool_key: "monitor", environment: "production", status: "error" },
     ],
   } });
-  const expectedStates = [
-    ["not_configured", "is-not-configured", "Sin configurar"],
-    ["pending", "is-pending", "Pendiente"],
-    ["connected", "is-connected", "Conectada"],
-    ["requires_review", "is-review", "Requiere revisión"],
-    ["error", "is-error", "Error"],
-  ];
-  for (const [key, className, label] of expectedStates) {
-    assert.ok(html.includes(`data-connection-status="${key}"`), `falta estado ${key}`);
-    assert.ok(html.includes(`tools-connection-status ${className}`), `falta estilo ${className}`);
-    assert.ok(html.includes(label), `falta etiqueta ${label}`);
-  }
+  assert.doesNotMatch(html, /ESTADO DE INTEGRACIÓN/);
+  assert.doesNotMatch(html, /Conexiones por perfil/);
+  assert.doesNotMatch(html, /data-environment="/);
+  assert.doesNotMatch(html, /tools-connection-row/);
+  assert.doesNotMatch(html, /Registrar pendiente/);
 
   const cards = html.match(/<article class="tools-card[\s\S]*?<\/article>/g) || [];
   assert.equal(cards.length, TOOL_DEFINITIONS.length);
@@ -157,12 +145,10 @@ test("cada herramienta distingue los cinco estados de conexión por ambiente", (
       else assert.doesNotMatch(card, /data-environment="sandbox"|data-environment="production"/);
       continue;
     }
-    assert.match(card, /ESTADO DE INTEGRACIÓN/);
-    assert.equal((card.match(/class="tools-connection-status /g) || []).length, 2);
-    assert.match(card, /data-environment="sandbox"/);
-    assert.match(card, /data-environment="production"/);
+    assert.doesNotMatch(card, /ESTADO DE INTEGRACIÓN/);
+    assert.doesNotMatch(card, /data-environment="/);
   }
-  assert.equal((html.match(/class="tools-connection-row" data-tool-key=/g) || []).length, 10);
+  assert.equal((html.match(/class="tools-connection-row" data-tool-key=/g) || []).length, 0);
 });
 
 test("el resumen cuenta estados guardados sin exponer títulos de alertas o vencimientos", () => {

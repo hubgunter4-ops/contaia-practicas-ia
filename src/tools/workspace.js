@@ -4,7 +4,6 @@ import { getToolStateClient, getToolStateUserId, loadToolState, scheduleToolStat
 const RFC_PATTERN = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{2,3}$/;
 const ZIP_PATTERN = /^[0-9]{5}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const TOOL_KEYS = new Set(["cfdi", "accounting", "payroll", "diot", "monitor"]);
 
 /** Clave de tool_states donde vive la selección del perfil fiscal del
  *  usuario (una fila por usuario): así la selección es guardado en la
@@ -15,12 +14,10 @@ export const TOOLS_STATE_SCHEMA_VERSION = "1";
 
 export const toolsWorkspace = {
   profiles: [],
-  connections: [],
   alerts: [],
   deadlines: [],
   selectedProfileId: "",
   loading: false,
-  connectionsLoading: false,
   signalsLoading: false,
   signalsError: "",
   saving: false,
@@ -28,11 +25,10 @@ export const toolsWorkspace = {
   error: "",
   notice: "",
   profileForm: null,
-  connectionForm: null,
 };
 
 let loadSequence = 0;
-let connectionSequence = 0;
+let profileSequence = 0;
 
 function notify() {
   if (typeof document !== "undefined") document.dispatchEvent(new CustomEvent("contaia:tools-updated"));
@@ -109,10 +105,8 @@ export async function loadToolsWorkspace() {
   toolsWorkspace.loading = true;
   toolsWorkspace.error = "";
   toolsWorkspace.profiles = [];
-  toolsWorkspace.connections = [];
   toolsWorkspace.alerts = [];
   toolsWorkspace.deadlines = [];
-  toolsWorkspace.connectionsLoading = false;
   toolsWorkspace.signalsLoading = false;
   toolsWorkspace.signalsError = "";
   notify();
@@ -130,11 +124,9 @@ export async function loadToolsWorkspace() {
   } catch (error) {
     if (sequence === loadSequence) {
       toolsWorkspace.profiles = [];
-      toolsWorkspace.connections = [];
       toolsWorkspace.alerts = [];
       toolsWorkspace.deadlines = [];
       toolsWorkspace.selectedProfileId = "";
-      toolsWorkspace.connectionsLoading = false;
       toolsWorkspace.signalsLoading = false;
       toolsWorkspace.signalsError = "";
       toolsWorkspace.error = error instanceof Error ? error.message : "No se pudieron cargar tus perfiles.";
@@ -149,46 +141,39 @@ export async function loadToolsWorkspace() {
 }
 
 export async function loadProfileConnections(profileId = toolsWorkspace.selectedProfileId) {
-  const sequence = ++connectionSequence;
+  const sequence = ++profileSequence;
   const previousSelectedProfileId = toolsWorkspace.selectedProfileId;
   toolsWorkspace.selectedProfileId = profileId || "";
   // La selección cambió (o es la primera tras restaurar): guardarla en
   // la nube para que navegar, recargar o cambiar de dispositivo no
   // obligue a volver a elegir el perfil.
   if (toolsWorkspace.selectedProfileId !== previousSelectedProfileId) persistSelectedProfileId();
-  toolsWorkspace.connections = [];
   toolsWorkspace.alerts = [];
   toolsWorkspace.deadlines = [];
   toolsWorkspace.error = "";
   toolsWorkspace.signalsError = "";
   if (!profileId) {
-    toolsWorkspace.connectionsLoading = false;
     toolsWorkspace.signalsLoading = false;
     notify();
     return;
   }
-  toolsWorkspace.connectionsLoading = true;
   toolsWorkspace.signalsLoading = true;
   notify();
-  const [connectionsResult, alertsResult, deadlinesResult] = await Promise.allSettled([
-    requestTools("connections", { profileId }),
+  // Todo local: la página ya no muestra conexiones (ni las pide). Solo se
+  // consultan las alertas y los vencimientos del perfil, que alimentan la
+  // tarjeta "Actividad y alertas". El endpoint de conexiones y la tabla
+  // tool_connections siguen en el servidor, dormidos.
+  const [alertsResult, deadlinesResult] = await Promise.allSettled([
     requestTools("alerts", { profileId }),
     requestTools("deadlines", { profileId }),
   ]);
-  if (sequence !== connectionSequence || toolsWorkspace.selectedProfileId !== profileId) return;
-  if (connectionsResult.status === "fulfilled") {
-    toolsWorkspace.connections = Array.isArray(connectionsResult.value.data) ? connectionsResult.value.data : [];
-  } else {
-    const error = connectionsResult.reason;
-    toolsWorkspace.error = error instanceof Error ? error.message : "No se pudieron cargar las conexiones.";
-  }
+  if (sequence !== profileSequence || toolsWorkspace.selectedProfileId !== profileId) return;
   if (alertsResult.status === "fulfilled" && deadlinesResult.status === "fulfilled") {
     toolsWorkspace.alerts = Array.isArray(alertsResult.value.data) ? alertsResult.value.data : [];
     toolsWorkspace.deadlines = Array.isArray(deadlinesResult.value.data) ? deadlinesResult.value.data : [];
   } else {
     toolsWorkspace.signalsError = "No se pudieron consultar todos los registros de alertas y vencimientos.";
   }
-  toolsWorkspace.connectionsLoading = false;
   toolsWorkspace.signalsLoading = false;
   notify();
 }
@@ -196,29 +181,12 @@ export async function loadProfileConnections(profileId = toolsWorkspace.selected
 export function openFiscalProfileForm(profile = null) {
   toolsWorkspace.error = "";
   toolsWorkspace.notice = "";
-  toolsWorkspace.connectionForm = null;
   toolsWorkspace.profileForm = profile ? { ...profile } : {};
-  notify();
-}
-
-export function openToolConnectionForm(toolKey = "accounting", environment = "sandbox") {
-  if (!TOOL_KEYS.has(toolKey)) return;
-  if (!["sandbox", "production"].includes(environment)) environment = "sandbox";
-  if (!toolsWorkspace.selectedProfileId) {
-    toolsWorkspace.error = "Primero crea o selecciona un perfil fiscal.";
-    notify();
-    return;
-  }
-  toolsWorkspace.error = "";
-  toolsWorkspace.notice = "";
-  toolsWorkspace.profileForm = null;
-  toolsWorkspace.connectionForm = { tool_key: toolKey, environment };
   notify();
 }
 
 export function closeToolsForms() {
   toolsWorkspace.profileForm = null;
-  toolsWorkspace.connectionForm = null;
   toolsWorkspace.error = "";
   notify();
 }
@@ -251,46 +219,13 @@ export async function saveFiscalProfile(input = {}) {
   }
 }
 
-export async function saveToolConnection(input = {}) {
-  const profileId = toolsWorkspace.selectedProfileId;
-  const toolKey = String(input.tool_key ?? "");
-  const environment = String(input.environment ?? "sandbox");
-  if (!profileId || !TOOL_KEYS.has(toolKey) || !["sandbox", "production"].includes(environment)) {
-    toolsWorkspace.error = "Selecciona un perfil, herramienta y ambiente válidos.";
-    notify();
-    return false;
-  }
-  // El panel solo registra el estado pendiente; no recibe credenciales ni se conecta al proveedor.
-  const existing = toolsWorkspace.connections.find((item) => item.tool_key === toolKey && item.environment === environment);
-  const body = { profile_id: profileId, tool_key: toolKey, provider: existing?.provider || "pending", environment, status: existing?.status || "pending" };
-  toolsWorkspace.saving = true;
-  toolsWorkspace.error = "";
-  toolsWorkspace.notice = "";
-  notify();
-  try {
-    await requestTools("connections", { method: existing ? "PATCH" : "POST", ...(existing ? { id: existing.id } : {}), body: existing ? { provider: body.provider, status: body.status } : body });
-    toolsWorkspace.connectionForm = null;
-    toolsWorkspace.notice = existing
-      ? "Registro actualizado sin cambiar el estado de la conexión. No se envió información al proveedor."
-      : "Registro pendiente guardado. Esto no conecta ni envía información al proveedor.";
-    if (toolsWorkspace.selectedProfileId === profileId) await loadProfileConnections(profileId);
-    return true;
-  } catch (error) {
-    toolsWorkspace.error = error instanceof Error ? error.message : "No se pudo guardar el registro de conexión.";
-    return false;
-  } finally {
-    toolsWorkspace.saving = false;
-    notify();
-  }
-}
-
 export function resetToolsWorkspace() {
   loadSequence += 1;
-  connectionSequence += 1;
+  profileSequence += 1;
   Object.assign(toolsWorkspace, {
-    profiles: [], connections: [], alerts: [], deadlines: [], selectedProfileId: "", loading: false,
-    connectionsLoading: false, signalsLoading: false, signalsError: "", saving: false, loaded: false,
-    error: "", notice: "", profileForm: null, connectionForm: null,
+    profiles: [], alerts: [], deadlines: [], selectedProfileId: "", loading: false,
+    signalsLoading: false, signalsError: "", saving: false, loaded: false,
+    error: "", notice: "", profileForm: null,
   });
   notify();
 }

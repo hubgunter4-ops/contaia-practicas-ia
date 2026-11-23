@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadProfileConnections, loadToolsWorkspace, maskRfc, normalizeFiscalProfile, resetToolsWorkspace, saveToolConnection, toolsWorkspace } from "../src/tools/workspace.js";
+import { loadProfileConnections, loadToolsWorkspace, maskRfc, normalizeFiscalProfile, resetToolsWorkspace, toolsWorkspace } from "../src/tools/workspace.js";
 
 test("normaliza el RFC y conserva únicamente los campos permitidos del perfil", () => {
   const profile = normalizeFiscalProfile({
@@ -31,13 +31,12 @@ test("normaliza los campos opcionales vacíos para el contrato del servidor", ()
   assert.equal(profile.fiscal_zip, null);
 });
 
-test("lee conexiones, alertas y vencimientos con GET autenticados y limitados al perfil", async (t) => {
+test("lee alertas y vencimientos con GET autenticados y limitados al perfil (sin pedir conexiones)", async (t) => {
   const originalWindow = globalThis.window;
   const originalFetch = globalThis.fetch;
   const calls = [];
   const profileId = "00000000-0000-4000-8000-000000000001";
   const resultByResource = {
-    connections: [{ id: "connection-1", status: "pending" }],
     alerts: [{ id: "alert-1", status: "open", title: "No se renderiza en el resumen" }],
     deadlines: [{ id: "deadline-1", status: "pending" }],
   };
@@ -53,22 +52,22 @@ test("lee conexiones, alertas y vencimientos con GET autenticados y limitados al
     else globalThis.window = originalWindow;
     globalThis.fetch = originalFetch;
     Object.assign(toolsWorkspace, {
-      profiles: [], connections: [], alerts: [], deadlines: [], selectedProfileId: "", loading: false,
-      connectionsLoading: false, signalsLoading: false, signalsError: "", saving: false, loaded: false,
-      error: "", notice: "", profileForm: null, connectionForm: null,
+      profiles: [], alerts: [], deadlines: [], selectedProfileId: "", loading: false,
+      signalsLoading: false, signalsError: "", saving: false, loaded: false,
+      error: "", notice: "", profileForm: null,
     });
   });
 
   await loadProfileConnections(profileId);
 
-  assert.deepEqual(calls.map(({ url }) => url.searchParams.get("resource")).sort(), ["alerts", "connections", "deadlines"]);
+  // Todo local: la página ya no muestra ni pide conexiones.
+  assert.deepEqual(calls.map(({ url }) => url.searchParams.get("resource")).sort(), ["alerts", "deadlines"]);
   for (const { url, options } of calls) {
     assert.equal(url.searchParams.get("profileId"), profileId);
     assert.equal(options.method, "GET");
     assert.equal(options.body, undefined);
     assert.equal(options.headers.Authorization, "Bearer test-session-token");
   }
-  assert.deepEqual(toolsWorkspace.connections, resultByResource.connections);
   assert.deepEqual(toolsWorkspace.alerts, resultByResource.alerts);
   assert.deepEqual(toolsWorkspace.deadlines, resultByResource.deadlines);
   assert.equal(toolsWorkspace.signalsLoading, false);
@@ -89,9 +88,9 @@ test("si falla una lectura de alertas no se presenta un resumen como si estuvier
     else globalThis.window = originalWindow;
     globalThis.fetch = originalFetch;
     Object.assign(toolsWorkspace, {
-      profiles: [], connections: [], alerts: [], deadlines: [], selectedProfileId: "", loading: false,
-      connectionsLoading: false, signalsLoading: false, signalsError: "", saving: false, loaded: false,
-      error: "", notice: "", profileForm: null, connectionForm: null,
+      profiles: [], alerts: [], deadlines: [], selectedProfileId: "", loading: false,
+      signalsLoading: false, signalsError: "", saving: false, loaded: false,
+      error: "", notice: "", profileForm: null,
     });
   });
 
@@ -99,19 +98,17 @@ test("si falla una lectura de alertas no se presenta un resumen como si estuvier
 
   assert.match(toolsWorkspace.signalsError, /No se pudieron consultar/);
   assert.equal(toolsWorkspace.signalsLoading, false);
-  assert.deepEqual(toolsWorkspace.connections, []);
 });
 
 test("resetToolsWorkspace elimina también alertas y vencimientos privados en memoria", () => {
   Object.assign(toolsWorkspace, {
-    profiles: [{ id: "profile-1" }], connections: [{ id: "connection-1" }], alerts: [{ id: "alert-1" }],
+    profiles: [{ id: "profile-1" }], alerts: [{ id: "alert-1" }],
     deadlines: [{ id: "deadline-1" }], selectedProfileId: "profile-1", signalsLoading: true, signalsError: "error",
   });
 
   resetToolsWorkspace();
 
   assert.deepEqual(toolsWorkspace.profiles, []);
-  assert.deepEqual(toolsWorkspace.connections, []);
   assert.deepEqual(toolsWorkspace.alerts, []);
   assert.deepEqual(toolsWorkspace.deadlines, []);
   assert.equal(toolsWorkspace.selectedProfileId, "");
@@ -125,7 +122,7 @@ test("una recarga fallida no deja visibles datos privados de un workspace anteri
   globalThis.window = { __contaiaAuth: { client: { auth: { getSession: async () => ({ data: { session: { access_token: "test-session-token" } }, error: null }) } } } };
   globalThis.fetch = async () => ({ ok: false, json: async () => ({ error: "No se pudo consultar el perfil" }) });
   Object.assign(toolsWorkspace, {
-    profiles: [{ id: "old-profile" }], connections: [{ id: "old-connection" }], alerts: [{ id: "old-alert" }],
+    profiles: [{ id: "old-profile" }], alerts: [{ id: "old-alert" }],
     deadlines: [{ id: "old-deadline" }], selectedProfileId: "old-profile", loaded: true,
   });
   t.after(() => {
@@ -138,7 +135,6 @@ test("una recarga fallida no deja visibles datos privados de un workspace anteri
   await loadToolsWorkspace();
 
   assert.deepEqual(toolsWorkspace.profiles, []);
-  assert.deepEqual(toolsWorkspace.connections, []);
   assert.deepEqual(toolsWorkspace.alerts, []);
   assert.deepEqual(toolsWorkspace.deadlines, []);
   assert.equal(toolsWorkspace.selectedProfileId, "");
@@ -146,33 +142,32 @@ test("una recarga fallida no deja visibles datos privados de un workspace anteri
   assert.match(toolsWorkspace.error, /No se pudo consultar el perfil/);
 });
 
-test("el guardado tardío de una conexión no cambia al perfil que se seleccionó después", async (t) => {
+test("una carga tardía de alertas no cambia al perfil que se seleccionó después", async (t) => {
   const originalWindow = globalThis.window;
   const originalFetch = globalThis.fetch;
   const profileA = "00000000-0000-4000-8000-000000000003";
   const profileB = "00000000-0000-4000-8000-000000000004";
-  let finishPost;
-  let postStarted;
-  const started = new Promise((resolve) => { postStarted = resolve; });
   globalThis.window = { __contaiaAuth: { client: { auth: { getSession: async () => ({ data: { session: { access_token: "test-session-token" } }, error: null }) } } } };
-  globalThis.fetch = async (_input, options) => {
-    assert.equal(options.method, "POST");
-    postStarted();
-    return new Promise((resolve) => { finishPost = resolve; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(input, "https://contaia.test");
+    const resource = url.searchParams.get("resource");
+    const profileId = url.searchParams.get("profileId");
+    if (profileId === profileA) await new Promise((resolve) => setTimeout(resolve, 50));
+    return { ok: true, json: async () => ({ data: [{ id: `${resource}-${profileId === profileA ? "A" : "B"}` }] }) };
   };
-  Object.assign(toolsWorkspace, { selectedProfileId: profileA, connections: [], connectionForm: { tool_key: "accounting", environment: "sandbox" } });
   t.after(() => {
     if (originalWindow === undefined) delete globalThis.window;
     else globalThis.window = originalWindow;
     globalThis.fetch = originalFetch;
     resetToolsWorkspace();
   });
+  resetToolsWorkspace();
 
-  const save = saveToolConnection({ tool_key: "accounting", environment: "sandbox" });
-  await started;
-  toolsWorkspace.selectedProfileId = profileB;
-  finishPost({ ok: true, json: async () => ({ data: { id: "connection-1" } }) });
+  const slow = loadProfileConnections(profileA);
+  await loadProfileConnections(profileB);
+  await slow;
 
-  assert.equal(await save, true);
   assert.equal(toolsWorkspace.selectedProfileId, profileB);
+  assert.deepEqual(toolsWorkspace.alerts, [{ id: "alerts-B" }]);
+  assert.deepEqual(toolsWorkspace.deadlines, [{ id: "deadlines-B" }]);
 });
