@@ -63,11 +63,11 @@ function getConfig(env) {
   return { url, key };
 }
 
-function clientForRequest(request, env) {
+function clientForRequest(request, env, createClientImpl = createClient) {
   const token = getBearerToken(request);
   if (!token) throw Object.assign(new Error("Autenticación requerida."), { status: 401 });
   const { url, key } = getConfig(env);
-  return createClient(url, key, {
+  return createClientImpl(url, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
@@ -220,8 +220,20 @@ async function handleMutation(client, request, descriptor) {
   const body = await readJson(request);
   if (request.method === "POST") {
     if (resource === "profiles") {
-      const { data, error } = await client.from("fiscal_profiles").insert(parseProfileInput(body)).select(PROFILE_COLUMNS).single();
+      const input = parseProfileInput(body);
+      // La política SELECT de fiscal_profiles evalúa
+      // private.is_fiscal_profile_member(id), que escanea la propia
+      // tabla: durante INSERT ... RETURNING esa lectura no ve la fila
+      // recién creada (instantánea de la sentencia) y la creación
+      // fallaba siempre con 42501 aunque el dueño fuera el usuario
+      // autenticado. Se inserta sin RETURNING y se relee por RFC
+      // (único por dueño), así el guardado en la nube funciona aunque
+      // la política todavía no se haya corregido en la base.
+      const { error: insertError } = await client.from("fiscal_profiles").insert(input);
+      if (insertError) throw insertError;
+      const { data, error } = await client.from("fiscal_profiles").select(PROFILE_COLUMNS).eq("rfc", input.rfc).maybeSingle();
       if (error) throw error;
+      if (!data) throw Object.assign(new Error("No se pudo leer el perfil creado."), { status: 500 });
       return { status: 201, body: { data, resource } };
     }
     if (resource === "connections") {
@@ -252,7 +264,7 @@ async function handleMutation(client, request, descriptor) {
   throw Object.assign(new Error("Método no permitido."), { status: 405 });
 }
 
-export async function handleTools(request, response, env = process.env) {
+export async function handleTools(request, response, env = process.env, deps = {}) {
   // Bloque 44: cabeceras en todas las respuestas y límite por IP (esta
   // ruta no tenía ninguno). Se comprueba ANTES de la autenticación para
   // acotar el abuso sin gastar trabajo en Supabase: 60/10 min por IP.
@@ -270,7 +282,7 @@ export async function handleTools(request, response, env = process.env) {
   let descriptor;
   try {
     descriptor = parseResource(request);
-    const client = clientForRequest(request, env);
+    const client = clientForRequest(request, env, deps.createClientImpl || createClient);
     const { data: userData, error: userError } = await client.auth.getUser(getBearerToken(request));
     if (userError || !userData.user) return sendJson(response, 401, { error: "Sesión no válida." });
     if (request.method === "GET") return sendJson(response, 200, await handleGet(client, descriptor));
@@ -278,8 +290,12 @@ export async function handleTools(request, response, env = process.env) {
     return sendJson(response, result.status || 200, result.body);
   } catch (error) {
     const status = Number.isInteger(error?.status) ? error.status : error?.code === "PGRST116" ? 404 : error?.code?.startsWith("23") ? 409 : 500;
-    return sendJson(response, status, { error: status === 500 ? errorMessage(error) : error.message });
+    // Los conflictos de integridad (RFC duplicado, referencia rota)
+    // también se explican en llano: el mensaje crudo de la base no es
+    // lenguaje para el usuario.
+    return sendJson(response, status, { error: status === 500 || status === 409 ? errorMessage(error) : error.message });
   }
 }
 
 export const __test = { parseProfileInput, parseConnectionInput, parseStatusInput, getBearerToken };
+

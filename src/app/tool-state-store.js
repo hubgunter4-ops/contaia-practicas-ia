@@ -28,7 +28,10 @@
 
 export const TOOL_STATE_TABLE = "tool_states";
 export const TOOL_STATE_MAX_BYTES = 900000;
-export const TOOL_STATE_KEYS = Object.freeze(["journal", "ledger", "reconciliation", "diot", "workpapers", "payroll", "monitor"]);
+export const TOOL_STATE_KEYS = Object.freeze(["journal", "ledger", "reconciliation", "diot", "workpapers", "payroll", "monitor", "tools"]);
+// "tools" guarda la selección del perfil fiscal del usuario
+// (src/tools/workspace.js): el perfil elegido sigue al usuario entre
+// dispositivos y recargas, no solo en la memoria de la sesión.
 
 /** Claves que nunca salen del navegador: el sello completo del CFDI
  *  (solo selloFin, que es lo único que pide el SAT) y restos de XML. */
@@ -222,3 +225,4 @@ export function cancelToolStateSaves(toolKey = null) {
 }
 
 export const __test = { pendingToolStateSaves };
+
