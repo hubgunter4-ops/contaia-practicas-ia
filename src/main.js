@@ -2284,10 +2284,6 @@ function cancelPagosAssistant() {
 async function stopAnamSession({ silent = false } = {}) {
   const controller = state.anam.abortController;
   state.anam.abortController = null;
-
-async function stopAnamSession({ silent = false } = {}) {
-  const controller = state.anam.abortController;
-  state.anam.abortController = null;
   controller?.abort();
   const client = state.anam.client;
   state.anam.client = null;
