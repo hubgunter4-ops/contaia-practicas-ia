@@ -101,6 +101,10 @@ const NORA_TOOL_COPY = Object.freeze({
     withData: "Tienes filas en la tabla de complementos de pago. Pregunta por la diferencia aritmética (saldo anterior − pagado − insoluto) y por qué filas quedan en «Revisar».",
     withoutData: "Genera la tabla desde el análisis CFDI, captura filas a mano o pídele a Nora que la cree: te devuelve las filas en JSON y tú las revisas antes de descargar el Excel.",
   }),
+  "tablas-hibrido": Object.freeze({
+    withData: "Tienes una tabla en armado con totales y validaciones. Pregunta por qué filas quedan en «Revisar» o pide otra propuesta de plantilla y columnas.",
+    withoutData: "Selecciona celdas de la hoja de origen y conviértelas en columnas, o pídele a Nora una propuesta: te devuelve plantilla y columnas en JSON y tú las revisas antes de exportar.",
+  }),
 });
 
 export function noraToolContext(toolId, data = {}) {

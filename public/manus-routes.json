@@ -57,6 +57,10 @@
       "title": "Tablas de complementos de pago · ContaIA"
     },
     {
+      "path": "/descripcion/tablas-hibrido",
+      "title": "Creador de tablas híbrido · ContaIA"
+    },
+    {
       "path": "/privacidad",
       "title": "Privacidad · ContaIA"
     },

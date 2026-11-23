@@ -37,6 +37,16 @@ export const TOOL_DEFINITIONS = Object.freeze([
     notDoes: "No es declaración ni presentación ante el SAT; Nora propone filas y tú confirmas antes de exportar.",
   }),
   Object.freeze({
+    id: "tablas-hibrido", icon: "▦", group: "reports", flowStep: 2, descriptionSlug: "tablas-hibrido", section: "hibrido", appHash: "tablas-hibrido", eyebrow: "PASO 2 · TABLAS", title: "Creador de tablas híbrido", shortLabel: "Tablas híbrido",
+    description: "Selecciona celdas de tu hoja o pídesela a Nora: arma tablas CFDI, de conciliación, pólizas o libro diario con totales y validaciones, y descarga el Excel con fórmulas vivas.",
+    availability: "local-review", actionLabel: "Abrir creador", detail: "Ya puedes: seleccionar celdas de la hoja de origen (CFDI, Conciliación, Pólizas o Libro diario) y convertirlas en columnas, o pedirle a Nora una propuesta revisable (plantilla y columnas en JSON). La vista previa se reconstruye al instante con totales y validaciones (RFC, IVA 16%, Debe = Haber, UUID duplicados, diferencias). El Excel trae fórmulas SUMA vivas por columna; también descarga CSV de respaldo. Todo se crea en tu navegador.",
+    legalBasis: "Hoja de trabajo local; totales y validaciones aritméticas, revisión humana",
+    needs: "Datos de CFDI, Conciliación, Pólizas o Libro diario en esta sesión, o una solicitud a Nora.",
+    steps: Object.freeze(["Elige la plantilla (CFDI, Conciliación, Pólizas, Libro diario o En blanco)", "Convierte la selección de la hoja en columnas o pídele a Nora una propuesta y revísala", "Descarga el Excel (.xlsx) con fórmulas o el CSV de respaldo"]),
+    verifies: "RFC con formato, IVA 16%, Subtotal + IVA = Total, Debe = Haber, UUID sin duplicados y diferencias de conciliación.",
+    notDoes: "No es declaración ni presentación ante el SAT; Nora propone y tú confirmas antes de exportar.",
+  }),
+  Object.freeze({
     id: "reconciliation", icon: "↔", group: "operations", flowStep: 3, descriptionSlug: "conciliacion", section: "reconciliation", appHash: "conciliacion", eyebrow: "PASO 3 · BANCOS", title: "Conciliación bancaria", shortLabel: "Conciliación bancaria",
     description: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI ya analizados, con un tablero de retiros contra complementos de pago.",
     availability: "local-review", actionLabel: "Abrir carga local", detail: "Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata, guardar lo cargado en tu cuenta y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago (tipo P) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado.",

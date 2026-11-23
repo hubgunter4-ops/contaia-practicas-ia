@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { renderToolsPanel, TOOL_DEFINITIONS } from "../src/tools/panel.js";
 
 test("el panel ofrece las herramientas fiscales con estados explícitos", () => {
-  assert.equal(TOOL_DEFINITIONS.length, 10);
+  assert.equal(TOOL_DEFINITIONS.length, 11);
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "cfdi")?.availability, "ready");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "cfdi-ai")?.availability, "ready");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "workpapers")?.availability, "local-review");
@@ -14,15 +14,15 @@ test("el panel ofrece las herramientas fiscales con estados explícitos", () => 
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "payroll")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "monitor")?.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.find((tool) => tool.id === "pagos-tabla")?.availability, "local-review");
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 8);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 9);
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 0);
   assert.ok(TOOL_DEFINITIONS.every((tool) => tool.description && tool.actionLabel && tool.detail));
 });
 
 test("la revisión local cuenta aparte y el botón de nómina abre la calculadora", () => {
   const html = renderToolsPanel();
-  assert.match(html, /2 Listo · 8 revisión local/);
-  assert.match(html, /2 Listo · 8 revisión local/);
+  assert.match(html, /2 Listo · 9 revisión local/);
+  assert.match(html, /2 Listo · 9 revisión local/);
   assert.match(html, /Revisión local/);
   assert.match(html, /Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata, guardar lo cargado en tu cuenta y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago \(tipo P\) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado\./);
   assert.match(html, /Ya puedes: preparar en 5 pasos, reconocer proveedor global dentro de límites y descargar el archivo oficial \(\.txt, 54 campos\) para el portal del SAT\. Falta: presentación ante el SAT\./);
@@ -106,9 +106,9 @@ test("cada herramienta muestra un icono propio con nombre accesible (CFDI usa el
     ?? card.match(/data-testid="tool-animated-icon-([a-z-]+)"/)?.[1]);
   // Fase 1: las tarjetas van agrupadas por objetivo (Documentos,
   // Operaciones, Cumplimiento, Reportes), no en orden de flujo.
-  assert.deepEqual(iconIds, ["cfdi", "cfdi-ai", "reconciliation", "accounting", "ledger", "payroll", "diot", "monitor", "pagos-tabla", "workpapers"]);
-  assert.equal(new Set(iconIds).size, 10);
-  assert.equal((html.match(/class="tools-card-icon" role="img" aria-label=/g) || []).length, 10);
+  assert.deepEqual(iconIds, ["cfdi", "cfdi-ai", "reconciliation", "accounting", "ledger", "payroll", "diot", "monitor", "pagos-tabla", "tablas-hibrido", "workpapers"]);
+  assert.equal(new Set(iconIds).size, 11);
+  assert.equal((html.match(/class="tools-card-icon" role="img" aria-label=/g) || []).length, 11);
   assert.match(html, /tools-ui-icon--folder/);
 });
 
@@ -212,7 +212,7 @@ test("Fase 1: las herramientas se agrupan por objetivo, cada grupo con su conteo
   assert.match(html, /2 herramientas · 2 Listo/);
   assert.match(html, /4 herramientas · 4 Revisión local/);
   assert.match(html, /2 herramientas · 2 Revisión local/);
-  assert.match(html, /2 herramientas · 2 Revisión local/);
+  assert.match(html, /3 herramientas · 3 Revisión local/);
   // El recorrido recomendado sigue mostrando los 7 pasos en orden.
   assert.match(html, /Sigue el flujo, paso a paso/);
   assert.match(html, /Paso 1/);

@@ -28,7 +28,7 @@
 
 export const TOOL_STATE_TABLE = "tool_states";
 export const TOOL_STATE_MAX_BYTES = 900000;
-export const TOOL_STATE_KEYS = Object.freeze(["journal", "ledger", "reconciliation", "diot", "workpapers", "payroll", "monitor", "tools"]);
+export const TOOL_STATE_KEYS = Object.freeze(["journal", "ledger", "reconciliation", "diot", "workpapers", "payroll", "monitor", "tools", "pagos-tabla", "tablas-hibrido"]);
 // "tools" guarda la selección del perfil fiscal del usuario
 // (src/tools/workspace.js): el perfil elegido sigue al usuario entre
 // dispositivos y recargas, no solo en la memoria de la sesión.

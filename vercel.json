@@ -50,6 +50,7 @@
     { "source": "/descripcion/nomina", "destination": "/" },
     { "source": "/descripcion/monitor", "destination": "/" },
     { "source": "/descripcion/tablas-pagos", "destination": "/" },
+    { "source": "/descripcion/tablas-hibrido", "destination": "/" },
     { "source": "/privacidad", "destination": "/" },
     { "source": "/terminos", "destination": "/" },
     { "source": "/cookies", "destination": "/" },
