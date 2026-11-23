@@ -27,6 +27,16 @@ export const TOOL_DEFINITIONS = Object.freeze([
     notDoes: "No sustituye la revisión humana ni valida ante el SAT.",
   }),
   Object.freeze({
+    id: "pagos-tabla", icon: "▦", group: "reports", flowStep: 2, descriptionSlug: "tablas-pagos", section: "pagos", appHash: "tablas-pagos", eyebrow: "PASO 2 · COMPLEMENTOS", title: "Tablas de complementos de pago", shortLabel: "Tablas de pagos",
+    description: "Crea la tabla Excel de complementos de pago (CFDI tipo P) con tus columnas: emisión, emisor, pago, IVA 16%, documento relacionado con serie y folio, parcialidad y saldos.",
+    availability: "local-review", actionLabel: "Crear tabla Excel", detail: "Ya puedes: generar la tabla desde el análisis CFDI de la sesión, capturarla a mano fila por fila o pedirle a Nora que la cree (te devuelve las filas en JSON y tú las revisas antes de exportar). El Excel trae fórmulas reales de diferencia y totales, hoja de resumen e instrucciones; también descarga CSV de respaldo. Todo se crea en tu navegador.",
+    legalBasis: "CFDI 4.0 complemento de pago (Pago20); hoja de trabajo local, revisión humana",
+    needs: "Complementos de pago analizados en esta sesión, o captura manual, o una solicitud a Nora.",
+    steps: Object.freeze(["Genera desde el análisis CFDI, captura a mano o pídele a Nora que cree la tabla", "Revisa diferencias: saldo anterior − pagado − insoluto debe ser 0.00", "Descarga el Excel (.xlsx) con fórmulas o el CSV de respaldo"]),
+    verifies: "Diferencia aritmética por parcialidad (saldo anterior − pagado − insoluto) y totales con fórmulas en el Excel.",
+    notDoes: "No es declaración ni presentación ante el SAT; Nora propone filas y tú confirmas antes de exportar.",
+  }),
+  Object.freeze({
     id: "reconciliation", icon: "↔", group: "operations", flowStep: 3, descriptionSlug: "conciliacion", section: "reconciliation", appHash: "conciliacion", eyebrow: "PASO 3 · BANCOS", title: "Conciliación bancaria", shortLabel: "Conciliación bancaria",
     description: "Carga CSV o Excel en el navegador y revisa candidatos provisionales contra facturas o pagos CFDI ya analizados, con un tablero de retiros contra complementos de pago.",
     availability: "local-review", actionLabel: "Abrir carga local", detail: "Ya puedes: cargar, mapear y revisar sugerencias, confirmar o rechazar cada candidata, guardar lo cargado en tu cuenta y descargar las decisiones en CSV; y cruzar los retiros del estado de cuenta con los complementos de pago (tipo P) en el tablero de Retiros, con confirmación y pase a Pólizas solo de lo confirmado.",
@@ -39,7 +49,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({
     id: "accounting", icon: "P", group: "operations", flowStep: 4, descriptionSlug: "polizas", section: "journal", appHash: "polizas", eyebrow: "PASO 4 · CONTABILIDAD", title: "Pólizas sugeridas", shortLabel: "Contabilidad",
     description: "Genera borradores locales desde CFDI y movimientos seleccionados, configura cuentas y revisa cargos = abonos antes de aprobar.",
-    availability: "local-review", actionLabel: "Abrir borradores locales", detail: "Ya puedes: generar borradores del ciclo CFDI o con plantillas manuales y guardarlos en tu cuenta, auditar el ciclo CFDI y generar reglas de contabilización solo cuando tú lo pides. Cada regla propuesta muestra sus cuentas al Debe y al Haber, su confianza, su cobertura del lote y su cuadre en centavos; una confirmada se reutiliza como sugerencia en CFDI del mismo patrón dentro de la sesión. Falta: contabilizar y exportar pólizas.",
+    availability: "local-review", actionLabel: "Abrir borradores locales", detail: "Ya puedes: generar borradores del ciclo CFDI o con plantillas manuales y guardarlos en tu cuenta, auditar el ciclo CFDI y generar reglas de contabilización solo cuando tú lo pides. Cada regla propuesta muestra sus cuentas al Debe y al Haber, su confianza, su cobertura del lote y su cuadre en centavos; una confirmada se guarda por perfil fiscal y se reutiliza como sugerencia en CFDI del mismo patrón para ese perfil. Al contabilizar una póliza aprobada se crea su asiento en Libro diario con el mismo cuadre en centavos y el UUID del CFDI de origen; además puedes ver el cierre del mes con lo pendiente y los totales por cuenta, moneda e IVA por tasa.",
     featureHighlight: "Nuevo · Generar regla: solo cuando tú lo pides. Cada propuesta muestra sus cuentas, su confianza, su cobertura y su cuadre, y exige tu confirmación.",
     legalBasis: "Partida doble, NIF A-2; cargos = abonos en centavos",
     needs: "CFDI y movimientos seleccionados en la sesión.",

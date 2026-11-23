@@ -230,6 +230,22 @@ export function parsearXML(xmlText, fileName = "") {
       const monedaPagoCode = attr(pagoNode, "MonedaP");
       const monedaPago = monedaPagoCode || "Sin moneda indicada";
       const montoPago = attr(pagoNode, "Monto");
+      // Totales del complemento (pago20:Totales): totales del Pago completo,
+      // hermanos de DoctoRelacionado. Se conservan como texto crudo y como
+      // número cuando el atributo existe; si el nodo falta, quedan en null
+      // para no inventar importes.
+      const totalesNode = getNode(pagoNode, "Totales");
+      const totalesPago = totalesNode ? {
+        montoTotalPagado: attr(totalesNode, "MontoTotalPagado"),
+        totalTrasladadosBaseIVA16: attr(totalesNode, "TotalTrasladadosBaseIVA16"),
+        totalTrasladadosImpuestoIVA16: attr(totalesNode, "TotalTrasladadosImpuestoIVA16"),
+        totalTrasladadosBaseIVA8: attr(totalesNode, "TotalTrasladadosBaseIVA8"),
+        totalTrasladadosImpuestoIVA8: attr(totalesNode, "TotalTrasladadosImpuestoIVA8"),
+        totalTrasladadosBaseIVA0: attr(totalesNode, "TotalTrasladadosBaseIVA0"),
+        totalTrasladadosImpuestoIVA0: attr(totalesNode, "TotalTrasladadosImpuestoIVA0"),
+        totalTrasladadosBaseIVAExento: attr(totalesNode, "TotalTrasladadosBaseIVAExento"),
+        totalImpuestosRetenidos: attr(totalesNode, "TotalImpuestosRetenidos"),
+      } : null;
       const relatedNodes = getNodes(pagoNode, "DoctoRelacionado");
       for (const [relatedNodeIndex, related] of relatedNodes.entries()) {
         const impPagado = numAttr(related, "ImpPagado");
@@ -260,10 +276,14 @@ export function parsearXML(xmlText, fileName = "") {
         for (const retention of paymentTaxNodes.filter((node) => detailKind(node) === "retention")) {
           if (firstAttr(retention, ["ImpuestoDR", "Impuesto"]) === "002") ivaRetenido += safeNumber(firstAttr(retention, ["ImporteDR", "Importe"]));
         }
+        const serieDR = attr(related, "Serie");
+        const folioDR = attr(related, "Folio");
         const pago = {
           uuid, serieFolio, emisor: nombreEmisor, receptor: nombreReceptor, fechaPago, formaPago: forma,
           formaPagoCode: formaPagoCodeP, monedaPago: monedaPagoCode, montoPago,
-          docRelacionado: attr(related, "IdDocumento"), saldoAnterior: numAttr(related, "ImpSaldoAnt"),
+          docRelacionado: attr(related, "IdDocumento"), serieDR, folioDR,
+          serieFolioDR: [serieDR, folioDR].filter(Boolean).join("-"),
+          saldoAnterior: numAttr(related, "ImpSaldoAnt"),
           impPagado, saldoInsoluto: numAttr(related, "ImpSaldoInsoluto"), baseIVA8, iva8, baseIVA16, iva16,
           exento: Math.max(0, impPagado - (baseIVA8 + iva8 + baseIVA16 + iva16 + ieps - ivaRetenido)), rfcEmisor, rfcReceptor,
           nombreEmisor, nombreReceptor, fileName, ivaRetenido, ieps, iepsBreakdown,
@@ -272,6 +292,12 @@ export function parsearXML(xmlText, fileName = "") {
           paymentIndex: paymentNodeIndex + 1, relatedIndex: relatedNodeIndex + 1,
           equivalenciaDR: attr(related, "EquivalenciaDR"), numParcialidad: attr(related, "NumParcialidad"),
           objetoImpDR: attr(related, "ObjetoImpDR"), taxDetails,
+          totalesPago,
+          // Totales del Pago como campos planos para la tabla Excel de
+          // complementos: null cuando el XML no trae el nodo Totales.
+          totalTrasladadosBaseIVA16: totalesPago?.totalTrasladadosBaseIVA16 ? numAttr(totalesNode, "TotalTrasladadosBaseIVA16") : null,
+          totalTrasladadosImpuestoIVA16: totalesPago?.totalTrasladadosImpuestoIVA16 ? numAttr(totalesNode, "TotalTrasladadosImpuestoIVA16") : null,
+          montoTotalPagadoTotales: totalesPago?.montoTotalPagado ? numAttr(totalesNode, "MontoTotalPagado") : null,
         };
         if (paymentTaxNodes.length || paymentTaxBlockPresent) pago.rawPaymentTaxes = true;
         pagos.push(pago);

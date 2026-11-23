@@ -1,4 +1,4 @@
-import { normalizeMoney, subtractMinor, addMinor } from "./money.js";
+import { normalizeCurrency, normalizeMoney, subtractMinor, addMinor } from "./money.js";
 import { cloneCatalog } from "./catalog.js";
 import { validateJournalDraft } from "./validation.js";
 import { CFDI_JOURNAL_POLICY, companyRole, normalizeRfc, normalizeUuid, validPeriod } from "./cfdi-policy.js";
@@ -418,4 +418,49 @@ export function mergeLifecycleDrafts(existing, generated) {
       previousRevision: copy(previous), draftId: previous.draftId };
   }
   return result;
+}
+
+// Punto 2: un complemento de pago (tipo P) confirmado sugiere la póliza
+// de pago que cancela la cuenta por cobrar (o por pagar). Solo se sugiere
+// cuando la factura ligada es PPD y aún no hay borrador para ese pago.
+// Si además hay un movimiento bancario confirmado con el mismo importe,
+// se muestra como respaldo de la sugerencia.
+export function suggestPaymentPolicies({ sources = [], drafts = [] } = {}) {
+  const lifecycle = buildCfdiLifecycle(sources);
+  const draftedSourceIds = new Set(
+    drafts.filter((draft) => !["rejected", "superseded"].includes(draft.status))
+      .flatMap((draft) => draft.sourceRefs || []),
+  );
+  const suggestions = [];
+  for (const source of sources) {
+    if (source.kind !== "payment" || !source.cfdi) continue;
+    if (draftedSourceIds.has(source.sourceId)) continue;
+    const reference = normalizeUuid(source.cfdi.docRelacionado);
+    const linked = lifecycle.invoicesByUuid.get(reference) || [];
+    const invoice = linked.length === 1 && linked[0].cfdi.tipo === "I" ? linked[0] : null;
+    if (!invoice || invoice.cfdi.metodoPago !== "PPD") continue;
+    const amount = normalizeMoney(source.cfdi.montoPago, "MXN");
+    if (!amount || BigInt(amount.minor) <= 0n) continue;
+    const bankMatch = sources.find((candidate) =>
+      candidate.kind === "bank_movement"
+      && candidate.reconciliationResult === "confirmed"
+      && Number.isSafeInteger(candidate.signed)
+      && String(Math.abs(candidate.signed)) === amount.minor
+      && normalizeCurrency(candidate.currency) === "MXN");
+    suggestions.push({
+      paymentSourceId: source.sourceId,
+      paymentLabel: source.label,
+      paymentUuid: String(source.cfdi.uuid || ""),
+      invoiceSourceId: invoice.sourceId,
+      invoiceLabel: invoice.label,
+      invoiceUuid: String(invoice.cfdi.uuid || ""),
+      amount,
+      bankMatched: Boolean(bankMatch),
+      bankLabel: bankMatch?.label || "",
+      reason: bankMatch
+        ? "Complemento de pago confirmado y movimiento bancario confirmado con el mismo importe."
+        : "Complemento de pago de una factura a crédito (PPD) sin póliza de pago.",
+    });
+  }
+  return suggestions;
 }

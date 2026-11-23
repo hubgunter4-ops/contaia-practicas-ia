@@ -3649,3 +3649,6 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
   .classroom-files li { grid-template-columns: minmax(0, 1fr); }
   .classroom-lesson-button { grid-template-columns: 64px minmax(0, 1fr) 16px; }
 }
+.tutor-mode-badge { display:flex; gap:8px; align-items:center; padding:8px 15px 0; font-size:11px; }
+.tutor-mode-badge b { color:#123B43; background:#E4E6D8; padding:2px 8px; border-radius:999px; font-weight:700; }
+.tutor-mode-badge span { color:#5a6d6b; }

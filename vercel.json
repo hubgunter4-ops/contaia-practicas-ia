@@ -49,6 +49,7 @@
     { "source": "/descripcion/papeles-trabajo", "destination": "/" },
     { "source": "/descripcion/nomina", "destination": "/" },
     { "source": "/descripcion/monitor", "destination": "/" },
+    { "source": "/descripcion/tablas-pagos", "destination": "/" },
     { "source": "/privacidad", "destination": "/" },
     { "source": "/terminos", "destination": "/" },
     { "source": "/cookies", "destination": "/" },

@@ -7,6 +7,12 @@ import {
   isUnlinkedPaymentMessage, noraLimitFor, questionBeforeShowForStep,
   resistancePhraseFor,
 } from "./nora-coaching.js";
+import { FISCAL_KB } from "../knowledge/fiscal-kb.js";
+import { buildIndex, searchKB } from "../knowledge/retrieval.js";
+import { buildAnswer } from "../knowledge/schema.js";
+import { resolveNoraMode, modeConfig } from "../knowledge/modes.js";
+import { validateTechnicalLanguage } from "../knowledge/language.js";
+import { boostByModule } from "../knowledge/aprende-signals.js";
 
 // Tutor local de ContaIA (Nora, modo sin modelo).
 //
@@ -375,31 +381,33 @@ export function createLocalTutor() {
       return { text: "Escríbeme tu pregunta, por ejemplo: resico 30000, iva 10000 o qué es el CFDI.", intent: "vacio", mode: "local", suggestions: LOCAL_TOPIC_TITLES.slice(0, 6) };
     }
 
+    const noraMode = resolveNoraMode({ section: context?.section, context, returnSection: context?.returnSection });
+    const cfg = modeConfig(noraMode);
+    const isEducativo = noraMode === "educativo";
+
     // Bloque C (39): los límites de Nora se programan antes que
     // cualquier intención — no terapia, no casos reales, no datos reales.
     const limit = noraLimitFor(text);
     if (limit) {
-      return { text: limit.text, intent: "limite", mode: "local", limit: limit.id, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
+      return { text: limit.text, intent: "limite", mode: "local", noraMode, limit: limit.id, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
     }
-    // La resistencia se nombra sin juzgar: el alumno dice que no
-    // puede, no que tiene una duda concreta.
-    if (isFearedTopicMessage(text)) {
-      return { text: resistancePhraseFor("feared-topic"), intent: "resistencia", mode: "local", resistance: "feared-topic", suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
+    // La resistencia se nombra sin juzgar: solo en modo educativo.
+    if (isEducativo && isFearedTopicMessage(text)) {
+      return { text: resistancePhraseFor("feared-topic"), intent: "resistencia", mode: "local", noraMode, resistance: "feared-topic", suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
     }
-    // Errores típicos del plan: se desarman en 3 capas.
-    if (isTransferAsIncomeMessage(text)) {
+    // Errores típicos del plan: se desarman en 3 capas (solo educativo).
+    if (isEducativo && isTransferAsIncomeMessage(text)) {
       const amount = extractAmount(text) ?? 2000;
       const claimed = /iva\s+(?:es|son|me da|sale)\s*\$?\s*(\d[\d,]*(?:\.\d+)?)/i.exec(text);
       const claimedIva = claimed ? Number(claimed[1].replace(/,/g, "")) : round2(amount * 0.16);
       return correction(buildTypicalErrorFeedback("iva-transfer-as-income", { amount, claimedIva }), "iva-transfer-as-income");
     }
-    if (isUnlinkedPaymentMessage(text)) {
+    if (isEducativo && isUnlinkedPaymentMessage(text)) {
       const total = extractAmount(text) ?? 1160;
       return correction(buildTypicalErrorFeedback("cfdi-payment-unlinked", { folio: "A-7", total }), "cfdi-payment-unlinked");
     }
-    // El alumno afirma un resultado junto a una calculadora: se
-    // compara con el calculado y se celebra o se corrige en 3 capas.
-    const claim = detectClaimedResult(text);
+    // El alumno afirma un resultado junto a una calculadora: solo en educativo.
+    const claim = isEducativo ? detectClaimedResult(text) : null;
     if (claim) {
       const checked = buildClaimFeedback(claim);
       if (checked.correct) {
@@ -408,10 +416,8 @@ export function createLocalTutor() {
       }
       return correction(checked.text, `reclamo-${claim.kind}`);
     }
-    // Bloque C (39): en la práctica, Nora pregunta antes de mostrar.
-    // Solo cuando el alumno pide ayuda con el paso; una pregunta
-    // temática («qué es el IVA») sigue recibiendo su respuesta.
-    if (context?.section === "course" && context?.coursePhase === "practice" && context?.courseInstruction && isPracticeHelpRequest(text)) {
+    // Bloque C (39): en la práctica, Nora pregunta antes de mostrar (solo educativo).
+    if (isEducativo && context?.section === "course" && context?.coursePhase === "practice" && context?.courseInstruction && isPracticeHelpRequest(text)) {
       const { question } = questionBeforeShowForStep(context.courseInstruction, context?.moduleId);
       return { text: question, intent: "pregunta_antes", mode: "local", askFirst: true, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
     }
@@ -423,7 +429,7 @@ export function createLocalTutor() {
     if (pending && amount !== null && !/resico|iva|isr|sueldo|salario/.test(normalize(text))) {
       const { intent, modo, tasa } = pending;
       pending = null;
-      return runCalculator(intent, amount, modo, tasa, text);
+      return runCalculator(intent, amount, modo, tasa, noraMode);
     }
     if (pending && amount !== null) pending = null;
 
@@ -432,21 +438,21 @@ export function createLocalTutor() {
         pending = { intent: "calcular_resico" };
         return { text: "¿De cuánto fueron tus ingresos del mes en RESICO? Escríbeme solo el número, por ejemplo: 30000", intent: "calcular_resico", mode: "local", needsAmount: true, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
       }
-      return runCalculator("calcular_resico", amount);
+      return runCalculator("calcular_resico", amount, null, null, noraMode);
     }
     if (detected.intent === "calcular_iva") {
       if (amount === null) {
         pending = { intent: "calcular_iva", modo: detected.modo, tasa: detected.tasa };
         return { text: "¿De qué monto quieres calcular el IVA? Escríbeme solo el número, por ejemplo: 10000", intent: "calcular_iva", mode: "local", needsAmount: true, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
       }
-      return runCalculator("calcular_iva", amount, detected.modo, detected.tasa);
+      return runCalculator("calcular_iva", amount, detected.modo, detected.tasa, noraMode);
     }
     if (detected.intent === "calcular_isr_sueldos") {
       if (amount === null) {
         pending = { intent: "calcular_isr_sueldos" };
         return { text: "¿Cuál es tu sueldo mensual bruto? Escríbeme solo el número, por ejemplo: 20000", intent: "calcular_isr_sueldos", mode: "local", needsAmount: true, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
       }
-      return runCalculator("calcular_isr_sueldos", amount);
+      return runCalculator("calcular_isr_sueldos", amount, null, null, noraMode);
     }
 
     if (detected.intent === "saludo") {
@@ -458,36 +464,54 @@ export function createLocalTutor() {
     }
     if (detected.intent === "tema") {
       const topic = topicById(detected.topicId);
-      return { text: `${topic.answer}\n\n${topic.followUp}`, intent: "tema", topicId: topic.id, mode: "local", suggestions: LOCAL_TOPIC_TITLES.filter((t) => t.id !== topic.id).slice(0, 5) };
+      const suffix = noraMode === "herramientas" ? "\n\n— Revisión humana requerida antes de registrar, declarar o pagar." : "";
+      return { text: `${topic.answer}\n\n${topic.followUp}${suffix}`, intent: "tema", topicId: topic.id, mode: "local", noraMode, suggestions: LOCAL_TOPIC_TITLES.filter((t) => t.id !== topic.id).slice(0, 5) };
     }
+
+    // Fallback KB unificada con separación de modos.
+    try {
+      const kbIndex = buildIndex(FISCAL_KB);
+      let kbResults = searchKB(kbIndex, text, { topK: 3 });
+      kbResults = boostByModule(kbResults, context?.moduleId);
+      kbResults = kbResults.slice(0, 1);
+      if (kbResults.length && kbResults[0].score >= 1.5) {
+        const ficha = kbResults[0].ficha;
+        let answer = buildAnswer(ficha, { mode: noraMode });
+        if (!validateTechnicalLanguage(answer).ok) answer = ficha.answer.trim();
+        const suffix = noraMode === "herramientas" ? "\n\n— Revisión humana requerida antes de registrar, declarar o pagar." : "";
+        return { text: answer + suffix, intent: "tema", topicId: ficha.id, mode: "local", noraMode, kb: true, suggestions: LOCAL_TOPIC_TITLES.slice(0, 5) };
+      }
+    } catch { /* sin KB, sigue el desconocido de abajo */ }
 
     // No se entendió: no inventar; ofrecer los temas que sí se saben.
     const contextTitle = context?.module?.title || context?.title;
+    const modoLabel = noraMode === "herramientas" ? "Herramientas (clientes reales)" : "Aprende (educativo)";
     return {
-      text: `No encontré una respuesta para eso en mi base local${contextTitle ? ` (módulo: ${contextTitle})` : ""}. ` +
+      text: `No encontré una respuesta para eso en mi base local${contextTitle ? ` (módulo: ${contextTitle})` : ""} [${modoLabel}]. ` +
         "En modo local solo respondo los temas que tengo redactados y las calculadoras de RESICO, IVA e ISR de sueldos. " +
         "Prueba con uno de estos temas o escríbeme una pregunta más corta." +
         suggestionsText(LOCAL_TOPIC_TITLES),
-      intent: "desconocido", mode: "local", suggestions: LOCAL_TOPIC_TITLES.slice(0, 8),
+      intent: "desconocido", mode: "local", noraMode, suggestions: LOCAL_TOPIC_TITLES.slice(0, 8),
     };
   }
 
-  function runCalculator(intent, amount, modo, tasa) {
+  function runCalculator(intent, amount, modo, tasa, noraMode = "educativo") {
     try {
       // Un cálculo correcto corta la racha de errores seguidos.
       consecutiveErrors = 0;
+      const suffix = noraMode === "herramientas" ? "\n\n— Revisión humana requerida antes de registrar, declarar o pagar." : "";
       if (intent === "calcular_resico") {
         const result = calcularResico(amount);
-        return { text: formatResico(result), intent, mode: "local", result, suggestions: [{ id: "iva", title: "IVA" }, { id: "isr_sueldos", title: "ISR de sueldos" }] };
+        return { text: formatResico(result) + suffix, intent, mode: "local", noraMode, result, suggestions: [{ id: "iva", title: "IVA" }, { id: "isr_sueldos", title: "ISR de sueldos" }] };
       }
       if (intent === "calcular_iva") {
         const result = calcularIva(amount, tasa ?? 0.16, modo ?? "agregar");
-        return { text: formatIva(result), intent, mode: "local", result, suggestions: [{ id: "resico", title: "RESICO" }, { id: "cfdi", title: "CFDI" }] };
+        return { text: formatIva(result) + suffix, intent, mode: "local", noraMode, result, suggestions: [{ id: "resico", title: "RESICO" }, { id: "cfdi", title: "CFDI" }] };
       }
       const result = calcularIsrSueldos(amount);
-      return { text: formatIsrSueldos(result), intent, mode: "local", result, suggestions: [{ id: "aguinaldo", title: "Aguinaldo" }, { id: "nomina", title: "Nómina" }] };
+      return { text: formatIsrSueldos(result) + suffix, intent, mode: "local", noraMode, result, suggestions: [{ id: "aguinaldo", title: "Aguinaldo" }, { id: "nomina", title: "Nómina" }] };
     } catch (error) {
-      return { text: `${error.message} Escríbeme un monto válido, por ejemplo: 30000`, intent, mode: "local", error: error.message, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
+      return { text: `${error.message} Escríbeme un monto válido, por ejemplo: 30000`, intent, mode: "local", noraMode, error: error.message, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
     }
   }
 

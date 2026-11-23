@@ -272,7 +272,7 @@ test("Bloque 29: el catálogo pone al Monitor en revisión local, con pasos real
   assert.match(monitor.detail, /Ya puedes:.*Falta:/);
   assert.match(monitor.notDoes, /No valida ante el SAT/);
   assert.match(monitor.notDoes, /no inventa alertas/);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 7);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 8);
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 0);
   assert.deepEqual([...TOOL_ANIMATED_ICON_PREPARATION_IDS], []);
   assert.match(catalog, /Nómina \(revisión local desde el Bloque 55\) y Monitor fiscal \(revisión local\)/);

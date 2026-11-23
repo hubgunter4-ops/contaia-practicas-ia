@@ -11,12 +11,12 @@ const routes = JSON.parse(readFileSync(new URL("../public/manus-routes.json", im
 const sitemap = readFileSync(new URL("../public/sitemap.xml", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 
-const SLUGS = ["cfdi", "asistente", "conciliacion", "polizas", "libro-diario", "diot", "papeles-trabajo", "nomina", "monitor"];
+const SLUGS = ["cfdi", "asistente", "tablas-pagos", "conciliacion", "polizas", "libro-diario", "diot", "papeles-trabajo", "nomina", "monitor"];
 
 test("Bloque 6: cada herramienta tiene slug de descripción, sección y hash in-app", () => {
   assert.deepEqual(
     TOOL_DEFINITIONS.map((tool) => tool.descriptionSlug),
-    ["cfdi", "asistente", "conciliacion", "polizas", "libro-diario", "diot", "papeles-trabajo", "nomina", "monitor"],
+    ["cfdi", "asistente", "tablas-pagos", "conciliacion", "polizas", "libro-diario", "diot", "papeles-trabajo", "nomina", "monitor"],
   );
   assert.equal(toolByDescriptionSlug("cfdi")?.id, "cfdi");
   assert.equal(toolByDescriptionSlug("asistente")?.id, "cfdi-ai");
@@ -39,7 +39,7 @@ test("Bloque 6: la ficha pública muestra paso, estado, contador y ficha técnic
     const html = renderToolFeatureSheet(tool);
     assert.match(html, new RegExp(`data-testid="tool-feature-${tool.id}"`));
     assert.match(html, new RegExp(`Paso ${tool.flowStep} de 7`));
-    assert.match(html, /2 Listo · 7 revisión local/);
+    assert.match(html, /2 Listo · 8 revisión local/);
     assert.ok(html.includes(tool.legalBasis), `${tool.id}: falta fundamento`);
     assert.ok(html.includes(tool.needs), `${tool.id}: falta qué necesitas`);
     assert.ok(html.includes(tool.verifies), `${tool.id}: falta qué verifica`);
@@ -57,7 +57,8 @@ test("Bloque 6: la ficha encadena la siguiente herramienta y el paso 7 no tiene 
   const chain = TOOL_DEFINITIONS.map((tool) => [tool.id, nextToolInFlow(tool.id)?.descriptionSlug ?? null]);
   assert.deepEqual(chain, [
     ["cfdi", "asistente"],
-    ["cfdi-ai", "conciliacion"],
+    ["cfdi-ai", "tablas-pagos"],
+    ["pagos-tabla", "conciliacion"],
     ["reconciliation", "polizas"],
     ["accounting", "libro-diario"],
     ["ledger", "diot"],
@@ -68,9 +69,9 @@ test("Bloque 6: la ficha encadena la siguiente herramienta y el paso 7 no tiene 
   ]);
   assert.match(renderToolFeatureSheet(TOOL_DEFINITIONS[0]), /Siguiente herramienta: Asistente IA CFDI/);
   assert.match(renderToolFeatureSheet(TOOL_DEFINITIONS[0]), /href="\/descripcion\/asistente"/);
-  assert.match(renderToolFeatureSheet(TOOL_DEFINITIONS[5]), /Siguiente herramienta: Papeles de trabajo IA/);
-  assert.match(renderToolFeatureSheet(TOOL_DEFINITIONS[7]), /último paso del flujo/);
-  assert.doesNotMatch(renderToolFeatureSheet(TOOL_DEFINITIONS[7]), /Siguiente herramienta:/);
+  assert.match(renderToolFeatureSheet(TOOL_DEFINITIONS[6]), /Siguiente herramienta: Papeles de trabajo IA/);
+  assert.match(renderToolFeatureSheet(TOOL_DEFINITIONS[8]), /último paso del flujo/);
+  assert.doesNotMatch(renderToolFeatureSheet(TOOL_DEFINITIONS[8]), /Siguiente herramienta:/);
   assert.equal(renderToolFeatureSheet(null), "");
 });
 
@@ -101,8 +102,8 @@ test("Bloque 6: las páginas /descripcion/<herramienta> existen en rutas, servid
     assert.ok(routes.routes.some((route) => route.path === path), `${path} falta en manus-routes.json`);
     assert.ok(sitemap.includes(`https://contaia.site${path}`), `${path} falta en sitemap.xml`);
   }
-  assert.match(server, /conciliacion\|polizas\|libro-diario\|diot\|papeles-trabajo\|nomina\|monitor/);
-  assert.match(main, /descripcion\\\/\(cfdi\|asistente\|anam\|curso\|conciliacion\|polizas\|libro-diario\|diot\|papeles-trabajo\|nomina\|monitor\)/);
+  assert.match(server, /conciliacion\|polizas\|libro-diario\|diot\|papeles-trabajo\|nomina\|monitor\|tablas-pagos/);
+  assert.match(main, /descripcion\\\/\(cfdi\|asistente\|anam\|curso\|conciliacion\|polizas\|libro-diario\|diot\|papeles-trabajo\|nomina\|monitor\|tablas-pagos\)/);
 });
 
 test("Bloque 6: la página pública usa la ficha del catálogo y curso enlaza a su sección real", () => {

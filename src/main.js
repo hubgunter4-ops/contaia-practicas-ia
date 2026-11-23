@@ -9,6 +9,7 @@ import { courseExamUnlocked, createPortfolioMarkdown, loadProgress, normalizePro
 import { chooseNewestProgress, fetchAccountProgress, upsertAccountProgress } from "./progress-sync.js";
 import { recordFunnelEvent } from "./usage/funnel.js";
 import { loadTutorConfig, requestTutorReply, withLocalProvider, LOCAL_PROVIDER, GATEWAY_PROVIDER_ID, tutorModeLabel, tutorModeBadgeHTML } from "./tutor/api.js";
+import { resolveNoraMode } from "./knowledge/modes.js";
 import { createSpeechSpeaker } from "./tutor/speech.js";
 import { GLOSSARY, findGlossaryEntry } from "./glossary.js";
 import { openStudyDatabase, searchStudyItems } from "./study-db.js";
@@ -42,6 +43,8 @@ import { workpapersState } from "./workpapers/workspace.js";
 import { resetWorkpapersWorkspace } from "./workpapers/workspace.js";
 import { resetMonitorWorkspace } from "./monitor/workspace.js";
 import { clearAllMonitorSignals } from "./monitor/signals.js";
+import { pagosTablaState, resetPagosTablaWorkspace } from "./pagos-tabla/workspace.js";
+import { clearPagosTablaSession } from "./pagos-tabla/session-persistence.js";
 import { deleteToolState, getToolStateClient } from "./app/tool-state-store.js";
 import { readToolsTheme, toggleToolsTheme } from "./app/tools-theme.js";
 import { renderDownloadsSection } from "./downloads/downloads.js";
@@ -114,6 +117,10 @@ const payrollIslandRegistry = createIslandRegistry({ payroll: () => import("./pa
 let payrollIslandManager = null;
 let payrollIslandHost = null;
 let payrollIslandSyncId = 0;
+const pagosIslandRegistry = createIslandRegistry({ pagos: () => import("./pagos-tabla/island.js") });
+let pagosIslandManager = null;
+let pagosIslandHost = null;
+let pagosIslandSyncId = 0;
 const learningIslandRegistry = createIslandRegistry({
   course: () => import("./learn/island.js"),
   lab: () => import("./learn/island.js"),
@@ -379,7 +386,7 @@ async function syncCfdiIsland() {
   }
 }
 
-async function syncJournalIsland() {
+async function syncJournalIsland(mountAttempt = 0) {
   const syncId = ++journalIslandSyncId;
   const host = app.querySelector("[data-journal-island-host]");
   if (!host) {
@@ -400,7 +407,19 @@ async function syncJournalIsland() {
     }
     return;
   }
-  if (journalIslandManager && journalIslandHost === host) return;
+  if (journalIslandManager && journalIslandHost === host) {
+    // P0: una isla puede quedar marcada como montada con el host vacío
+    // (una navegación sustituida tras pintar). Si no hay contenido, se
+    // fuerza el remontaje en vez de dejar la página en blanco.
+    if (host.querySelector("[data-journal-page]")) return;
+    const staleManager = journalIslandManager;
+    journalIslandManager = null;
+    journalIslandHost = null;
+    if (staleManager) {
+      await staleManager.clearSession("host-replaced");
+      staleManager.dispose();
+    }
+  }
   const previousManager = journalIslandManager;
   journalIslandManager = null;
   journalIslandHost = null;
@@ -418,6 +437,12 @@ async function syncJournalIsland() {
       onAssistantCancel: cancelJournalAssistant,
       getAnalysis: () => cfdiState.analysis,
       onUseSavedAnalysis: () => reauthorizeSavedAnalysis("journal"),
+      // Punto 4: el perfil fiscal seleccionado en Herramientas (persistido
+      // en la nube desde el PR #25) ata Pólizas a ese cliente y periodo.
+      getFiscalProfile: () => {
+        const profile = toolsWorkspace.profiles.find((item) => item.id === toolsWorkspace.selectedProfileId);
+        return profile ? { id: profile.id, rfc: profile.rfc, name: profile.legal_name } : null;
+      },
       consumeSourceHandoff: () => {
         const lease = pendingJournalHandoff;
         pendingJournalHandoff = null;
@@ -434,13 +459,47 @@ async function syncJournalIsland() {
   });
   journalIslandManager = manager;
   journalIslandHost = host;
+  // Punto 4: si los perfiles aún no se cargaron, se cargan una vez y al
+  // terminar se repinta la isla con el perfil seleccionado.
+  if (!toolsWorkspace.loaded) {
+    void loadToolsWorkspace().then(() => {
+      if (journalIslandManager === manager) manager.update();
+    });
+  }
   try {
     await manager.navigate("journal", { reason: "navigation" });
+    if (!manager.active || !host.querySelector("[data-journal-page]")) {
+      // El montaje no dejó contenido visible: se reintenta una vez con
+      // un gestor nuevo antes de mostrar el error.
+      if (mountAttempt < 1) {
+        journalIslandManager = null;
+        journalIslandHost = null;
+        await manager.clearSession("host-replaced");
+        manager.dispose();
+        return syncJournalIsland(mountAttempt + 1);
+      }
+      throw new Error("La isla de Pólizas no dejó contenido visible tras el montaje.");
+    }
+    if (manager.active.islandId === "journal") {
+      manager.update();
+    }
   } catch (error) {
     if (journalIslandManager === manager) {
       journalIslandManager = null;
       journalIslandHost = null;
-      host.innerHTML = `<p class="journal-inline-error" role="alert">No se pudo montar la isla de Pólizas: ${escapeHtml(error?.message || "error de montaje")}</p>`;
+      const currentHost = app.querySelector("[data-journal-island-host]");
+      if (currentHost) {
+        currentHost.innerHTML = `<div class="journal-mount-error" role="alert" data-journal-mount-error>
+          <p class="eyebrow">PÓLIZAS CONTABLES SUGERIDAS</p>
+          <h2>No se pudo abrir Pólizas</h2>
+          <p>Algo falló al cargar esta herramienta. Tus datos no se tocaron: vuelve a intentarlo o regresa al centro de herramientas.</p>
+          <p class="journal-mount-error-detail">${escapeHtml(error?.message || "error de montaje")}</p>
+          <div class="journal-mount-error-actions">
+            <button class="button button-primary" type="button" data-journal-mount-retry>Volver a intentarlo</button>
+            <button class="button button-quiet" type="button" data-section="tools">Volver a Herramientas</button>
+          </div>
+        </div>`;
+      }
       manager.dispose();
     }
   }
@@ -701,6 +760,52 @@ async function syncPayrollIsland() {
   }
 }
 
+async function syncPagosIsland() {
+  const syncId = ++pagosIslandSyncId;
+  const host = app.querySelector("[data-pagos-island-host]");
+  if (!host) {
+    const previousManager = pagosIslandManager;
+    pagosIslandManager = null;
+    pagosIslandHost = null;
+    if (previousManager) {
+      await previousManager.clearSession("route-change");
+      previousManager.dispose();
+    }
+    return;
+  }
+  if (pagosIslandManager && pagosIslandHost === host) return;
+  const previousManager = pagosIslandManager;
+  pagosIslandManager = null;
+  pagosIslandHost = null;
+  if (previousManager) {
+    await previousManager.clearSession("host-replaced");
+    previousManager.dispose();
+  }
+  if (syncId !== pagosIslandSyncId || !app.contains(host)) return;
+  const manager = createIslandManager({
+    host,
+    registry: pagosIslandRegistry,
+    initialSessionEpoch: 0,
+    capabilitiesFor: () => ({
+      getAnalysis: () => cfdiState.analysis,
+      onAssistantSend: (message) => { void sendPagosAssistantMessage(message); },
+      onAssistantCancel: cancelPagosAssistant,
+    }),
+  });
+  pagosIslandManager = manager;
+  pagosIslandHost = host;
+  try {
+    await manager.navigate("pagos", { reason: "navigation" });
+  } catch (error) {
+    if (pagosIslandManager === manager) {
+      pagosIslandManager = null;
+      pagosIslandHost = null;
+      host.innerHTML = `<p class="pagos-tabla-issue is-error" role="alert">No se pudo montar Tablas de complementos de pago: ${escapeHtml(error?.message || "error de montaje")}</p>`;
+      manager.dispose();
+    }
+  }
+}
+
 function renderLearningIslandContent() {
   if (state.section === "course") return renderCourse();
   if (state.section === "study") return renderStudy();
@@ -866,7 +971,7 @@ const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi"
 const VIEW_HASHES = new Map([
   ["course", "clases"], ["lab", "practicas"], ["study", "estudio"], ["advisor", "nora"],
   ["cfdi", "cfdi"], ["reconciliation", "conciliacion"], ["journal", "polizas"], ["ledger", "libro-diario"],
-  ["diot", "diot"], ["workpapers", "papeles-trabajo"], ["monitor", "monitor"], ["payroll", "nomina"], ["tools", "herramientas"],
+  ["diot", "diot"], ["workpapers", "papeles-trabajo"], ["monitor", "monitor"], ["payroll", "nomina"], ["pagos", "tablas-pagos"], ["tools", "herramientas"],
   ["downloads", "descargas"],
 ]);
 const SECTION_BY_VIEW_HASH = new Map([...VIEW_HASHES].map(([section, hash]) => [hash, section]));
@@ -1376,7 +1481,11 @@ function tutorAvatarLabel() {
 }
 
 function getTutorContext() {
-  if (state.section === "advisor") return { section: "advisor" };
+  if (state.section === "advisor") {
+    const returnSection = state.openAssistant.returnSection || "";
+    const mode = resolveNoraMode({ section: "advisor", context: {}, returnSection });
+    return { section: "advisor", mode, origin: mode === "herramientas" ? "herramientas" : "aprende", returnSection };
+  }
   const moduleId = state.activeModuleId || courseModules[0].id;
   const module = courseModules.find((item) => item.id === moduleId) ?? courseModules[0];
   if (state.section === "lab" && state.current !== "home") {
@@ -1384,7 +1493,7 @@ function getTutorContext() {
     if (exercise) {
       const linkedModule = courseModules.find((item) => item.exerciseIds.includes(exercise.id));
       return {
-        section: "lab", exerciseId: exercise.id, moduleId: linkedModule?.id,
+        section: "lab", mode: "educativo", origin: "aprende", exerciseId: exercise.id, moduleId: linkedModule?.id,
         stage: getGuidedStage({ attempted: state.attempted.has(exercise.id), hintSeen: state.hints.has(exercise.id), solutionSeen: state.revealed.has(exercise.id) }),
       };
     }
@@ -1392,13 +1501,13 @@ function getTutorContext() {
   if (state.section === "course") {
     const coursePhase = CLASSROOM_PHASES[state.coursePhaseIndex]?.id ?? CLASSROOM_PHASES[0].id;
     return {
-      section: "course",
+      section: "course", mode: "educativo", origin: "aprende",
       moduleId: module.id,
       coursePhase,
       ...(coursePhase === "practice" ? { courseInstruction: buildClassroomScene(module, state.coursePhaseIndex, state.practiceStepIndex).activeStep } : {}),
     };
   }
-  return { section: "study", moduleId: module.id };
+  return { section: "study", mode: "educativo", origin: "aprende", moduleId: module.id };
 }
 function assetPath(filename) {
   return new URL(`../assets/nora/${filename}`, import.meta.url).href;
@@ -1560,6 +1669,8 @@ function renderTutorPanel(context) {
   const contextNote = context.section === "lab" ? "Práctica activa · tú haces cada acción"
     : context.section === "study" ? "Base de estudio · tus notas no se comparten"
       : `Aula · ${phaseLabel || "aprendizaje paso a paso"}${context.coursePhase === "practice" ? " · tú ejecutas la práctica" : ""}`;
+  const noraModeLabel = context.mode === "herramientas" ? "Nora · Herramientas" : "Nora · Aprende";
+  const noraModeNote = context.mode === "herramientas" ? "Apoyo operativo para clientes reales · revisión humana requerida" : "Tutora del curso · datos ficticios";
   const documentSummary = state.tutor.documentText
     ? `<div class="tutor-document-ready"><span><b>${escapeHtml(state.tutor.documentName)}</b> · ${state.tutor.documentText.length.toLocaleString("es-MX")} caracteres${state.tutor.documentPageCount ? ` · ${state.tutor.documentPageCount} páginas` : ""}${state.tutor.documentTruncated ? " · extracto limitado" : ""}</span><button type="button" class="tutor-document-remove" data-action="tutor-document-remove" ${state.tutor.pending ? "disabled" : ""}>Quitar</button></div>`
     : "";
@@ -1571,6 +1682,7 @@ function renderTutorPanel(context) {
     <div id="${bodyId}" class="tutor-body" ${collapsed ? "hidden" : ""}>
       ${noraDemoCaptionHTML({ variant: "compact", context: "app", reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false })}
       <div class="tutor-context-note">${escapeHtml(contextNote)}</div>
+      <div class="tutor-mode-badge" data-testid="nora-mode-badge" aria-label="${escapeHtml(noraModeLabel)}"><b>${escapeHtml(noraModeLabel)}</b><span>${escapeHtml(noraModeNote)}</span></div>
       <div class="tutor-log" data-testid="nora-log" role="log" aria-live="polite" aria-relevant="additions text">${messages}</div>
       ${state.tutor.configError ? `<p class="tutor-error" role="status">${escapeHtml(state.tutor.configError)}</p>` : ""}
       <section class="tutor-document" aria-label="Consulta de documento"><div class="tutor-document-heading"><b>APOYO CON DOCUMENTO</b><span>PDF · TXT · CSV</span></div><label class="tutor-document-select" for="tutor-document">${state.tutor.documentLoading ? "Leyendo en este navegador…" : state.tutor.documentText ? "Cambiar documento" : "Adjuntar documento"}<input id="tutor-document" type="file" data-tutor-document accept=".pdf,.txt,.csv,application/pdf,text/plain,text/csv" ${state.tutor.pending || state.tutor.documentLoading ? "disabled" : ""}/></label>${documentSummary}<p class="tutor-document-note">${provider?.id === LOCAL_PROVIDER.id ? "En modo local el documento no se envía ni se lee: el tutor local responde solo con su base de conocimiento y sus calculadoras." : "El archivo se procesa localmente. Su texto solo se envía al backend y al proveedor IA cuando envías una pregunta escrita desde aquí; el nombre no se comparte."}</p>${state.tutor.documentError ? `<p class="tutor-error tutor-document-error" role="status">${escapeHtml(state.tutor.documentError)}</p>` : ""}</section>
@@ -1687,6 +1799,9 @@ function renderOpenAssistant() {
   const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
   const busy = tutorBusy();
   const connectionStatus = openAssistantStatusText();
+  const openMode = resolveNoraMode({ section: "advisor", context: {}, returnSection: state.openAssistant.returnSection || "" });
+  const openModeLabel = openMode === "herramientas" ? "Nora · Herramientas" : "Nora · Aprende";
+  const openModeNote = openMode === "herramientas" ? "Apoyo operativo para clientes reales · revisión humana requerida" : "Tutora del curso · datos ficticios";
   const providerPicker = state.tutor.providers.length > 1 ? `<label class="open-provider-label" for="open-tutor-provider">Nora responde con reglas fiscales y, si hace falta, con IA <select id="open-tutor-provider" data-tutor-provider>${tutorProviderOptions(state.tutor.providers, state.tutor.provider)}</select></label>` : "";
   const anamProps = anamPanelProps();
   const voiceLabel = state.tutor.voiceEnabled ? "Voz activada" : "Activar voz";
@@ -1698,7 +1813,7 @@ function renderOpenAssistant() {
     <header class="open-assistant-heading"><div><p class="eyebrow">CONVERSACIÓN ABIERTA · MÉXICO</p><h1>Resuelve tu duda<br/><em>con Nora.</em></h1><p>Repasa un concepto, explora un procedimiento o encuentra pasos concretos para una situación de tu entorno contable.</p></div><aside class="open-jurisdiction-card"><span>JURISDICCIÓN BASE</span><strong><i aria-hidden="true">MX</i> México</strong><small>Si tu consulta corresponde a otro país, indícalo.</small></aside></header>
     <section class="open-assistant-layout" aria-label="Chat abierto y avatar de Nora">
       <section class="open-chat-panel" aria-labelledby="open-chat-title">
-        <header class="open-chat-header"><div><p class="eyebrow">CONTABILIDAD · ASESORÍA ABIERTA</p><h2 id="open-chat-title">Conversación con Nora</h2><span class="open-chat-status" data-open-status role="status" aria-live="polite">${escapeHtml(connectionStatus)}</span></div><div class="open-chat-controls">${providerPicker}${showIntroVideo ? "" : introVideoReopenButtonHTML()}${state.openAssistant.returnSection ? `<button class="tutor-control" type="button" data-action="open-assistant-close" aria-label="Cerrar chat con Nora">Cerrar ✕</button>` : ""}<button class="tutor-control tutor-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${voiceLabel}</button></div></header>
+        <header class="open-chat-header"><div><p class="eyebrow">CONTABILIDAD · ASESORÍA ABIERTA</p><h2 id="open-chat-title">Conversación con Nora</h2><span class="tutor-mode-badge" data-testid="open-nora-mode-badge"><b>${escapeHtml(openModeLabel)}</b><span>${escapeHtml(openModeNote)}</span></span><span class="open-chat-status" data-open-status role="status" aria-live="polite">${escapeHtml(connectionStatus)}</span></div><div class="open-chat-controls">${providerPicker}${showIntroVideo ? "" : introVideoReopenButtonHTML()}${state.openAssistant.returnSection ? `<button class="tutor-control" type="button" data-action="open-assistant-close" aria-label="Cerrar chat con Nora">Cerrar ✕</button>` : ""}<button class="tutor-control tutor-voice" type="button" data-action="tutor-voice" aria-label="${state.tutor.voiceEnabled ? "Desactivar voz de Nora" : "Activar voz de Nora"}" aria-pressed="${state.tutor.voiceEnabled}" ${tutorSpeaker.supported ? "" : "disabled"}>${voiceLabel}</button></div></header>
         ${showIntroVideo ? introVideoCardHTML() : ""}
         <div class="open-chat-log" data-open-log data-testid="open-assistant-log" role="log" aria-live="polite" aria-relevant="additions text">${renderOpenAssistantMessages()}</div>
         ${cfdiContextNotice}
@@ -1889,7 +2004,7 @@ async function sendTutorMessage(text, { includeDocument = false, openMode = stat
     const remoteCredentials = cfdiContext ? await getAiRemoteCredentials() : {};
     const reply = await requestTutorReply({
       message: question,
-      context: openMode ? { section: "advisor" } : getTutorContext(),
+      context: getTutorContext(),
       history,
       documentText: includeDocument ? conversation.documentText : "",
       cfdiContext,
@@ -1976,7 +2091,7 @@ async function sendJournalAssistantMessage(text) {
   try {
     await requestTutorReply({
       message: question,
-      context: { section: "advisor" },
+      context: { section: "advisor", mode: "herramientas", origin: "herramientas", toolKey: "journal", returnSection: "journal" },
       history,
       provider: state.tutor.provider || state.tutor.defaultProvider,
       signal: controller.signal,
@@ -2060,7 +2175,7 @@ async function sendDiotAssistantMessage(text) {
   try {
     await requestTutorReply({
       message: question,
-      context: { section: "advisor" },
+      context: { section: "advisor", mode: "herramientas", origin: "herramientas", toolKey: "diot", returnSection: "diot" },
       history,
       provider: state.tutor.provider || state.tutor.defaultProvider,
       signal: controller.signal,
@@ -2096,6 +2211,79 @@ function cancelDiotAssistant() {
   diotState.assistant.error = "";
   refreshDiotIsland();
 }
+
+function refreshPagosIsland() {
+  if (state.section === "pagos" && pagosIslandManager) {
+    pagosIslandManager.update();
+    return;
+  }
+  render();
+}
+
+async function sendPagosAssistantMessage(text) {
+  const question = String(text || "").trim();
+  const assistant = pagosTablaState.assistant;
+  if (!question || assistant.pending) return;
+  if (!state.tutor.providers.length) {
+    assistant.error = "Nora no está configurada en este momento. Puedes crear la tabla desde CFDI o a mano localmente.";
+    refreshPagosIsland();
+    return;
+  }
+  const requestId = (assistant.requestId || 0) + 1;
+  const controller = new AbortController();
+  assistant.requestId = requestId;
+  assistant.abortController = controller;
+  assistant.error = "";
+  assistant.open = true;
+  assistant.messages.push({ role: "user", text: question }, { role: "assistant", text: "", streaming: true });
+  assistant.messages = assistant.messages.slice(-20);
+  assistant.pending = true;
+  refreshPagosIsland();
+  const responseMessage = assistant.messages.at(-1);
+  const history = assistant.messages.slice(-10, -1).map(({ role, text: content }) => ({ role, content }));
+  try {
+    await requestTutorReply({
+      message: question,
+      context: { section: "advisor", mode: "herramientas", origin: "herramientas", toolKey: "pagos-tabla", returnSection: "pagos" },
+      history,
+      provider: state.tutor.provider || state.tutor.defaultProvider,
+      signal: controller.signal,
+      onMode: recordTutorReplyMode,
+      onToken: (token) => {
+        if (pagosTablaState.assistant.requestId !== requestId) return;
+        responseMessage.text += token;
+        const streamed = app.querySelector("[data-pagos-assistant-stream]");
+        if (streamed) streamed.textContent = responseMessage.text;
+      },
+    });
+    if (pagosTablaState.assistant.requestId === requestId) responseMessage.streaming = false;
+  } catch (error) {
+    if (pagosTablaState.assistant.requestId !== requestId) return;
+    responseMessage.streaming = false;
+    responseMessage.text = error?.name === "AbortError" ? "Respuesta detenida. Puedes continuar cuando quieras." : "No pude obtener respuesta de Nora. Revisa la conexión o vuelve a intentarlo.";
+    assistant.error = error?.name === "AbortError" ? "" : (error?.message || "No se pudo consultar a Nora.");
+  } finally {
+    if (pagosTablaState.assistant.requestId === requestId) {
+      assistant.pending = false;
+      assistant.abortController = null;
+      refreshPagosIsland();
+      app.querySelector("[data-pagos-assistant-form] textarea")?.focus({ preventScroll: true });
+    }
+  }
+}
+
+function cancelPagosAssistant() {
+  pagosTablaState.assistant.requestId += 1;
+  pagosTablaState.assistant.abortController?.abort();
+  pagosTablaState.assistant.abortController = null;
+  pagosTablaState.assistant.pending = false;
+  pagosTablaState.assistant.error = "";
+  refreshPagosIsland();
+}
+
+async function stopAnamSession({ silent = false } = {}) {
+  const controller = state.anam.abortController;
+  state.anam.abortController = null;
 
 async function stopAnamSession({ silent = false } = {}) {
   const controller = state.anam.abortController;
@@ -2643,11 +2831,11 @@ const PUBLIC_FEATURES = Object.freeze({
   },
   polizas: {
     eyebrow: "CONTAIA HERRAMIENTAS · CONTABILIDAD",
-    title: "Borradores de pólizas para revisar, no para contabilizar.",
+    title: "Pólizas sugeridas para revisar y contabilizar con control.",
     summary: "Genera borradores locales desde CFDI y movimientos seleccionados, configura cuentas y revisa cargos = abonos antes de aprobar.",
     icon: "file",
-    bullets: ["Genera borradores desde CFDI y movimientos de la sesión.", "Audita el ciclo CFDI y que cargos = abonos en centavos.", "La aprobación es local: nada se contabiliza automáticamente."],
-    note: "No contabiliza ni exporta pólizas. Se guarda en tu cuenta. Requiere aprobación humana.",
+    bullets: ["Genera borradores desde CFDI y movimientos de la sesión.", "Audita el ciclo CFDI y que cargos = abonos en centavos.", "La aprobación es local: nada se contabiliza automáticamente; al pulsar Contabilizar se crea el asiento en Libro diario."],
+    note: "Contabilizar crea el asiento en Libro diario. Se guarda en tu cuenta. Requiere aprobación humana.",
     cta: "Crear cuenta y abrir las pólizas",
   },
   "libro-diario": {
@@ -3120,6 +3308,7 @@ function render() {
   void syncWorkpapersIsland();
   void syncMonitorIsland();
   void syncPayrollIsland();
+  void syncPagosIsland();
   if (pageChanged && !reduceMotion) {
     // Bloque 43: sin respaldo a app.firstElementChild. En las secciones de
     // aprendizaje renderView() solo deja el host del esqueleto (sin
@@ -3201,14 +3390,14 @@ function renderView() {
         sessionStorage.removeItem("contaia.signup.prefill-email");
       } catch { /* El formulario seguirá disponible si el almacenamiento está bloqueado. */ }
     }
-    const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor)\/?$/);
+    const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor|tablas-pagos)\/?$/);
     const featureId = featureRoute?.[1] === "anam" ? "asistente" : featureRoute?.[1];
     app.innerHTML = (location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding()) + renderNoraBubble({ assistantOpen: isAssistantPanelOpen() }) + renderFloatingAssistant();
     enhancePublicNavigation();
     return;
   }
   if (!state.publicDestinationApplied) {
-    const routeSlug = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor)\/?$/)?.[1];
+    const routeSlug = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor|tablas-pagos)\/?$/)?.[1];
     const requestedDestination = new URLSearchParams(location.search).get("destino");
     const routeDestination = routeSlug === "anam" ? "asistente" : routeSlug;
     const queryDestination = requestedDestination === "anam" ? "asistente" : requestedDestination;
@@ -3234,8 +3423,8 @@ function renderView() {
       : state.section === "study" ? renderStudy()
         : exercise ? renderExercise(exercise) : renderHome();
   const showSidebar = ["lab", "study"].includes(state.section);
-  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "tools", "downloads"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
-  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "downloads"].includes(state.section) ? "app-shell--fiscal" : "";
+  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "pagos", "tools", "downloads"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
+  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "pagos", "downloads"].includes(state.section) ? "app-shell--fiscal" : "";
   app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}" data-tools-theme="${readToolsTheme()}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis), assistantOpen: isAssistantPanelOpen() })}${renderFloatingAssistant()}`;
   if (persistentVideo) {
     const placeholder = app.querySelector("[data-anam-video]");
@@ -4001,6 +4190,12 @@ app.addEventListener("click", (event) => {
     render();
     if (!continuingCurrentClass) narrateClassroomInstruction();
     document.querySelector("#classroom-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  const journalMountRetry = event.target.closest("[data-journal-mount-retry]");
+  if (journalMountRetry) {
+    // P0: reintento visible cuando Pólizas no pudo montarse.
+    render();
     return;
   }
   const section = event.target.closest("[data-section]");

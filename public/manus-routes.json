@@ -53,6 +53,10 @@
       "title": "Monitor fiscal · ContaIA"
     },
     {
+      "path": "/descripcion/tablas-pagos",
+      "title": "Tablas de complementos de pago · ContaIA"
+    },
+    {
       "path": "/privacidad",
       "title": "Privacidad · ContaIA"
     },

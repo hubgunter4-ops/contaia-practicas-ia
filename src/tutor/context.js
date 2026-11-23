@@ -97,6 +97,10 @@ const NORA_TOOL_COPY = Object.freeze({
     withData: "Tienes señales en esta sesión. Pregunta por su severidad y por su origen.",
     withoutData: "Sin señales en esta sesión: el Monitor muestra «Sin datos» hasta que una herramienta registre alertas.",
   }),
+  "pagos-tabla": Object.freeze({
+    withData: "Tienes filas en la tabla de complementos de pago. Pregunta por la diferencia aritmética (saldo anterior − pagado − insoluto) y por qué filas quedan en «Revisar».",
+    withoutData: "Genera la tabla desde el análisis CFDI, captura filas a mano o pídele a Nora que la cree: te devuelve las filas en JSON y tú las revisas antes de descargar el Excel.",
+  }),
 });
 
 export function noraToolContext(toolId, data = {}) {
