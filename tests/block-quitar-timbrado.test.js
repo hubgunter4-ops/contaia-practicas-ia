@@ -55,7 +55,7 @@ test("Herramientas: el panel no muestra la sección de conexiones ni estados por
 test("Herramientas: las tarjetas de modo local se conservan, sin estados por ambiente", () => {
   const html = panelWithProfile();
   const cards = [...html.matchAll(/<article class="tools-card[\s\S]*?<\/article>/g)].map(([card]) => card);
-  assert.equal(cards.length, 9);
+  assert.equal(cards.length, 11);
   for (const card of cards) {
     if (card.includes('data-tool-card="reconciliation"')) assert.match(card, /Sin conexión · archivos locales/);
     if (card.includes('data-tool-card="diot"')) assert.match(card, /No conecta al SAT/);

@@ -11,19 +11,19 @@ const theme = readFileSync(new URL("../src/app/platform-theme.css", import.meta.
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 const index = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 
-const FLOW_ORDER = ["cfdi", "cfdi-ai", "pagos-tabla", "reconciliation", "accounting", "ledger", "diot", "workpapers", "payroll", "monitor"];
+const FLOW_ORDER = ["cfdi", "cfdi-ai", "pagos-tabla", "tablas-hibrido", "reconciliation", "accounting", "ledger", "diot", "workpapers", "payroll", "monitor"];
 
 // Fase 1: el panel agrupa las tarjetas por objetivo (TOOL_GROUPS); el
 // catálogo y su orden de flujo 1..7 no cambian. Documentos (1-2),
 // Operaciones (3-4-7), Cumplimiento (5-7) y Reportes (2-6).
-const PANEL_ORDER = ["cfdi", "cfdi-ai", "reconciliation", "accounting", "ledger", "payroll", "diot", "monitor", "pagos-tabla", "workpapers"];
+const PANEL_ORDER = ["cfdi", "cfdi-ai", "reconciliation", "accounting", "ledger", "payroll", "diot", "monitor", "pagos-tabla", "tablas-hibrido", "workpapers"];
 
 test("Bloque 5: el catálogo presenta las herramientas en el orden del flujo 1..7", () => {
   assert.deepEqual(TOOL_DEFINITIONS.map((tool) => tool.id), FLOW_ORDER);
-  assert.deepEqual(TOOL_DEFINITIONS.map((tool) => tool.flowStep), [1, 2, 2, 3, 4, 4, 5, 6, 7, 7]);
+  assert.deepEqual(TOOL_DEFINITIONS.map((tool) => tool.flowStep), [1, 2, 2, 2, 3, 4, 4, 5, 6, 7, 7]);
   assert.deepEqual(TOOL_FLOW_STEPS.map((step) => step.step), [1, 2, 3, 4, 5, 6, 7]);
-  assert.equal(TOOL_FLOW_STEPS.find((step) => step.step === 2)?.title, "Asistente IA CFDI y Tablas de complementos de pago");
-  assert.deepEqual(TOOL_FLOW_STEPS.find((step) => step.step === 2)?.toolIds, ["cfdi-ai", "pagos-tabla"]);
+  assert.equal(TOOL_FLOW_STEPS.find((step) => step.step === 2)?.title, "Asistente IA CFDI y Tablas de complementos de pago y Creador de tablas híbrido");
+  assert.deepEqual(TOOL_FLOW_STEPS.find((step) => step.step === 2)?.toolIds, ["cfdi-ai", "pagos-tabla", "tablas-hibrido"]);
   assert.equal(TOOL_FLOW_STEPS.find((step) => step.step === 4)?.title, "Pólizas sugeridas y Libro diario");
   assert.deepEqual(TOOL_FLOW_STEPS.find((step) => step.step === 4)?.toolIds, ["accounting", "ledger"]);
   assert.equal(TOOL_FLOW_STEPS.find((step) => step.step === 7)?.title, "Nómina y Monitor fiscal");
@@ -33,7 +33,8 @@ test("Bloque 5: el catálogo presenta las herramientas en el orden del flujo 1..
 test("Bloque 5: el siguiente paso del flujo encadena 1..6 y el paso 7 no tiene siguiente", () => {
   assert.equal(nextToolInFlow("cfdi")?.id, "cfdi-ai");
   assert.equal(nextToolInFlow("cfdi-ai")?.id, "pagos-tabla");
-  assert.equal(nextToolInFlow("pagos-tabla")?.id, "reconciliation");
+  assert.equal(nextToolInFlow("pagos-tabla")?.id, "tablas-hibrido");
+  assert.equal(nextToolInFlow("tablas-hibrido")?.id, "reconciliation");
   assert.equal(nextToolInFlow("reconciliation")?.id, "accounting");
   assert.equal(nextToolInFlow("accounting")?.id, "ledger");
   assert.equal(nextToolInFlow("ledger")?.id, "diot");
@@ -50,11 +51,11 @@ test("Bloque 5: las etiquetas de estado y el contador se mantienen correctos", (
   assert.equal(TOOL_AVAILABILITY.demo.label, "Demo");
   assert.equal(TOOL_AVAILABILITY.preparation.label, "En preparación");
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "ready").length, 2);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 8);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 9);
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "demo").length, 0);
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 0);
   const html = renderToolsPanel();
-  assert.match(html, /2 Listo · 8 revisión local/);
+  assert.match(html, /2 Listo · 9 revisión local/);
   assert.match(html, /Listo/);
   assert.match(html, /Revisión local/);
   // Desde el Bloque 55 ninguna herramienta es Demo ni está en preparación:
@@ -67,7 +68,7 @@ test("Bloque 5: las etiquetas de estado y el contador se mantienen correctos", (
 test("Bloque 5: cada tarjeta muestra su paso del flujo y el enlace al siguiente", () => {
   const html = renderToolsPanel();
   const cards = [...html.matchAll(/<article class="tools-card[\s\S]*?<\/article>/g)].map(([card]) => card);
-  assert.equal(cards.length, 10);
+  assert.equal(cards.length, 11);
   assert.deepEqual(
     cards.map((card) => card.match(/data-tool-card="([a-z-]+)"/)?.[1]),
     PANEL_ORDER,
@@ -78,7 +79,7 @@ test("Bloque 5: cada tarjeta muestra su paso del flujo y el enlace al siguiente"
     assert.match(card, new RegExp(`Paso ${step} de 7`), `falta Paso ${step} en ${cardId}`);
     assert.match(card, new RegExp(`data-flow-step="${step}"`));
   }
-  for (const [from, to] of [["cfdi", "cfdi-ai"], ["cfdi-ai", "pagos-tabla"], ["pagos-tabla", "reconciliation"], ["reconciliation", "accounting"], ["accounting", "ledger"], ["ledger", "diot"], ["diot", "workpapers"], ["workpapers", "payroll"]]) {
+  for (const [from, to] of [["cfdi", "cfdi-ai"], ["cfdi-ai", "pagos-tabla"], ["pagos-tabla", "tablas-hibrido"], ["tablas-hibrido", "reconciliation"], ["reconciliation", "accounting"], ["accounting", "ledger"], ["ledger", "diot"], ["diot", "workpapers"], ["workpapers", "payroll"]]) {
     const card = cards.find((item) => item.includes(`data-tool-card="${from}"`));
     assert.match(card, new RegExp(`Siguiente: [^<]*" data-tool-action="${to}"|data-tool-action="${to}"[^>]*>Siguiente:`), `falta siguiente ${from} → ${to}`);
   }
@@ -123,8 +124,8 @@ test("Bloque 5: cada tarjeta muestra su ficha técnica con fundamento legal", ()
     assert.match(card, new RegExp(`data-testid="tool-tech-${id}"`));
   }
   // Cada ficha tiene pasos numerados 1-2-3.
-  assert.equal((html.match(/<li><span>1\.<\/span>/g) || []).length, 10);
-  assert.equal((html.match(/<li><span>3\.<\/span>/g) || []).length, 10);
+  assert.equal((html.match(/<li><span>1\.<\/span>/g) || []).length, 11);
+  assert.equal((html.match(/<li><span>3\.<\/span>/g) || []).length, 11);
 });
 
 test("Bloque 5: la ficha técnica no promete lo que los módulos no hacen", () => {
@@ -180,7 +181,7 @@ test("Bloque 5: un solo sistema visual en Herramientas y sin azul CFDI", () => {
 test("Bloque 5: la landing muestra el recorrido en orden y el menú sigue el flujo", () => {
   assert.match(main, /renderPublicToolFlow\(\)/);
   assert.match(main, /TOOL_FLOW_STEPS\.map/);
-  assert.match(main, /Siete pasos, diez herramientas/);
+  assert.match(main, /Siete pasos, once herramientas/);
   const dropdown = main.slice(main.indexOf('["tools", "ContaIA Herramientas"'), main.indexOf('].map(([section, label, icon])'));
   const order = ["cfdi", "advisor", "reconciliation", "journal", "ledger", "diot", "workpapers"];
   const positions = order.map((section) => dropdown.indexOf(`["${section}",`));
@@ -196,6 +197,6 @@ test("Bloque 5: se respeta prefers-reduced-motion en los estilos nuevos", () => 
 
 test("Bloque 5: los hashes y rutas de herramientas no cambian", () => {
   assert.match(main, /\["cfdi", "cfdi"\], \["reconciliation", "conciliacion"\], \["journal", "polizas"\], \["ledger", "libro-diario"\]/);
-  assert.match(main, /\["diot", "diot"\], \["workpapers", "papeles-trabajo"\], \["monitor", "monitor"\], \["payroll", "nomina"\], \["pagos", "tablas-pagos"\], \["tools", "herramientas"\]/);
+  assert.match(main, /\["diot", "diot"\], \["workpapers", "papeles-trabajo"\], \["monitor", "monitor"\], \["payroll", "nomina"\], \["pagos", "tablas-pagos"\], \["hibrido", "tablas-hibrido"\], \["tools", "herramientas"\]/);
   assert.match(main, /\["advisor", "nora"\]/);
 });

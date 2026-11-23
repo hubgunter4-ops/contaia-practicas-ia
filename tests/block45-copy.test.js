@@ -24,10 +24,10 @@ test("Bloque 45: el curso se anuncia con diez módulos en todas partes, nunca nu
 });
 
 test("Bloque 45: el flujo anuncia siete pasos y diez herramientas, sin inventar pasos", () => {
-  assert.match(main, /Siete pasos, diez herramientas/);
+  assert.match(main, /Siete pasos, once herramientas/);
   assert.doesNotMatch(main, /Siete pasos, en orden/);
-  assert.match(main, /Diez herramientas en siete pasos: el paso 2 reúne Asistente IA CFDI y Tablas de complementos de pago, el paso 4 reúne Pólizas y Libro diario, y el paso 7 reúne Nómina y Monitor/);
-  assert.deepEqual(TOOL_DEFINITIONS.map((tool) => tool.flowStep), [1, 2, 2, 3, 4, 4, 5, 6, 7, 7]);
+  assert.match(main, /Once herramientas en siete pasos: el paso 2 reúne Asistente IA CFDI, Tablas de complementos de pago y Creador de tablas híbrido, el paso 4 reúne Pólizas y Libro diario, y el paso 7 reúne Nómina y Monitor/);
+  assert.deepEqual(TOOL_DEFINITIONS.map((tool) => tool.flowStep), [1, 2, 2, 2, 3, 4, 4, 5, 6, 7, 7]);
 });
 
 test("Bloque 45: una sola taxonomía de estados en insignias y contadores", () => {
@@ -36,7 +36,7 @@ test("Bloque 45: una sola taxonomía de estados en insignias y contadores", () =
   assert.equal(TOOL_AVAILABILITY.demo.label, "Demo");
   assert.equal(TOOL_AVAILABILITY.preparation.label, "En preparación");
   const html = renderToolsPanel();
-  assert.match(html, /2 Listo · 8 revisión local/);
+  assert.match(html, /2 Listo · 9 revisión local/);
   assert.doesNotMatch(main, /Demo disponible/);
   assert.doesNotMatch(catalog, /Demo disponible/);
   assert.doesNotMatch(html, /operativa ·/);

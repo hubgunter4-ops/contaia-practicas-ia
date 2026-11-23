@@ -113,9 +113,9 @@ test("Bloque 55: la clave payroll existe en tool_states y se guarda/carga/borra"
 });
 
 test("Bloque 55: el contador ya no tiene herramientas en preparación", () => {
-  assert.equal(formatToolCounts(), "2 Listo · 8 revisión local");
+  assert.equal(formatToolCounts(), "2 Listo · 9 revisión local");
   assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "preparation").length, 0);
-  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 8);
+  assert.equal(TOOL_DEFINITIONS.filter((tool) => tool.availability === "local-review").length, 9);
   const payroll = toolById("payroll");
   assert.equal(payroll.availability, "local-review");
   assert.equal(payroll.section, "payroll");

@@ -195,7 +195,7 @@ test("Bloque 9: la ficha de Libro diario encadena Pólizas → Libro diario → 
   const ledger = toolByDescriptionSlug("libro-diario");
   const html = renderToolFeatureSheet(ledger);
   assert.match(html, /Paso 4 de 7/);
-  assert.match(html, /8 revisión local/);
+  assert.match(html, /9 revisión local/);
   assert.match(html, /Siguiente herramienta: DIOT/);
   assert.match(html, /href="\/descripcion\/diot"/);
   assert.match(renderToolFeatureSheet(toolByDescriptionSlug("polizas")), /Siguiente herramienta: Libro diario/);
@@ -207,7 +207,7 @@ test("Bloque 9: la ruta /descripcion/libro-diario existe en servidor, Vercel, ru
   assert.ok(vercel.rewrites.some((rewrite) => rewrite.source === "/descripcion/libro-diario" && rewrite.destination === "/"));
   assert.ok(routes.routes.some((route) => route.path === "/descripcion/libro-diario"));
   assert.ok(sitemap.includes("https://contaia.site/descripcion/libro-diario"));
-  assert.equal((sitemap.match(/<url>/g) ?? []).length, 20);
+  assert.equal((sitemap.match(/<url>/g) ?? []).length, 21);
   assert.ok(main.includes("data-ledger-island-host"));
   assert.ok(main.includes('"ledger"'));
   assert.ok(index.includes("/src/ledger/ledger.css"));

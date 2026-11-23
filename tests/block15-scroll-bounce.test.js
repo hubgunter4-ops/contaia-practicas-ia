@@ -76,8 +76,8 @@ test("Bloque 15: cada paso del flujo anima icono, título, descripción y detall
   assert.match(main, /<small class="public-flow-detail" data-reveal data-reveal-delay="240">/);
   // Cabecera del flujo: epígrafe, título y descripción, cada uno con su reveal.
   assert.match(main, /<p class="public-lead-eyebrow" data-reveal>RECORRIDO RECOMENDADO<\/p>/);
-  assert.match(main, /<h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, diez herramientas<\/h2>/);
-  assert.match(main, /<p class="public-flow-copy" data-reveal data-reveal-delay="160">Diez herramientas en siete pasos/);
+  assert.match(main, /<h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, once herramientas<\/h2>/);
+  assert.match(main, /<p class="public-flow-copy" data-reveal data-reveal-delay="160">Once herramientas en siete pasos/);
   // La cadena "Siguiente herramienta" y la ficha del catálogo siguen intactas.
   assert.match(main, /Siguiente herramienta: /);
   assert.match(main, /renderToolTechSheet\(tool\)/);

@@ -35,8 +35,9 @@ import { buildNoraCfdiContext } from "./cfdi/analysis.js";
 import { NORA_BUBBLE_CFDI_PROMPT, renderNoraBubble, resolveNoraBubbleAction } from "./nora/nora-bubble.js";
 import { anamPanelHTML, assistantCfdiNoticeHTML, renderFloatingAssistantPanel } from "./nora/assistant-panel.js";
 import { requestCfdiPlanner } from "./cfdi/ai/planner-api.js";
-import { resetReconciliationWorkspace } from "./reconciliation/workspace.js";
+import { reconciliationState, resetReconciliationWorkspace } from "./reconciliation/workspace.js";
 import { journalState, resetJournalWorkspace } from "./journal/workspace.js";
+import { accountMap } from "./journal/catalog.js";
 import { diotState, resetDiotWorkspace } from "./diot/workspace.js";
 import { ledgerState } from "./ledger/workspace.js";
 import { workpapersState } from "./workpapers/workspace.js";
@@ -45,6 +46,8 @@ import { resetMonitorWorkspace } from "./monitor/workspace.js";
 import { clearAllMonitorSignals } from "./monitor/signals.js";
 import { pagosTablaState, resetPagosTablaWorkspace } from "./pagos-tabla/workspace.js";
 import { clearPagosTablaSession } from "./pagos-tabla/session-persistence.js";
+import { tablasHibridoState, resetTablasHibridoWorkspace } from "./tablas-hibrido/workspace.js";
+import { clearTablasHibridoSession } from "./tablas-hibrido/session-persistence.js";
 import { deleteToolState, getToolStateClient } from "./app/tool-state-store.js";
 import { readToolsTheme, toggleToolsTheme } from "./app/tools-theme.js";
 import { renderDownloadsSection } from "./downloads/downloads.js";
@@ -118,9 +121,13 @@ let payrollIslandManager = null;
 let payrollIslandHost = null;
 let payrollIslandSyncId = 0;
 const pagosIslandRegistry = createIslandRegistry({ pagos: () => import("./pagos-tabla/island.js") });
+const hibridoIslandRegistry = createIslandRegistry({ hibrido: () => import("./tablas-hibrido/island.js") });
 let pagosIslandManager = null;
 let pagosIslandHost = null;
 let pagosIslandSyncId = 0;
+let hibridoIslandManager = null;
+let hibridoIslandHost = null;
+let hibridoIslandSyncId = 0;
 const learningIslandRegistry = createIslandRegistry({
   course: () => import("./learn/island.js"),
   lab: () => import("./learn/island.js"),
@@ -806,6 +813,63 @@ async function syncPagosIsland() {
   }
 }
 
+async function syncHibridoIsland() {
+  if (state.section !== "hibrido") {
+    hibridoIslandManager?.dispose();
+    hibridoIslandManager = null;
+    hibridoIslandHost = null;
+    return;
+  }
+  const host = document.querySelector("[data-hibrido-island-host]");
+  if (!host) return;
+  if (hibridoIslandManager && hibridoIslandHost === host) return;
+  hibridoIslandManager?.dispose();
+  hibridoIslandManager = null;
+  hibridoIslandHost = host;
+  const syncId = ++hibridoIslandSyncId;
+  const accountLabel = (accountId) => {
+    const account = accountMap(journalState.catalog).get(accountId);
+    return account ? `${account.codeText} · ${account.name}` : accountId;
+  };
+  const manager = createIslandManager({
+    host,
+    registry: hibridoIslandRegistry,
+    session: {
+      storage: getSessionStorage(),
+      hasSession: Boolean(state.session),
+    },
+    capabilities: {
+      getAnalysis: () => cfdiState.analysis,
+      getJournalDrafts: () => journalState.drafts,
+      getLedgerEntries: () => ledgerState.savedEntries,
+      getReconciliationResults: () => reconciliationState.results,
+      getFiscalProfiles: () => toolsWorkspace.profiles.map((profile) => ({
+        id: profile.id,
+        name: profile.legal_name,
+        rfc: profile.rfc,
+        regimen: profile.tax_regime,
+      })),
+      getSelectedProfileId: () => toolsWorkspace.selectedProfileId,
+      getAccountLabel: accountLabel,
+      onAssistantSend: (message) => {
+        void sendHibridoAssistantMessage(message);
+      },
+      onAssistantCancel: cancelHibridoAssistant,
+    },
+  });
+  hibridoIslandManager = manager;
+  try {
+    await manager.navigate("hibrido", { reason: "navigation" });
+  } catch (error) {
+    if (hibridoIslandManager === manager) {
+      hibridoIslandManager = null;
+      hibridoIslandHost = null;
+      host.innerHTML = `<p class="th-issue is-error" role="alert">No se pudo montar Creador de tablas híbrido: ${escapeHtml(error?.message || "error de montaje")}</p>`;
+      manager.dispose();
+    }
+  }
+}
+
 function renderLearningIslandContent() {
   if (state.section === "course") return renderCourse();
   if (state.section === "study") return renderStudy();
@@ -967,11 +1031,11 @@ try { progressStorage = window.localStorage; } catch { /* El navegador puede blo
 // recarga con el mismo usuario no es un cambio de usuario.
 let activeStorageScope = readSessionScope(getSessionStorage());
 const VIEW_STATE_KEY = "active-view.v1";
-const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools", "downloads"]);
+const RESTORABLE_SECTIONS = new Set(["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "pagos", "hibrido", "tools", "downloads"]);
 const VIEW_HASHES = new Map([
   ["course", "clases"], ["lab", "practicas"], ["study", "estudio"], ["advisor", "nora"],
   ["cfdi", "cfdi"], ["reconciliation", "conciliacion"], ["journal", "polizas"], ["ledger", "libro-diario"],
-  ["diot", "diot"], ["workpapers", "papeles-trabajo"], ["monitor", "monitor"], ["payroll", "nomina"], ["pagos", "tablas-pagos"], ["tools", "herramientas"],
+  ["diot", "diot"], ["workpapers", "papeles-trabajo"], ["monitor", "monitor"], ["payroll", "nomina"], ["pagos", "tablas-pagos"], ["hibrido", "tablas-hibrido"], ["tools", "herramientas"],
   ["downloads", "descargas"],
 ]);
 const SECTION_BY_VIEW_HASH = new Map([...VIEW_HASHES].map(([section, hash]) => [hash, section]));
@@ -2220,6 +2284,14 @@ function refreshPagosIsland() {
   render();
 }
 
+function refreshHibridoIsland() {
+  if (state.section === "hibrido" && hibridoIslandManager) {
+    hibridoIslandManager.update();
+    return;
+  }
+  render();
+}
+
 async function sendPagosAssistantMessage(text) {
   const question = String(text || "").trim();
   const assistant = pagosTablaState.assistant;
@@ -2279,6 +2351,66 @@ function cancelPagosAssistant() {
   pagosTablaState.assistant.pending = false;
   pagosTablaState.assistant.error = "";
   refreshPagosIsland();
+}
+
+async function sendHibridoAssistantMessage(text) {
+  const question = String(text || "").trim();
+  const assistant = tablasHibridoState.assistant;
+  if (!question || assistant.pending) return;
+  if (!state.tutor.providers.length) {
+    assistant.error = "Nora no está configurada en este momento. Puedes armar la tabla desde la hoja o con una propuesta local.";
+    refreshHibridoIsland();
+    return;
+  }
+  const requestId = (assistant.requestId || 0) + 1;
+  const controller = new AbortController();
+  assistant.requestId = requestId;
+  assistant.abortController = controller;
+  assistant.error = "";
+  assistant.open = true;
+  assistant.messages.push({ role: "user", text: question }, { role: "assistant", text: "", streaming: true });
+  assistant.messages = assistant.messages.slice(-20);
+  assistant.pending = true;
+  refreshHibridoIsland();
+  const responseMessage = assistant.messages.at(-1);
+  const history = assistant.messages.slice(-10, -1).map(({ role, text: content }) => ({ role, content }));
+  try {
+    await requestTutorReply({
+      message: question,
+      context: { section: "advisor", mode: "herramientas", origin: "herramientas", toolKey: "tablas-hibrido", returnSection: "hibrido" },
+      history,
+      provider: state.tutor.provider || state.tutor.defaultProvider,
+      signal: controller.signal,
+      onMode: recordTutorReplyMode,
+      onToken: (token) => {
+        if (tablasHibridoState.assistant.requestId !== requestId) return;
+        responseMessage.text += token;
+        const streamed = app.querySelector("[data-hibrido-assistant-stream]");
+        if (streamed) streamed.textContent = responseMessage.text;
+      },
+    });
+    if (tablasHibridoState.assistant.requestId === requestId) responseMessage.streaming = false;
+  } catch (error) {
+    if (tablasHibridoState.assistant.requestId !== requestId) return;
+    responseMessage.streaming = false;
+    responseMessage.text = error?.name === "AbortError" ? "Respuesta detenida. Puedes continuar cuando quieras." : "No pude obtener respuesta de Nora. Revisa la conexión o vuelve a intentarlo.";
+    assistant.error = error?.name === "AbortError" ? "" : (error?.message || "No se pudo consultar a Nora.");
+  } finally {
+    if (tablasHibridoState.assistant.requestId === requestId) {
+      assistant.pending = false;
+      assistant.abortController = null;
+      refreshHibridoIsland();
+    }
+  }
+}
+
+function cancelHibridoAssistant() {
+  tablasHibridoState.assistant.requestId += 1;
+  tablasHibridoState.assistant.abortController?.abort();
+  tablasHibridoState.assistant.abortController = null;
+  tablasHibridoState.assistant.pending = false;
+  tablasHibridoState.assistant.error = "";
+  refreshHibridoIsland();
 }
 
 async function stopAnamSession({ silent = false } = {}) {
@@ -2472,7 +2604,7 @@ function mobileNavigation() {
 
 function topbar() {
   const done = state.completed.size;
-  const pageLabel = state.section === "course" ? "ContaIA Aprende · Aula" : state.section === "advisor" ? "Nora · Asistente" : state.section === "cfdi" ? "ContaIA Herramientas · CFDI" : state.section === "reconciliation" ? "ContaIA Herramientas · Conciliación" : state.section === "journal" ? "ContaIA Herramientas · Pólizas sugeridas" : state.section === "ledger" ? "ContaIA Herramientas · Libro diario" : state.section === "diot" ? "ContaIA Herramientas · DIOT asistida" : state.section === "workpapers" ? "ContaIA Herramientas · Papeles de trabajo IA" : state.section === "monitor" ? "ContaIA Herramientas · Monitor fiscal" : state.section === "downloads" ? "ContaIA Herramientas · Descargas" : state.section === "tools" ? "ContaIA Herramientas" : state.section === "study" ? "Aprende · Base de estudio" : state.current === "home" ? "Aprende · Inicio" : "Aprende · Ejercicio";
+  const pageLabel = state.section === "course" ? "ContaIA Aprende · Aula" : state.section === "advisor" ? "Nora · Asistente" : state.section === "cfdi" ? "ContaIA Herramientas · CFDI" : state.section === "reconciliation" ? "ContaIA Herramientas · Conciliación" : state.section === "journal" ? "ContaIA Herramientas · Pólizas sugeridas" : state.section === "ledger" ? "ContaIA Herramientas · Libro diario" : state.section === "diot" ? "ContaIA Herramientas · DIOT asistida" : state.section === "workpapers" ? "ContaIA Herramientas · Papeles de trabajo IA" : state.section === "monitor" ? "ContaIA Herramientas · Monitor fiscal" : state.section === "pagos" ? "ContaIA Herramientas · Tablas de complementos de pago" : state.section === "hibrido" ? "ContaIA Herramientas · Creador de tablas híbrido" : state.section === "downloads" ? "ContaIA Herramientas · Descargas" : state.section === "tools" ? "ContaIA Herramientas" : state.section === "study" ? "Aprende · Base de estudio" : state.current === "home" ? "Aprende · Inicio" : "Aprende · Ejercicio";
   const activeClassIndex = Math.max(0, courseModules.findIndex(({ id }) => id === state.activeModuleId));
   const activeClassComplete = state.completedModules.has(courseModules[activeClassIndex]?.id);
   const nextClassIndex = activeClassComplete
@@ -2632,8 +2764,8 @@ function renderPublicToolFlow() {
   }).join("");
   return `<section class="public-flow" aria-labelledby="public-flow-title" data-reveal>
     <p class="public-lead-eyebrow" data-reveal>RECORRIDO RECOMENDADO</p>
-    <h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, nueve herramientas</h2>
-    <p class="public-flow-copy" data-reveal data-reveal-delay="160">Nueve herramientas en siete pasos: el paso 4 reúne Pólizas y Libro diario, y el paso 7 reúne Nómina y Monitor. Empieza por tus CFDI, pregunta a Nora, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo y el Monitor. El Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina ya calcula ISR e IMSS en revisión local.</p>
+    <h2 id="public-flow-title" data-reveal data-reveal-delay="80">Siete pasos, once herramientas</h2>
+    <p class="public-flow-copy" data-reveal data-reveal-delay="160">Once herramientas en siete pasos: el paso 2 reúne Asistente IA CFDI, Tablas de complementos de pago y Creador de tablas híbrido, el paso 4 reúne Pólizas y Libro diario, y el paso 7 reúne Nómina y Monitor. Empieza por tus CFDI, pregunta a Nora, arma tus tablas, concilia el banco, prepara pólizas y tu libro diario, y la DIOT, y cierra con papeles de trabajo y el Monitor. El Monitor ya muestra las alertas y vencimientos reales de esta sesión, y Nómina ya calcula ISR e IMSS en revisión local.</p>
     <div class="public-flow-steps">${sections}</div>
   </section>`;
 }
@@ -2879,6 +3011,24 @@ const PUBLIC_FEATURES = Object.freeze({
     note: "Es revisión local: no valida ante el SAT, no presenta declaraciones y no contabiliza. Con sesión iniciada, las alertas se guardan en tu cuenta y se restauran al volver.",
     cta: "Crear cuenta y abrir el Monitor",
   },
+  "tablas-pagos": {
+    eyebrow: "CONTAIA HERRAMIENTAS · REVISIÓN LOCAL",
+    title: "Tablas de complementos de pago: tu Excel con diferencia aritmética.",
+    summary: "Crea la tabla Excel de complementos de pago (CFDI tipo P) desde el análisis CFDI, a mano o con Nora: revisa la diferencia aritmética de cada fila y descarga el Excel con fórmulas.",
+    icon: "file",
+    bullets: ["Columnas de la foto: emisión, emisor, pago, IVA 16%, documento relacionado con serie y folio, parcialidad y saldos.", "Diferencia aritmética por fila (saldo anterior − pagado − insoluto) con estado OK/Revisar.", "Excel (.xlsx) con fórmulas reales, hoja de resumen e instrucciones; CSV de respaldo."],
+    note: "Hoja de trabajo local: no es declaración ni presentación ante el SAT. Nora propone filas y tú confirmas antes de exportar.",
+    cta: "Crear cuenta y armar la tabla",
+  },
+  "tablas-hibrido": {
+    eyebrow: "CONTAIA HERRAMIENTAS · REVISIÓN LOCAL",
+    title: "Creador de tablas híbrido: selecciona, pídesela a Nora y exporta.",
+    summary: "Selecciona celdas de tu hoja o pídesela a Nora: arma tablas CFDI, de conciliación, pólizas o libro diario con totales y validaciones, y descarga el Excel con fórmulas vivas.",
+    icon: "file",
+    bullets: ["Convierte la selección de la hoja en columnas o aplica la propuesta revisable de Nora (plantilla y columnas).", "Vista previa en vivo con totales y validaciones: RFC, IVA 16%, Debe = Haber, UUID duplicados y diferencias.", "Excel (.xlsx) con fórmulas SUMA vivas por columna; CSV de respaldo."],
+    note: "Hoja de trabajo local: no es declaración ni presentación ante el SAT. Sin datos de una fuente, la tabla queda editable y vacía; nunca se inventan datos.",
+    cta: "Crear cuenta y armar una tabla",
+  },
 });
 
 function renderPublicFeaturePage(featureId) {
@@ -2938,6 +3088,8 @@ const FEATURE_TOOL = Object.freeze({
   "papeles-trabajo": "papeles-trabajo",
   nomina: "nomina",
   monitor: "monitor",
+  "tablas-pagos": "tablas-pagos",
+  "tablas-hibrido": "tablas-hibrido",
 });
 
 const PUBLIC_INFO_PAGES = Object.freeze({
@@ -3305,6 +3457,7 @@ function render() {
   void syncMonitorIsland();
   void syncPayrollIsland();
   void syncPagosIsland();
+  void syncHibridoIsland();
   if (pageChanged && !reduceMotion) {
     // Bloque 43: sin respaldo a app.firstElementChild. En las secciones de
     // aprendizaje renderView() solo deja el host del esqueleto (sin
@@ -3386,14 +3539,14 @@ function renderView() {
         sessionStorage.removeItem("contaia.signup.prefill-email");
       } catch { /* El formulario seguirá disponible si el almacenamiento está bloqueado. */ }
     }
-    const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor|tablas-pagos)\/?$/);
+    const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor|tablas-pagos|tablas-hibrido)\/?$/);
     const featureId = featureRoute?.[1] === "anam" ? "asistente" : featureRoute?.[1];
     app.innerHTML = (location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding()) + renderNoraBubble({ assistantOpen: isAssistantPanelOpen() }) + renderFloatingAssistant();
     enhancePublicNavigation();
     return;
   }
   if (!state.publicDestinationApplied) {
-    const routeSlug = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor|tablas-pagos)\/?$/)?.[1];
+    const routeSlug = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor|tablas-pagos|tablas-hibrido)\/?$/)?.[1];
     const requestedDestination = new URLSearchParams(location.search).get("destino");
     const routeDestination = routeSlug === "anam" ? "asistente" : routeSlug;
     const queryDestination = requestedDestination === "anam" ? "asistente" : requestedDestination;
@@ -3414,13 +3567,15 @@ function renderView() {
       : state.section === "workpapers" ? `<div data-workpapers-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "monitor" ? `<div data-monitor-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "payroll" ? `<div data-payroll-island-host aria-live="polite">${skeletonModuleList()}</div>`
+      : state.section === "pagos" ? `<div data-pagos-island-host aria-live="polite">${skeletonTable()}</div>`
+      : state.section === "hibrido" ? `<div data-hibrido-island-host aria-live="polite">${skeletonTable()}</div>`
       : state.section === "downloads" ? renderDownloadsSection({ user: currentUser() })
       : state.section === "tools" ? renderToolsPanel({ notice: state.toolsNotice, workspace: toolsWorkspace })
       : state.section === "study" ? renderStudy()
         : exercise ? renderExercise(exercise) : renderHome();
   const showSidebar = ["lab", "study"].includes(state.section);
-  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "pagos", "tools", "downloads"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
-  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "pagos", "downloads"].includes(state.section) ? "app-shell--fiscal" : "";
+  const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "pagos", "hibrido", "tools", "downloads"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
+  const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "pagos", "hibrido", "downloads"].includes(state.section) ? "app-shell--fiscal" : "";
   app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}" data-tools-theme="${readToolsTheme()}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis), assistantOpen: isAssistantPanelOpen() })}${renderFloatingAssistant()}`;
   if (persistentVideo) {
     const placeholder = app.querySelector("[data-anam-video]");
@@ -4260,6 +4415,12 @@ app.addEventListener("click", (event) => {
     } else if (tool === "payroll") {
       state.section = "payroll";
       state.toolsNotice = "";
+    } else if (tool === "pagos-tabla") {
+      state.section = "pagos";
+      state.toolsNotice = "";
+    } else if (tool === "tablas-hibrido") {
+      state.section = "hibrido";
+      state.toolsNotice = "";
     } else if (tool === "fiscal-profile") {
       state.section = "tools";
       state.toolsNotice = "";
@@ -4864,6 +5025,8 @@ document.addEventListener("contaia:auth-updated", (event) => {
     resetDiotWorkspace();
     resetWorkpapersWorkspace();
     resetMonitorWorkspace();
+    resetPagosTablaWorkspace();
+    resetTablasHibridoWorkspace();
     // Bloque 37: al cerrar sesión o cambiar de usuario se borran todas
     // las claves solo-sesión (análisis, extracto, borradores, revisión
     // DIOT, libro, decisiones, señales y borrador del Asistente). Los
@@ -4878,6 +5041,8 @@ document.addEventListener("contaia:auth-updated", (event) => {
     clearJournalSession(getSessionStorage());
     clearDiotSession(getSessionStorage());
     clearLedgerSession(getSessionStorage());
+    clearPagosTablaSession(getSessionStorage());
+    clearTablasHibridoSession(getSessionStorage());
     clearWorkpaperBook();
     clearAllMonitorSignals();
     // Fase 5d: aquí NO se borra la foto del Monitor en el servidor: a

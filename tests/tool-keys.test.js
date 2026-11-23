@@ -21,10 +21,10 @@ import { USAGE_TOOL_KEYS } from "../src/usage/usage.js";
 // de las dos listas se exporta desde su origen, así que el test las fija
 // aquí: si cambian en el servidor o en la migración, este test lo señala.
 const CONNECTION_KEYS = ["cfdi", "accounting", "payroll", "diot", "monitor"];
-const STATE_KEYS = ["journal", "ledger", "reconciliation", "diot", "workpapers", "pagos-tabla"];
+const STATE_KEYS = ["journal", "ledger", "reconciliation", "diot", "workpapers", "pagos-tabla", "tablas-hibrido"];
 
 test("cada herramienta del catálogo tiene exactamente una entrada en el mapa", () => {
-  assert.equal(TOOL_DEFINITIONS.length, 10);
+  assert.equal(TOOL_DEFINITIONS.length, 11);
   for (const tool of TOOL_DEFINITIONS) {
     const entries = TOOL_KEY_MAP.filter((entry) => entry.catalogId === tool.id);
     assert.equal(entries.length, 1, `sin entrada única para ${tool.id}`);
@@ -35,7 +35,7 @@ test("cada herramienta del catálogo tiene exactamente una entrada en el mapa", 
 });
 
 test("cada clave de uso tiene exactamente una entrada en el mapa", () => {
-  assert.equal(USAGE_TOOL_KEYS.length, 13);
+  assert.equal(USAGE_TOOL_KEYS.length, 14);
   for (const usageKey of USAGE_TOOL_KEYS) {
     const entries = TOOL_KEY_MAP.filter((entry) => entry.usageKey === usageKey);
     assert.equal(entries.length, 1, `sin entrada única para ${usageKey}`);
@@ -69,7 +69,7 @@ test("las 5 claves de conexión están mapeadas y no hay otras", () => {
   assert.equal(connectionKeyForCatalogId("cfdi-ai"), null);
 });
 
-test("las 6 claves de estado guardado están mapeadas y no hay otras", () => {
+test("las 7 claves de estado guardado están mapeadas y no hay otras", () => {
   const stateKeys = TOOL_KEY_MAP.filter((entry) => entry.stateKey !== null).map((entry) => entry.stateKey);
   assert.deepEqual([...stateKeys].sort(), [...STATE_KEYS].sort());
   assert.equal(stateKeyForCatalogId("accounting"), "journal");

@@ -77,7 +77,7 @@ test("Bloque 50: Papeles deja de ser Demo y pasa a revisión local; contadores s
   assert.match(workpapers.description, /Fase 2 real en el navegador/);
   assert.match(workpapers.verifies, /Fase 2 real/);
   assert.doesNotMatch(workpapers.detail, /etiqueta Demo hasta la Fase 2/i);
-  assert.equal(formatToolCounts(), "2 Listo · 8 revisión local");
+  assert.equal(formatToolCounts(), "2 Listo · 9 revisión local");
 });
 
 test("Bloque 50: el XLSX del papel de IVA es un ZIP válido con 3 hojas y fórmulas reales en los totales", () => {

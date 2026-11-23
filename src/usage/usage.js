@@ -26,6 +26,7 @@ export const USAGE_TOOL_KEYS = Object.freeze([
   "monitor",
   "nomina",
   "tablas-pagos",
+  "tablas-hibrido",
   "curso",
   // "auth" solo lo escribe el servidor al iniciar sesión (src/auth/server.js):
   // así el panel SIEM registra los inicios de sesión como actividad real.
