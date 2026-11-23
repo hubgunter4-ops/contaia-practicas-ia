@@ -3269,11 +3269,13 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 
 /* Feed público de avisos (Bloque 27): misma superficie oscura que la
    demo, tarjetas con insignia de categoría por color. */
-.public-landing--dark .public-feed { max-width: 880px; margin: 72px auto 0; }
+.public-landing--dark .public-feed { max-width: 1080px; margin: 72px auto 0; }
 .public-landing--dark .public-feed h2 { margin: 6px 0 10px; color: #f5f4ec; font-family: var(--font-serif); font-size: clamp(32px, 4vw, 48px); font-weight: 500; letter-spacing: -.02em; }
 .public-feed-copy { max-width: 620px; margin: 0 auto; color: var(--landing-muted); font-size: 16px; line-height: 1.55; text-align: center; }
-.public-feed-list { display: grid; gap: 14px; margin-top: 28px; text-align: left; }
-.public-feed-item { padding: 20px 22px; border: 1px solid var(--landing-dark-line); border-radius: 18px; background: var(--landing-dark-surface); }
+.public-feed-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 28px; text-align: left; }
+.public-feed-item { display: flex; flex-direction: column; padding: 20px 22px; border: 1px solid var(--landing-dark-line); border-radius: 18px; background: var(--landing-dark-surface); transition: border-color .18s ease; }
+.public-feed-item:hover { border-color: rgba(76, 195, 154, .4); }
+.public-feed-item--verified { border-color: var(--color-jade, #16866F); }
 .public-feed-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
 .public-feed-badge { padding: 4px 9px; border: 1px solid currentColor; border-radius: 999px; font: 700 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
 .public-feed-badge--aviso { color: var(--landing-dark-jade); }
@@ -3282,8 +3284,9 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-feed-badge--consejo { color: #e98268; }
 .public-feed-item time { color: #8fa39b; font: 12px var(--font-mono); }
 .public-feed-pinned { padding: 3px 8px; border: 1px solid var(--landing-dark-line); border-radius: 999px; color: #f5f4ec; font-size: 11px; font-weight: 700; }
+.public-feed-verified { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border: 1px solid var(--badge-ready-border, #B7D9CE); border-radius: 999px; background: var(--badge-ready-bg, #EAF5F0); color: var(--badge-ready-text, #126A57); font-size: 11px; font-weight: 700; }
 .public-feed-item h3 { margin: 0 0 8px; color: #f5f4ec; font-size: 18px; font-weight: 650; letter-spacing: -.01em; line-height: 1.35; }
-.public-feed-item p { margin: 0; color: #b9c9c2; font-size: 14px; line-height: 1.6; }
+.public-feed-item p { flex: 1 1 auto; margin: 0; color: #b9c9c2; font-size: 14px; line-height: 1.6; }
 .public-feed-item a { display: inline-block; margin-top: 12px; color: var(--landing-dark-jade); font-size: 14px; font-weight: 700; text-decoration: none; }
 .public-feed-item a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .public-feed-toggle { min-height: 46px; margin-top: 22px; padding: 0 22px; border: 1px solid var(--landing-dark-jade); border-radius: 999px; background: transparent; color: var(--landing-dark-jade); font-size: 14px; font-weight: 700; cursor: pointer; }
@@ -3293,6 +3296,8 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .public-feed-note a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .public-feed-empty { margin-top: 22px; color: #8fa39b; font-size: 14px; text-align: center; }
 @media (max-width: 640px) { .public-feed-item { padding: 16px; } }
+@media (min-width: 640px) { .public-feed-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .public-feed-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .public-landing--dark .public-trust { max-width: 1040px; margin: 72px auto 0; }
 .public-landing--dark .public-trust h2 { margin: 6px 0 10px; color: #f5f4ec; font-family: var(--font-serif); font-size: clamp(32px, 4vw, 48px); font-weight: 500; letter-spacing: -.02em; }
 .public-landing--dark .public-trust-count { margin: 0 0 26px; color: var(--landing-dark-jade); font: 12px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
