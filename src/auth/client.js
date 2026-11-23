@@ -1,5 +1,6 @@
 import { captchaMarkup, resetCaptchaWidgets, setCaptchaConfig, syncCaptchaWidgets } from "./captcha.js";
 import { brandLogoHTML } from "../brand/logo.js";
+import { recordFunnelEvent } from "../usage/funnel.js";
 
 export const authState = {
   open: false,
@@ -46,10 +47,6 @@ function getAuthDestinationQuery() {
 
 export function currentUser() {
   return window.__contaiaAuth?.client ? window.__contaiaAuth.user : null;
-}
-
-function authRedirectUrl() {
-  return `${location.origin}/${getAuthDestinationQuery()}`;
 }
 
 function emailConfirmationRedirectUrl() {
@@ -103,6 +100,11 @@ export function initializeAuthClient({ signal } = {}) {
     // los formularios si la recuperación de una sesión anterior tarda o falla.
     setAuthClient(client, null);
     client.auth.onAuthStateChange((event, session) => {
+      // N-03: correo confirmado (una vez por cuenta y dispositivo). Solo
+      // se registra cuando la confirmación llega por la ruta de correo.
+      if (event === "SIGNED_IN" && location.pathname === "/confirmar-correo") {
+        void recordFunnelEvent({ eventKey: "email_confirmed", storage: window.localStorage });
+      }
       if (event === "PASSWORD_RECOVERY") {
         authState.recoveryMode = true;
         authState.recoveryComplete = false;
@@ -201,10 +203,9 @@ export function renderAuthGate() {
           <div class="auth-password-wrap"><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128" ${disabled ? "disabled" : ""}/><button type="button" class="auth-password-toggle" data-action="auth-password-toggle" aria-label="Mostrar contraseña" aria-pressed="false">◉</button></div>
           ${captchaMarkup()}<div class="auth-gate-options"><label class="auth-remember"><input type="checkbox" name="remember"/> <span>Recordar este dispositivo</span></label><a href="${recoveryHref}">¿Olvidaste tu contraseña?</a></div>
           <button type="submit" class="auth-gate-submit" ${disabled ? "disabled" : ""}>${connecting ? "Conectando…" : authState.busy ? "Validando…" : authState.status === "success" ? "Sesión iniciada" : "Iniciar sesión"}<span aria-hidden="true">→</span></button>
+          ${connecting ? `<p class="skeleton-slow-note" role="status">Preparando tu espacio…</p>` : ""}
           ${connectionNote}${message}
         </form>
-        <div class="auth-divider"><span>o continúa con</span></div>
-        <button class="auth-sso-button" type="button" data-action="auth-google" ${disabled ? "disabled" : ""}><span aria-hidden="true">G</span> Continuar con Google</button>
         <p class="auth-signup">¿No tienes una cuenta? <a href="${registrationHref}">Crear una cuenta</a></p>
         <p class="auth-note">Nunca compartas tu contraseña. La sesión se conserva en este navegador mediante Supabase Auth.</p>
       </section>
@@ -327,6 +328,9 @@ export async function signUp() {
     authState.password = "";
     authState.status = "success";
     authState.message = data.session ? "Cuenta creada. Ya puedes continuar." : "Cuenta creada. Revisa tu correo y confirma tu dirección para activar el acceso.";
+    // N-03: registro completado (una vez por cuenta y dispositivo). Si la
+    // cuenta quedó activa sin confirmación, la sesión ya existe.
+    if (data.session) void recordFunnelEvent({ eventKey: "signup_completed", storage: window.localStorage });
   } catch (error) {
     authState.password = ""; authState.status = "error"; authState.error = true;
     authState.message = authErrorMessage(error, "No se pudo crear la cuenta.");
@@ -334,18 +338,6 @@ export async function signUp() {
     authState.captchaToken = "";
     resetCaptchaWidgets();
     authState.busy = false;
-    notify();
-  }
-}
-
-export async function signInWithGoogle() {
-  const client = window.__contaiaAuth?.client;
-  if (!client || authState.busy) return;
-  authState.busy = true; authState.message = ""; authState.error = false; notify();
-  const { error } = await client.auth.signInWithOAuth({ provider: "google", options: { redirectTo: authRedirectUrl() } });
-  if (error) {
-    authState.busy = false; authState.status = "error"; authState.error = true;
-    authState.message = "Google no está habilitado todavía en el proveedor de autenticación.";
     notify();
   }
 }
@@ -422,7 +414,7 @@ export function renderRegistrationGate() {
     // «Conectando…»; el error y el reintento se muestran debajo.
     ? authState.initError ? "Sin conexión" : "Conectando…"
     : authState.busy ? "Creando cuenta…" : "Crear cuenta";
-  return `<main class="auth-gate auth-register-gate" aria-labelledby="register-title"><div class="auth-gate-background" aria-hidden="true"><span class="auth-orb auth-orb-coral"></span><span class="auth-orb auth-orb-gold"></span><span class="auth-orb auth-orb-teal"></span><span class="auth-grid"></span></div><div class="auth-gate-layout"><section class="auth-brand-story"><a class="auth-brand" href="/" aria-label="ContaIA, página de inicio"><span class="auth-brand-mark" aria-hidden="true">${brandLogoHTML()}</span><span>Conta<span>IA</span></span></a><p class="eyebrow">NUEVO RECORRIDO</p><h1>Construye tu espacio para <em>aprender.</em></h1><p class="auth-brand-lede">Guarda tu avance, revisa tus prácticas y vuelve a tus herramientas cuando quieras.</p><div class="auth-tutor-badge"><span class="auth-tutor-avatar" aria-hidden="true">N</span><span><strong>Nora</strong><small>Tutora IA · te acompaña paso a paso</small></span><i aria-hidden="true"></i></div></section><section class="auth-gate-card" aria-labelledby="register-title"><div class="auth-gate-heading"><p class="eyebrow">REGISTRO SEGURO</p><h2 id="register-title">Crea tu cuenta</h2><p>Empieza tu recorrido en ContaIA con un correo y una contraseña.</p></div><form class="auth-gate-form" data-register-form><label for="auth-identifier">Correo electrónico</label><input id="auth-identifier" name="identifier" type="email" autocomplete="email" required maxlength="254" value="${escapeHtml(authState.identifier)}" placeholder="tu@correo.com" ${disabled ? "disabled" : ""}/><label for="auth-password">Contraseña</label><div class="auth-password-wrap"><input id="auth-password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" ${disabled ? "disabled" : ""}/><button type="button" class="auth-password-toggle" data-action="auth-password-toggle" aria-label="Mostrar contraseña" aria-pressed="false">◉</button></div><small class="auth-form-hint">Usa al menos 8 caracteres.</small>${captchaMarkup()}<button type="submit" class="auth-gate-submit" ${disabled ? "disabled" : ""}>${submitLabel}<span aria-hidden="true">→</span></button>${message}${authInitErrorHTML()}</form><div class="auth-divider"><span>o continúa con</span></div><button class="auth-sso-button" type="button" data-action="auth-google" ${disabled ? "disabled" : ""}><span aria-hidden="true">G</span> Continuar con Google</button><p class="auth-signup">¿Ya tienes una cuenta? <a href="/">Iniciar sesión</a></p><p class="auth-note">La autenticación y la sesión se gestionan mediante Supabase Auth.</p></section></div><footer class="auth-gate-footer"><span>© 2026 ContaIA</span><span aria-hidden="true">·</span><a href="/privacidad">Privacidad</a></footer></main>`;
+  return `<main class="auth-gate auth-register-gate" aria-labelledby="register-title"><div class="auth-gate-background" aria-hidden="true"><span class="auth-orb auth-orb-coral"></span><span class="auth-orb auth-orb-gold"></span><span class="auth-orb auth-orb-teal"></span><span class="auth-grid"></span></div><div class="auth-gate-layout"><section class="auth-brand-story"><a class="auth-brand" href="/" aria-label="ContaIA, página de inicio"><span class="auth-brand-mark" aria-hidden="true">${brandLogoHTML()}</span><span>Conta<span>IA</span></span></a><p class="eyebrow">NUEVO RECORRIDO</p><h1>Construye tu espacio para <em>aprender.</em></h1><p class="auth-brand-lede">Guarda tu avance, revisa tus prácticas y vuelve a tus herramientas cuando quieras.</p><div class="auth-tutor-badge"><span class="auth-tutor-avatar" aria-hidden="true">N</span><span><strong>Nora</strong><small>Tutora IA · te acompaña paso a paso</small></span><i aria-hidden="true"></i></div></section><section class="auth-gate-card" aria-labelledby="register-title"><div class="auth-gate-heading"><p class="eyebrow">REGISTRO SEGURO</p><h2 id="register-title">Crea tu cuenta</h2><p>Empieza tu recorrido en ContaIA con un correo y una contraseña.</p></div><form class="auth-gate-form" data-register-form><label for="auth-identifier">Correo electrónico</label><input id="auth-identifier" name="identifier" type="email" autocomplete="email" required maxlength="254" value="${escapeHtml(authState.identifier)}" placeholder="tu@correo.com" ${disabled ? "disabled" : ""}/><label for="auth-password">Contraseña</label><div class="auth-password-wrap"><input id="auth-password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" ${disabled ? "disabled" : ""}/><button type="button" class="auth-password-toggle" data-action="auth-password-toggle" aria-label="Mostrar contraseña" aria-pressed="false">◉</button></div><small class="auth-form-hint">Usa al menos 8 caracteres.</small>${captchaMarkup()}<button type="submit" class="auth-gate-submit" ${disabled ? "disabled" : ""}>${submitLabel}<span aria-hidden="true">→</span></button>${connecting ? `<p class="skeleton-slow-note" role="status">Preparando tu espacio…</p>` : ""}${message}${authInitErrorHTML()}</form><p class="auth-signup">¿Ya tienes una cuenta? <a href="/">Iniciar sesión</a></p><p class="auth-note">La autenticación y la sesión se gestionan mediante Supabase Auth.</p><p class="auth-note">¿Aún no te decides? <a href="/#demo-cfdi">Prueba el analizador con un ejemplo ficticio, sin registrarte</a>.</p></section></div><footer class="auth-gate-footer"><span>© 2026 ContaIA</span><span aria-hidden="true">·</span><a href="/privacidad">Privacidad</a></footer></main>`;
 }
 
 export function renderEmailConfirmationGate() {

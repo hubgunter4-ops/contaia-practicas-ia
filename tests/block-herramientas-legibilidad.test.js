@@ -104,7 +104,12 @@ test("chat de Nora: el selector no muestra proveedores ni modos internos", () =>
 test("carga del perfil fiscal: hay un indicador de carga visible", () => {
   assert.match(panel, /<span class="tools-spinner" aria-hidden="true"><\/span>/);
   assert.match(panel, /Cargando perfil fiscal…/);
-  assert.match(panel, /Conectando con tu espacio privado…/);
+  // D-02 (Etapa 1): la línea de estado con solo spinner pasa a skeleton de
+  // la tira de perfil, con nota de espera larga si la carga sigue tras 5 s.
+  assert.doesNotMatch(panel, /Conectando con tu espacio privado…/);
+  assert.match(panel, /workspace\.loading && !workspace\.loaded/);
+  assert.match(panel, /skeletonWrap\(/);
+  assert.match(panel, /slowNote: true/);
   assert.match(toolsCss, /\.tools-spinner \{[^}]*animation: tools-spin/);
   assert.match(toolsCss, /@keyframes tools-spin/);
   assert.match(toolsCss, /prefers-reduced-motion: reduce\) \{[^}]*\.tools-spinner \{[^}]*animation: none/);
