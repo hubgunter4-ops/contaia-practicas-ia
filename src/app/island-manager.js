@@ -94,9 +94,30 @@ export function createIslandManager({ host, registry, bus = createEventBus(), in
       throw error;
     }
     if (controller.signal.aborted || currentTransitionId !== transitionId) {
-      await instance?.destroy?.("superseded-navigation");
-      host.replaceChildren();
-      return null;
+      const reason = String(controller.signal.reason ?? "");
+      const sessionCleared = reason.startsWith("destroy-all") || reason === "manager-disposed";
+      if (sessionCleared) {
+        // El cierre de sesión (o el desecho del gestor) sí vacía el host:
+        // no se conserva contenido de una sesión que terminó.
+        await instance?.destroy?.("superseded-navigation");
+        host.replaceChildren();
+        return null;
+      }
+      // Pólizas (P0): la transición fue sustituida DESPUÉS de pintar.
+      // Destruir la isla recién montada vaciaba el host y dejaba la
+      // página en blanco con la isla marcada como montada, sin error y
+      // sin reintento: el sincronizador creía que todo estaba bien y no
+      // volvía a montar. Se adopta lo pintado: la navegación nueva la
+      // sustituye al montar. Si otra instancia ya es la activa, esta se
+      // descarta sin destruirla: su destroy vaciaría el host y
+      // reiniciaría el estado que la instancia viva está usando.
+      if (active && active.instance !== instance) return null;
+      if (!instance || typeof instance.destroy !== "function") {
+        throw new TypeError(`La isla ${islandId} debe devolver destroy().`);
+      }
+      active = { islandId, mountId, instance, transitionId: currentTransitionId };
+      emit("island:mounted", { islandId, mountId, reason: meta.reason || "navigation" });
+      return instance;
     }
     if (!instance || typeof instance.destroy !== "function") throw new TypeError(`La isla ${islandId} debe devolver destroy().`);
     active = { islandId, mountId, instance, transitionId: currentTransitionId };
