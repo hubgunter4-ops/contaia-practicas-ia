@@ -48,7 +48,7 @@ import { renderDownloadsSection } from "./downloads/downloads.js";
 import { installButtonHTML, iosInstallHintHTML, isIOSDevice, registerServiceWorker, resolvePwaInstallState, shouldRegisterServiceWorker } from "./app/pwa.js";
 import { renderToolFeatureSheet, renderToolTechSheet, renderToolsPanel } from "./tools/panel.js";
 import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, formatToolCounts, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
-import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, openToolConnectionForm, resetToolsWorkspace, saveFiscalProfile, saveToolConnection, toolsWorkspace } from "./tools/workspace.js";
+import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, resetToolsWorkspace, saveFiscalProfile, toolsWorkspace } from "./tools/workspace.js";
 import { downloadDocumentArtifact, processDocumentFile } from "./documents/client.js";
 import { authInitErrorHTML, authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, retryAuthInit, updatePassword, signIn, signUp, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
 import { captchaMarkup } from "./auth/captcha.js";
@@ -4031,14 +4031,12 @@ app.addEventListener("click", (event) => {
     const action = toolsUi.dataset.toolsUi;
     if (action === "profile-new") openFiscalProfileForm();
     else if (action === "profile-edit") openFiscalProfileForm(toolsWorkspace.profiles.find((profile) => profile.id === toolsWorkspace.selectedProfileId) || null);
-    else if (action === "connection-open") openToolConnectionForm(toolsUi.dataset.toolKey, toolsUi.dataset.toolEnvironment);
     else if (action === "cancel") closeToolsForms();
     else if (action === "refresh") void loadToolsWorkspace();
     else if (action === "premium-info") state.toolsNotice = "Premium aún está en preparación. No se activa ningún cobro ni entitlement desde esta vista; las capacidades efectivas se decidirán server-side.";
     else if (action === "premium-dismiss") state.toolsNotice = "Continúas con el plan Free. Tus archivos y resultados locales no cambian.";
     render();
     if (action === "profile-new" || action === "profile-edit") app.querySelector("[data-tools-profile-form] [name='legal_name']")?.focus({ preventScroll: true });
-    if (action === "connection-open") app.querySelector("[data-tools-connection-form] [name='environment']")?.focus({ preventScroll: true });
     return;
   }
   const toolAction = event.target.closest("[data-tool-action]");
@@ -4076,12 +4074,13 @@ app.addEventListener("click", (event) => {
       state.toolsNotice = "";
       openFiscalProfileForm();
     } else {
+      // Todo local: una acción de herramienta desconocida solo vuelve al
+      // panel; ya no abre ningún formulario de registro de conexiones.
       state.section = "tools";
       state.toolsNotice = "";
-      openToolConnectionForm(tool);
     }
     render();
-    if (state.section === "tools") (app.querySelector("[data-tools-profile-form] [name='legal_name']") || app.querySelector("[data-tools-connection-form] [name='environment']"))?.focus({ preventScroll: true });
+    if (state.section === "tools") app.querySelector("[data-tools-profile-form] [name='legal_name']")?.focus({ preventScroll: true });
     if (state.section === "tools" && !toolsWorkspace.loaded) void loadToolsWorkspace();
     document.querySelector("#contenido")?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -4387,13 +4386,6 @@ app.addEventListener("submit", (event) => {
       fiscal_email: formData.get("fiscal_email"), phone: formData.get("phone"),
       active: formData.getAll("active").includes("true"),
     });
-    return;
-  }
-  const toolsConnectionForm = event.target.closest("[data-tools-connection-form]");
-  if (toolsConnectionForm) {
-    event.preventDefault();
-    const formData = new FormData(toolsConnectionForm);
-    void saveToolConnection({ tool_key: formData.get("tool_key"), environment: formData.get("environment") });
     return;
   }
   const form = event.target.closest("[data-tutor-form]");

@@ -80,7 +80,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({
     id: "payroll", icon: "N", group: "operations", flowStep: 7, descriptionSlug: "nomina", section: "payroll", appHash: "nomina", eyebrow: "PASO 7 · REVISIÓN LOCAL", title: "Nómina", shortLabel: "Nómina",
     description: "Calcula el neto mensual de un trabajador: ISR con la tarifa 2026, subsidio para el empleo y cuota obrera IMSS, con el desglose completo.",
-    availability: "local-review", actionLabel: "Abrir calculadora", detail: "Ya puedes: calcular el neto mensual con ISR (tarifa 2026), subsidio para el empleo y cuota obrera IMSS, ver el desglose por ramo y guardar el borrador en tu cuenta. Falta: exenciones de prima vacacional y horas extras, periodos menores a un mes prorrateados, recibos y timbrado.",
+    availability: "local-review", actionLabel: "Abrir calculadora", detail: "Ya puedes: calcular el neto mensual con ISR (tarifa 2026), subsidio para el empleo y cuota obrera IMSS, ver el desglose por ramo y guardar el borrador en tu cuenta. Falta: exenciones de prima vacacional y horas extras y periodos menores a un mes prorrateados.",
     legalBasis: "LISR Art. 96 (tarifa mensual 2026) y Art. 93; LSS Arts. 25, 28, 36, 106, 107, 147 y 168; decreto de subsidio para el empleo (DOF 31-12-2025)",
     needs: "Salario diario o mensual y días trabajados; horas extras y prima vacacional son opcionales.",
     steps: Object.freeze(["Captura el salario diario o mensual y los días trabajados", "Agrega horas extras, prima vacacional y otras deducciones", "Calcula y revisa el desglose de ISR, subsidio e IMSS", "El borrador se guarda en tu cuenta al calcular"]),

@@ -1,4 +1,4 @@
-import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, TOOL_GROUPS, formatToolCounts, nextToolInFlow, toolShortLabel } from "./catalog.js";
+import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, TOOL_GROUPS, formatToolCounts, nextToolInFlow } from "./catalog.js";
 import { TOOL_GIF_ICON_IDS, toolAnimatedIconHTML, toolPanelIconHTML } from "../landing/tool-icons.js";
 import { renderNoraContextCard, renderToolHeader, renderToolShell } from "./tool-shell.js";
 import { renderPremiumPlanPanel } from "./premium-ux.js";
@@ -37,37 +37,8 @@ function toolIcon(id) {
   return `<svg class="tools-ui-icon tools-ui-icon--${iconId}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TOOL_ICON_PATHS[iconId]}</svg>`;
 }
 
-const CONNECTION_STATES = Object.freeze({
-  not_configured: { label: "Sin configurar", className: "is-not-configured", icon: "○", description: "No hay un registro de conexión para este ambiente." },
-  pending: { label: "Pendiente", className: "is-pending", icon: "◷", description: "El registro está pendiente; esto no confirma una conexión real." },
-  connected: { label: "Conectada", className: "is-connected", icon: "✓", description: "El registro figura como conectado; confirma su estado con el proveedor." },
-  requires_review: { label: "Requiere revisión", className: "is-review", icon: "!", description: "La conexión necesita revisión antes de continuar." },
-  error: { label: "Error", className: "is-error", icon: "×", description: "El registro contiene un error que debe revisarse." },
-  disabled: { label: "Deshabilitada", className: "is-disabled", icon: "—", description: "La integración está deshabilitada." },
-  unknown: { label: "Estado desconocido", className: "is-unknown", icon: "?", description: "El servidor devolvió un estado no reconocido." },
-});
-const CONNECTION_ENVIRONMENTS = Object.freeze([
-  { key: "sandbox", label: "Pruebas" },
-  { key: "production", label: "Producción" },
-]);
-const CONNECTION_LEGEND_STATES = Object.freeze(["not_configured", "pending", "connected", "requires_review", "error"]);
 // Fase 2: las etiquetas cortas viven en el catálogo (toolShortLabel); antes
 // estaban duplicadas aquí en TOOL_LABELS.
-
-function normalizeConnectionStatus(status) {
-  if (["degraded", "review_required", "requires_review"].includes(status)) return "requires_review";
-  if (Object.hasOwn(CONNECTION_STATES, status)) return status;
-  return status ? "unknown" : "not_configured";
-}
-
-function renderConnectionStatusBadge(status, environment = "") {
-  const statusKey = normalizeConnectionStatus(status);
-  const state = CONNECTION_STATES[statusKey];
-  const environmentInfo = CONNECTION_ENVIRONMENTS.find((item) => item.key === environment);
-  const accessibleLabel = environmentInfo ? `${environmentInfo.label}: ${state.label}` : state.label;
-  return `<span class="tools-connection-status ${state.className}" data-connection-status="${statusKey}"${environmentInfo ? ` data-environment="${environmentInfo.key}"` : ""} aria-label="${escapeHtml(accessibleLabel)}" title="${escapeHtml(state.description)}"><span class="tools-connection-status-icon" aria-hidden="true">${state.icon}</span>${environmentInfo ? `<span class="tools-connection-status-environment">${escapeHtml(environmentInfo.label)} ·</span>` : ""}<span class="tools-connection-status-label">${escapeHtml(state.label)}</span></span>`;
-}
-
 function renderToolConnectionSummary(tool, workspace = {}) {
   if (tool.id === "cfdi-ai") {
     return `<div class="tools-card-connection tools-card-connection--local tools-card-connection--ai"><span class="tools-card-connection-label">MODELO OPERATIVO</span><span class="tools-connection-status is-connected" data-connection-status="connected" aria-label="Asistente en tu navegador, con ayuda de Nora cuando hace falta"><span class="tools-connection-status-icon" aria-hidden="true">✓</span><span class="tools-connection-status-label">En tu navegador · después del análisis</span></span><small>Las reglas y resultados permanecen en el navegador; a Nora solo le llegan preguntas ya depuradas, sin tus archivos.</small></div>`;
@@ -81,18 +52,10 @@ function renderToolConnectionSummary(tool, workspace = {}) {
   if (tool.id === "diot") {
     return `<div class="tools-card-connection tools-card-connection--local"><span class="tools-card-connection-label">PREPARACIÓN DIOT</span><span class="tools-connection-status is-not-configured" data-connection-status="not_configured" aria-label="Trabajo local"><span class="tools-connection-status-icon" aria-hidden="true">○</span><span class="tools-connection-status-label">Local · CFDI seleccionados</span></span><small>No conecta al SAT, no solicita credenciales y no presenta declaraciones.</small></div>`;
   }
-  if (workspace.loading || workspace.connectionsLoading) {
-    return `<div class="tools-card-connection"><span class="tools-card-connection-label">ESTADO DE INTEGRACIÓN</span><span class="tools-connection-loading" role="status">Consultando estados…</span></div>`;
-  }
-  if (!workspace.selectedProfileId) {
-    return `<div class="tools-card-connection"><span class="tools-card-connection-label">ESTADO DE INTEGRACIÓN</span><span class="tools-connection-loading">Selecciona un perfil fiscal para consultar sus ambientes.</span></div>`;
-  }
-  const connections = Array.isArray(workspace.connections) ? workspace.connections : [];
-  const badges = CONNECTION_ENVIRONMENTS.map(({ key }) => {
-    const connection = connections.find((item) => item.tool_key === tool.id && item.environment === key);
-    return renderConnectionStatusBadge(connection?.status ?? "not_configured", key);
-  }).join("");
-  return `<div class="tools-card-connection"><span class="tools-card-connection-label">ESTADO DE INTEGRACIÓN · SOLO REGISTRO</span><div class="tools-card-connection-list">${badges}</div></div>`;
+  // Todo local: las tarjetas solo describen su modo local (navegador,
+  // cuenta, archivos locales). No hay estados de conexión por ambiente:
+  // la sección "Conexiones por perfil" se quitó de la página.
+  return "";
 }
 
 export function renderToolTechSheet(tool) {
@@ -245,57 +208,7 @@ function renderProfileForm(workspace) {
   })}</section>`;
 }
 
-function renderConnectionForm(workspace) {
-  const toolKey = workspace.connectionForm?.tool_key || "accounting";
-  const environment = workspace.connectionForm?.environment || "sandbox";
-  const connections = Array.isArray(workspace.connections) ? workspace.connections : [];
-  const existing = connections.find((item) => item.tool_key === toolKey && item.environment === environment);
-  const environmentLabel = CONNECTION_ENVIRONMENTS.find((item) => item.key === environment)?.label || "Pruebas";
-  const statusKey = normalizeConnectionStatus(existing?.status);
-  const connectionState = CONNECTION_STATES[statusKey];
-  const statusKind = statusKey === "pending" ? "pending" : statusKey === "requires_review" ? "attention" : statusKey === "error" ? "error" : "info";
-  // Fase 2: el formulario se monta con el shell compartido. La etiqueta
-  // corta ("Contabilidad", etc.) sale del catálogo (toolShortLabel).
-  const formHtml = `<form class="tools-data-form" data-tools-connection-form>
-      <input type="hidden" name="tool_key" value="${escapeHtml(toolKey)}"/>
-      <label>Ambiente<select name="environment"><option value="sandbox" ${environment === "sandbox" ? "selected" : ""}>Pruebas (sandbox)</option><option value="production" ${environment === "production" ? "selected" : ""}>Producción</option></select></label>
-      <p class="tools-form-privacy">Esto solo registra un estado “Pendiente” para el perfil seleccionado. No configura ni verifica una integración y no envía información a un proveedor. No pegues credenciales, tokens, certificados ni e.firma aquí.</p>
-      <button type="submit" class="button button-primary" ${workspace.saving ? "disabled" : ""}>${workspace.saving ? "Guardando…" : existing ? "Actualizar registro" : "Guardar como pendiente"}</button>
-    </form>`;
-  return `<section class="tools-inline-panel tools-module-panel" aria-labelledby="tools-connection-form-title">${renderToolShell({
-    header: {
-      id: "connection-record",
-      eyebrow: `CONEXIONES · ${environmentLabel.toUpperCase()}`,
-      title: `Registro de ${toolShortLabel(toolKey) || "herramienta"}`,
-      description: "Guarda un estado administrativo por perfil y ambiente. Este formulario no conecta ni verifica servicios externos.",
-    },
-    statusLabel: `${existing ? connectionState.label : "Sin configurar"} · ${environmentLabel.toLowerCase()}`,
-    statusKind,
-    className: "tools-module-header",
-    headingLevel: 2,
-    titleId: "tools-connection-form-title",
-    actions: [{ label: "Cancelar", toolsUi: "cancel", arrow: false }],
-    summaryHtml: `<div class="tools-module-summary"><span class="tools-module-summary-icon" aria-hidden="true">${toolIcon(toolKey)}</span><div><b>Estado del registro · ${existing ? escapeHtml(connectionState.label) : "Sin configurar"}</b><span>${escapeHtml(connectionState.description)} Ninguna credencial se solicita ni se envía a un proveedor.</span></div></div>`,
-    workspaceHtml: formHtml,
-    nora: { eyebrow: "NORA · CONEXIONES", title: "¿Qué significa este estado?", description: "Nora puede explicar el registro administrativo. El chat no recibe el perfil, el ambiente ni credenciales al abrirse.", actionLabel: "Consultar a Nora", avatarState: "explaining", className: "tools-module-nora" },
-    nextStep: false,
-    studyLink: false,
-  })}</section>`;
-}
-
-function renderConnections(workspace) {
-  if (workspace.loading) return `<p class="tools-empty-state" role="status"><span class="tools-spinner" aria-hidden="true"></span>Cargando conexiones…</p>`;
-  if (!workspace.selectedProfileId) return `<p class="tools-empty-state">Crea o selecciona un perfil fiscal para consultar sus conexiones.</p>`;
-  if (workspace.connectionsLoading) return `<p class="tools-empty-state" role="status">Cargando conexiones de este perfil…</p>`;
-  const connections = Array.isArray(workspace.connections) ? workspace.connections : [];
-  return `<div class="tools-connection-list">${TOOL_DEFINITIONS.filter((tool) => !["reconciliation", "diot", "workpapers", "cfdi-ai"].includes(tool.id)).map((tool) => CONNECTION_ENVIRONMENTS.map(({ key, label }) => {
-    const connection = connections.find((item) => item.tool_key === tool.id && item.environment === key);
-    return `<article class="tools-connection-row" data-tool-key="${escapeHtml(tool.id)}" data-environment="${key}"><div><b>${escapeHtml(tool.title)}</b><span class="tools-connection-row-environment">${label}</span></div>${renderConnectionStatusBadge(connection?.status ?? "not_configured")}<button type="button" class="button button-quiet" data-tools-ui="connection-open" data-tool-key="${escapeHtml(tool.id)}" data-tool-environment="${key}">${connection ? "Actualizar registro" : "Registrar pendiente"}</button></article>`;
-  }).join("")).join("")}</div>`;
-}
-
 function renderWorkspaceSignals(workspace, selectedProfile) {
-  const connections = Array.isArray(workspace.connections) ? workspace.connections : [];
   const alerts = Array.isArray(workspace.alerts) ? workspace.alerts : [];
   const deadlines = Array.isArray(workspace.deadlines) ? workspace.deadlines : [];
   const profileState = workspace.loading
@@ -303,18 +216,6 @@ function renderWorkspaceSignals(workspace, selectedProfile) {
     : selectedProfile
       ? { label: selectedProfile.active === false ? "Perfil inactivo" : "Perfil seleccionado", detail: `${maskRfc(selectedProfile.rfc)}${selectedProfile.tax_regime ? ` · Régimen ${escapeHtml(selectedProfile.tax_regime)}` : ""}`, className: selectedProfile.active === false ? "is-review" : "is-ready" }
       : { label: "Sin configurar", detail: "Agrega o selecciona un perfil fiscal para empezar.", className: "is-not-configured" };
-  let connectionState;
-  if (!selectedProfile) connectionState = { label: "Selecciona un perfil", detail: "Los estados se consultan por empresa.", className: "is-not-configured" };
-  else if (workspace.connectionsLoading) connectionState = { label: "Consultando…", detail: "Cargando registros por ambiente.", className: "is-pending" };
-  else {
-    const normalized = connections.map((connection) => normalizeConnectionStatus(connection.status));
-    const connected = normalized.filter((status) => status === "connected").length;
-    const pending = normalized.filter((status) => status === "pending").length;
-    const attention = normalized.filter((status) => ["requires_review", "error"].includes(status)).length;
-    connectionState = connections.length
-      ? { label: `${connected} conectada(s) · ${pending} pendiente(s)`, detail: `${attention} requiere(n) revisión/error. Son registros administrativos, no verificaciones externas.`, className: attention ? "is-review" : connected ? "is-ready" : "is-pending" }
-      : { label: "Sin registros", detail: "No hay estados guardados para este perfil.", className: "is-not-configured" };
-  }
   let activityState;
   if (workspace.loading || workspace.signalsLoading) {
     activityState = { label: "Consultando…", detail: "Leyendo alertas y vencimientos del perfil seleccionado.", className: "is-pending" };
@@ -334,7 +235,7 @@ function renderWorkspaceSignals(workspace, selectedProfile) {
       ? { label: `${attentionCount} asunto(s) requieren atención`, detail: `${openAlerts} alerta(s) abierta(s) · ${reviewAlerts} en revisión · ${pendingDeadlines} vencimiento(s) pendiente(s) · ${overdueDeadlines} marcado(s) vencido(s).`, className: "is-review" }
       : { label: "Sin pendientes registrados", detail: `${alerts.length} alerta(s) y ${deadlines.length} vencimiento(s) consultados; sus estados no están marcados como pendientes.`, className: "is-ready" };
   }
-  return `<section class="tools-overview" aria-label="Resumen del espacio"><article class="tools-overview-card"><span class="tools-overview-icon" aria-hidden="true">${toolIcon("accounting")}</span><div><p>PERFIL FISCAL</p><b class="${profileState.className}">${escapeHtml(profileState.label)}</b><small>${profileState.detail}</small></div></article><article class="tools-overview-card"><span class="tools-overview-icon" aria-hidden="true">${toolIcon("monitor")}</span><div><p>CONEXIONES</p><b class="${connectionState.className}">${escapeHtml(connectionState.label)}</b><small>${connectionState.detail}</small></div></article><article class="tools-overview-card"><span class="tools-overview-icon" aria-hidden="true">${toolIcon("cfdi")}</span><div><p>ACTIVIDAD Y ALERTAS</p><b class="${activityState.className}">${escapeHtml(activityState.label)}</b><small>${escapeHtml(activityState.detail)}</small></div></article></section>`;
+  return `<section class="tools-overview" aria-label="Resumen del espacio"><article class="tools-overview-card"><span class="tools-overview-icon" aria-hidden="true">${toolIcon("accounting")}</span><div><p>PERFIL FISCAL</p><b class="${profileState.className}">${escapeHtml(profileState.label)}</b><small>${profileState.detail}</small></div></article><article class="tools-overview-card"><span class="tools-overview-icon" aria-hidden="true">${toolIcon("cfdi")}</span><div><p>ACTIVIDAD Y ALERTAS</p><b class="${activityState.className}">${escapeHtml(activityState.label)}</b><small>${escapeHtml(activityState.detail)}</small></div></article></section>`;
 }
 
 export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
@@ -347,7 +248,7 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
     : `<p>${workspace.loading ? "Cargando perfiles fiscales…" : "Aún no has agregado un perfil fiscal."}</p>`;
   const profileDetails = selectedProfile
     ? `<p>${escapeHtml(maskRfc(selectedProfile.rfc))}${selectedProfile.tax_regime ? ` · Régimen ${escapeHtml(selectedProfile.tax_regime)}` : ""}</p>`
-    : `<p>Guarda RFC, régimen y domicilio fiscal para habilitar conexiones por empresa.</p>`;
+    : `<p>Guarda RFC, régimen y domicilio fiscal para trabajar con tu empresa en tus herramientas.</p>`;
   // Fase 1: el estado del perfil se dice con texto, no solo con color ni
   // con el nombre: arriba del todo, antes de las señales de actividad.
   const profileStateText = workspace.loading && !workspace.loaded
@@ -355,7 +256,7 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
     : selectedProfile
       ? selectedProfile.active === false ? "Perfil inactivo" : "Perfil seleccionado"
       : "Sin configurar";
-  const forms = workspace.profileForm ? renderProfileForm(workspace) : workspace.connectionForm ? renderConnectionForm(workspace) : "";
+  const forms = workspace.profileForm ? renderProfileForm(workspace) : "";
   const toolHeader = renderToolHeader({
     id: "tools",
     eyebrow: "CONTAIA HERRAMIENTAS · CENTRO OPERATIVO",
@@ -378,10 +279,9 @@ export function renderToolsPanel({ notice = "", workspace = {} } = {}) {
     ${workspace.loading && !workspace.loaded ? `<div class="tools-load-status" role="status" aria-busy="true">${skeletonWrap(`<span class="skeleton skeleton-line" style="--sk-w: 38%"></span><span class="skeleton skeleton-line" style="--sk-w: 68%"></span><span class="skeleton skeleton-line" style="--sk-w: 52%"></span>`, { slowNote: true })}</div>` : ""}
     ${forms}
     ${renderPremiumPlanPanel({ snapshot: workspace.planSnapshot, notice: currentNotice })}
-    <section class="tools-connections" aria-labelledby="tools-connections-title"><div class="tools-section-heading"><div><p class="eyebrow">ESTADO POR AMBIENTE</p><h2 id="tools-connections-title">Conexiones por perfil</h2></div><button type="button" class="button button-quiet" data-tools-ui="refresh" ${workspace.loading || workspace.saving ? "disabled" : ""}>Actualizar</button></div><p class="tools-connections-note">El estado es un registro administrativo: solo una verificación externa confirma una conexión. «Pendiente» no significa que exista una conexión real.</p><div class="tools-status-legend" aria-label="Leyenda de estados de conexión"><span class="tools-status-legend-label">Estados:</span>${CONNECTION_LEGEND_STATES.map((status) => renderConnectionStatusBadge(status)).join("")}</div>${renderConnections(workspace)}</section>
     ${renderToolFlow(workspace)}
     <section class="tools-resources" aria-label="Acompañamiento y estudio"><article class="tools-resource-card"><span class="tools-resource-mark" aria-hidden="true">${toolIcon("diot")}</span><div><p class="eyebrow">BASE DE ESTUDIO</p><h2>Repasa antes de actuar</h2><p>Consulta conceptos, procedimientos y materiales educativos disponibles.</p></div><button type="button" class="button button-quiet" data-section="study">Abrir estudio <span aria-hidden="true">→</span></button></article><article class="tools-resource-card"><span class="tools-resource-mark" aria-hidden="true">${toolIcon("folder")}</span><div><p class="eyebrow">DOCUMENTOS CON NORA</p><h2>Leer archivos de apoyo</h2><p>Desde el asistente puedes adjuntar XML, CSV, XLSX, PDF, DOCX o TXT. Evita compartir datos fiscales identificables; el archivo solo se envía a la ruta documental cuando la instrucción solicita una operación.</p></div><button type="button" class="button button-quiet" data-section="advisor">Abrir documentos <span aria-hidden="true">→</span></button></article>${renderNoraContextCard({ title: "Nora te acompaña con contexto", description: "Pregunta sobre el uso de ContaIA o pide orientación educativa. No se comparte el perfil ni los archivos al abrir el asistente.", actionLabel: "Abrir Nora", avatarState: "ready", className: "tools-nora-card" })}</section>
-    <footer class="tools-disclaimer"><span aria-hidden="true">!</span><p><b>Control antes de enviar.</b> Las herramientas pueden preparar, validar y explicar información. El timbrado, la cancelación, la nómina y cualquier presentación fiscal requieren conexión autorizada y confirmación humana.</p></footer>
+    <footer class="tools-disclaimer"><span aria-hidden="true">!</span><p><b>Todo en local.</b> Las herramientas preparan, validan y explican tu información en tu computadora. Nada se envía a servicios externos ni se presenta ante autoridades desde aquí.</p></footer>
   </main>`;
 }
 
