@@ -7,6 +7,7 @@ import {
   journalState,
   renderJournalWorkspace,
   resetJournalWorkspace,
+  syncFiscalProfile,
 } from "./workspace.js";
 import { recordMonitorSignals, shouldRecordMonitorSignals } from "../monitor/signals.js";
 import { JOURNAL_SESSION_SCHEMA_VERSION, loadJournalSession, pickJournalState, saveJournalSession } from "./session-persistence.js";
@@ -36,8 +37,12 @@ export async function mountIsland({ host, islandId = "journal", session = {}, si
   const onAssistantSend = typeof capabilities.onAssistantSend === "function" ? capabilities.onAssistantSend : () => {};
   const onAssistantCancel = typeof capabilities.onAssistantCancel === "function" ? capabilities.onAssistantCancel : () => {};
   const getAnalysis = typeof capabilities.getAnalysis === "function" ? capabilities.getAnalysis : () => null;
+  const getFiscalProfile = typeof capabilities.getFiscalProfile === "function" ? capabilities.getFiscalProfile : () => null;
   const render = () => {
     if (destroyed || localAbort.signal.aborted) return;
+    // Punto 4: el perfil fiscal seleccionado en Herramientas (persistido
+    // en la nube desde el PR #25) ata Pólizas a ese cliente y periodo.
+    syncFiscalProfile(getFiscalProfile());
     host.innerHTML = renderJournalWorkspace({ analysis: getAnalysis() });
     // Bloque 37: guarda los borradores y su contexto en la sesión.
     saveJournalSession(getSessionStorage(), journalState, { scope: readSessionScope(getSessionStorage()) });

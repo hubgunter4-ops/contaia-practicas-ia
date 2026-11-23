@@ -66,7 +66,7 @@ test("Fase 4: el contexto de Nora cambia según la herramienta y sus datos", () 
   assert.deepEqual(noraToolContext(null), noraToolContext("inexistente"));
 });
 
-test("Fase 4: las nueve herramientas del catálogo tienen texto de Nora con y sin datos", () => {
+test("Fase 4: las diez herramientas del catálogo tienen texto de Nora con y sin datos", () => {
   const toolIds = ["cfdi", "cfdi-ai", "reconciliation", "accounting", "ledger", "diot", "workpapers", "payroll", "monitor"];
   for (const toolId of toolIds) {
     const without = noraToolContext(toolId);

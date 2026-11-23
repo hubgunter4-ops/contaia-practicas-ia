@@ -55,7 +55,24 @@ export function pickJournalState(state) {
     activeDraftId: String(state.activeDraftId || ""),
     creditNoteApplications: isPlainObject(state.creditNoteApplications) ? state.creditNoteApplications : {},
     auditDecisions: isPlainObject(state.auditDecisions) ? state.auditDecisions : {},
+    // Puntos 3 y 4: perfil fiscal activo y su espacio de trabajo
+    // (borradores, reglas, auditoría, periodo) por perfil. Se guarda
+    // dentro de esta misma fila "journal", así sobrevive a recarga y a
+    // cambio de dispositivo. Máximo 6 perfiles guardados.
+    profileId: String(state.profileId || ""),
+    profileName: String(state.profileName || ""),
+    profileRfc: String(state.profileRfc || ""),
+    profileWorkspaces: isPlainObject(state.profileWorkspaces) ? pruneProfileWorkspaces(state.profileWorkspaces) : {},
   });
+}
+
+function pruneProfileWorkspaces(workspaces) {
+  const entries = Object.entries(workspaces);
+  if (entries.length <= 6) return workspaces;
+  entries.sort((a, b) => String(a[1]?.savedAt || "").localeCompare(String(b[1]?.savedAt || "")));
+  const kept = {};
+  for (const [profileId, workspace] of entries.slice(-6)) kept[profileId] = workspace;
+  return kept;
 }
 
 /**

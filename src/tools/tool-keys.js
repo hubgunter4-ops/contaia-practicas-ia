@@ -21,14 +21,16 @@
 //   - `connectionKey: null` . la herramienta no tiene conexiones en
 //     tool_connections (solo cfdi, accounting, payroll, diot y monitor).
 //   - `stateKey: null` ...... la herramienta no guarda estado en
-//     tool_states (solo journal, ledger, reconciliation, diot y workpapers).
+//     tool_states (solo journal, ledger, reconciliation, diot, workpapers
+//     y pagos-tabla).
 
-// Una entrada por cada clave de uso (12): las 9 herramientas del catálogo
+// Una entrada por cada clave de uso (13): las 10 herramientas del catálogo
 // más nora, curso y auth. El orden sigue el flujo del catálogo (flowStep)
 // y luego las claves de uso sin herramienta.
 export const TOOL_KEY_MAP = Object.freeze([
   Object.freeze({ catalogId: "cfdi", usageKey: "cfdi", connectionKey: "cfdi", stateKey: null, label: "CFDI 4.0" }),
   Object.freeze({ catalogId: "cfdi-ai", usageKey: "asistente", connectionKey: null, stateKey: null, label: "Asistente IA CFDI" }),
+  Object.freeze({ catalogId: "pagos-tabla", usageKey: "tablas-pagos", connectionKey: null, stateKey: "pagos-tabla", label: "Tablas de complementos de pago" }),
   Object.freeze({ catalogId: "reconciliation", usageKey: "conciliacion", connectionKey: null, stateKey: "reconciliation", label: "Conciliación bancaria" }),
   Object.freeze({ catalogId: "accounting", usageKey: "polizas", connectionKey: "accounting", stateKey: "journal", label: "Pólizas sugeridas" }),
   Object.freeze({ catalogId: "ledger", usageKey: "libro-diario", connectionKey: null, stateKey: "ledger", label: "Libro diario" }),

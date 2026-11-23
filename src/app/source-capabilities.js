@@ -43,9 +43,12 @@ const INVOICE_FIELDS = [
   "cfdiRelations", "cfdiRelacionado", "tipoRelacion", "objetoImp",
 ];
 const PAYMENT_FIELDS = [
-  "uuid", "tipo", "serieFolio", "fecha", "fechaPago", "rfcEmisor", "rfcReceptor", "moneda", "monedaPago", "equivalenciaDR",
-  "formaPagoCode", "montoPago", "numParcialidad", "paymentIndex", "relatedIndex", "docRelacionado", "objetoImpDR", "taxDetails",
+  "uuid", "tipo", "serieFolio", "fecha", "fechaEmision", "fechaPago", "rfcEmisor", "rfcReceptor", "nombreEmisor", "nombreReceptor", "moneda", "monedaPago", "equivalenciaDR",
+  "formaPagoCode", "montoPago", "numParcialidad", "paymentIndex", "relatedIndex", "docRelacionado", "serieDR", "folioDR", "serieFolioDR", "objetoImpDR", "taxDetails",
   "rawAmounts", "relationStatus", "taxEvidenceStatus", "estimatedTax", "cancellationStatus",
+  "saldoAnterior", "impPagado", "saldoInsoluto", "baseIVA8", "iva8", "baseIVA16", "iva16", "ivaRetenido", "ieps", "iepsBreakdown", "exento",
+  "totalesPago", "totalTrasladadosBaseIVA16", "totalTrasladadosImpuestoIVA16", "montoTotalPagadoTotales",
+  "sourceFolder", "folderClassification",
 ];
 const BANK_FIELDS = ["rowNumber", "dateIso", "amountCents", "signedAmountCents", "currency", "reference", "normalizedReference", "description", "status", "reasons", "result", "confidence"];
 

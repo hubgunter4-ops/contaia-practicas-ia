@@ -191,7 +191,8 @@ test("el detalle de un borrador aprobado ofrece Contabilizar y el contabilizado 
   journalState.drafts = [posted];
   journalState.activeDraftId = posted.draftId;
   html = renderJournalWorkspace({ analysis: ANALYSIS_A });
-  assert.match(html, /Contabilizada localmente el/);
+  assert.match(html, /Contabilizada el/);
+  assert.match(html, /Ver asiento en Libro diario/);
   assert.doesNotMatch(html, /data-journal-post/);
   assert.doesNotMatch(html, /data-journal-approve/);
   assert.doesNotMatch(html, /data-journal-reject/);
@@ -210,5 +211,5 @@ test("la exportación solo se habilita cuando hay pólizas contabilizadas", () =
   journalState.drafts = [posted];
   html = renderJournalWorkspace({ analysis: ANALYSIS_A });
   assert.doesNotMatch(html, /data-journal-export-posted-xlsx[^>]*disabled/);
-  assert.match(html, /1 póliza\(s\) contabilizada\(s\) lista\(s\) para exportar/);
+  assert.match(html, /1 póliza\(s\) contabilizada\(s\), cada una con su asiento en Libro diario, lista\(s\) para exportar/);
 });

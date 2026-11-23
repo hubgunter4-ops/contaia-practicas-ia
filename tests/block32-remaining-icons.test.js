@@ -103,7 +103,7 @@ test("la landing usa el micro vídeo para los 6, con el mismo patrón que el cub
     assert.match(html, /tool-anim-video-fallback/, `${icon.id}: fallback`);
     assert.doesNotMatch(html, /data-tool-image-icon/, `${icon.id}: ya no es imagen fija`);
   }
-  // Las 9 herramientas del flujo usan vídeo en la landing.
+  // Las 10 herramientas del flujo usan vídeo en la landing.
   assert.deepEqual([...TOOL_VIDEO_ICON_IDS].sort(), ALL_VIDEO_IDS);
   for (const icon of ICONS) {
     assert.equal(TOOL_VIDEO_ICONS[icon.id].video, icon.video, `${icon.id}: vídeo en el mapa`);

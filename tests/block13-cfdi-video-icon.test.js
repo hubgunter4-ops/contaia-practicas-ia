@@ -85,7 +85,7 @@ test("el icono de CFDI es el micro vídeo en bucle, sin controles ni pausa", () 
   assert.match(html, /tool-anim-video-fallback/);
 });
 
-test("las 9 herramientas usan su micro vídeo en la landing (Bloque 32: los 6 restantes también)", () => {
+test("las 10 herramientas usan su micro vídeo en la landing (Bloque 32: los 6 restantes también)", () => {
   // Bloque 17: Conciliación, Pólizas y DIOT usaban las imágenes neón
   // del usuario. Bloque 30: el Asistente usa su micro vídeo. Bloque 31:
   // el Libro diario usa su micro vídeo. Bloque 32: los 6 restantes
