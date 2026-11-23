@@ -7,12 +7,15 @@ export const LOCAL_PROVIDER_ID = LOCAL_PROVIDER.id;
 // está fijado en código, no se elige por variable ni por el usuario.
 export const GATEWAY_PROVIDER_ID = "gateway";
 export const GATEWAY_FREE_MODEL = "moonshotai/kimi-k2";
-export const GATEWAY_MODE_LABEL = "Nora · AI Gateway (Kimi K2)";
+// D-04: la etiqueta visible nunca nombra el proveedor ni el modelo; eso
+// vive en la configuración del servidor y en "Detalles técnicos y
+// privacidad". Nora responde con reglas fiscales y, si hace falta, con IA.
+export const GATEWAY_MODE_LABEL = "Nora responde con reglas fiscales y, si hace falta, con IA";
 
 // Etiqueta del modo que respondió de verdad. Vacía para otros proveedores,
 // cuya etiqueta vive en la configuración del servidor.
 export function tutorModeLabel(mode) {
-  if (mode === LOCAL_PROVIDER.id) return "Modo local · sin modelo";
+  if (mode === LOCAL_PROVIDER.id) return "Nora responde con reglas fiscales";
   if (mode === GATEWAY_PROVIDER_ID) return GATEWAY_MODE_LABEL;
   return "";
 }
@@ -20,8 +23,8 @@ export function tutorModeLabel(mode) {
 // Insignia del panel: refleja el modo real que respondió, nunca el
 // proveedor seleccionado. Vacía cuando el modo no tiene insignia propia.
 export function tutorModeBadgeHTML(mode) {
-  if (mode === LOCAL_PROVIDER.id) return `<span class="tutor-local-badge" data-testid="nora-local-badge">Modo local · sin modelo</span>`;
-  if (mode === GATEWAY_PROVIDER_ID) return `<span class="tutor-gateway-badge" data-testid="nora-gateway-badge">Nora · AI Gateway (Kimi K2)</span>`;
+  if (mode === LOCAL_PROVIDER.id) return `<span class="tutor-local-badge" data-testid="nora-local-badge">Nora responde con reglas fiscales</span>`;
+  if (mode === GATEWAY_PROVIDER_ID) return `<span class="tutor-gateway-badge" data-testid="nora-gateway-badge">Nora responde con reglas fiscales y, si hace falta, con IA</span>`;
   return "";
 }
 

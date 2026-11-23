@@ -173,7 +173,7 @@ async function resolveTaxReportRfc(toolRegistry, request, { signal, epochProvide
   }
   if (provided) return { status: "ready", businessRfc: provided, error: null, warnings: [] };
   const derived = await deriveBusinessRfc(toolRegistry, request, { signal, epochProvider });
-  if (derived) return { status: "ready", businessRfc: derived, error: null, warnings: ["El RFC se tomó del análisis local, donde aparece como único emisor o receptor."] };
+  if (derived) return { status: "ready", businessRfc: derived, error: null, warnings: ["El RFC se tomó del análisis en tu computadora, donde aparece como único emisor o receptor."] };
   return {
     status: "needs_input",
     businessRfc: "",
@@ -274,14 +274,14 @@ export function createCfdiAiOrchestrator({ toolRegistry, epochProvider = () => 0
           }
           if (plannerPlan.missing.length) {
             result.status = "needs_input";
-            result.evidence = defaultEvidence({ toolId: plannerPlan.toolId }, generatedAt, ["El planner pidió un dato seguro antes de ejecutar la herramienta local."]);
+            result.evidence = defaultEvidence({ toolId: plannerPlan.toolId }, generatedAt, ["Nora necesita un dato más antes de continuar; nada se ejecutó sin tu confirmación."]);
             result.nextActions = [];
             return result;
           }
           if (plannerPlan.requiresExplicitUserAction && !request.explicitUserAction) {
             result.status = "needs_input";
             result.error = { code: "explicit_action_required", message: "La herramienta propuesta necesita una acción humana explícita." };
-            result.evidence = defaultEvidence({ toolId: plannerPlan.toolId }, generatedAt, ["El planner no puede aprobar acciones por sí mismo."]);
+            result.evidence = defaultEvidence({ toolId: plannerPlan.toolId }, generatedAt, ["Nora no aprueba acciones por sí misma: tú decides qué hacer."]);
             return result;
           }
           const execution = await toolRegistry.execute(plannerPlan.toolId, {
@@ -309,7 +309,7 @@ export function createCfdiAiOrchestrator({ toolRegistry, epochProvider = () => 0
           const detail = errorDetail(error);
           result.error = detail;
           result.status = ["operation_cancelled", "session_expired"].includes(detail.code) ? "cancelled" : "needs_input";
-          result.evidence = defaultEvidence(null, generatedAt, ["El planner fue bloqueado; no se ejecutó ninguna herramienta no validada."]);
+          result.evidence = defaultEvidence(null, generatedAt, ["Nora no pudo continuar con esa pregunta; no se ejecutó nada sin validar."]);
           result.nextActions = [...FALLBACK_NEXT_ACTIONS];
           return result;
         } finally {

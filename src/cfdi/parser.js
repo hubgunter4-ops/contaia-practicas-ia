@@ -21,6 +21,53 @@ const safeNumber = (value) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+const FOLDER_SIDE_TOKENS = Object.freeze({
+  emitido: ["emitido", "emitidos", "emitida", "emitidas", "ventas", "venta", "ingresos", "ingreso"],
+  recibido: ["recibido", "recibidos", "recibida", "recibidas", "compras", "compra"],
+});
+const RFC_FOLDER_PATTERN = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/i;
+const PERIOD_FOLDER_PATTERN = /^(19|20)\d{2}[-_](0[1-9]|1[0-2])$/;
+const YEAR_FOLDER_PATTERN = /^(19|20)\d{2}$/;
+
+// Clasificación por carpeta de origen (ruta dentro del ZIP o de la
+// carpeta soltada): la carpeta manda sobre el contenido para separar
+// emitidos de recibidos, y puede traer periodo (2026-01) o RFC. La
+// ruta completa se conserva en `sourcePath`; la carpeta, en
+// `sourceFolder`. Un XML fuera de carpeta queda como "Sin carpeta".
+export function classifyCfdiFolder(sourcePath = "") {
+  const parts = String(sourcePath || "").split("/").filter(Boolean);
+  parts.pop();
+  const sourceFolder = parts.join("/");
+  let side = null;
+  let period = "";
+  let rfcFolder = "";
+  for (const folder of parts) {
+    const lower = folder.toLowerCase();
+    if (!side) {
+      const tokens = lower.split(/[^a-zñ]+/i).filter(Boolean);
+      if (tokens.some((token) => FOLDER_SIDE_TOKENS.emitido.includes(token))) side = "emitido";
+      else if (tokens.some((token) => FOLDER_SIDE_TOKENS.recibido.includes(token))) side = "recibido";
+    }
+    if (!period) {
+      if (PERIOD_FOLDER_PATTERN.test(folder)) period = folder.replace("_", "-");
+      else if (YEAR_FOLDER_PATTERN.test(folder)) period = folder;
+    }
+    if (!rfcFolder && RFC_FOLDER_PATTERN.test(folder)) rfcFolder = folder.toUpperCase();
+  }
+  const labelParts = [
+    side === "emitido" ? "Emitidos" : side === "recibido" ? "Recibidos" : "",
+    period,
+    rfcFolder,
+  ].filter(Boolean);
+  return {
+    sourceFolder,
+    side,
+    period,
+    rfcFolder,
+    label: labelParts.length ? labelParts.join(" · ") : sourceFolder ? "Sin clasificar" : "Sin carpeta",
+  };
+}
+
 export function formatIEPSRate(rate, factor = "") {
   if (!rate) return "S/T (Sin Tasa)";
   const value = Number.parseFloat(rate);
@@ -326,7 +373,9 @@ export async function parseFiles(files) {
   if (selected.some((file) => file.size > MAX_UPLOAD_BYTES)) throw new Error("Cada archivo debe pesar 100 MB o menos.");
   const result = { pagos: [], facturas: [], conceptos: [] };
   let xmlCount = 0; let totalInflated = 0;
-  const addXml = (text, name) => {
+  const zipSummary = { folders: new Set(), skippedEntries: [], skippedCount: 0 };
+  let sawZip = false;
+  const addXml = (text, name, sourcePath = name) => {
     const bytes = new TextEncoder().encode(text).byteLength;
     if (bytes > MAX_XML_BYTES) throw new Error("Un XML supera el límite de 5 MB.");
     totalInflated += bytes;
@@ -334,6 +383,18 @@ export async function parseFiles(files) {
     xmlCount += 1;
     if (xmlCount > MAX_XML_FILES) throw new Error(`El ZIP contiene más de ${MAX_XML_FILES.toLocaleString("es-MX")} XML.`);
     const parsed = parsearXML(text, name);
+    // La carpeta de origen viaja con cada comprobante: sin ella, dos
+    // XML con el mismo nombre en carpetas distintas eran indistinguibles
+    // y la descarga no podía mantener el orden del usuario.
+    const classification = classifyCfdiFolder(sourcePath);
+    const stamp = (item) => {
+      item.sourcePath = sourcePath;
+      item.sourceFolder = classification.sourceFolder;
+      item.folderClassification = classification;
+    };
+    parsed.pagos.forEach(stamp);
+    parsed.facturas.forEach(stamp);
+    parsed.conceptos.forEach(stamp);
     result.pagos.push(...parsed.pagos);
     result.facturas.push(...parsed.facturas);
     result.conceptos.push(...parsed.conceptos);
@@ -341,20 +402,37 @@ export async function parseFiles(files) {
   for (const file of selected) {
     const lower = file.name.toLowerCase();
     if (lower.endsWith(".xml")) {
-      addXml(await file.text(), file.name);
+      const sourcePath = String(file.sourcePath || file.name || "comprobante.xml");
+      addXml(await file.text(), file.name, sourcePath);
     } else if (lower.endsWith(".zip")) {
+      sawZip = true;
       // JSZip no acepta objetos File-like que solo exponen arrayBuffer();
       // el Worker CFDI usa precisamente esa representación para no transferir
       // File/Blob. Entregar el ArrayBuffer también funciona con File nativos.
       const zipInput = typeof file.arrayBuffer === "function" ? await file.arrayBuffer() : file;
       const zip = await JSZip.loadAsync(zipInput, { checkCRC32: false });
-      const xmlEntries = Object.entries(zip.files).filter(([name, entry]) => !entry.dir && name.toLowerCase().endsWith(".xml"));
+      // Las carpetas anidadas sí se extraen; lo que se perdía era la ruta.
+      // Los archivos no-XML (y los recursos `._*` de macOS) se omiten y
+      // se reportan en zipSummary en lugar de ignorarse en silencio.
+      const xmlEntries = [];
+      for (const [entryName, entry] of Object.entries(zip.files)) {
+        if (entry.dir) continue;
+        const base = entryName.split("/").pop() || "";
+        if (!entryName.toLowerCase().endsWith(".xml") || base.startsWith("._")) {
+          zipSummary.skippedCount += 1;
+          if (zipSummary.skippedEntries.length < 50) zipSummary.skippedEntries.push(entryName);
+          continue;
+        }
+        xmlEntries.push([entryName, entry]);
+      }
       if (xmlEntries.length + xmlCount > MAX_XML_FILES) throw new Error(`El ZIP y los archivos seleccionados superan el límite de ${MAX_XML_FILES.toLocaleString("es-MX")} XML.`);
       for (const [entryName, entry] of xmlEntries) {
         const declaredSize = entry._data?.uncompressedSize;
         if (Number.isFinite(declaredSize) && declaredSize > MAX_XML_BYTES) throw new Error("Un XML dentro del ZIP supera el límite de 5 MB.");
         const text = await entry.async("text");
-        addXml(text, entryName.split("/").pop() || "comprobante.xml");
+        const classification = classifyCfdiFolder(entryName);
+        if (classification.sourceFolder) zipSummary.folders.add(classification.sourceFolder);
+        addXml(text, entryName.split("/").pop() || "comprobante.xml", entryName);
       }
     } else {
       throw new Error("Formato no admitido. Usa archivos .xml o .zip.");
@@ -362,6 +440,13 @@ export async function parseFiles(files) {
   }
   if (!xmlCount) throw new Error("No se encontraron archivos XML dentro de la selección.");
   if (!result.pagos.length && !result.facturas.length) throw new Error("No se encontraron CFDI de ingreso, egreso o pagos reconocidos.");
+  if (sawZip) {
+    result.zipSummary = {
+      folders: [...zipSummary.folders].sort(),
+      skippedEntries: zipSummary.skippedEntries,
+      skippedCount: zipSummary.skippedCount,
+    };
+  }
   return result;
 }
 

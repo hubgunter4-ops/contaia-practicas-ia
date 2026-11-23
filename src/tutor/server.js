@@ -216,7 +216,7 @@ function plannerProviderId(env) {
 function selectProvider(providerId, env) {
   const definition = providerDefinitions.find(({ id }) => id === providerId);
   const settings = definition && providerSettings(definition, env);
-  if (!settings) throw fail("El proveedor solicitado no está configurado en Vercel AI Gateway.", 503);
+  if (!settings) throw fail("Nora aún no está configurada para esa opción.", 503);
   // El gateway con el modelo gratuito fijado en código no pasa por la
   // matriz de aprobación (ver configuredProviders). Los demás proveedores
   // mantienen el control como antes.
@@ -673,7 +673,7 @@ function validateCfdiPlannerInput(body) {
 
 async function callCfdiPlanner(input, signal, env, fetchImpl) {
   const providerId = plannerProviderId(env);
-  if (!providerId) throw fail("El planner CFDI aún no está configurado en el servidor.", 503);
+  if (!providerId) throw fail("Nora aún no está configurada para esta consulta. Inténtalo más tarde.", 503);
   const provider = selectProvider(providerId, env);
   const messages = [
     { role: "system", content: plannerSystemPrompt },
@@ -703,14 +703,14 @@ async function callCfdiPlanner(input, signal, env, fetchImpl) {
     throw safeGatewayHttpError(upstream.status);
   }
   let payload;
-  try { payload = await upstream.json(); } catch { throw fail("El planner recibió una respuesta no válida.", 502); }
+  try { payload = await upstream.json(); } catch { throw fail("Nora devolvió una respuesta no válida. Inténtalo de nuevo.", 502); }
   if (payload?.error) throw safeGatewayStreamError(payload);
   const content = payload?.choices?.[0]?.message?.content;
-  if (typeof content !== "string" || !content.trim()) throw fail("El planner terminó sin devolver JSON.", 502);
+  if (typeof content !== "string" || !content.trim()) throw fail("Nora terminó sin devolver una propuesta. Inténtalo de nuevo.", 502);
   try {
     return validateCfdiPlannerOutput(content, plannerRegistry);
   } catch {
-    throw fail("El planner devolvió una propuesta que no coincide con el catálogo cerrado.", 502);
+    throw fail("Nora devolvió una propuesta que no coincide con lo permitido. Inténtalo de nuevo.", 502);
   }
 }
 
@@ -798,12 +798,12 @@ export async function handleCfdiPlanner(req, res, {
       return;
     }
     const safeError = timeout.timedOut()
-      ? new AiResilienceError("El planner excedió el tiempo permitido. Conserva las herramientas locales y vuelve a intentarlo.", { code: "ai_gateway_timeout", status: 504, retryAfter: 2 })
+      ? new AiResilienceError("Nora tardó demasiado en responder. Tus herramientas en tu computadora siguen disponibles; vuelve a intentarlo.", { code: "ai_gateway_timeout", status: 504, retryAfter: 2 })
       : error;
     const errorCode = telemetry.errorCode(safeError);
     const eventName = errorCode === "ai_schema_invalid" ? "ai.planner.invalid_output" : "ai.planner.fallback_local";
     observe(telemetry, eventName, { requestId: trace.requestId, errorCode, outcome: eventName.endsWith("invalid_output") ? "invalid_output" : "fallback_local", environment: telemetry.environment });
-    return sendGatewayError(res, safeError, "El planner no pudo preparar una consulta segura. Conserva las herramientas locales y vuelve a intentarlo.");
+    return sendGatewayError(res, safeError, "Nora no pudo preparar una consulta segura. Tus herramientas en tu computadora siguen disponibles; vuelve a intentarlo.");
   } finally {
     timeout.dispose();
   }

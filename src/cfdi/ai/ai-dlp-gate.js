@@ -106,7 +106,7 @@ const HIGH_SEVERITY = new Set(["high"]);
 const MEDIUM_SEVERITY = new Set(["medium"]);
 
 function normalizeText(raw) {
-  if (typeof raw !== "string") throw new AiDlpError("La petición del planner debe ser texto.", "planner_input_invalid");
+  if (typeof raw !== "string") throw new AiDlpError("Escribe tu pregunta como texto.", "planner_input_invalid");
   const unicode = raw.normalize("NFKC");
   const hadZeroWidth = ZERO_WIDTH_PATTERN.test(unicode);
   ZERO_WIDTH_PATTERN.lastIndex = 0;
@@ -228,11 +228,11 @@ export function assertPlannerSafeText(raw) {
   const assessment = assessAiText(raw);
   if (assessment.decision === "allow") return assessment.normalizedMessage;
   if (assessment.categories.includes("empty_message") || assessment.categories.includes("oversized_text")) {
-    throw new AiDlpError("La petición del planner debe tener entre 1 y 2,000 caracteres.", "planner_input_invalid", assessment);
+    throw new AiDlpError("Tu pregunta debe tener entre 1 y 2,000 caracteres.", "planner_input_invalid", assessment);
   }
   const message = assessment.decision === "confirm"
     ? "La petición parece incluir información identificable o contenido estructurado. Reformúlala sin nombres, contactos, referencias ni datos del comprobante."
-    : "El planner no puede recibir datos identificables ni contenido de archivo. Reformula la pregunta sin datos del comprobante.";
+    : "Nora no puede recibir datos de tus comprobantes. Reformula la pregunta sin datos del comprobante.";
   const code = assessment.decision === "confirm" ? "planner_input_confirmation_required" : "planner_input_sensitive";
   throw new AiDlpError(message, code, assessment);
 }

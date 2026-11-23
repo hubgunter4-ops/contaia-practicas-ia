@@ -33,7 +33,7 @@ test("genera un XLSX que conserva hojas, encabezados, filtros y datos fiscales",
   assert.deepEqual(workbook.SheetNames, ["Resumen", "Comprobantes", "Ventas", "Compras", "Impuestos", "Pagos", "Conceptos"]);
   assert.equal(workbook.Sheets.Ventas["A2"].v, "VENTA-1");
   assert.equal(workbook.Sheets.Compras["A2"].v, "COMPRA-1");
-  assert.equal(workbook.Sheets.Ventas["!autofilter"].ref, "A1:W2");
+  assert.equal(workbook.Sheets.Ventas["!autofilter"].ref, "A1:Y2");
   assert.equal(workbook.Sheets.Ventas["!cols"][0].wch, 38);
 
   const bytes = buildCfdiWorkbookDownload(XLSX, spec);

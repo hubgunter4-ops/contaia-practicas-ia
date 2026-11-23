@@ -65,6 +65,14 @@
 .cfdi-page .cfdi-progress.is-ready { border-color: #345b4a; background: #11261f; color: #a4ddbc; }
 .cfdi-page .cfdi-privacy-note { margin: 13px 0 0; padding: 10px 11px; border-left: 2px solid #b98d3c; background: #1a2025; color: #c4ccd6; font-size: 12px; line-height: 1.5; }
 .cfdi-privacy-note b { color: #e8c877; }
+/* D-04: lo técnico vive tras este enlace, no a la vista. */
+.cfdi-tech-details { margin: 10px 0 0; font-size: 12px; line-height: 1.5; }
+.cfdi-tech-details summary { color: #e8c877; font-weight: 700; cursor: pointer; }
+.cfdi-tech-details summary:hover { text-decoration: underline; }
+.cfdi-tech-details ul { margin: 8px 0 0; padding-left: 18px; color: #c4ccd6; }
+.cfdi-tech-details li + li { margin-top: 4px; }
+.cfdi-zip-note { margin: 12px 0 0; padding: 9px 11px; border: 1px solid #38475a; border-radius: 6px; background: #152234; color: #c4ccd6; font-size: 12px; line-height: 1.5; }
+.cfdi-storage-note { margin: 0 0 12px; color: #a3b1c2; font-size: 12px; }
 .cfdi-page .cfdi-storage-column { position: sticky; top: 14px; }
 .cfdi-page .cfdi-storage { padding: 15px; }
 .cfdi-page .cfdi-section-title { margin: 0 0 12px; align-items: end; }
@@ -356,6 +364,10 @@
 .app-shell--fiscal .cfdi-page .cfdi-progress.is-ready, .app-shell--fiscal .cfdi-page .cfdi-db-status.is-ready { border-color: #b7d9ce; background: #eaf5f0; color: #126a57; }
 .app-shell--fiscal .cfdi-page .cfdi-privacy-note { border-left-color: var(--fiscal-jade); background: #f2f5ef; color: var(--fiscal-muted); }
 .app-shell--fiscal .cfdi-page .cfdi-privacy-note b { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-tech-details summary { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-tech-details ul { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-zip-note { border-color: #d6e1db; background: #f4f7f2; color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-storage-note { color: var(--fiscal-muted); }
 .app-shell--fiscal .cfdi-page .cfdi-db-status { border-color: var(--fiscal-line); background: #f6f7f2; color: var(--fiscal-muted); }
 .app-shell--fiscal .cfdi-page .cfdi-db-status.is-offline { border-color: #d6e1db; background: #f4f7f2; color: var(--fiscal-muted); }
 .app-shell--fiscal .cfdi-page .cfdi-auth-form, .app-shell--fiscal .cfdi-page .cfdi-save-form, .app-shell--fiscal .cfdi-page .cfdi-history-head, .app-shell--fiscal .cfdi-page .cfdi-auth-row { border-color: var(--fiscal-line); }

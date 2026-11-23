@@ -269,9 +269,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-shell--fiscal:has(.tools-page) *,
-  .app-shell--fiscal:has(.tools-page) *::before,
-  .app-shell--fiscal:has(.tools-page) *::after { animation: none !important; transition: none !important; }
+  /* Con movimiento reducido se apaga el movimiento decorativo del
+     shell, pero no la respuesta de botones, enlaces, controles y
+     tarjetas: su transición es la confirmación visible de la acción. */
+  .app-shell--fiscal:has(.tools-page) *:not(button):not(a):not(input):not(select):not(textarea):not([role="button"]):not(summary):not(.tools-card),
+  .app-shell--fiscal:has(.tools-page) *:not(button):not(a):not(input):not(select):not(textarea):not([role="button"]):not(summary):not(.tools-card)::before,
+  .app-shell--fiscal:has(.tools-page) *:not(button):not(a):not(input):not(select):not(textarea):not([role="button"]):not(summary):not(.tools-card)::after { animation: none !important; transition: none !important; }
 }
 
 /* Extensión del tema de plataforma a las vistas individuales de herramientas. */
@@ -530,9 +533,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) *,
-  .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) *::before,
-  .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) *::after { animation: none !important; transition: none !important; }
+  /* Con movimiento reducido se apaga el movimiento decorativo del
+     shell, pero no la respuesta de botones, enlaces, controles y
+     tarjetas: su transición es la confirmación visible de la acción. */
+  .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) *:not(button):not(a):not(input):not(select):not(textarea):not([role="button"]):not(summary):not(.tools-card),
+  .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) *:not(button):not(a):not(input):not(select):not(textarea):not([role="button"]):not(summary):not(.tools-card)::before,
+  .app-shell--fiscal:has(.tool-shell-header):not(:has(.tools-page)) *:not(button):not(a):not(input):not(select):not(textarea):not([role="button"]):not(summary):not(.tools-card)::after { animation: none !important; transition: none !important; }
 }
 
 
@@ -724,8 +730,11 @@
   .app-shell--platform:not(.app-shell--fiscal):has(.classroom-content) .mobile-nav-item.is-active span { color: var(--tools-blue); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .app-shell--platform:not(.app-shell--fiscal) *,
-  .app-shell--platform:not(.app-shell--fiscal) *::before,
-  .app-shell--platform:not(.app-shell--fiscal) *::after { animation: none !important; transition: none !important; }
+  /* Con movimiento reducido se apaga el movimiento decorativo del
+     shell, pero no la respuesta de botones, enlaces, controles y
+     tarjetas: su transición es la confirmación visible de la acción. */
+  .app-shell--platform:not(.app-shell--fiscal) *:not(button):not(a):not(input):not(select):not(textarea):not([role="button"]):not(summary):not(.tools-card),
+  .app-shell--platform:not(.app-shell--fiscal) *:not(button):not(a):not(input):not(select):not(textarea):not([role="button"]):not(summary):not(.tools-card)::before,
+  .app-shell--platform:not(.app-shell--fiscal) *:not(button):not(a):not(input):not(select):not(textarea):not([role="button"]):not(summary):not(.tools-card)::after { animation: none !important; transition: none !important; }
 }
 

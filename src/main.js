@@ -1534,12 +1534,12 @@ function renderTutorPanel(context) {
         : provider ? `Tutora IA activa · ${tutorProviderPlainLabel(provider)}` : "IA sin configurar en el servidor";
   const modeBadge = tutorModeBadgeHTML(effectiveMode);
   const fallbackNote = state.tutor.lastFallback
-    ? `<p class="tutor-fallback-note" role="status">El gateway no respondió; esta respuesta es del tutor local.</p>` : "";
+    ? `<p class="tutor-fallback-note" role="status">La respuesta en línea no llegó; Nora respondió solo con las reglas fiscales de tu computadora.</p>` : "";
   const messages = state.tutor.configState === "loading" ? skeletonTutorPanel()
     : state.tutor.messages.map((message) => message.streaming && !message.text ? skeletonChatBubble()
       : `<div class="tutor-message tutor-message-${message.role}" data-testid="nora-message"><span class="tutor-message-label">${message.role === "assistant" ? "NORA · TUTORA IA" : "TÚ"}</span><p ${message.streaming ? 'data-tutor-stream="true"' : ""}>${escapeHtml(message.text || (message.streaming ? "Nora está pensando…" : ""))}</p></div>`).join("");
   const bodyId = "tutor-panel-body";
-  const providerPicker = state.tutor.providers.length > 1 ? `<label class="tutor-provider-label" for="tutor-provider">Nora responde con <select id="tutor-provider" data-tutor-provider>${tutorProviderOptions(state.tutor.providers, state.tutor.provider)}</select></label>` : "";
+  const providerPicker = state.tutor.providers.length > 1 ? `<label class="tutor-provider-label" for="tutor-provider">Nora responde con reglas fiscales y, si hace falta, con IA <select id="tutor-provider" data-tutor-provider>${tutorProviderOptions(state.tutor.providers, state.tutor.provider)}</select></label>` : "";
   const phaseLabel = CLASSROOM_PHASES.find(({ id }) => id === context.coursePhase)?.label;
   const collapsed = state.tutor.collapsed;
   const width = Math.max(340, Math.min(state.tutor.panelWidth, window.innerWidth - 24));
@@ -1675,7 +1675,7 @@ function renderOpenAssistant() {
   const provider = state.tutor.providers.find(({ id }) => id === state.tutor.provider);
   const busy = tutorBusy();
   const connectionStatus = openAssistantStatusText();
-  const providerPicker = state.tutor.providers.length > 1 ? `<label class="open-provider-label" for="open-tutor-provider">Nora responde con <select id="open-tutor-provider" data-tutor-provider>${tutorProviderOptions(state.tutor.providers, state.tutor.provider)}</select></label>` : "";
+  const providerPicker = state.tutor.providers.length > 1 ? `<label class="open-provider-label" for="open-tutor-provider">Nora responde con reglas fiscales y, si hace falta, con IA <select id="open-tutor-provider" data-tutor-provider>${tutorProviderOptions(state.tutor.providers, state.tutor.provider)}</select></label>` : "";
   const anamProps = anamPanelProps();
   const voiceLabel = state.tutor.voiceEnabled ? "Voz activada" : "Activar voz";
   const cfdiContextNotice = state.openAssistant.cfdiContext ? assistantCfdiNoticeHTML() : "";

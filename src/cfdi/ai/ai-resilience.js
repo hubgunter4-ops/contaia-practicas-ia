@@ -46,7 +46,7 @@ export function createCircuitBreaker({
     if (state === "open") {
       const elapsed = current - openedAt;
       if (elapsed < resetAfter) {
-        throw new AiResilienceError("El proveedor de IA está temporalmente pausado. Conserva las herramientas locales y vuelve a intentar después.", {
+        throw new AiResilienceError("Nora está temporalmente en pausa. Tus herramientas en tu computadora siguen disponibles; vuelve a intentarlo después.", {
           code: "ai_provider_unavailable",
           status: 503,
           retryAfter: Math.max(1, Math.ceil((resetAfter - elapsed) / 1000)),

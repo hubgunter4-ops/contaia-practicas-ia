@@ -12,13 +12,15 @@ const dateOf = (value) => value ? String(value).slice(0, 19) : "";
 const INVOICE_HEADERS = [
   "UUID", "Serie / folio", "Tipo", "Fecha", "RFC emisor", "Emisor", "RFC receptor", "Receptor", "Moneda",
   "Subtotal", "Descuento", "Base IVA 0%", "IVA 0%", "Base IVA 8%", "IVA 8%", "Base IVA 16%", "IVA 16%", "IEPS", "Total",
-  "Tasa 0%", "Tasa 8%", "Tasa 16%", "Calidad de lectura",
+  "Tasa 0%", "Tasa 8%", "Tasa 16%", "Calidad de lectura", "Carpeta de origen", "Clasificación por carpeta",
 ];
 const PAYMENT_HEADERS = [
   "UUID pago", "Documento relacionado", "Fecha de pago", "Moneda", "Saldo anterior", "Importe pagado",
-  "Saldo insoluto", "Estado de relación", "Evidencia de impuestos", "Diferencia aritmética",
+  "Saldo insoluto", "Estado de relación", "Evidencia de impuestos", "Diferencia aritmética", "Carpeta de origen",
 ];
-const CONCEPT_HEADERS = ["UUID comprobante", "Descripción", "Emisor", "Clave SAT", "Cantidad", "Importe", "IVA 16%", "IEPS", "Moneda", "Serie / folio"];
+const CONCEPT_HEADERS = ["UUID comprobante", "Descripción", "Emisor", "Clave SAT", "Cantidad", "Importe", "IVA 16%", "IEPS", "Moneda", "Serie / folio", "Carpeta de origen", "Clasificación por carpeta"];
+const folderOf = (item) => item?.sourceFolder || "Sin carpeta";
+const folderLabelOf = (item) => item?.folderClassification?.label || (item?.sourceFolder ? "Sin clasificar" : "Sin carpeta");
 const TAX_HEADERS = ["Vista", "Moneda", "Comprobantes", "Impuesto / tasa", "Base", "Importe de impuesto", "Calidad", "Detalle"];
 
 function classifyInvoices(invoices, businessRfc) {
@@ -60,7 +62,7 @@ function invoiceRow(invoice) {
     valueOrBlank(invoice.rfcEmisor), valueOrBlank(invoice.nombreEmisor || invoice.emisor), valueOrBlank(invoice.rfcReceptor),
     valueOrBlank(invoice.nombreReceptor || invoice.receptor), currencyOf(invoice), numberOrBlank(invoice.subtotal), numberOrBlank(invoice.descuento),
     numberOrBlank(invoice.baseIva0), numberOrBlank(invoice.iva0), numberOrBlank(invoice.baseIva8), numberOrBlank(invoice.iva8), numberOrBlank(invoice.baseIva16), numberOrBlank(invoice.iva16),
-    numberOrBlank(invoice.ieps), numberOrBlank(invoice.total), rateLabel(invoice, "0"), rateLabel(invoice, "8"), rateLabel(invoice, "16"), invoiceQuality(invoice),
+    numberOrBlank(invoice.ieps), numberOrBlank(invoice.total), rateLabel(invoice, "0"), rateLabel(invoice, "8"), rateLabel(invoice, "16"), invoiceQuality(invoice), folderOf(invoice), folderLabelOf(invoice),
   ];
 }
 
@@ -71,7 +73,7 @@ function paymentRow(payment) {
   return [
     valueOrBlank(payment.uuid), valueOrBlank(payment.docRelacionado), dateOf(payment.fechaPago), payment.moneda || "Sin moneda indicada",
     numberOrBlank(payment.saldoAnterior), numberOrBlank(payment.impPagado), numberOrBlank(payment.saldoInsoluto),
-    payment.relationStatus === "matched" ? "Factura encontrada" : "Requiere revisión", payment.taxEvidenceStatus === "missing" ? "No disponible · sin estimación" : payment.estimatedTax ? "Estimación histórica · revisar" : "Revisar desglose XML", difference,
+    payment.relationStatus === "matched" ? "Factura encontrada" : "Requiere revisión", payment.taxEvidenceStatus === "missing" ? "No disponible · sin estimación" : payment.estimatedTax ? "Estimación histórica · revisar" : "Revisar desglose XML", difference, folderOf(payment),
   ];
 }
 
@@ -79,7 +81,7 @@ function conceptRow(concept) {
   return [
     valueOrBlank(concept.uuid), valueOrBlank(concept.descripcion), valueOrBlank(concept.emisor), valueOrBlank(concept.claveProdServ),
     numberOrBlank(concept.cantidad), numberOrBlank(concept.importe), numberOrBlank(concept.iva16), numberOrBlank(concept.ieps),
-    concept.moneda || "Sin moneda indicada", valueOrBlank(concept.serieFolio),
+    concept.moneda || "Sin moneda indicada", valueOrBlank(concept.serieFolio), folderOf(concept), folderLabelOf(concept),
   ];
 }
 
@@ -99,6 +101,19 @@ function summaryRows({ analysis, businessRfc, taxReport, classification, generat
   const summary = analysis.summary || {};
   const totalTaxRows = [...(taxReport?.sales?.byCurrency || []), ...(taxReport?.purchases?.byCurrency || [])];
   const currencies = [...new Set(totalTaxRows.map((item) => item.currency).filter(Boolean))].join(", ") || "No separadas";
+  // La descarga conserva el orden del usuario: carpeta de origen y
+  // clasificación por carpeta de cada comprobante (emitidos/recibidos).
+  const invoices = Array.isArray(analysis.facturas) ? analysis.facturas : [];
+  const folderCounts = new Map();
+  let folderEmitidos = 0;
+  let folderRecibidos = 0;
+  for (const invoice of invoices) {
+    const folder = folderOf(invoice);
+    folderCounts.set(folder, (folderCounts.get(folder) || 0) + 1);
+    if (invoice?.folderClassification?.side === "emitido") folderEmitidos += 1;
+    else if (invoice?.folderClassification?.side === "recibido") folderRecibidos += 1;
+  }
+  const folderSummary = [...folderCounts.entries()].map(([folder, count]) => `${folder} (${count})`).join("; ") || "Sin carpeta";
   return [
     ["ContaIA · Libro fiscal avanzado"],
     ["Hoja de trabajo local para revisión; no es declaración, envío ni acuse del SAT."],
@@ -113,6 +128,8 @@ function summaryRows({ analysis, businessRfc, taxReport, classification, generat
     ["Ventas clasificadas", classification.sales.length, businessRfc ? "RFC emisor coincide" : "No determinable"],
     ["Compras clasificadas", classification.purchases.length, businessRfc ? "RFC receptor coincide" : "No determinable"],
     ["No clasificadas", classification.unclassified.length, "Requieren contexto o revisión"],
+    ["Carpetas de origen", folderSummary, "Se conserva la carpeta de origen de cada comprobante"],
+    ["Clasificados por carpeta", `${folderEmitidos} emitido(s) · ${folderRecibidos} recibido(s)`, "Según el nombre de la carpeta de origen"],
     ["Monedas fiscales", currencies, "Nunca se mezclan divisas"],
     ["Advertencias del análisis", (summary.alerts || []).reduce((total, alert) => total + Number(alert.count || 0), 0), "No equivalen a un dictamen"],
     ["Hojas incluidas", "Resumen · Comprobantes · Ventas · Compras · Impuestos · Pagos · Conceptos", "Libro XLSX avanzado"],
@@ -136,12 +153,12 @@ export function buildCfdiWorkbookSpec({ analysis = {}, taxReport = null, busines
     generatedAt,
     sheets: [
       { name: "Resumen", headerRow: 4, widths: [30, 36, 58], rows: summaryRows({ analysis, businessRfc: effectiveRfc, taxReport: effectiveTaxReport, classification, generatedAt }) },
-      { name: "Comprobantes", headerRow: 1, widths: [38, 16, 12, 20, 16, 28, 16, 28, 16, 14, 14, 16, 14, 16, 14, 14, 16, 16, 16, 30], rows: [INVOICE_HEADERS, ...invoices.map(invoiceRow)] },
-      { name: "Ventas", headerRow: 1, widths: [38, 16, 12, 20, 16, 28, 16, 28, 16, 14, 14, 16, 14, 16, 14, 14, 16, 16, 16, 30], rows: [INVOICE_HEADERS, ...classification.sales.map(invoiceRow)] },
-      { name: "Compras", headerRow: 1, widths: [38, 16, 12, 20, 16, 28, 16, 28, 16, 14, 14, 16, 14, 16, 14, 14, 16, 16, 16, 30], rows: [INVOICE_HEADERS, ...classification.purchases.map(invoiceRow)] },
+      { name: "Comprobantes", headerRow: 1, widths: [38, 16, 12, 20, 16, 28, 16, 28, 16, 14, 14, 16, 14, 16, 14, 14, 16, 16, 16, 30, 26, 24], rows: [INVOICE_HEADERS, ...invoices.map(invoiceRow)] },
+      { name: "Ventas", headerRow: 1, widths: [38, 16, 12, 20, 16, 28, 16, 28, 16, 14, 14, 16, 14, 16, 14, 14, 16, 16, 16, 30, 26, 24], rows: [INVOICE_HEADERS, ...classification.sales.map(invoiceRow)] },
+      { name: "Compras", headerRow: 1, widths: [38, 16, 12, 20, 16, 28, 16, 28, 16, 14, 14, 16, 14, 16, 14, 14, 16, 16, 16, 30, 26, 24], rows: [INVOICE_HEADERS, ...classification.purchases.map(invoiceRow)] },
       { name: "Impuestos", headerRow: 1, widths: [14, 16, 14, 25, 18, 20, 24, 54], rows: [TAX_HEADERS, ...taxRows] },
-      { name: "Pagos", headerRow: 1, widths: [38, 38, 20, 18, 18, 18, 18, 24, 20, 22], rows: [PAYMENT_HEADERS, ...payments.map(paymentRow)] },
-      { name: "Conceptos", headerRow: 1, widths: [38, 38, 28, 16, 12, 18, 16, 16, 18, 16], rows: [CONCEPT_HEADERS, ...concepts.map(conceptRow)] },
+      { name: "Pagos", headerRow: 1, widths: [38, 38, 20, 18, 18, 18, 18, 24, 20, 22, 26], rows: [PAYMENT_HEADERS, ...payments.map(paymentRow)] },
+      { name: "Conceptos", headerRow: 1, widths: [38, 38, 28, 16, 12, 18, 16, 16, 18, 16, 26, 24], rows: [CONCEPT_HEADERS, ...concepts.map(conceptRow)] },
     ],
   };
 }

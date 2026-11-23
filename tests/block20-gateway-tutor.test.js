@@ -242,10 +242,10 @@ test("los proveedores remotos existentes siguen rechazando el error sin fallback
 });
 
 test("la insignia refleja el modo real que respondió", () => {
-  assert.equal(tutorModeLabel("gateway"), "Nora · AI Gateway (Kimi K2)");
-  assert.equal(tutorModeBadgeHTML("gateway"), `<span class="tutor-gateway-badge" data-testid="nora-gateway-badge">Nora · AI Gateway (Kimi K2)</span>`);
-  assert.equal(tutorModeLabel("local"), "Modo local · sin modelo");
-  assert.equal(tutorModeBadgeHTML("local"), `<span class="tutor-local-badge" data-testid="nora-local-badge">Modo local · sin modelo</span>`);
+  assert.equal(tutorModeLabel("gateway"), "Nora responde con reglas fiscales y, si hace falta, con IA");
+  assert.equal(tutorModeBadgeHTML("gateway"), `<span class="tutor-gateway-badge" data-testid="nora-gateway-badge">Nora responde con reglas fiscales y, si hace falta, con IA</span>`);
+  assert.equal(tutorModeLabel("local"), "Nora responde con reglas fiscales");
+  assert.equal(tutorModeBadgeHTML("local"), `<span class="tutor-local-badge" data-testid="nora-local-badge">Nora responde con reglas fiscales</span>`);
   assert.equal(tutorModeLabel("openai"), "");
   assert.equal(tutorModeBadgeHTML("openai"), "");
 });

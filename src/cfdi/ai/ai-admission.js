@@ -206,7 +206,7 @@ export function createMemoryAiUsageStore({
 
 function normalizeStoreError(error) {
   if (error instanceof AiAdmissionError) return error;
-  if (error?.code === "ai_rate_store_unavailable") return new AiAdmissionError("El control remoto de cuota no está disponible. Conserva las herramientas locales y vuelve a intentar.", { code: "ai_rate_store_unavailable", status: 503, retryAfter: error.retryAfter || 2 });
+  if (error?.code === "ai_rate_store_unavailable") return new AiAdmissionError("El control de uso no está disponible. Tus herramientas en tu computadora siguen disponibles; vuelve a intentarlo.", { code: "ai_rate_store_unavailable", status: 503, retryAfter: error.retryAfter || 2 });
   return error;
 }
 

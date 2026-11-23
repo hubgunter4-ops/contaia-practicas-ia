@@ -69,8 +69,11 @@ test("la mascota no tiene bucle en ningún estado y los gestos son de un solo ci
   // La tarjeta de Nora del analizador usa los mismos gestos únicos.
   assert.match(styles, /\.nora-context-avatar--celebrating \{[^}]*animation: nora-celebrate/, "la tarjeta celebra");
   assert.match(styles, /\.nora-context-avatar--attention \{[^}]*animation: nora-attention/, "la tarjeta avisa");
-  // En reposo el avatar del panel no flota en bucle.
-  assert.doesNotMatch(styles, /\.tutor-avatar-idle img \{[^}]*infinite/, "reposo: sin flotación en bucle");
+  // En reposo el avatar del panel flota con suavidad: nora-float se
+  // restauró tras el PR #14 (antes `animation: none`); con movimiento
+  // reducido se apaga (ver el bloque prefers-reduced-motion del panel).
+  assert.match(styles, /@keyframes nora-float/, "reposo: existe la flotación");
+  assert.match(styles, /\.tutor-avatar-idle img \{[^}]*animation: nora-float 6s ease-in-out infinite;/, "reposo: el avatar flota");
   assert.match(styles, /\.tutor-avatar-thinking img \{[^}]*animation: nora-thinking [^;]* 1 alternate;/, "pensando: un solo ciclo");
 });
 

@@ -74,7 +74,7 @@ test("hace visible el Asistente IA CFDI y cambia su estado al terminar el análi
     assert.match(html, /Listo para consultar/);
     assert.match(html, /data-cfdi-ai-scroll/);
     assert.match(html, /ASISTENTE IA CFDI · CONSULTA LOCAL/);
-    assert.match(html, /LOCAL-FIRST/);
+    assert.match(html, /En tu computadora/);
   } finally {
     resetCfdiState();
   }

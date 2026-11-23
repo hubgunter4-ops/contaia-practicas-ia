@@ -6,6 +6,7 @@ function asLocalFile(entry) {
   const name = String(entry.name || "comprobante.xml");
   return {
     name,
+    sourcePath: String(entry.sourcePath || name),
     size: Number(entry.size) || buffer.byteLength,
     async text() { return new TextDecoder().decode(buffer); },
     async arrayBuffer() { return buffer; },

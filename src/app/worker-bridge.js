@@ -32,32 +32,32 @@ function isPlainObject(value) {
 }
 
 function assertWorkerPayload(value, path = "payload", depth = 0) {
-  if (depth > 5) throw new WorkerBridgeError("El payload del Worker es demasiado profundo.", "payload_invalid");
+  if (depth > 5) throw new WorkerBridgeError("El archivo no se pudo preparar para el análisis.", "payload_invalid");
   if (value === null || value === undefined || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return;
   if (value instanceof ArrayBuffer) return;
-  if (typeof File !== "undefined" && value instanceof File) throw new WorkerBridgeError("No se envían objetos File al Worker; se transfieren buffers.", "payload_file");
-  if (typeof Blob !== "undefined" && value instanceof Blob) throw new WorkerBridgeError("No se envían objetos Blob al Worker.", "payload_blob");
+  if (typeof File !== "undefined" && value instanceof File) throw new WorkerBridgeError("El archivo no se pudo preparar para el análisis.", "payload_file");
+  if (typeof Blob !== "undefined" && value instanceof Blob) throw new WorkerBridgeError("El archivo no se pudo preparar para el análisis.", "payload_blob");
   if (Array.isArray(value)) { value.forEach((item, index) => assertWorkerPayload(item, `${path}[${index}]`, depth + 1)); return; }
-  if (!isPlainObject(value)) throw new WorkerBridgeError(`Tipo no permitido en ${path}.`, "payload_invalid");
+  if (!isPlainObject(value)) throw new WorkerBridgeError("El archivo no se pudo preparar para el análisis.", "payload_invalid");
   for (const [key, item] of Object.entries(value)) {
-    if (/^(?:xml|rawXml|documentText|cfdiContext|token|secret|password|rfc|supabaseSession)$/i.test(key)) throw new WorkerBridgeError(`El campo ${key} no se envía al WorkerBridge.`, "payload_sensitive");
+    if (/^(?:xml|rawXml|documentText|cfdiContext|token|secret|password|rfc|supabaseSession)$/i.test(key)) throw new WorkerBridgeError("El archivo no se pudo preparar para el análisis.", "payload_sensitive");
     assertWorkerPayload(item, `${path}.${key}`, depth + 1);
   }
 }
 
 function assertTransferables(transfer = []) {
-  for (const item of transfer) if (!(item instanceof ArrayBuffer)) throw new WorkerBridgeError("Solo se pueden transferir ArrayBuffer al Worker.", "transfer_invalid");
+  for (const item of transfer) if (!(item instanceof ArrayBuffer)) throw new WorkerBridgeError("El archivo no se pudo preparar para el análisis.", "transfer_invalid");
   return transfer;
 }
 
 function defaultWorkerFactory(url, options) {
-  if (typeof Worker !== "function") throw new WorkerBridgeError("Este navegador no admite Web Workers para el análisis local.", "worker_unavailable");
+  if (typeof Worker !== "function") throw new WorkerBridgeError("Tu navegador no puede analizar en tu computadora. Prueba con una versión reciente.", "worker_unavailable");
   return new Worker(url, options);
 }
 
 function safeWorkerMessage(message) {
-  const text = String(message || "El Worker no pudo analizar el archivo.").replace(/[\u0000-\u001f]/g, " ").trim();
-  return text.slice(0, 300) || "El Worker no pudo analizar el archivo.";
+  const text = String(message || "No se pudo analizar el archivo en tu computadora.").replace(/[\u0000-\u001f]/g, " ").trim();
+  return text.slice(0, 300) || "No se pudo analizar el archivo en tu computadora.";
 }
 
 export function createWorkerBridge({
@@ -69,8 +69,8 @@ export function createWorkerBridge({
   let closed = false;
 
   function run(kind, payload, { signal, sessionEpoch = epochProvider(), transfer = [], onProgress = () => {} } = {}) {
-    if (closed) return Promise.reject(new WorkerBridgeError("El WorkerBridge ya fue cerrado.", "bridge_closed"));
-    if (!workerUrls[kind]) return Promise.reject(new WorkerBridgeError(`No existe un Worker local para ${kind}.`, "worker_unknown"));
+    if (closed) return Promise.reject(new WorkerBridgeError("El análisis se cerró antes de terminar.", "bridge_closed"));
+    if (!workerUrls[kind]) return Promise.reject(new WorkerBridgeError("No se pudo iniciar el análisis en tu computadora.", "worker_unknown"));
     if (signal?.aborted) return Promise.reject(abortError(signal.reason || "Operación cancelada."));
     let transferables;
     try {
@@ -82,7 +82,7 @@ export function createWorkerBridge({
     const requestId = randomId("parse");
     let worker;
     try { worker = workerFactory(workerUrls[kind], { type: "module", name: `contaia-${kind}-parser` }); }
-    catch (error) { return Promise.reject(error instanceof Error ? error : new WorkerBridgeError("No se pudo iniciar el Worker local.")); }
+    catch (error) { return Promise.reject(error instanceof Error ? error : new WorkerBridgeError("No se pudo iniciar el análisis en tu computadora.")); }
 
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -112,8 +112,8 @@ export function createWorkerBridge({
         if (Number(epochProvider()) !== Number(sessionEpoch)) { finish(reject, new SessionExpiredError()); return; }
         finish(resolve, message.result);
       };
-      const onError = () => finish(reject, new WorkerBridgeError("El análisis local se interrumpió. El archivo no salió del navegador.", "worker_runtime"));
-      const onMessageError = () => finish(reject, new WorkerBridgeError("El resultado local no pudo transferirse de forma segura.", "worker_message"));
+      const onError = () => finish(reject, new WorkerBridgeError("El análisis se interrumpió. Tus archivos no salieron de tu computadora.", "worker_runtime"));
+      const onMessageError = () => finish(reject, new WorkerBridgeError("El resultado no pudo leerse en tu computadora. Inténtalo de nuevo.", "worker_message"));
       worker.onmessage = onMessage;
       worker.onerror = onError;
       worker.onmessageerror = onMessageError;
@@ -125,7 +125,7 @@ export function createWorkerBridge({
       try {
         worker.postMessage({ type: "parse", requestId, sessionEpoch, payload }, transferables);
       } catch (error) {
-        finish(reject, error instanceof Error ? error : new WorkerBridgeError("No se pudo entregar el buffer al Worker."));
+        finish(reject, error instanceof Error ? error : new WorkerBridgeError("No se pudo entregar el archivo para analizarlo en tu computadora."));
       }
     });
   }

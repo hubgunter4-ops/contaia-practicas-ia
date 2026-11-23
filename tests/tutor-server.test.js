@@ -220,7 +220,7 @@ test("el endpoint planner rechaza XML o identificadores antes de llamar al Gatew
     });
     assert.equal(response.statusCode, 400);
     assert.equal(called, false);
-    assert.match(response.body, /planner|XML|identific|petición/i);
+    assert.match(response.body, /Reformula la pregunta sin datos del comprobante|Reformúlala sin/);
     assert.equal(response.body.includes("AAA010101AAA"), false);
     assert.equal(response.body.includes("contabilidad@example.com"), false);
   }

@@ -138,6 +138,7 @@ export function buildCfdiAnalysis(parsed) {
   return {
     version: "pdfc-compatible-1",
     facturas, pagos, conceptos,
+    ...(parsed?.zipSummary ? { zipSummary: parsed.zipSummary } : {}),
     summary: { invoiceCount: facturas.length, paymentCount: pagos.length, conceptCount: conceptos.length, matchedPayments, unmatchedPayments, duplicateUuids, balanceAlerts, missingInvoiceReferences, overpaidLinks, totalsByCurrency, alerts },
   };
 }

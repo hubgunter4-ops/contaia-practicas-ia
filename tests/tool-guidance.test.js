@@ -146,7 +146,7 @@ test("Fase 3: el workspace CFDI vive dentro del shell, con su guía tras el áre
   assert.ok(guidanceAt > workspaceAt, "la guía va tras el área de trabajo, en el orden canónico del shell");
   assert.match(html, /Analiza tus comprobantes\./);
   assert.match(html, /Añade uno o varios archivos/);
-  assert.match(html, /el XML no se envía a Nora ni a Supabase/);
+  assert.match(html, /Tus XML no salen de tu computadora/);
   assert.match(html, /data-tool-action="cfdi-ai"/);
   assert.match(html, /Siguiente: Asistente IA CFDI/);
   // Solo herramientas (decisión 3): el workspace CFDI ya no enlaza a la

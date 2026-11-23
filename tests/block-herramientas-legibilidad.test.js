@@ -49,14 +49,30 @@ test("Analizador CFDI: la barra superior es oscura desde que se entra", () => {
   );
 });
 
-test("CFDI: sin lenguaje técnico a la vista del usuario", () => {
-  assert.doesNotMatch(cfdi, /router determinista/);
-  assert.doesNotMatch(cfdi, /planner remoto/);
-  assert.doesNotMatch(cfdi, /Web Worker/);
-  assert.doesNotMatch(cfdi, /RLS/);
-  assert.doesNotMatch(cfdi, /cfdi-summary-v1<\/b>/);
+test("CFDI: sin lenguaje técnico a la vista del usuario (D-04)", () => {
+  // Lo técnico solo vive tras "Detalles técnicos y privacidad": fuera de
+  // ese desplegable no debe verse ningún término de la lista.
+  const details = cfdi.match(/<details class="cfdi-tech-details">[\s\S]*?<\/details>/);
+  assert.ok(details, "existe el enlace de detalles técnicos y privacidad");
+  assert.match(details[0], /Web Worker/);
+  assert.match(details[0], /RLS/);
+  assert.match(details[0], /router determinista/);
+  assert.match(details[0], /planner remoto/);
+  assert.match(details[0], /cfdi\.summary/);
+  const visible = cfdi.replace(/<details class="cfdi-tech-details">[\s\S]*?<\/details>/, "");
+  assert.doesNotMatch(visible, /router determinista/i);
+  assert.doesNotMatch(visible, /planner remoto/i);
+  assert.doesNotMatch(visible, /web worker/i);
+  assert.doesNotMatch(visible, /RLS/);
+  assert.doesNotMatch(visible, /SUPABASE/);
+  assert.doesNotMatch(visible, /LOCAL-FIRST/);
+  assert.doesNotMatch(visible, /ARTEFACTO TRAZABLE/);
+  assert.doesNotMatch(visible, /Modo local/);
   assert.match(cfdi, /resumen numérico con conteos/);
-  assert.match(cfdi, /El XML se analizó en este navegador/);
+  assert.match(cfdi, /Tus XML no salen de tu computadora/);
+  assert.match(cfdi, /Solo tú puedes ver tu historial/);
+  assert.match(cfdi, /Nora responde con reglas fiscales y, si hace falta, con IA/);
+  assert.match(cfdi, /Detalles técnicos y privacidad/);
 });
 
 test("panel de Herramientas: sin lenguaje técnico a la vista del usuario", () => {
@@ -81,7 +97,7 @@ test("chat de Nora: el selector no muestra proveedores ni modos internos", () =>
   assert.doesNotMatch(main, /Modo<select/);
   assert.doesNotMatch(main, /provider\.label/);
   assert.doesNotMatch(main, /local-first están listos/);
-  assert.match(main, /Nora responde con <select/);
+  assert.match(main, /Nora responde con reglas fiscales y, si hace falta, con IA <select/);
   assert.match(main, /En este navegador/);
 });
 
