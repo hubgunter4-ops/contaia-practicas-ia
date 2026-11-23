@@ -4,6 +4,11 @@
 // desplegar: no hace falta tocar código. Una fase futura podría mover
 // la base a Supabase para editarla sin desplegar; eso no está prometido
 // aquí y no cambia nada de este módulo.
+// Los avisos se presentan como tarjetas en cuadrícula. Un aviso puede
+// llevar sello de verificación SAT (campos opcionales `verificado`,
+// `fuente` y `fuenteUrl`): solo se muestra cuando `verificado` es true
+// y `fuenteUrl` es una URL oficial de sat.gob.mx; los ítems viejos sin
+// estos campos se renderizan igual que siempre, sin sello.
 // El módulo es puro en la importación (sin acceso al DOM ni a la red al
 // cargar) para poder probarlo en Node, igual que src/landing/reveal.js.
 
@@ -38,11 +43,19 @@ export function isValidFeedLink(value) {
   return value === "https://www.sat.gob.mx" || value.startsWith("https://www.sat.gob.mx/");
 }
 
+// Solo el portal oficial del SAT puede respaldar un aviso verificado:
+// las rutas internas valen como enlace, pero nunca como fuente.
+export function isSatFeedUrl(value) {
+  return typeof value === "string" && (value === "https://www.sat.gob.mx" || value.startsWith("https://www.sat.gob.mx/"));
+}
+
 // Normaliza, filtra y ordena los ítems: fijados primero, luego fecha
 // descendente (con id como desempate estable). Descarta ítems sin
 // id/título/resumen, con fecha inválida, con categoría fuera de la
 // lista cerrada, o vencidos por vigenteHasta (el día de vencimiento
-// sigue visible; se oculta a partir del día siguiente).
+// sigue visible; se oculta a partir del día siguiente). Los campos de
+// verificación SAT (`verificado`, `fuente`, `fuenteUrl`) son opcionales:
+// una fuenteUrl que no sea del SAT se descarta sin ocultar el ítem.
 export function normalizeFeedItems(items, now = new Date()) {
   if (!Array.isArray(items)) return [];
   const today = todayUtc(now);
@@ -58,6 +71,11 @@ export function normalizeFeedItems(items, now = new Date()) {
     const vigenteHasta = raw.vigenteHasta == null ? null : parseFeedDate(raw.vigenteHasta);
     if (raw.vigenteHasta != null && !vigenteHasta) continue;
     if (vigenteHasta && vigenteHasta < today) continue;
+    // Verificación SAT: solo se conserva una fuenteUrl oficial del SAT;
+    // cualquier otra se descarta y el ítem queda sin sello (sigue
+    // visible). El sello exige verificado === true Y fuenteUrl válida.
+    const fuenteUrl = isSatFeedUrl(raw.fuenteUrl) ? raw.fuenteUrl : null;
+    const fuente = typeof raw.fuente === "string" && raw.fuente.trim() ? raw.fuente.trim() : null;
     valid.push({
       id,
       fecha: raw.fecha,
@@ -67,6 +85,9 @@ export function normalizeFeedItems(items, now = new Date()) {
       enlace: isValidFeedLink(raw.enlace) ? raw.enlace : null,
       fijado: raw.fijado === true,
       vigenteHasta: vigenteHasta ? raw.vigenteHasta : null,
+      verificado: raw.verificado === true && fuenteUrl !== null,
+      fuente,
+      fuenteUrl,
     });
   }
   valid.sort((a, b) => {
@@ -89,12 +110,37 @@ function feedLinkHTML(item) {
   return `<a href="${escapeHtml(item.enlace)}"${external ? ` target="_blank" rel="noopener noreferrer"` : ""}>${external ? "Ir al portal del SAT" : "Abrir en ContaIA"} <span aria-hidden="true">${external ? "↗" : "→"}</span></a>`;
 }
 
+// Sello de verificación: solo aparece cuando la normalización confirmó
+// un aviso verificado contra una fuente oficial del SAT. El texto sale
+// de la fuente declarada (por defecto "SAT") y siempre se escapa.
+function verifiedBadgeHTML(item) {
+  if (!item.verificado || !item.fuenteUrl) return "";
+  const fuente = escapeHtml(item.fuente || "SAT");
+  return `<span class="public-feed-verified" title="Verificado contra el portal del SAT"><span aria-hidden="true">✓</span> Verificado · ${fuente}</span>`;
+}
+
+// Enlaces de la tarjeta. Una tarjeta verificada enlaza a su fuente
+// oficial ("Ir al portal del SAT ↗"); si su enlace general es el mismo
+// que la fuente, no se duplica. Sin verificación, manda el enlace de
+// siempre (o ninguno).
+function feedLinksHTML(item) {
+  const links = [];
+  if (item.verificado && item.fuenteUrl) {
+    links.push(`<a href="${escapeHtml(item.fuenteUrl)}" target="_blank" rel="noopener noreferrer">Ir al portal del SAT <span aria-hidden="true">↗</span></a>`);
+  }
+  if (item.enlace && item.enlace !== item.fuenteUrl) {
+    links.push(feedLinkHTML(item));
+  }
+  return links.join(" ");
+}
+
 export function renderFeedItem(item, { hidden = false, extra = false } = {}) {
-  return `<article class="public-feed-item${extra ? " public-feed-item--extra" : ""}"${hidden ? " hidden" : ""}>
-    <div class="public-feed-meta"><span class="public-feed-badge public-feed-badge--${CATEGORY_CLASS[item.categoria]}">${escapeHtml(item.categoria)}</span><time datetime="${escapeHtml(item.fecha)}">${escapeHtml(formatFeedDate(item.fecha))}</time>${item.fijado ? `<span class="public-feed-pinned">Fijado</span>` : ""}</div>
+  const verified = Boolean(item.verificado && item.fuenteUrl);
+  return `<article class="public-feed-item${extra ? " public-feed-item--extra" : ""}${verified ? " public-feed-item--verified" : ""}"${hidden ? " hidden" : ""}>
+    <div class="public-feed-meta"><span class="public-feed-badge public-feed-badge--${CATEGORY_CLASS[item.categoria]}">${escapeHtml(item.categoria)}</span><time datetime="${escapeHtml(item.fecha)}">${escapeHtml(formatFeedDate(item.fecha))}</time>${item.fijado ? `<span class="public-feed-pinned">Fijado</span>` : ""}${verifiedBadgeHTML(item)}</div>
     <h3>${escapeHtml(item.titulo)}</h3>
     <p>${escapeHtml(item.resumen)}</p>
-    ${feedLinkHTML(item)}
+    ${feedLinksHTML(item)}
   </article>`;
 }
 
@@ -104,7 +150,7 @@ export function renderFeedItem(item, { hidden = false, extra = false } = {}) {
 export function renderFeedSection(items, { expanded = false } = {}) {
   const list = Array.isArray(items) ? items : [];
   const body = list.length
-    ? `<div class="public-feed-list" data-feed-list>${list.map((item, index) => renderFeedItem(item, { hidden: !expanded && index >= FEED_VISIBLE_COUNT, extra: index >= FEED_VISIBLE_COUNT })).join("")}</div>`
+    ? `<div class="public-feed-list public-feed-grid" data-feed-list>${list.map((item, index) => renderFeedItem(item, { hidden: !expanded && index >= FEED_VISIBLE_COUNT, extra: index >= FEED_VISIBLE_COUNT })).join("")}</div>`
     : `<p class="public-feed-empty" role="status">Aún no hay avisos publicados. Vuelve pronto: el equipo actualiza esta lista con fechas y recordatorios fiscales.</p>`;
   const toggle = list.length > FEED_VISIBLE_COUNT
     ? `<button class="public-feed-toggle" type="button" data-action="${expanded ? "feed-show-less" : "feed-show-all"}" data-feed-total="${list.length}" aria-expanded="${expanded}">${expanded ? "Ver menos avisos" : `Ver todos los avisos (${list.length})`}</button>`
