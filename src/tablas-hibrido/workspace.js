@@ -140,6 +140,11 @@ export function deriveTablasHibrido(ctx = {}) {
     clientId,
     profile,
     clientCtx,
+    // Fase 2, Paso 3 — El usuario dueño lo aporta el contexto interno
+    // de ContaIA (en servidor, Fase 3); en cliente no hay login ni
+    // identidad de usuario, así que sin ctx.usuario el nivel queda
+    // pendiente en el breadcrumb y nunca se inventa.
+    usuario: typeof ctx.usuario === "string" ? ctx.usuario : "",
     template,
     activeRows,
     uploaded,
@@ -570,8 +575,91 @@ export function renderReporteParseoPagos(reporte) {
     </div>`;
 }
 
-function renderPagosUpload() {
+// Fase 2, Paso 3 — Nombre visible de la sesión activa. La forma de
+// la sesión la define el selector del Paso 5; aquí solo se lee su
+// nombre sin inventarlo: un objeto con nombre, un texto, o una sesión
+// sin nombre (existe, pero no tiene cómo llamarse: el nivel está
+// presente y se muestra como "Sesión activa"). Función pura.
+export function nombreSesionPagos(sesion) {
+  if (!sesion) return null;
+  if (typeof sesion === "string") return sesion.trim() || null;
+  if (typeof sesion === "object") {
+    const nombre = sesion.nombre || sesion.name || sesion.id;
+    if (typeof nombre === "string" && nombre.trim()) return nombre.trim();
+    return "Sesión activa";
+  }
+  return null;
+}
+
+// Valor visible de un nivel del breadcrumb: un texto no vacío, o
+// null cuando falta (nunca se inventa un nivel).
+function valorNivelBreadcrumb(valor) {
+  if (typeof valor !== "string") return null;
+  const texto = valor.trim();
+  return texto || null;
+}
+
+// Fase 2, Paso 3 — Breadcrumb permanente Usuario > RFC > Sesión.
+// Recibe los tres valores visibles (texto o null) y devuelve los
+// niveles en orden, si la jerarquía está completa, qué niveles
+// faltan y el motivo: el del primer nivel que falta. Ese motivo es
+// el que las pestañas (Paso 6) mostrarán cuando queden vacías. Un
+// nivel que falta se muestra como pendiente, nunca inventado.
+// Función pura: sin DOM ni estado.
+export function breadcrumbPagos({ usuario = null, rfc = null, sesion = null } = {}) {
+  const niveles = [
+    { clave: "usuario", etiqueta: "Usuario", valor: valorNivelBreadcrumb(usuario) },
+    { clave: "rfc", etiqueta: "RFC", valor: valorNivelBreadcrumb(rfc) },
+    { clave: "sesion", etiqueta: "Sesión", valor: valorNivelBreadcrumb(sesion) },
+  ];
+  const motivos = {
+    usuario: "Falta identificar al usuario",
+    rfc: "Falta elegir el RFC o cliente",
+    sesion: "Falta elegir o crear una sesión",
+  };
+  const faltantes = niveles.filter((nivel) => !nivel.valor);
+  return {
+    niveles,
+    completo: faltantes.length === 0,
+    faltantes: faltantes.map((nivel) => nivel.clave),
+    motivo: faltantes.length ? motivos[faltantes[0].clave] : "",
+  };
+}
+
+// Fase 2, Paso 3 — Dibuja el breadcrumb permanente: los tres niveles
+// en orden, unidos por "›"; el nivel que falta se muestra como
+// pendiente y, mientras falte alguno, se muestra el motivo. Función
+// pura: sin estado.
+export function renderBreadcrumbPagos(breadcrumb) {
+  const nivelesHtml = breadcrumb.niveles.map((nivel) => {
+    const contenido = nivel.valor
+      ? `${escapeHtml(nivel.etiqueta)}: ${escapeHtml(nivel.valor)}`
+      : `${escapeHtml(nivel.etiqueta)}: pendiente`;
+    const clase = nivel.valor ? "" : " is-pendiente";
+    return `<span class="th-pagos-ruta-nivel${clase}">${contenido}</span>`;
+  }).join(`<span class="th-pagos-ruta-sep" aria-hidden="true"> › </span>`);
+  const motivoHtml = breadcrumb.completo
+    ? ""
+    : `<p class="th-pagos-ruta-motivo">${escapeHtml(breadcrumb.motivo)}</p>`;
+  return `
+    <nav class="th-pagos-ruta" data-th-pagos-breadcrumb aria-label="Jerarquía de Pagos">
+      ${nivelesHtml}
+      ${motivoHtml}
+    </nav>`;
+}
+
+function renderPagosUpload(derived = {}) {
   const carga = tablasHibridoState.pagosCarga;
+  // Fase 2, Paso 3 — Breadcrumb permanente en la cabecera del área
+  // de Pagos: usuario (lo aporta el contexto interno; sin él queda
+  // pendiente), RFC o cliente seleccionado (del perfil fiscal activo)
+  // y sesión activa (la crea el selector del Paso 5; hasta entonces
+  // pendiente). Nunca se inventa un nivel.
+  const breadcrumb = breadcrumbPagos({
+    usuario: derived.usuario || null,
+    rfc: derived.clientCtx?.rfc || derived.clientCtx?.name || null,
+    sesion: nombreSesionPagos(tablasHibridoState.pagosSesion),
+  });
   const boton = estadoBotonSubidaPagos({
     sesionActiva: tablasHibridoState.pagosSesion,
     procesando: carga.estado === "procesando",
@@ -595,6 +683,7 @@ function renderPagosUpload() {
   return `
     <div class="th-panel th-pagos-subida">
       <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
+      ${renderBreadcrumbPagos(breadcrumb)}
       <button type="button" class="th-btn th-btn-coral" data-th-pagos-subir${boton.habilitado ? "" : " disabled"}>${escapeHtml(boton.etiqueta)}</button>
       <input type="file" accept=".zip,application/zip" data-th-pagos-archivo hidden>
       ${estadoHtml}
@@ -623,7 +712,7 @@ export function renderTablasHibridoWorkspace(ctx = {}) {
       ${notice}
       ${error}
       ${renderToolbar(derived)}
-      ${renderPagosUpload()}
+      ${renderPagosUpload(derived)}
       <div class="th-layout">
         <div class="th-stack">${renderSheet(derived)}</div>
         <div class="th-stack">${renderNoraPanel(derived)}${renderLivePanel(derived)}</div>
