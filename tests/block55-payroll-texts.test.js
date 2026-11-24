@@ -49,7 +49,7 @@ test("Bloque 55: la ficha pública de Nómina es de revisión local y abre la ca
   assert.match(html, /Revisión local/);
   assert.match(html, /Abrir en Herramientas/);
   assert.equal(toolById("payroll").actionLabel, "Abrir calculadora");
-  assert.match(html, /2 Listo · 8 revisión local/);
+  assert.match(html, /2 Listo · 9 revisión local/);
   assert.match(html, /Es el último paso del flujo: Nómina ya calcula ISR e IMSS en revisión local/);
   assert.doesNotMatch(html, /En preparación/);
   assert.doesNotMatch(html, /Registrar conexión pendiente/);

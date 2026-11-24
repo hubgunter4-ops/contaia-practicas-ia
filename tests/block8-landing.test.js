@@ -118,9 +118,13 @@ test("Bloque 8: la demo ejecuta el analizador real sobre el ejemplo ficticio", a
 
 // --- Landing oscura en main.js y CSS ---
 
-test("Bloque 8: la landing es oscura, con serif grande y Nora en el hero", () => {
+test("Bloque 8: la landing es oscura, con serif grande, vídeo promocional en el hero y Nora en el panel", () => {
   assert.match(main, /public-landing--dark/);
-  assert.match(main, /noraMascotHTML\(\{ state: "idle" \}\)/);
+  // El hero ya no lleva la mascota: desde el vídeo promocional (2026-11-18)
+  // el arte del hero es promoVideoHTML(); la mascota de Nora vive en el
+  // panel de la tutora, con el estado del avatar.
+  assert.match(main, /\$\{promoVideoHTML\(\)\}/);
+  assert.match(main, /noraMascotHTML\(\{ state: state\.tutor\.avatarState \}\)/);
   assert.match(main, /data-action="cfdi-demo-run"/);
   assert.match(main, /Analizar ejemplo ficticio/);
   assert.match(main, /renderPublicToolCounts\(\)/);
