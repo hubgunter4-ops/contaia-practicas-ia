@@ -74,18 +74,28 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
   }
 
   let saveTimer = null;
+  // Guarda el borrador pendiente de forma síncrona. Es el mismo guardado
+  // que hace el timer del debounce, extraído para poder llamarlo también
+  // desde destroy(): si solo se limpiara el timer, una edición hecha menos
+  // de 600 ms antes de navegar se perdería en silencio (P1-5).
+  // Sin timer pendiente no escribe nada.
+  const flushSave = () => {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    const saved = saveTablasHibridoSession(storage, {
+      template: tablasHibridoState.template,
+      columns: tablasHibridoState.columns,
+      period: tablasHibridoState.period,
+      clientId: tablasHibridoState.clientId,
+    });
+    if (saved) {
+      tablasHibridoState.savedAt = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+    }
+  };
   const scheduleSave = () => {
     if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      saveTimer = null;
-      saveTablasHibridoSession(storage, {
-        template: tablasHibridoState.template,
-        columns: tablasHibridoState.columns,
-        period: tablasHibridoState.period,
-        clientId: tablasHibridoState.clientId,
-      });
-      tablasHibridoState.savedAt = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
-    }, 600);
+    saveTimer = setTimeout(flushSave, 600);
   };
 
   let ctx = buildContext(capabilities, session);
@@ -116,10 +126,12 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
   const destroy = async (reason = "navigation") => {
     if (destroyed) return [];
     destroyed = true;
-    if (saveTimer) {
-      clearTimeout(saveTimer);
-      saveTimer = null;
-    }
+    // Flush antes de limpiar: si hay un guardado pendiente (edición de
+    // hace menos de 600 ms), se guarda el estado vigente de forma
+    // síncrona. Sin timer pendiente no se escribe nada. El segundo
+    // destroy() sale por la guarda de arriba, así que nunca guarda dos
+    // veces.
+    flushSave();
     const errors = await cleanupScope.run(reason);
     host.innerHTML = "";
     return errors;
