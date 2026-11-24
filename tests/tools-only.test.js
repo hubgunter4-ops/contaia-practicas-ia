@@ -73,8 +73,12 @@ test("aprende restaurado: la barra y la navegación móvil ofrecen Aprende, Clas
   assert.match(topbar, /Base de estudio/);
   assert.match(topbar, /PRÁCTICA Y ESTUDIO/);
   assert.match(topbar, /data-section="course"/);
-  assert.match(topbar, /data-section="lab"/);
-  assert.match(topbar, /data-section="study"/);
+  // El Laboratorio práctico no lleva data-section literal en el fuente:
+  // entra en la barra por el arreglo del menú de Herramientas y se
+  // renderiza como data-section="${section}".
+  assert.match(topbar, /\["lab", "Laboratorio práctico"/, "el menú debe ofrecer el Laboratorio práctico");
+  // Igual que el laboratorio: la Base de estudio entra por el mismo arreglo.
+  assert.match(topbar, /\["study", "Base de estudio"/, "el menú debe ofrecer la Base de estudio");
   assert.match(topbar, /aria-controls="section-classes"/, "vuelve el desplegable de Clases");
   for (const label of ["ContaIA Herramientas", "Analizador CFDI", "Pregunta a Nora", "Conciliación bancaria", "Pólizas sugeridas", "Libro diario", "DIOT asistida", "Papeles de trabajo IA", "Monitor fiscal", "Descargas"]) {
     assert.ok(topbar.includes(label), `el menú debe seguir ofreciendo ${label}`);
@@ -101,7 +105,9 @@ test("aprende restaurado: los clics a secciones de curso llegan al curso", () =>
 
 test("aprende restaurado: el panel de Herramientas vuelve a enlazar a la Base de estudio", () => {
   const panelHtml = renderToolsPanel();
-  assert.match(panelHtml, /Base de estudio/);
+  // La tarjeta de estudio lleva el rótulo en mayúsculas ("BASE DE ESTUDIO"),
+  // como el resto de eyebrows del panel.
+  assert.match(panelHtml, /BASE DE ESTUDIO/);
   assert.match(panelHtml, /data-section="study"/);
   assert.match(panelHtml, /Leer archivos de apoyo/, "la tarjeta de documentos con Nora sigue");
   assert.match(panelHtml, /data-section="advisor"/, "Nora sigue accesible desde el panel");
