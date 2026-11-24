@@ -65,6 +65,19 @@ interna y Supabase se conectan en los pasos siguientes.
   se inventa: sin login no hay identidad de usuario en cliente (la
   aporta el contexto interno de ContaIA, en servidor, Fase 3) y la
   sesión la crea el selector del Paso 5.
+- **Fase 2, Paso 4 — Selector de RFC que cambia la empresa entera.**
+  El área de Pagos tiene su selector de RFC (los perfiles fiscales
+  del cliente; en la Fase 3 vendrá de `GET /api/pagos/empresas`),
+  que comparte el `clientId` con el selector del toolbar, así que
+  los dos cambian la empresa entera por el mismo camino
+  (`cambiarRfcPagos`): al cambiar se limpian la sesión activa y la
+  carga (modelo y reporte) del RFC anterior, en ese orden, antes de
+  repintar con el nuevo; si el RFC no cambia, no se limpia nada. En
+  esta fase Pagos no tiene Resumen (Fase 4) ni borrador persistente
+  (Fase 3), así que de esos dos no hay nada que limpiar. Una carga
+  en curso pertenece a la sesión que la inició: si el RFC cambia en
+  mitad de ella, su resultado se descarta y nunca aparece bajo el
+  RFC nuevo. El catálogo de empresas no se cambia en este paso.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 

@@ -484,19 +484,28 @@ export async function cargarZipPagos(file, { onUpdate } = {}) {
   if (!tablasHibridoState.pagosSesion) return null;
   if (tablasHibridoState.pagosCarga.estado === "procesando") return null;
   if (!file) return null;
+  // Fase 2, Paso 4 — La carga pertenece a la sesión que la inició:
+  // si el RFC cambia en mitad de la carga, la sesión se limpia y la
+  // carga ya no tiene a dónde volver: su progreso y su resultado se
+  // descartan, para que nunca aparezcan filas del RFC anterior bajo
+  // el RFC nuevo.
+  const sesionDeLaCarga = tablasHibridoState.pagosSesion;
   tablasHibridoState.pagosCarga = { estado: "procesando", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
   onUpdate?.();
   try {
     const { modelo, errores, total } = await procesarZipPagos(file, {
       onProgress: ({ procesados, total: totalProgreso }) => {
+        if (tablasHibridoState.pagosSesion !== sesionDeLaCarga) return;
         tablasHibridoState.pagosCarga = { ...tablasHibridoState.pagosCarga, procesados, total: totalProgreso };
         onUpdate?.();
       },
     });
+    if (tablasHibridoState.pagosSesion !== sesionDeLaCarga) return null;
     tablasHibridoState.pagosCarga = { estado: "lista", procesados: total, total, modelo, errores, error: "" };
     onUpdate?.();
     return modelo;
   } catch (error) {
+    if (tablasHibridoState.pagosSesion !== sesionDeLaCarga) return null;
     tablasHibridoState.pagosCarga = {
       estado: "error",
       procesados: 0,
@@ -648,6 +657,33 @@ export function renderBreadcrumbPagos(breadcrumb) {
     </nav>`;
 }
 
+// Fase 2, Paso 4 — Selector de RFC que cambia la empresa entera.
+//
+// Cambiar de RFC limpia el estado de Pagos del RFC anterior antes de
+// que se cargue nada del nuevo, en el orden del plan: sesión activa,
+// tablas (la carga: modelo y reporte), resumen y borrador. En esta
+// fase Pagos no tiene vista de Resumen (llega en la Fase 4) ni
+// borrador persistente (llega en la Fase 3, pagos_borradores), así
+// que de esos dos no hay nada que limpiar: cuando lleguen, se
+// limpian aquí mismo, en este orden. El borrador general del Creador
+// (sessionStorage) solo guarda plantilla/columnas/periodo/clientId y
+// la isla lo actualiza con el RFC nuevo al repintar, así que no se
+// toca. Si el RFC no cambia, no se limpia nada: elegir el mismo RFC
+// no vacía la sesión ni la carga. Es el único camino para cambiar el
+// RFC activo: lo usan el selector de Pagos y el del toolbar.
+export function cambiarRfcPagos(nuevoClientId) {
+  const id = typeof nuevoClientId === "string" ? nuevoClientId : "";
+  if (id === tablasHibridoState.clientId) return false;
+  // 1. Sesión activa del RFC anterior.
+  tablasHibridoState.pagosSesion = null;
+  // 2. Tablas del RFC anterior: la carga y su reporte.
+  tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  // 3. Resumen: no existe todavía en Pagos (Fase 4).
+  // 4. Borrador de Pagos: no existe todavía (Fase 3).
+  tablasHibridoState.clientId = id;
+  return true;
+}
+
 function renderPagosUpload(derived = {}) {
   const carga = tablasHibridoState.pagosCarga;
   // Fase 2, Paso 3 — Breadcrumb permanente en la cabecera del área
@@ -666,6 +702,20 @@ function renderPagosUpload(derived = {}) {
     procesados: carga.procesados,
     total: carga.total,
   });
+  // Fase 2, Paso 4 — Selector de RFC del área de Pagos: lista los
+  // RFC del usuario de los datos en cliente (los perfiles fiscales;
+  // en la Fase 3 vendrá de GET /api/pagos/empresas) con la misma
+  // etiqueta que el selector del toolbar, y cambia la empresa entera
+  // porque comparte el mismo clientId: toolbar, breadcrumb y panel en
+  // vivo siguen al RFC elegido. Sin perfiles, queda deshabilitado.
+  const perfiles = Array.isArray(derived.profiles) ? derived.profiles : [];
+  const rfcOptions = perfiles.length
+    ? perfiles.map((item) => `<option value="${escapeHtml(item.id)}"${item.id === derived.clientId ? " selected" : ""}>${escapeHtml(item.name || item.rfc || "Perfil")}</option>`).join("")
+    : `<option value="">Sin perfil fiscal</option>`;
+  const selectorRfcHtml = `
+      <label class="th-field">RFC
+        <select data-th-pagos-rfc${perfiles.length ? "" : " disabled"}>${rfcOptions}</select>
+      </label>`;
   let estadoHtml = "";
   if (boton.motivo) {
     estadoHtml = `<p class="th-pagos-motivo">${escapeHtml(boton.motivo)}</p>`;
@@ -684,6 +734,7 @@ function renderPagosUpload(derived = {}) {
     <div class="th-panel th-pagos-subida">
       <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
       ${renderBreadcrumbPagos(breadcrumb)}
+      ${selectorRfcHtml}
       <button type="button" class="th-btn th-btn-coral" data-th-pagos-subir${boton.habilitado ? "" : " disabled"}>${escapeHtml(boton.etiqueta)}</button>
       <input type="file" accept=".zip,application/zip" data-th-pagos-archivo hidden>
       ${estadoHtml}
@@ -866,8 +917,16 @@ export function bindTablasHibridoWorkspace(host, {
       void cargarZipPagos(file, { onUpdate });
       return;
     }
+    // Fase 2, Paso 4 — Cambiar de RFC limpia la sesión y la carga
+    // del RFC anterior antes de repintar con el nuevo (cambiarRfcPagos),
+    // para que nunca convivan en pantalla datos de dos RFC.
+    if (target.matches("[data-th-pagos-rfc]")) {
+      cambiarRfcPagos(target.value);
+      onUpdate?.();
+      return;
+    }
     if (target.matches("[data-th-client]")) {
-      tablasHibridoState.clientId = target.value || "";
+      cambiarRfcPagos(target.value);
       onUpdate?.();
       return;
     }
