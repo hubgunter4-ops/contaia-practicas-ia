@@ -47,10 +47,18 @@ export const tablasHibridoState = {
   error: "",
   exportBusy: false,
   savedAt: "",
-  // Fase 2, Paso 1 — Sesión de Pagos activa (la crea el selector del
-  // Paso 5; hasta entonces es null y el botón de subida nace
-  // deshabilitado con el motivo) y estado de la carga en curso.
+  // Fase 2, Paso 5 — Sesiones de Pagos del RFC activo (las crea el
+  // selector de sesión; hasta entonces la lista está vacía, la sesión
+  // activa es null y el botón de subida nace deshabilitado con el
+  // motivo) y estado de la carga en curso. La forma de la sesión es
+  // { id, nombre, tipo, rfc }: id local único dentro del RFC, nombre
+  // dado por el usuario, tipo "sesion" o "clasificacion" y rfc del
+  // RFC al que pertenece; es la forma que la Fase 3 persistirá en
+  // pagos_sesiones. pagosSesionError guarda el último error al crear
+  // una sesión, para mostrarlo junto al formulario.
   pagosSesion: null,
+  pagosSesiones: {},
+  pagosSesionError: "",
   pagosCarga: { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" },
   assistant: {
     open: false,
@@ -78,6 +86,8 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.exportBusy = false;
   tablasHibridoState.savedAt = "";
   tablasHibridoState.pagosSesion = null;
+  tablasHibridoState.pagosSesiones = {};
+  tablasHibridoState.pagosSesionError = "";
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
   tablasHibridoState.assistant = {
     open: false,
@@ -676,11 +686,104 @@ export function cambiarRfcPagos(nuevoClientId) {
   if (id === tablasHibridoState.clientId) return false;
   // 1. Sesión activa del RFC anterior.
   tablasHibridoState.pagosSesion = null;
+  // Fase 2, Paso 5 — El error de creación de sesión pertenece al RFC
+  // anterior, así que también se limpia al cambiar de RFC.
+  tablasHibridoState.pagosSesionError = "";
   // 2. Tablas del RFC anterior: la carga y su reporte.
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
   // 3. Resumen: no existe todavía en Pagos (Fase 4).
   // 4. Borrador de Pagos: no existe todavía (Fase 3).
   tablasHibridoState.clientId = id;
+  return true;
+}
+
+// Fase 2, Paso 5 — Selector de sesión o clasificación, con
+// creación. Forma de la sesión de Pagos (la define este paso; la lee
+// el Paso 3 con nombreSesionPagos y la persistirá la Fase 3 en
+// pagos_sesiones):
+//   { id, nombre, tipo, rfc }
+// - id: clave local única dentro del RFC ("sesion-1", "sesion-2"...);
+//   en la Fase 3 el servidor le asigna su id definitivo.
+// - nombre: nombre dado por el usuario, sin espacios de más
+//   ("Cobranza enero"); único por usuario y RFC.
+// - tipo: "sesion" o "clasificacion" (la creación desde la interfaz
+//   pide solo un nombre y crea tipo "sesion").
+// - rfc: el clientId del RFC al que pertenece la sesión.
+// Las sesiones viven solo en cliente, en memoria, en
+// `pagosSesiones` (una lista por RFC); la persistencia es la Fase 3.
+// Sin sesión activa no se sube, no se ve ni se guarda borrador: el
+// botón de subida sigue deshabilitado con su motivo y las pestañas
+// (Paso 6) quedan vacías con el motivo del breadcrumb.
+
+// Nombre de sesión limpio: sin espacios de más; "" cuando no es un
+// texto con contenido. Función pura.
+export function normalizarNombreSesion(nombre) {
+  return typeof nombre === "string" ? nombre.trim() : "";
+}
+
+// Sesiones del RFC activo, en orden de creación; una copia, para que
+// nadie reordene la lista del estado desde fuera.
+export function listarSesionesPagos() {
+  const lista = tablasHibridoState.pagosSesiones[tablasHibridoState.clientId];
+  return Array.isArray(lista) ? [...lista] : [];
+}
+
+// Crea una sesión nueva pidiendo solo un nombre y la deja vacía y
+// activa, sin heredar datos, borrador ni configuración de otra (la
+// carga de la sesión anterior se limpia; la configuración del RFC
+// resuelta por capas no es de la sesión, así que no se toca).
+// Devuelve { ok: true, sesion } o { ok: false, error }: el error
+// queda también en `pagosSesionError` para mostrarlo junto al
+// formulario. Sin RFC no se puede crear ninguna (una sesión sin RFC
+// colgaría sin clasificación a la que pertenecer); el nombre es único
+// por RFC sin distinguir mayúsculas ni espacios de más.
+export function crearSesionPagos(nombre, { tipo } = {}) {
+  const nombreLimpio = normalizarNombreSesion(nombre);
+  if (!tablasHibridoState.clientId) {
+    tablasHibridoState.pagosSesionError = "Elige un RFC o cliente primero para crear una sesión.";
+    return { ok: false, error: tablasHibridoState.pagosSesionError };
+  }
+  if (!nombreLimpio) {
+    tablasHibridoState.pagosSesionError = "Escribe un nombre para la sesión.";
+    return { ok: false, error: tablasHibridoState.pagosSesionError };
+  }
+  const sesiones = listarSesionesPagos();
+  const duplicada = sesiones.some(
+    (sesion) => normalizarNombreSesion(sesion.nombre).toLowerCase() === nombreLimpio.toLowerCase(),
+  );
+  if (duplicada) {
+    tablasHibridoState.pagosSesionError = "Ya existe una sesión con ese nombre para este RFC.";
+    return { ok: false, error: tablasHibridoState.pagosSesionError };
+  }
+  const sesion = {
+    id: `sesion-${sesiones.length + 1}`,
+    nombre: nombreLimpio,
+    tipo: tipo === "clasificacion" ? "clasificacion" : "sesion",
+    rfc: tablasHibridoState.clientId,
+  };
+  tablasHibridoState.pagosSesiones[tablasHibridoState.clientId] = [...sesiones, sesion];
+  tablasHibridoState.pagosSesion = sesion;
+  tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  tablasHibridoState.pagosSesionError = "";
+  return { ok: true, sesion };
+}
+
+// Cambia la sesión activa por una de la lista del RFC activo.
+// Cambiar de sesión limpia la carga de la sesión anterior: dos
+// sesiones del mismo RFC no comparten ni una fila. La carga no se
+// guarda por sesión en esta fase (la persistencia por sesión es la
+// Fase 3): al volver a una sesión anterior, su carga ya no está y hay
+// que volver a subir el ZIP. Devuelve true si cambió, false si la
+// sesión ya era la activa o no existe en este RFC.
+export function cambiarSesionPagos(id) {
+  if (typeof id !== "string" || !id) return false;
+  const activa = tablasHibridoState.pagosSesion;
+  if (activa && activa.id === id) return false;
+  const sesion = listarSesionesPagos().find((item) => item.id === id);
+  if (!sesion) return false;
+  tablasHibridoState.pagosSesion = sesion;
+  tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  tablasHibridoState.pagosSesionError = "";
   return true;
 }
 
@@ -716,6 +819,28 @@ function renderPagosUpload(derived = {}) {
       <label class="th-field">RFC
         <select data-th-pagos-rfc${perfiles.length ? "" : " disabled"}>${rfcOptions}</select>
       </label>`;
+  // Fase 2, Paso 5 — Selector de sesión o clasificación, con
+  // creación: lista las sesiones del RFC activo y marca la activa;
+  // crear una nueva pide solo un nombre y la deja vacía y activa.
+  // Sin RFC no se puede crear ninguna; sin sesiones, el selector
+  // queda deshabilitado. El error de creación se muestra junto al
+  // formulario, nunca en silencio.
+  const sesiones = listarSesionesPagos();
+  const sesionActivaId = tablasHibridoState.pagosSesion?.id || "";
+  const sesionOptions = sesiones.length
+    ? sesiones.map((sesion) => `<option value="${escapeHtml(sesion.id)}"${sesion.id === sesionActivaId ? " selected" : ""}>${escapeHtml(sesion.nombre)}</option>`).join("")
+    : `<option value="">Sin sesiones todavía</option>`;
+  const sinRfc = !tablasHibridoState.clientId;
+  const selectorSesionHtml = `
+      <label class="th-field">Sesión
+        <select data-th-pagos-sesion${sesiones.length ? "" : " disabled"}>${sesionOptions}</select>
+      </label>
+      <div class="th-pagos-sesion-nueva">
+        <input type="text" data-th-pagos-sesion-nombre placeholder="Nombre de la sesión, por ejemplo Cobranza enero"${sinRfc ? " disabled" : ""}>
+        <button type="button" class="th-btn" data-th-pagos-sesion-crear${sinRfc ? " disabled" : ""}>Crear sesión</button>
+      </div>
+      ${sinRfc ? `<p class="th-pagos-motivo">Elige un RFC primero para crear sesiones.</p>` : ""}
+      ${tablasHibridoState.pagosSesionError ? `<p class="th-pagos-motivo is-error">${escapeHtml(tablasHibridoState.pagosSesionError)}</p>` : ""}`;
   let estadoHtml = "";
   if (boton.motivo) {
     estadoHtml = `<p class="th-pagos-motivo">${escapeHtml(boton.motivo)}</p>`;
@@ -735,6 +860,7 @@ function renderPagosUpload(derived = {}) {
       <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
       ${renderBreadcrumbPagos(breadcrumb)}
       ${selectorRfcHtml}
+      ${selectorSesionHtml}
       <button type="button" class="th-btn th-btn-coral" data-th-pagos-subir${boton.habilitado ? "" : " disabled"}>${escapeHtml(boton.etiqueta)}</button>
       <input type="file" accept=".zip,application/zip" data-th-pagos-archivo hidden>
       ${estadoHtml}
@@ -843,6 +969,17 @@ export function bindTablasHibridoWorkspace(host, {
       input?.click();
       return;
     }
+    // Fase 2, Paso 5 — Crear una sesión nueva pide solo un nombre y
+    // la deja vacía y activa; si el botón está deshabilitado (sin
+    // RFC) se ignora el clic.
+    const crearSesion = target.closest("[data-th-pagos-sesion-crear]");
+    if (crearSesion) {
+      if (crearSesion.disabled) return;
+      const input = host.querySelector("[data-th-pagos-sesion-nombre]");
+      crearSesionPagos(input?.value || "");
+      onUpdate?.();
+      return;
+    }
     const selToCols = target.closest("[data-th-sel-to-cols]");
     if (selToCols) {
       const derived = deriveTablasHibrido(getContext());
@@ -922,6 +1059,14 @@ export function bindTablasHibridoWorkspace(host, {
     // para que nunca convivan en pantalla datos de dos RFC.
     if (target.matches("[data-th-pagos-rfc]")) {
       cambiarRfcPagos(target.value);
+      onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 5 — Cambiar de sesión limpia la carga de la
+    // sesión anterior (cambiarSesionPagos): dos sesiones del mismo
+    // RFC no comparten ni una fila.
+    if (target.matches("[data-th-pagos-sesion]")) {
+      cambiarSesionPagos(target.value);
       onUpdate?.();
       return;
     }
