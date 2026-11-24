@@ -42,14 +42,15 @@
 // Manuel). El límite por archivo es un valor inicial de 5 MB: un XML
 // de CFDI pesa normalmente kilobytes, así que 5 MB deja margen de
 // sobra; también queda pendiente de confirmar con lotes reales. Ambos
-// viven aquí como constantes exportadas hasta que la Sección 0 Paso 4
-// cree defaults.js; en ese momento se mueven allí y zip.js los recibe
-// por parámetro, sin cambiar su API.
+// viven ahora en core/defaults.js (Sección 0, Paso 4) y se reexportan
+// aquí con los mismos nombres y valores, sin cambiar la API de zip.js
+// (su test de congelación sigue en verde).
 
 import JSZip from "jszip";
+import { PAGOS_DEFAULTS } from "./defaults.js";
 
-export const PAGOS_ZIP_MAX_BYTES = 25 * 1024 * 1024;
-export const PAGOS_XML_MAX_BYTES = 5 * 1024 * 1024;
+export const PAGOS_ZIP_MAX_BYTES = PAGOS_DEFAULTS.limites.zipMaxBytes;
+export const PAGOS_XML_MAX_BYTES = PAGOS_DEFAULTS.limites.xmlMaxBytes;
 
 export class PagosZipError extends Error {
   constructor(code, message) {
