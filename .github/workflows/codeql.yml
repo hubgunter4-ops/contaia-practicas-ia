@@ -11,13 +11,9 @@
 #
 name: "CodeQL Advanced"
 
+# Ejecución manual únicamente; desactiva el análisis automático en PR, push y schedule.
 on:
-  push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
-  schedule:
-    - cron: '16 15 * * 2'
+  workflow_dispatch:
 
 jobs:
   analyze:

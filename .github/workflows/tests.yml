@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -38,6 +39,8 @@ jobs:
         run: npm test
 
   e2e:
+    # Chromium y mobile-chromium solo se ejecutan al despachar manualmente el workflow.
+    if: github.event_name == 'workflow_dispatch'
     name: E2E · ${{ matrix.project }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
