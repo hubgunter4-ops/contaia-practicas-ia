@@ -1,0 +1,280 @@
+// Fase 2, Paso 6 — Pestañas Detalle y Registro (Resumen y Catálogo
+// llegan después).
+//
+// El área de Pagos muestra siempre las cuatro pestañas, en el orden
+// del spec §8 (Resumen, Detalle, Registro, Catálogo): Detalle y
+// Registro están activas en esta fase, y Resumen y Catálogo visibles
+// pero deshabilitadas con su motivo ("Llega en la Fase 4" y "Llega
+// en la Fase 5"), nunca ocultas en silencio. La pestaña activa vive
+// en `pagosPestana`. Con la jerarquía incompleta, la pestaña queda
+// vacía con el motivo del breadcrumb (ya calculado, sin
+// recalcularlo); sin carga, vacía con su motivo; con carga, dice
+// cuándo llega su tabla, porque las tablas se construyen en los
+// Pasos 7 (Detalle) y 9 (Registro). Nunca se inventan filas.
+//
+// Los datos de prueba se construyen aquí mismo, sin fixtures
+// externos salvo el ZIP del fixture del Paso 11, y los números
+// esperados se leen de su hoja tests/fixtures/pagos-demo.esperado.json:
+// este test no escribe ninguna cifra del video como valor esperado.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  bindTablasHibridoWorkspace,
+  breadcrumbPagos,
+  cambiarPestanaPagos,
+  cargarZipPagos,
+  crearSesionPagos,
+  renderContenidoPestanaPagos,
+  renderPestanasPagos,
+  renderTablasHibridoWorkspace,
+  resetTablasHibridoWorkspace,
+  tablasHibridoState,
+} from "../src/tablas-hibrido/workspace.js";
+import { extractXmlEntries } from "../src/tablas-hibrido/pagos/core/zip.js";
+import { parsePagosLote } from "../src/tablas-hibrido/pagos/core/parser.js";
+import { buildPagosModel } from "../src/tablas-hibrido/pagos/core/model.js";
+
+const ZIP_BYTES = readFileSync(new URL("./fixtures/pagos-demo.zip", import.meta.url));
+
+const RFC_A = "AAA010101AAA";
+// El id del perfil es el clientId del RFC: así `deriveTablasHibrido`
+// lo encuentra como perfil activo y el breadcrumb muestra su RFC.
+const PERFIL = {
+  id: RFC_A,
+  name: "Empresa Ejemplo SA de CV",
+  rfc: RFC_A,
+  regimen: "601",
+};
+
+function conRfc(rfc = RFC_A) {
+  resetTablasHibridoWorkspace();
+  tablasHibridoState.clientId = rfc;
+}
+
+function conSesion() {
+  conRfc();
+  const resultado = crearSesionPagos("Cobranza enero");
+  assert.equal(resultado.ok, true);
+  return resultado.sesion;
+}
+
+// Breadcrumb completo: los tres niveles con valores.
+function breadcrumbCompleto() {
+  return breadcrumbPagos({ usuario: "manuel", rfc: RFC_A, sesion: "Cobranza enero" });
+}
+
+test("pestanas: la activa nace en Detalle y solo Detalle y Registro pueden ser la activa", () => {
+  resetTablasHibridoWorkspace();
+  try {
+    assert.equal(tablasHibridoState.pagosPestana, "detalle");
+    assert.equal(cambiarPestanaPagos("registro"), true);
+    assert.equal(tablasHibridoState.pagosPestana, "registro");
+    assert.equal(cambiarPestanaPagos("registro"), false, "la misma pestaña no cambia nada");
+    assert.equal(cambiarPestanaPagos("resumen"), false, "Resumen llega en la Fase 4 y nunca es la activa");
+    assert.equal(cambiarPestanaPagos("catalogo"), false, "Catálogo llega en la Fase 5 y nunca es la activa");
+    assert.equal(cambiarPestanaPagos("excel"), false);
+    assert.equal(cambiarPestanaPagos(null), false);
+    assert.equal(tablasHibridoState.pagosPestana, "registro");
+    assert.equal(cambiarPestanaPagos("detalle"), true);
+    assert.equal(tablasHibridoState.pagosPestana, "detalle");
+    resetTablasHibridoWorkspace();
+    assert.equal(tablasHibridoState.pagosPestana, "detalle", "al restablecer vuelve a Detalle");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("pestanas: las cuatro se ven, en el orden del spec, con Detalle activa", () => {
+  const html = renderPestanasPagos("detalle");
+  const orden = ["Resumen", "Detalle", "Registro", "Catálogo"];
+  let ultimo = -1;
+  for (const etiqueta of orden) {
+    const posicion = html.indexOf(`>${etiqueta}`);
+    assert.ok(posicion > ultimo, `la pestaña ${etiqueta} está en su sitio, en orden`);
+    ultimo = posicion;
+  }
+  assert.ok(html.includes(`data-th-pagos-pestana="detalle" aria-selected="true"`), "Detalle es la activa");
+  assert.ok(html.includes(`data-th-pagos-pestana="registro" aria-selected="false"`), "Registro no es la activa");
+  assert.ok(html.includes(`data-th-pagos-pestana="resumen" disabled`), "Resumen está deshabilitada");
+  assert.ok(html.includes("Llega en la Fase 4"), "Resumen explica cuándo llega");
+  assert.ok(html.includes(`data-th-pagos-pestana="catalogo" disabled`), "Catálogo está deshabilitado");
+  assert.ok(html.includes("Llega en la Fase 5"), "Catálogo explica cuándo llega");
+  assert.ok(html.includes(`data-th-pagos-pestanas`), "la barra de pestañas existe");
+});
+
+test("pestanas: con Registro activa, Detalle deja de ser la activa", () => {
+  const html = renderPestanasPagos("registro");
+  assert.ok(html.includes(`data-th-pagos-pestana="registro" aria-selected="true"`), "Registro es la activa");
+  assert.ok(html.includes(`data-th-pagos-pestana="detalle" aria-selected="false"`), "Detalle no es la activa");
+  assert.ok(html.includes(`data-th-pagos-pestana="resumen" disabled`), "Resumen sigue deshabilitada");
+  assert.ok(html.includes(`data-th-pagos-pestana="catalogo" disabled`), "Catálogo sigue deshabilitado");
+});
+
+test("pestanas: un valor inválido dibuja Detalle como activa", () => {
+  const html = renderPestanasPagos("excel");
+  assert.ok(html.includes(`data-th-pagos-pestana="detalle" aria-selected="true"`));
+});
+
+test("pestanas: con la jerarquía incompleta, el contenido queda vacío con el motivo del breadcrumb", () => {
+  const breadcrumb = breadcrumbPagos({ usuario: "manuel", rfc: RFC_A, sesion: null });
+  assert.equal(breadcrumb.motivo, "Falta elegir o crear una sesión");
+  const html = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb, carga: null });
+  // El motivo es el mismo que calcula breadcrumbPagos: la pestaña lo
+  // reutiliza, no lo recalcula.
+  assert.ok(html.includes(breadcrumb.motivo), "el contenido muestra el motivo del breadcrumb");
+  assert.ok(html.includes(`data-th-pagos-contenido="detalle"`), "el contenido es el de Detalle");
+  assert.ok(!html.includes("La tabla Detalle"), "sin jerarquía no hay tabla ni nota de tabla");
+  const sinUsuario = breadcrumbPagos({});
+  const htmlRegistro = renderContenidoPestanaPagos({ pestana: "registro", breadcrumb: sinUsuario, carga: null });
+  assert.ok(htmlRegistro.includes("Falta identificar al usuario"), "el motivo es el del primer nivel que falta");
+  assert.ok(htmlRegistro.includes(`data-th-pagos-contenido="registro"`));
+});
+
+test("pestanas: con la jerarquía completa y sin carga, el contenido queda vacío con su motivo", () => {
+  const breadcrumb = breadcrumbCompleto();
+  assert.equal(breadcrumb.completo, true);
+  const detalle = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb, carga: { estado: "vacia", modelo: null } });
+  assert.ok(detalle.includes("Sin carga todavía"), "Detalle queda vacía sin carga");
+  assert.ok(detalle.includes("documentos relacionados"), "el motivo dice qué se vería en Detalle");
+  const registro = renderContenidoPestanaPagos({ pestana: "registro", breadcrumb, carga: { estado: "vacia", modelo: null } });
+  assert.ok(registro.includes("Sin carga todavía"), "Registro queda vacío sin carga");
+  assert.ok(registro.includes("operaciones de pago"), "el motivo dice qué se vería en Registro");
+  const procesando = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb, carga: { estado: "procesando", modelo: null } });
+  assert.ok(procesando.includes("Sin carga todavía"), "procesando aún no hay carga que mostrar");
+});
+
+test("pestanas: con carga, el contenido dice cuándo llega la tabla, sin inventar filas", async () => {
+  conSesion();
+  try {
+    const extraidos = await extractXmlEntries(ZIP_BYTES);
+    const lote = parsePagosLote(extraidos.files);
+    const modelo = buildPagosModel(lote);
+    assert.equal(modelo.documentos.length, 10);
+    const carga = { estado: "lista", modelo };
+    const detalle = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga });
+    assert.ok(detalle.includes("La tabla Detalle se construye en el Paso 7."), "con carga, Detalle dice cuándo llega su tabla");
+    assert.ok(!detalle.includes("7703"), "el contenido no inventa cifras del fixture");
+    const registro = renderContenidoPestanaPagos({ pestana: "registro", breadcrumb: breadcrumbCompleto(), carga });
+    assert.ok(registro.includes("La tabla Registro se construye en el Paso 9."), "con carga, Registro dice cuándo llega su tabla");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("pestanas: el render muestra las cuatro pestañas y el contenido vacío con el motivo del breadcrumb", () => {
+  resetTablasHibridoWorkspace();
+  try {
+    const html = renderTablasHibridoWorkspace({});
+    for (const clave of ["resumen", "detalle", "registro", "catalogo"]) {
+      assert.ok(html.includes(`data-th-pagos-pestana="${clave}"`), `la pestaña ${clave} se ve`);
+    }
+    assert.ok(html.includes("Llega en la Fase 4"), "Resumen explica cuándo llega");
+    assert.ok(html.includes("Llega en la Fase 5"), "Catálogo explica cuándo llega");
+    assert.ok(html.includes("Falta identificar al usuario"), "sin jerarquía el contenido muestra el motivo");
+    assert.ok(html.includes(`data-th-pagos-pestana="detalle" aria-selected="true"`), "Detalle es la activa por defecto");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("pestanas: con jerarquía completa y sin carga, el render muestra Detalle vacía con su motivo", () => {
+  conSesion();
+  try {
+    const html = renderTablasHibridoWorkspace({ profiles: [PERFIL], usuario: "manuel" });
+    assert.ok(html.includes("Usuario: manuel"), "el breadcrumb muestra el usuario");
+    assert.ok(html.includes(`RFC: ${RFC_A}`), "el breadcrumb muestra el RFC");
+    assert.ok(html.includes("Sesión: Cobranza enero"), "el breadcrumb muestra la sesión");
+    assert.ok(html.includes("Sin carga todavía"), "sin carga la pestaña queda vacía con su motivo");
+    assert.ok(html.includes(`data-th-pagos-contenido="detalle"`), "el contenido es el de Detalle");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("pestanas: con carga del fixture, el render muestra la nota de la tabla de Detalle", async () => {
+  conSesion();
+  try {
+    const modelo = await cargarZipPagos(ZIP_BYTES, { onUpdate: () => {} });
+    assert.ok(modelo);
+    assert.equal(tablasHibridoState.pagosCarga.estado, "lista");
+    const html = renderTablasHibridoWorkspace({ profiles: [PERFIL], usuario: "manuel" });
+    assert.ok(html.includes("La tabla Detalle se construye en el Paso 7."), "con carga, Detalle dice cuándo llega su tabla");
+    assert.ok(html.includes("15 archivo(s) procesados"), "el reporte de parseo sigue ahí");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+// El bind se prueba con un host falso mínimo: registra los listeners
+// y dispara el click con un objetivo falso. Node no tiene Element,
+// así que el test lo define de forma temporal y lo restaura.
+function hostFalso() {
+  const listeners = {};
+  return {
+    listeners,
+    querySelector: () => null,
+    addEventListener: (type, handler) => {
+      (listeners[type] ||= []).push(handler);
+    },
+    removeEventListener: () => {},
+  };
+}
+
+function conElemento(fn) {
+  const ElementPrevio = globalThis.Element;
+  globalThis.Element = class Element {};
+  try {
+    return fn();
+  } finally {
+    if (ElementPrevio === undefined) delete globalThis.Element;
+    else globalThis.Element = ElementPrevio;
+  }
+}
+
+function objetivoPestana(clave, deshabilitada = false) {
+  const boton = {
+    disabled: deshabilitada,
+    getAttribute: (nombre) => (nombre === "data-th-pagos-pestana" ? clave : null),
+  };
+  class Objetivo extends globalThis.Element {
+    closest(sel) {
+      return sel === "[data-th-pagos-pestana]" ? boton : null;
+    }
+  }
+  return new Objetivo();
+}
+
+test("pestanas: el clic en Registro cambia la pestaña activa y repinta una vez", () => {
+  resetTablasHibridoWorkspace();
+  try {
+    const host = hostFalso();
+    let avisos = 0;
+    bindTablasHibridoWorkspace(host, { onUpdate: () => { avisos += 1; } });
+    conElemento(() => {
+      host.listeners.click[0]({ target: objetivoPestana("registro") });
+    });
+    assert.equal(tablasHibridoState.pagosPestana, "registro");
+    assert.equal(avisos, 1, "el cambio repinta una vez");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("pestanas: el clic en una pestaña deshabilitada no cambia nada ni repinta", () => {
+  resetTablasHibridoWorkspace();
+  try {
+    const host = hostFalso();
+    let avisos = 0;
+    bindTablasHibridoWorkspace(host, { onUpdate: () => { avisos += 1; } });
+    conElemento(() => {
+      host.listeners.click[0]({ target: objetivoPestana("resumen", true) });
+      host.listeners.click[0]({ target: objetivoPestana("catalogo", true) });
+    });
+    assert.equal(tablasHibridoState.pagosPestana, "detalle");
+    assert.equal(avisos, 0, "el clic en una pestaña deshabilitada se ignora");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});

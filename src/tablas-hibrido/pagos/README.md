@@ -99,6 +99,18 @@ interna y Supabase se conectan en los pasos siguientes.
   carga ya no está y hay que volver a subir el ZIP (la persistencia
   por sesión es la Fase 3). No se permite renombrar ni borrar
   sesiones en esta fase.
+- **Fase 2, Paso 6 — Pestañas Detalle y Registro (Resumen y Catálogo
+  llegan después).** El área de Pagos muestra siempre las cuatro
+  pestañas, en el orden del spec §8 (Resumen, Detalle, Registro,
+  Catálogo): Detalle y Registro están activas en esta fase y Resumen
+  y Catálogo visibles pero deshabilitadas con su motivo (\"Llega en
+  la Fase 4\" y \"Llega en la Fase 5\"), nunca ocultas en silencio. La
+  pestaña activa vive en `pagosPestana` y cambia con
+  `cambiarPestanaPagos`. Con la jerarquía incompleta, la pestaña
+  queda vacía con el motivo del breadcrumb (ya calculado, sin
+  recalcularlo); sin carga, vacía con su motivo; con carga, dice
+  cuándo llega su tabla, porque las tablas se construyen en los
+  Pasos 7 (Detalle) y 9 (Registro). Nunca se inventan filas.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
