@@ -78,6 +78,27 @@ interna y Supabase se conectan en los pasos siguientes.
   en curso pertenece a la sesión que la inició: si el RFC cambia en
   mitad de ella, su resultado se descarta y nunca aparece bajo el
   RFC nuevo. El catálogo de empresas no se cambia en este paso.
+- **Fase 2, Paso 5 — Selector de sesión o clasificación, con
+  creación.** Junto al selector de RFC, el selector de sesión lista
+  las sesiones y clasificaciones del RFC activo y marca siempre cuál
+  es la activa; crear una nueva pide solo un nombre (por ejemplo
+  "Cobranza enero") y la deja vacía y activa, sin heredar datos,
+  borrador ni configuración de otra. La forma de la sesión que define
+  este paso es `{ id, nombre, tipo, rfc }`: id local único dentro del
+  RFC, nombre dado por el usuario (único por usuario y RFC, sin
+  distinguir mayúsculas ni espacios de más), tipo `"sesion"` o
+  `"clasificacion"` (la creación desde la interfaz pide solo un nombre
+  y crea tipo `"sesion"`) y rfc del RFC al que pertenece; es la forma
+  que la Fase 3 persistirá en `pagos_sesiones`. Al cambiar de sesión
+  se limpia la carga de la sesión anterior: dos sesiones del mismo
+  RFC no comparten ni una fila. Sin RFC no se puede crear ninguna
+  sesión; sin sesión activa no se sube, no se ve ni se guarda
+  borrador (el botón de subida sigue deshabilitado con su motivo).
+  En esta fase las sesiones viven solo en cliente, en memoria, y la
+  carga no se guarda por sesión: al volver a una sesión anterior, su
+  carga ya no está y hay que volver a subir el ZIP (la persistencia
+  por sesión es la Fase 3). No se permite renombrar ni borrar
+  sesiones en esta fase.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
