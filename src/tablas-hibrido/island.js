@@ -57,8 +57,12 @@ function buildContext(capabilities = {}, session = {}) {
 }
 
 export async function mountIsland({ host, islandId = "hibrido", session = {}, signal, capabilities = {} } = {}) {
-  if (!host) return { unmount() {} };
+  if (!host) {
+    const destroy = async () => [];
+    return { islandId, update() {}, destroy, unmount: destroy };
+  }
   const cleanupScope = createCleanupScope();
+  let destroyed = false;
   const storage = getStorage(session);
   const restored = loadTablasHibridoSession(storage);
   if (restored) {
@@ -86,7 +90,7 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
 
   let ctx = buildContext(capabilities, session);
   const render = () => {
-    if (signal?.aborted) return;
+    if (destroyed || signal?.aborted) return;
     ctx = buildContext(capabilities, session);
     host.innerHTML = renderTablasHibridoWorkspace(ctx);
   };
@@ -97,7 +101,7 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
   };
 
   render();
-  const unbind = bindTablasHibridoWorkspace(host, {
+  bindTablasHibridoWorkspace(host, {
     onUpdate,
     onAssistantSend: capabilities.onAssistantSend,
     onAssistantCancel: capabilities.onAssistantCancel,
@@ -105,16 +109,28 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
     getContext: () => ctx,
   });
 
+  // El IslandManager exige destroy(): sin él rechaza el montaje con
+  // "La isla hibrido debe devolver destroy()". La limpieza vive en
+  // cleanupScope.run(), que ejecuta el cleanup registrado por
+  // bindTablasHibridoWorkspace; CleanupScope no tiene dispose().
+  const destroy = async (reason = "navigation") => {
+    if (destroyed) return [];
+    destroyed = true;
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    const errors = await cleanupScope.run(reason);
+    host.innerHTML = "";
+    return errors;
+  };
+
   return {
     islandId,
     update() {
       render();
     },
-    unmount() {
-      if (saveTimer) clearTimeout(saveTimer);
-      unbind?.();
-      cleanupScope.dispose();
-      host.innerHTML = "";
-    },
+    destroy,
+    unmount: destroy,
   };
 }
