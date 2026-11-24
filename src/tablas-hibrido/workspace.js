@@ -134,6 +134,29 @@ export function deriveTablasHibrido(ctx = {}) {
   };
 }
 
+// Validez de una propuesta de Nora: se valida contra la fuente de la
+// plantilla DESTINO, no contra la fuente de la plantilla activa. Antes se
+// usaba derived.uploaded (solo la plantilla activa), así que pedir Pólizas,
+// Conciliación o Libro estando en CFDI fallaba siempre aunque existieran
+// los datos de destino (P0-2).
+// Una columna propuesta es aceptable si está presente en la fuente destino
+// o si es una columna declarada por la propia plantilla: las plantillas se
+// aplican con sus columnas aunque la fuente no traiga datos para alguna
+// (por ejemplo, UUID en Pólizas; los borradores nunca traen UUID y la tabla
+// lo muestra vacío, igual que al aplicar la plantilla desde el toolbar).
+// Las columnas que no están ni en la fuente destino ni en la plantilla
+// siguen siendo inválidas, y sin datos de destino la propuesta es inválida
+// porque TPL_REQUIRES[proposal.tpl] no se cumple.
+export function isNoraProposalValid(proposal, derived = {}) {
+  if (!proposal || !Object.hasOwn(TEMPLATES, proposal.tpl)) return false;
+  const target = derived?.uploadedByTemplate?.[proposal.tpl] || {};
+  if (!matchesUploaded(TPL_REQUIRES[proposal.tpl], target)) return false;
+  const templateCols = new Set(TEMPLATES[proposal.tpl]);
+  return (proposal.cols || []).every(
+    (key) => templateCols.has(key) || Boolean(target[key]),
+  );
+}
+
 function detectKind(value) {
   if (value == null || value === "") return "text";
   if (typeof value === "number") return "money";
@@ -160,8 +183,7 @@ function syncPendingProposal(derived) {
   if (!last || last.role !== "assistant") return;
   const proposal = parseNoraProposal(last.text || "");
   if (!proposal) return;
-  const valid = matchesUploaded(proposal.cols, derived.uploaded)
-    && matchesUploaded(TPL_REQUIRES[proposal.tpl], derived.uploaded);
+  const valid = isNoraProposalValid(proposal, derived);
   tablasHibridoState.pendingProposal = { ...proposal, valid };
 }
 
@@ -285,7 +307,7 @@ function renderNoraPanel(derived) {
     } else {
       proposalHtml = `
         <div class="th-proposal">
-          <p>La propuesta no coincide con los campos de la fuente activa; ajusta tu mensaje o selecciona columnas en la hoja.</p>
+          <p>La propuesta no coincide con los campos de la fuente de esa plantilla; ajusta tu mensaje o selecciona columnas en la hoja.</p>
           <div class="th-proposal-actions">
             <button type="button" class="th-btn th-btn-ghost" data-th-nora-dismiss>Descartar</button>
           </div>
@@ -459,8 +481,7 @@ export function bindTablasHibridoWorkspace(host, {
       onAssistantSend(prompt);
     } else {
       const proposal = noraPropose(value, derived.periodLabel);
-      const valid = matchesUploaded(proposal.cols, derived.uploaded)
-        && matchesUploaded(TPL_REQUIRES[proposal.tpl], derived.uploaded);
+      const valid = isNoraProposalValid(proposal, derived);
       tablasHibridoState.pendingProposal = { ...proposal, valid };
     }
     onUpdate?.();
