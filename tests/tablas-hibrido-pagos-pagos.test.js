@@ -11,8 +11,8 @@ import assert from "node:assert/strict";
 import { parseComplementoPago } from "../src/tablas-hibrido/pagos/core/parser.js";
 
 // Esqueleto de CFDI 4.0 + Pagos 2.0 + timbre, con los nodos Pago que
-// reciba: los DoctoRelacionado están para realismo y todavía no se
-// extraen (Paso 6).
+// reciba: los DoctoRelacionado se extraen desde el Paso 6, cada uno
+// con sus ocho campos tal como vienen en el XML.
 function complementoConPagos(pagosXml, totales = "1500.50") {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:pago20="http://www.sat.gob.mx/Pagos20" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" Serie="P" Folio="101" Fecha="2026-01-15T10:30:00" SubTotal="0" Moneda="XXX" Total="0" TipoDeComprobante="P" Exportacion="01" LugarExpedicion="64000">
@@ -69,6 +69,18 @@ test("parser: un complemento con dos pagos, uno sin banco, da dos pagos con sus 
       ctaOrdenante: "1234567890",
       rfcEmisorCtaBen: "BBB010101BBB",
       ctaBeneficiario: "0987654321",
+      documentos: [
+        {
+          idDocumento: "11111111-2222-3333-4444-555555555555",
+          serie: null,
+          folio: null,
+          monedaDR: "MXN",
+          numParcialidad: 1,
+          impSaldoAnt: 1200,
+          impPagado: 1200,
+          impSaldoInsoluto: 0,
+        },
+      ],
     },
     {
       fechaPago: "2026-01-14T10:00:00",
@@ -76,6 +88,18 @@ test("parser: un complemento con dos pagos, uno sin banco, da dos pagos con sus 
       moneda: "MXN",
       monto: 300.5,
       ...CAMPOS_BANCARIOS_VACIOS,
+      documentos: [
+        {
+          idDocumento: "22222222-3333-4444-5555-666666666666",
+          serie: null,
+          folio: null,
+          monedaDR: "MXN",
+          numParcialidad: 1,
+          impSaldoAnt: 300.5,
+          impPagado: 300.5,
+          impSaldoInsoluto: 0,
+        },
+      ],
     },
   ]);
 });
@@ -88,14 +112,6 @@ test("parser: un pago en efectivo sin banco no se pierde (es el caso común)", (
   assert.equal(resultado.pagos[0].monto, 300.5);
   assert.equal(resultado.pagos[0].ctaOrdenante, null);
   assert.equal(resultado.pagos[0].nomBancoOrdExt, null);
-});
-
-test("parser: los DoctoRelacionado no se extraen todavía (Paso 6)", () => {
-  const resultado = parseComplementoPago(complementoConPagos(PAGO_TRANSFERENCIA, "1200.00"));
-  assert.equal(resultado.aplica, true);
-  assert.equal(resultado.pagos.length, 1);
-  assert.ok(!("documentos" in resultado.pagos[0]));
-  assert.ok(!("doctos" in resultado.pagos[0]));
 });
 
 test("parser: el orden de los pagos es el del XML", () => {
@@ -137,6 +153,7 @@ test("parser: un pago sin fecha, forma ni moneda da esos campos en null sin lanz
       moneda: null,
       monto: 10,
       ...CAMPOS_BANCARIOS_VACIOS,
+      documentos: [],
     },
   ]);
 });

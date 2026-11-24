@@ -1,5 +1,6 @@
 // Fase 1, Paso 4 — Parsear el complemento y el timbre.
 // Fase 1, Paso 5 — Extraer cada subnodo Pago.
+// Fase 1, Paso 6 — Extraer cada DoctoRelacionado de cada pago.
 //
 // Crea core/parser.js: parsea un texto XML y extrae solo el nivel
 // complemento: UUID del timbre, fecha, RFC emisor, RFC receptor y
@@ -28,11 +29,18 @@
 // existe; si falta o no es un número, es null. Lo mismo para el
 // Monto de cada Pago.
 //
-// NO SE TOCA en este paso: no se extraen los DoctoRelacionado de
-// cada pago (Paso 6), no se valida ningún importe (Fase 2) y no se
-// toca el ZIP (eso es zip.js, CERRADO en el Paso 3). El XML mal
-// formado lanza (parseXmlDocument): el Paso 7 envolverá el parseo de
-// cada archivo para que un XML malo dé un error con nombre de archivo
+// El Paso 6 añade a cada pago su lista `documentos`: un objeto por
+// cada subnodo pago20:DoctoRelacionado, con IdDocumento, Serie,
+// Folio, MonedaDR, NumParcialidad, ImpSaldoAnt, ImpPagado e
+// ImpSaldoInsoluto tal como vienen en el XML, sin recalcular nada:
+// si el XML trae un insoluto mal, hay que verlo y marcarlo en la
+// Fase 2 (validación V1), no esconderlo en el parser.
+//
+// NO SE TOCA en este paso: no se calcula ni se corrige ningún saldo
+// en el parser, no se valida ningún importe (Fase 2) y no se toca el
+// ZIP (eso es zip.js, CERRADO en el Paso 3). El XML mal formado
+// lanza (parseXmlDocument): el Paso 7 envolverá el parseo de cada
+// archivo para que un XML malo dé un error con nombre de archivo
 // y motivo sin tumbar el lote.
 //
 // Reutiliza parseXmlDocument de src/cfdi/xml-dom.js (dependencia ya
@@ -59,14 +67,23 @@ export const TIMBRE_NAMESPACE = "http://www.sat.gob.mx/TimbreFiscalDigital";
  *   monto: number | null, numOperacion: string | null,
  *   rfcEmisorCtaOrd: string | null, nomBancoOrdExt: string | null,
  *   ctaOrdenante: string | null, rfcEmisorCtaBen: string | null,
- *   ctaBeneficiario: string | null }> } | { aplica: false,
+ *   ctaBeneficiario: string | null, documentos: Array<{
+ *   idDocumento: string | null, serie: string | null,
+ *   folio: string | null, monedaDR: string | null,
+ *   numParcialidad: number | null, impSaldoAnt: number | null,
+ *   impPagado: number | null, impSaldoInsoluto: number | null }> }
+ *   | { aplica: false,
  *   motivo: "no-cfdi" | "sin-complemento" }} Si el XML trae
  *   complemento de Pagos 2.0, `aplica` es true con sus cinco campos
  *   del complemento (uuid del timbre, fecha del comprobante, RFC
  *   emisor, RFC receptor y total MontoTotalPagos; el que falte queda
  *   en null) y `pagos`, un objeto por cada subnodo Pago en el orden
  *   del XML (los datos bancarios que falten quedan en null; el
- *   Monto que falte o no sea número queda en null). Si no es un
+ *   Monto que falte o no sea número queda en null), cada uno con su
+ *   lista `documentos`, un objeto por cada DoctoRelacionado en el
+ *   orden del XML, con sus ocho campos tal como vienen en el XML
+ *   (el ImpSaldoInsoluto NO se recalcula: la comprobación es la
+ *   validación V1 de la Fase 2). Si no es un
  *   CFDI 4.0, `motivo` es "no-cfdi"; si es un CFDI 4.0 sin Pagos 2.0
  *   (ingreso, o con Pagos 1.0), `motivo` es "sin-complemento".
  *   Ninguno de los dos casos lanza: "no aplica" no es un error.
@@ -119,8 +136,11 @@ export function parseComplementoPago(xmlText) {
 // Un subnodo pago20:Pago como objeto plano (spec §6, Entidad B).
 // Los datos bancarios son opcionales: su ausencia deja el campo en
 // null, nunca un error. El Monto que falte o no sea número es null,
-// igual que el total del complemento. No se extraen aquí los
-// DoctoRelacionado del pago (Paso 6) ni se valida ningún importe
+// igual que el total del complemento. Cada pago trae su lista
+// `documentos` (Paso 6): un objeto por cada DoctoRelacionado, en el
+// orden del XML; un pago sin documentos trae `documentos: []`. Los
+// importes del documento se extraen tal como vienen en el XML, sin
+// recalcular el insoluto (Fase 2, V1). No se valida ningún importe
 // (Fase 2).
 function parsePagoNode(pago, xmlns) {
   const montoRaw = attributeValue(pago, "Monto");
@@ -136,6 +156,31 @@ function parsePagoNode(pago, xmlns) {
     ctaOrdenante: attributeValue(pago, "CtaOrdenante"),
     rfcEmisorCtaBen: attributeValue(pago, "RfcEmisorCtaBen"),
     ctaBeneficiario: attributeValue(pago, "CtaBeneficiario"),
+    documentos: findChildren(pago, "DoctoRelacionado", PAGOS_NAMESPACE, xmlns).map(
+      (docto) => parseDoctoRelacionadoNode(docto),
+    ),
+  };
+}
+
+// Un subnodo pago20:DoctoRelacionado como objeto plano (spec §6,
+// Entidad C; plan Paso 6: los ocho campos tal como vienen en el
+// XML). Serie y Folio son opcionales. Los tres importes se
+// convierten a número; el que falte o no sea número queda en null.
+// El ImpSaldoInsoluto se extrae tal como viene: NO se recalcula
+// como ImpSaldoAnt - ImpPagado — si el XML trae un insoluto mal,
+// la evidencia debe verse y marcarse en la Fase 2 (V1), no
+// esconderse en el parser. NumParcialidad es un entero secuencial
+// (1, 2, 3...); si falta o no es número, queda en null.
+function parseDoctoRelacionadoNode(docto) {
+  return {
+    idDocumento: attributeValue(docto, "IdDocumento"),
+    serie: attributeValue(docto, "Serie"),
+    folio: attributeValue(docto, "Folio"),
+    monedaDR: attributeValue(docto, "MonedaDR"),
+    numParcialidad: numberAttribute(docto, "NumParcialidad"),
+    impSaldoAnt: numberAttribute(docto, "ImpSaldoAnt"),
+    impPagado: numberAttribute(docto, "ImpPagado"),
+    impSaldoInsoluto: numberAttribute(docto, "ImpSaldoInsoluto"),
   };
 }
 
@@ -193,6 +238,16 @@ function findChildren(parent, localName, namespaceUri, xmlns) {
     (child) =>
       localNameOf(child) === localName && namespaceUriOf(child, xmlns) === namespaceUri,
   );
+}
+
+// Valor numérico de un atributo o null si el elemento o el
+// atributo no existen, o si el valor no es un número (nunca se
+// inventa un valor).
+function numberAttribute(element, name) {
+  const raw = attributeValue(element, name);
+  if (raw === null) return null;
+  const value = Number.parseFloat(raw);
+  return Number.isFinite(value) ? value : null;
 }
 
 // Valor de un atributo o null si el elemento o el atributo no existen
