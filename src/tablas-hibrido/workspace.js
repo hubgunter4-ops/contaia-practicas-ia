@@ -505,6 +505,71 @@ export async function cargarZipPagos(file, { onUpdate } = {}) {
   }
 }
 
+// Fase 2, Paso 2 — Reporte de parseo tras cada carga. El panel se
+// alimenta del reporte del motor, no de conteos recalculados en la
+// vista: `pagosCarga` ya guarda el modelo, los errores por archivo y
+// el total de XML extraídos que dejó `procesarZipPagos`. Función pura:
+// sin DOM ni estado. Cada archivo del ZIP está contabilizado
+// exactamente una vez: entró (un complemento), erró (un error por
+// archivo) o no aplica (un CFDI sin complemento de pagos); `cuadra`
+// lo comprueba. No muestra validaciones: solo lo que entró y lo que
+// no, y por qué (eso es de los pasos de validaciones, no de este).
+export function reporteParseoPagos({ modelo = null, errores = [], total = 0 } = {}) {
+  const complementos = modelo?.complementos ?? [];
+  const operaciones = modelo?.operaciones ?? [];
+  const documentos = modelo?.documentos ?? [];
+  const noAplica = modelo?.noAplica ?? [];
+  const conError = errores.map(({ name, code, message }) => ({ name, code, message }));
+  const contabilizados = complementos.length + conError.length + noAplica.length;
+  return {
+    archivosLeidos: total,
+    complementos: complementos.length,
+    operaciones: operaciones.length,
+    documentos: documentos.length,
+    conError,
+    noAplica: noAplica.map(({ name, motivo }) => ({ name, motivo })),
+    contabilizados,
+    cuadra: contabilizados === total,
+  };
+}
+
+// Motivo legible de un archivo "no aplica": el parser solo distingue
+// estos dos motivos (Paso 4 de la Fase 1); cualquier otro se muestra
+// tal cual viene del motor, nunca se inventa.
+function motivoNoAplica(motivo) {
+  if (motivo === "sin-complemento") return "sin complemento de pagos";
+  if (motivo === "no-cfdi") return "no es un CFDI 4.0";
+  return motivo;
+}
+
+// Fase 2, Paso 2 — Panel fijo del reporte de parseo. Recibe el
+// reporte ya construido por `reporteParseoPagos` y solo lo dibuja:
+// archivos leídos, complementos creados, operaciones, documentos,
+// archivos con error (nombre y motivo) y archivos "no aplica".
+// Función pura: sin estado.
+export function renderReporteParseoPagos(reporte) {
+  const erroresHtml = reporte.conError.length === 0
+    ? `<p>Archivos con error: ninguno.</p>`
+    : `<p>Archivos con error (${reporte.conError.length}):</p>
+      <ul>${reporte.conError.map(({ name, message }) => `<li>${escapeHtml(name)} — ${escapeHtml(message)}</li>`).join("")}</ul>`;
+  const noAplicaHtml = reporte.noAplica.length === 0
+    ? `<p>Archivos sin complemento de pagos: ninguno.</p>`
+    : `<p>Archivos sin complemento de pagos (${reporte.noAplica.length}):</p>
+      <ul>${reporte.noAplica.map(({ name, motivo }) => `<li>${escapeHtml(name)} — ${escapeHtml(motivoNoAplica(motivo))}</li>`).join("")}</ul>`;
+  return `
+    <div class="th-panel th-pagos-reporte" data-th-pagos-reporte>
+      <div class="th-panel-head"><h2>Reporte de parseo</h2></div>
+      <ul>
+        <li>Archivos leídos: ${reporte.archivosLeidos}</li>
+        <li>Complementos creados: ${reporte.complementos}</li>
+        <li>Operaciones: ${reporte.operaciones}</li>
+        <li>Documentos: ${reporte.documentos}</li>
+      </ul>
+      ${erroresHtml}
+      ${noAplicaHtml}
+    </div>`;
+}
+
 function renderPagosUpload() {
   const carga = tablasHibridoState.pagosCarga;
   const boton = estadoBotonSubidaPagos({
@@ -521,12 +586,19 @@ function renderPagosUpload() {
   } else if (carga.estado === "error") {
     estadoHtml = `<p class="th-pagos-motivo is-error">${escapeHtml(carga.error)}</p>`;
   }
+  // Fase 2, Paso 2 — Tras una carga completa, el panel fijo del
+  // reporte de parseo, alimentado por el reporte del motor. Sin carga
+  // no hay panel: no hay nada que reportar.
+  const reporteHtml = carga.estado === "lista" && carga.modelo
+    ? renderReporteParseoPagos(reporteParseoPagos(carga))
+    : "";
   return `
     <div class="th-panel th-pagos-subida">
       <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
       <button type="button" class="th-btn th-btn-coral" data-th-pagos-subir${boton.habilitado ? "" : " disabled"}>${escapeHtml(boton.etiqueta)}</button>
       <input type="file" accept=".zip,application/zip" data-th-pagos-archivo hidden>
       ${estadoHtml}
+      ${reporteHtml}
     </div>`;
 }
 
