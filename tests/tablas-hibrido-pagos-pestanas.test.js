@@ -9,8 +9,8 @@
 // en `pagosPestana`. Con la jerarquía incompleta, la pestaña queda
 // vacía con el motivo del breadcrumb (ya calculado, sin
 // recalcularlo); sin carga, vacía con su motivo; con carga, Detalle
-// muestra su tabla (Fase 2, Paso 7) y Registro dice cuándo llega la
-// suya (Paso 9). Nunca se inventan filas.
+// muestra su tabla (Fase 2, Paso 7) y Registro muestra la suya
+// (Fase 2, Paso 9). Nunca se inventan filas.
 //
 // Los datos de prueba se construyen aquí mismo, sin fixtures
 // externos salvo el ZIP del fixture del Paso 11, y los números
@@ -145,7 +145,7 @@ test("pestanas: con la jerarquía completa y sin carga, el contenido queda vací
   assert.ok(procesando.includes("Sin carga todavía"), "procesando aún no hay carga que mostrar");
 });
 
-test("pestanas: con carga, Detalle muestra su tabla y Registro dice cuándo llega la suya, sin inventar filas", async () => {
+test("pestanas: con carga, Detalle muestra su tabla y Registro muestra la suya, sin inventar filas", async () => {
   conSesion();
   try {
     const extraidos = await extractXmlEntries(ZIP_BYTES);
@@ -160,7 +160,10 @@ test("pestanas: con carga, Detalle muestra su tabla y Registro dice cuándo lleg
     assert.ok(!detalle.includes("La tabla Detalle se construye en el Paso 7."), "Detalle ya no dice cuándo llega su tabla");
     assert.ok(!detalle.includes("7703"), "el contenido no inventa cifras del fixture");
     const registro = renderContenidoPestanaPagos({ pestana: "registro", breadcrumb: breadcrumbCompleto(), carga });
-    assert.ok(registro.includes("La tabla Registro se construye en el Paso 9."), "con carga, Registro dice cuándo llega su tabla");
+    // Fase 2, Paso 9 — Registro ya no dice cuándo llega su tabla:
+    // la muestra, con sus 11 filas.
+    assert.ok(registro.includes(`data-th-pagos-registro`), "con carga, Registro muestra su tabla");
+    assert.ok(!registro.includes("La tabla Registro se construye en el Paso 9."), "Registro ya no dice cuándo llega su tabla");
   } finally {
     resetTablasHibridoWorkspace();
   }
