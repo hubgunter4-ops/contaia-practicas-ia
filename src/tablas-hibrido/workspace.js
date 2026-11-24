@@ -32,6 +32,7 @@ import { buildTablasHibridoWorkbookDownload, buildTablasHibridoWorkbookSpec } fr
 import { extractXmlEntries } from "./pagos/core/zip.js";
 import { parsePagosLote } from "./pagos/core/parser.js";
 import { buildPagosModel } from "./pagos/core/model.js";
+import { validarV1 } from "./pagos/core/validations.js";
 
 export const tablasHibridoState = {
   template: "cfdi",
@@ -1173,11 +1174,16 @@ export function filasRegistroPagos(modelo) {
 // catálogo c_FormaPago; las cuentas van enmascaradas (últimos 4
 // dígitos) y los valores que faltan se muestran como "—". No hay
 // fila de totales: totalizar aquí duplicaría el Resumen (Fase 4).
-// Función pura.
-export function renderTablaRegistroPagos(filas) {
+// Con el resultado de V1 (segundo parámetro, opcional), la fila de
+// una operación que no cuadra queda marcada con su diferencia
+// exacta (Fase 2, Paso 12). Función pura.
+export function renderTablaRegistroPagos(filas, { v1 = null } = {}) {
   const lista = Array.isArray(filas) ? filas : [];
   const encabezados = ["Fecha de pago", "Forma de pago", "Moneda", "Monto", "Número de operación", "Banco", "Cuenta ordenante", "Cuenta beneficiaria"];
   const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
+  const fallosV1 = new Map(
+    (v1 && Array.isArray(v1.fallos) ? v1.fallos : []).map((fallo) => [fallo.operacionId, fallo]),
+  );
   const cuerpo = lista.map((fila) => {
     const nombre = nombreFormaPago(fila.formaPago);
     const forma = fila.formaPago == null
@@ -1186,15 +1192,49 @@ export function renderTablaRegistroPagos(filas) {
     const banco = fila.nomBancoOrdExt ?? "—";
     const ordenante = enmascararCuenta(fila.ctaOrdenante) ?? "—";
     const beneficiaria = enmascararCuenta(fila.ctaBeneficiario) ?? "—";
+    // Fase 2, Paso 12 — La operación que no cuadra en V1 se marca
+    // en su fila con la diferencia exacta, junto al monto: la regla
+    // señala la fila exacta, no solo un conteo.
+    const falloV1 = fallosV1.get(fila.id) || null;
+    const monto = falloV1
+      ? `${escapeHtml(fmtCell(fila.monto))} <small class="th-pagos-validacion">V1: documentos suman ${escapeHtml(fmtCell(falloV1.sumaDocumentos))}; diferencia ${escapeHtml(fmtCell(falloV1.diferencia))}</small>`
+      : escapeHtml(fmtCell(fila.monto));
     // Fase 2, Paso 10 — El número de operación es el botón del salto
     // a Detalle: al elegir una operación, Detalle se filtra a sus
     // documentos. Sin número de operación, el botón dice "Ver
     // documentos": la operación se puede elegir igual (el salto usa
     // su id interno, no el número visible).
     const operacion = fila.numOperacion == null || fila.numOperacion === "" ? "Ver documentos" : String(fila.numOperacion);
-    return `<tr><td>${escapeHtml(fila.fechaPago ?? "—")}</td><td>${escapeHtml(forma)}</td><td>${escapeHtml(fila.moneda ?? "—")}</td><td>${escapeHtml(fmtCell(fila.monto))}</td><td><button type="button" class="th-pagos-salto" data-th-pagos-salto="${fila.id}" title="Ver sus documentos en Detalle">${escapeHtml(operacion)}</button></td><td>${escapeHtml(banco)}</td><td>${escapeHtml(ordenante)}</td><td>${escapeHtml(beneficiaria)}</td></tr>`;
+    return `<tr${falloV1 ? ` class="is-error"` : ""}><td>${escapeHtml(fila.fechaPago ?? "—")}</td><td>${escapeHtml(forma)}</td><td>${escapeHtml(fila.moneda ?? "—")}</td><td>${monto}</td><td><button type="button" class="th-pagos-salto" data-th-pagos-salto="${fila.id}" title="Ver sus documentos en Detalle">${escapeHtml(operacion)}</button></td><td>${escapeHtml(banco)}</td><td>${escapeHtml(ordenante)}</td><td>${escapeHtml(beneficiaria)}</td></tr>`;
   }).join("");
   return `<table class="th-pagos-registro" data-th-pagos-registro>${head}<tbody>${cuerpo}</tbody></table>`;
+}
+
+// Fase 2, Paso 12 — V1: la suma de documentos iguala el monto del
+// pago. El resultado de validarV1 se presenta con el formato de
+// computeValidations (spec §9): si aplica o no aplica, cuántas
+// operaciones cuadran y cuáles no. Con error, el bloque nombra la
+// operación infractora con su diferencia exacta, no solo un conteo;
+// sin error, dice cuántas cuadran. El panel completo de V1–V8 con
+// salto a la primera fila afectada es el Paso 20: aquí solo se
+// presenta V1, junto a la tabla que juzga (Registro). Función pura.
+export function renderValidacionV1Pagos(resultado) {
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v1>V1 — Monto del pago cuadra: no aplica, no hay operaciones para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  if (resultado.conError === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v1>V1 — Monto del pago cuadra: ${resultado.correctas} de ${resultado.operaciones} operaciones cuadran.${sinDatos}</p>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const operacion = fallo.numOperacion == null || fallo.numOperacion === ""
+      ? "sin número de operación"
+      : String(fallo.numOperacion);
+    return `<li>${escapeHtml(operacion)}: documentos suman ${escapeHtml(fmtCell(fallo.sumaDocumentos))}; monto ${escapeHtml(fmtCell(fallo.monto))}; diferencia ${escapeHtml(fmtCell(fallo.diferencia))}</li>`;
+  }).join("");
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v1><p>V1 — Monto del pago cuadra: ${resultado.conError} de ${resultado.operaciones} operaciones no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
 }
 
 // Fase 2, Paso 10 — Salto de Registro a Detalle. Al seleccionar una
@@ -1394,7 +1434,12 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     contenido = renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro));
   } else {
     const filas = filasRegistroPagos(carga.modelo);
-    contenido = renderTablaRegistroPagos(filas);
+    // Fase 2, Paso 12 — V1 se calcula sobre el modelo cargado y se
+    // presenta junto a la tabla que juzga: el bloque nombra la
+    // operación infractora con su diferencia exacta y su fila queda
+    // marcada. El panel completo de V1–V8 es el Paso 20.
+    const v1 = validarV1(carga.modelo);
+    contenido = renderValidacionV1Pagos(v1) + renderTablaRegistroPagos(filas, { v1 });
   }
   return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
 }
