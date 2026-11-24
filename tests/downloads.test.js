@@ -126,7 +126,7 @@ test("con sesión y sin archivo real: estado pendiente, sin enlace roto", () => 
   assert.match(html, /0\.1\.0-beta\.1/);
   assert.match(html, /Windows 10\/11 de 64 bits/);
   assert.match(html, /Sin firmar/);
-  assert.match(html, /del orden de 80–150 MB/);
+  assert.match(html, /del orden de 150–160 MB/);
   assert.match(html, /npx electron-builder/);
   assert.doesNotMatch(html, new RegExp(`href="${BETA_INSTALLER_PATH.replace(/\//g, "\\/")}"`));
   assert.doesNotMatch(html, /[0-9a-f]{64}/);
@@ -168,8 +168,8 @@ test("el estado resuelto está congelado y no inventa archivo", () => {
   assert.deepEqual(BETA_INSTALLER_FILE, {
     href: "/downloads/Contaia-Setup-0.1.0-beta.1.exe",
     externalHref: "https://github.com/hubgunter4-ops/contaia-practicas-ia/releases/download/v0.1.0-beta.1/Contaia-Setup-0.1.0-beta.1.exe",
-    sizeBytes: 143477617,
-    sha256: "b83c6ba1c5d8bd98ba1dd5121475d0715b95f41b4e3bb7590a75dbaa36db8bcd",
+    sizeBytes: 161662764,
+    sha256: "62dae6af0803b2b6a67c0a17a65b64214e9ba6813c34d8f891b31e311ae5affb",
   });
   assert.ok(isValidInstallerFile(BETA_INSTALLER_FILE));
   assert.equal(getInstallerDownloadHref(BETA_INSTALLER_FILE), BETA_INSTALLER_EXTERNAL_URL);
@@ -179,7 +179,7 @@ test("el estado resuelto está congelado y no inventa archivo", () => {
   assert.equal(BETA_INSTALLER_FILENAME, "Contaia-Setup-0.1.0-beta.1.exe");
   assert.equal(BETA_INSTALLER_PATH, "/downloads/Contaia-Setup-0.1.0-beta.1.exe");
   assert.equal(BETA_PLATFORM_LABEL, "Windows 10/11 de 64 bits");
-  assert.equal(BETA_EXPECTED_SIZE_LABEL, "del orden de 80–150 MB");
+  assert.equal(BETA_EXPECTED_SIZE_LABEL, "del orden de 150–160 MB");
   assert.equal(BETA_STATUS_PENDING, "En construcción — pendiente del build en Windows");
   assert.match(BETA_BUILD_COMMAND, /electron-builder.*--win nsis/);
   assert.ok(Object.isFrozen(resolveDownloads({ user: USER })));
