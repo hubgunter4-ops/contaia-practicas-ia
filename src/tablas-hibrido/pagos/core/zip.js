@@ -6,13 +6,24 @@
 // contenido, no filtra por extensión y no interpreta ningún XML: eso es
 // el Paso 2 (extracción) y parser.js, respectivamente.
 //
-// Sin dependencias: el listado se hace con DataView sobre el directorio
-// central del ZIP. JSZip (dependencia ya declarada del repo) no expone
-// el tamaño de una entrada sin descomprimirla — solo vive en su campo
-// privado `_data.uncompressedSize` — así que usarlo aquí obligaría a
-// apoyarse en un interno o a descomprimir, justo lo que este paso
-// prohíbe. La extracción del Paso 2 sí usará JSZip, como pide el spec
-// (§7 paso 2).
+// Fase 1, Paso 2 — Extraer solo los XML, con límite por archivo.
+//
+// Añade extractXmlEntries: con JSZip (dependencia ya declarada del
+// repo, "jszip": "^3.10.2") extrae únicamente las entradas .xml — se
+// ignoran carpetas, rutas __MACOSX, archivos de resource fork `._*` y
+// archivos no-XML — y devuelve la
+// lista (nombre + texto) que consume el motor según el contrato de la
+// Sección 0 (entrada = lista de XML ya leídos, nombre + texto). Cada
+// entrada tiene un límite de tamaño individual: la que lo supera se
+// reporta como error de esa entrada y no aborta a las demás. El
+// contenido de los XML no se interpreta aquí: eso es parser.js.
+//
+// listZipEntries sigue sin dependencias (DataView sobre el directorio
+// central); solo la extracción usa JSZip. JSZip no expone el tamaño de
+// una entrada sin descomprimirla — solo vive en su campo privado
+// `_data.uncompressedSize` — así que el límite por archivo se comprueba
+// con el tamaño declarado en el directorio central (listZipEntries),
+// antes de descomprimir nada.
 //
 // Errores con código propio (cada uno distinto, nunca una excepción sin
 // capturar del lector):
@@ -20,14 +31,25 @@
 //                  directorio central truncado o corrupto, multidisco).
 //   EMPTY_ZIP    — ZIP válido pero sin ninguna entrada.
 //   ZIP_TOO_LARGE — el archivo supera el tamaño máximo admitido.
+// Errores por entrada (no lanzan: se devuelven en `errors` y el resto
+// de la carga continúa):
+//   XML_TOO_LARGE — una entrada .xml supera el límite individual.
+//   XML_NOT_FOUND — la entrada está en el directorio central pero
+//                  JSZip no la encuentra al extraerla.
 //
-// El límite de tamaño es el valor inicial del spec (§7 paso 1, 25 MB;
-// decisión abierta 1 del spec: a confirmar con lotes reales de Manuel).
-// Vive aquí como constante exportada hasta que la Sección 0 Paso 4
-// cree defaults.js; en ese momento se mueve allí y zip.js lo recibe
+// El límite de tamaño del ZIP es el valor inicial del spec (§7 paso 1,
+// 25 MB; decisión abierta 1 del spec: a confirmar con lotes reales de
+// Manuel). El límite por archivo es un valor inicial de 5 MB: un XML
+// de CFDI pesa normalmente kilobytes, así que 5 MB deja margen de
+// sobra; también queda pendiente de confirmar con lotes reales. Ambos
+// viven aquí como constantes exportadas hasta que la Sección 0 Paso 4
+// cree defaults.js; en ese momento se mueven allí y zip.js los recibe
 // por parámetro, sin cambiar su API.
 
+import JSZip from "jszip";
+
 export const PAGOS_ZIP_MAX_BYTES = 25 * 1024 * 1024;
+export const PAGOS_XML_MAX_BYTES = 5 * 1024 * 1024;
 
 export class PagosZipError extends Error {
   constructor(code, message) {
@@ -86,6 +108,86 @@ export async function listZipEntries(input, options = {}) {
   }
 
   return parseCentralDirectory(bytes, eocd);
+}
+
+/**
+ * Extrae solo los XML de un ZIP, con límite de tamaño por archivo.
+ *
+ * @param {Uint8Array | ArrayBuffer | Blob} input el archivo ZIP.
+ * @param {{ maxBytes?: number, maxFileBytes?: number }} [options]
+ *   maxBytes: tamaño máximo del ZIP (por defecto PAGOS_ZIP_MAX_BYTES);
+ *   maxFileBytes: tamaño máximo por entrada .xml (por defecto
+ *   PAGOS_XML_MAX_BYTES).
+ * @returns {Promise<{ files: Array<{ name: string, text: string }>,
+ *   errors: Array<{ name: string, code: string, message: string }> }>}
+ *   `files`: un elemento por entrada .xml extraída, en el orden del
+ *   ZIP, con su texto decodificado como UTF-8 por JSZip. `errors`: un
+ *   elemento por entrada .xml que no se pudo extraer (hoy
+ *   XML_TOO_LARGE o XML_NOT_FOUND); un error de entrada nunca aborta
+ *   a las demás. Las carpetas, las rutas __MACOSX, los archivos de
+ *   resource fork `._*` y los archivos no-XML se ignoran en silencio:
+ *   no aparecen ni en `files` ni en `errors`.
+ * @throws {PagosZipError} NOT_A_ZIP, EMPTY_ZIP o ZIP_TOO_LARGE: el
+ *   ZIP corrupto es el único fallo total permitido (spec §7 paso 2).
+ * @throws {TypeError} si la entrada no es Uint8Array, ArrayBuffer ni Blob.
+ */
+export async function extractXmlEntries(input, options = {}) {
+  const maxFileBytes = options.maxFileBytes ?? PAGOS_XML_MAX_BYTES;
+  // La validación total (tamaño del ZIP, EOCD, ZIP vacío) es la de
+  // listZipEntries: un ZIP corrupto falla aquí, antes de descomprimir.
+  const entries = await listZipEntries(input, options);
+  const bytes = await toBytes(input);
+
+  let zip;
+  try {
+    zip = await JSZip.loadAsync(bytes);
+  } catch (error) {
+    throw new PagosZipError(
+      "NOT_A_ZIP",
+      `El ZIP está corrupto: JSZip no pudo cargarlo (${error.message}).`,
+    );
+  }
+
+  const files = [];
+  const errors = [];
+  for (const entry of entries) {
+    if (!isXmlEntry(entry.name)) continue;
+    // El límite se comprueba con el tamaño declarado en el directorio
+    // central, antes de descomprimir: la entrada grande nunca se
+    // descomprime y su error no aborta a las demás.
+    if (entry.size > maxFileBytes) {
+      errors.push({
+        name: entry.name,
+        code: "XML_TOO_LARGE",
+        message:
+          `La entrada ${entry.name} pesa ${entry.size} bytes y supera el ` +
+          `máximo por archivo de ${maxFileBytes} bytes.`,
+      });
+      continue;
+    }
+    const file = zip.file(entry.name);
+    if (!file) {
+      errors.push({
+        name: entry.name,
+        code: "XML_NOT_FOUND",
+        message: `La entrada ${entry.name} está en el directorio central pero no se encontró al extraerla.`,
+      });
+      continue;
+    }
+    files.push({ name: entry.name, text: await file.async("string") });
+  }
+  return { files, errors };
+}
+
+// Una entrada es XML extraíble si no es carpeta, no vive bajo
+// __MACOSX ni es un archivo de resource fork `._*` (basura del Finder
+// de macOS: su contenido es binario AppleDouble, no XML) y su nombre
+// termina en .xml (sin distinguir mayúsculas: .XML es el mismo formato).
+function isXmlEntry(name) {
+  if (name.endsWith("/")) return false;
+  if (name.split("/").includes("__MACOSX")) return false;
+  if (name.split("/").pop().startsWith("._")) return false;
+  return /\.xml$/i.test(name);
 }
 
 async function toBytes(input) {
