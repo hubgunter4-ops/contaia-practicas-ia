@@ -275,7 +275,7 @@ test("la ficha de Pólizas explica el uso y los términos del generador de regla
   assert.equal(accounting.availability, "local-review");
   assert.match(accounting.detail, /reglas de contabilización solo cuando tú lo pides/);
   assert.match(accounting.detail, /confianza, su cobertura del lote y su cuadre en centavos/);
-  assert.match(accounting.detail, /se reutiliza como sugerencia en CFDI del mismo patrón dentro de la sesión/);
+  assert.match(accounting.detail, /se reutiliza como sugerencia en CFDI del mismo patrón para ese perfil/);
   assert.match(accounting.notDoes, /no genera reglas automáticamente/);
   assert.match(accounting.notDoes, /no contabiliza solo/);
   assert.match(accounting.notDoes, /no usa un modelo para decidir cuentas/);
