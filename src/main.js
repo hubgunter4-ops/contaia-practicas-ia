@@ -815,17 +815,29 @@ async function syncPagosIsland() {
 
 async function syncHibridoIsland() {
   if (state.section !== "hibrido") {
-    hibridoIslandManager?.dispose();
+    const previousManager = hibridoIslandManager;
     hibridoIslandManager = null;
     hibridoIslandHost = null;
+    if (previousManager) {
+      // Como las demás islas: al salir se destruye la isla (clearSession),
+      // no solo se desecha el gestor. Sin destroy() no corría el flush
+      // del borrador (<600 ms) ni la limpieza, y al volver el borrador
+      // guardado pisaba la edición hecha justo antes de salir.
+      await previousManager.clearSession("route-change");
+      previousManager.dispose();
+    }
     return;
   }
   const host = document.querySelector("[data-hibrido-island-host]");
   if (!host) return;
   if (hibridoIslandManager && hibridoIslandHost === host) return;
-  hibridoIslandManager?.dispose();
+  const previousManager = hibridoIslandManager;
   hibridoIslandManager = null;
   hibridoIslandHost = host;
+  if (previousManager) {
+    await previousManager.clearSession("host-replaced");
+    previousManager.dispose();
+  }
   const syncId = ++hibridoIslandSyncId;
   const accountLabel = (accountId) => {
     const account = accountMap(journalState.catalog).get(accountId);
@@ -855,9 +867,34 @@ async function syncHibridoIsland() {
         void sendHibridoAssistantMessage(message);
       },
       onAssistantCancel: cancelHibridoAssistant,
+      // Añadir perfil desde dentro de la isla: abre el formulario fiscal
+      // de Herramientas (la creación y el guardado ya existen ahí). Al
+      // cambiar de sección, syncHibridoIsland destruye la isla y hace
+      // flush del borrador, así que no se pierde lo hecho.
+      onAddFiscalProfile: () => {
+        state.section = "tools";
+        state.toolsNotice = "";
+        openFiscalProfileForm();
+        render();
+        if (!toolsWorkspace.loaded) void loadToolsWorkspace();
+        app.querySelector("[data-tools-profile-form] [name='legal_name']")?.focus({ preventScroll: true });
+      },
+      // Elegir el cliente en la isla es elegir el perfil fiscal global:
+      // se persiste en la nube y lo siguen las demás herramientas.
+      onSelectFiscalProfile: (id) => {
+        void loadProfileConnections(id);
+      },
     },
   });
   hibridoIslandManager = manager;
+  // Como en Pólizas: si los perfiles aún no se cargaron (entrada directa
+  // a esta herramienta), se cargan una vez y al terminar se repinta la
+  // isla con el perfil seleccionado.
+  if (!toolsWorkspace.loaded) {
+    void loadToolsWorkspace().then(() => {
+      if (hibridoIslandManager === manager) manager.update();
+    });
+  }
   try {
     await manager.navigate("hibrido", { reason: "navigation" });
   } catch (error) {
@@ -4911,6 +4948,11 @@ window.addEventListener("scroll", (event) => {
 }, { passive: true, capture: true });
 document.addEventListener("contaia:tools-updated", () => {
   if (state.section === "tools") render();
+  // Si los perfiles o la selección cambian estando en hibrido (carga
+  // inicial, creación o cambio de perfil), la isla se repinta con los
+  // datos nuevos en vez de quedarse con el "Sin perfil fiscal" del
+  // primer montaje.
+  else if (state.section === "hibrido") refreshHibridoIsland();
 });
 // Reacciones de Nora (Bloque 19): el analizador CFDI avisa de sus cambios
 // de estado y el toque a la mascota pide el saludo.

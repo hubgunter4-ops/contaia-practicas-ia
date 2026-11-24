@@ -209,6 +209,17 @@ export async function saveFiscalProfile(input = {}) {
     toolsWorkspace.profileForm = null;
     toolsWorkspace.notice = editingId ? "Perfil fiscal actualizado." : "Perfil fiscal creado en tu cuenta privada.";
     await loadToolsWorkspace();
+    // Al crear un perfil nuevo queda seleccionado de inmediato: si no,
+    // la selección guardada (o el primer perfil activo) seguiría siendo
+    // el anterior y la herramienta que abrió el formulario mostraría el
+    // cliente viejo al volver. La selección se persiste en la nube con
+    // loadProfileConnections, como cualquier cambio de perfil.
+    if (!editingId) {
+      const created = toolsWorkspace.profiles.find((item) => item.rfc === profile.rfc);
+      if (created?.id && created.id !== toolsWorkspace.selectedProfileId) {
+        await loadProfileConnections(created.id);
+      }
+    }
     return true;
   } catch (error) {
     toolsWorkspace.error = error instanceof Error ? error.message : "No se pudo guardar el perfil fiscal.";

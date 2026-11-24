@@ -64,13 +64,23 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
   const cleanupScope = createCleanupScope();
   let destroyed = false;
   const storage = getStorage(session);
+  // El contexto (perfiles + selección global) se construye antes de
+  // restaurar el borrador: la selección global del perfil fiscal manda
+  // sobre el clientId guardado. Si el usuario cambió de perfil en
+  // Herramientas, al volver a esta isla debe verse ese perfil, no el
+  // cliente viejo del borrador. Sin selección global se conserva el del
+  // borrador solo si sigue existiendo en los perfiles.
+  const initialCtx = buildContext(capabilities, session);
   const restored = loadTablasHibridoSession(storage);
   if (restored) {
     const picked = pickTablasHibridoState(restored);
     tablasHibridoState.template = picked.template;
     tablasHibridoState.columns = picked.columns.length ? picked.columns : [...TEMPLATES[picked.template]];
     tablasHibridoState.period = picked.period;
-    tablasHibridoState.clientId = picked.clientId;
+    tablasHibridoState.clientId = initialCtx.selectedProfileId
+      || (initialCtx.profiles.some((profile) => profile.id === picked.clientId) ? picked.clientId : "");
+  } else if (initialCtx.selectedProfileId) {
+    tablasHibridoState.clientId = initialCtx.selectedProfileId;
   }
 
   let saveTimer = null;
@@ -115,6 +125,8 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
     onUpdate,
     onAssistantSend: capabilities.onAssistantSend,
     onAssistantCancel: capabilities.onAssistantCancel,
+    onAddFiscalProfile: capabilities.onAddFiscalProfile,
+    onSelectFiscalProfile: capabilities.onSelectFiscalProfile,
     cleanupScope,
     getContext: () => ctx,
   });

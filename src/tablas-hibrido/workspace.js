@@ -208,6 +208,7 @@ function renderToolbar(derived) {
       <label class="th-field">Cliente activo
         <select data-th-client>${clientOptions}</select>
       </label>
+      <button type="button" class="th-btn th-btn-small" data-th-add-profile>＋ Añadir perfil</button>
       <span class="th-client-meta">${clientMeta}</span>
       <label class="th-field">Periodo
         <select data-th-period>${periodOptionsHtml}</select>
@@ -454,6 +455,8 @@ export function bindTablasHibridoWorkspace(host, {
   onUpdate,
   onAssistantSend,
   onAssistantCancel,
+  onAddFiscalProfile,
+  onSelectFiscalProfile,
   cleanupScope,
   getContext = () => ({}),
 } = {}) {
@@ -490,6 +493,13 @@ export function bindTablasHibridoWorkspace(host, {
   add(host, "click", (event) => {
     const target = event.target instanceof Element ? event.target : event.target?.parentElement;
     if (!target) return;
+    // Añadir perfil: abre el formulario fiscal de Herramientas (la isla
+    // no crea perfiles por sí misma; la creación y el guardado viven en
+    // src/tools/workspace.js y se persisten en el servidor).
+    if (target.closest("[data-th-add-profile]")) {
+      if (typeof onAddFiscalProfile === "function") onAddFiscalProfile();
+      return;
+    }
     const tplButton = target.closest("[data-th-tpl]");
     if (tplButton) {
       const tpl = tplButton.getAttribute("data-th-tpl");
@@ -580,6 +590,10 @@ export function bindTablasHibridoWorkspace(host, {
     if (!target) return;
     if (target.matches("[data-th-client]")) {
       tablasHibridoState.clientId = target.value || "";
+      // La elección del cliente también es la selección global del
+      // perfil fiscal: se propaga para que quede guardada en la nube y
+      // la sigan las demás herramientas (y este mismo borrador al volver).
+      if (typeof onSelectFiscalProfile === "function") onSelectFiscalProfile(tablasHibridoState.clientId);
       onUpdate?.();
       return;
     }
