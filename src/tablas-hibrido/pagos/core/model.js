@@ -1,21 +1,58 @@
-// Fase 1, Paso 8 — Construir complementos, operaciones y documentos.
+// Fase 1, Paso 9 — Derivar el estado de cada documento.
 //
-// Crea core/model.js: recibe la salida del parser (parsePagosLote) y
-// construye el modelo del contrato de la Sección 0: complementos (una
-// fila por CFDI de pago), operaciones (una por subnodo Pago, enlazada
-// a su complemento) y documentos (uno por DoctoRelacionado, enlazado
-// a su operación), más el reporte de errores por archivo. Los enlaces
-// son por índice interno generado aquí, no por UUID ni por folio de
-// texto: dos facturas pueden compartir folio en series distintas y
-// cruzarse, y un mismo documento puede cobrarse en varios pagos.
+// El único derivado de esta fase vive aquí, en el modelo: cada
+// documento trae su `estado`, "liquidado" si su ImpSaldoInsoluto es
+// cero y "con saldo" en caso contrario, con el cero juzgado por la
+// tolerancia única de defaults.js (PAGOS_DEFAULTS.tolerancia). El
+// insoluto se toma tal como viene en el XML, sin recalcularlo como
+// Ant − Pagado: si el XML trae un insoluto mal, el estado lo refleja
+// y la validación V1 de la Fase 2 lo marcará, no se esconde.
 //
-// NO SE CALCULA NADA en este paso: ni totales, ni estados, ni
-// validaciones (eso es la Fase 2 y aggregate.js, Fase 4). El modelo
-// es solo estructura: las tres tablas con sus enlaces, navegables en
-// los dos sentidos — del padre a los hijos por su lista de ids, del
-// hijo al padre por su id de padre.
+// NO SE CALCULA NADA MÁS en esta fase: ni totales ni porcentajes
+// (eso es aggregate.js, Fase 4) ni validaciones (eso es la Fase 2).
+// El estado es el único campo derivado del modelo.
 //
-// Decisiones (documentadas, no implícitas):
+// Decisiones del Paso 9 (documentadas, no implícitas):
+//   mano" aquí: el criterio de cero es el mismo en todo el sistema
+//   porque sale de un solo sitio (si Detalle y Resumen usaran cada
+//   uno su cero, dirían distinto sobre el mismo documento).
+// - Un documento sin ImpSaldoInsoluto (ausente o no numérico: el
+//   parser lo deja en null) trae `estado: null`: sin dato, nunca se
+//   inventa ni "liquidado" ni "con saldo".
+// - El cero es "dentro de tolerancia": |insoluto| <= tolerancia es
+//   liquidado (un insoluto de 0.004 con la tolerancia es liquidado).
+//   El signo no se juzga aquí: un insoluto negativo fuera de
+//   tolerancia es "con saldo" y su anomalía es trabajo de la
+//   Fase 2 / analyze.js.
+//
+// El resto del modelo es el del Paso 8: las tres tablas con sus
+// enlaces por índice interno, navegables en los dos sentidos.
+import { PAGOS_DEFAULTS } from "./defaults.js";
+
+/**
+ * Deriva el estado de un documento a partir de su ImpSaldoInsoluto
+ * tal como viene en el XML.
+ *
+ * @param {number | null} impSaldoInsoluto el insoluto del documento,
+ *   o null si el XML no lo trae o no es numérico.
+ * @returns {"liquidado" | "con saldo" | null} "liquidado" si el
+ *   insoluto es cero dentro de la tolerancia única de defaults.js,
+ *   "con saldo" en caso contrario, null si no hay insoluto que juzgar.
+ */
+function derivarEstadoDocumento(impSaldoInsoluto) {
+  if (
+    impSaldoInsoluto === null ||
+    impSaldoInsoluto === undefined ||
+    Number.isNaN(impSaldoInsoluto)
+  ) {
+    return null;
+  }
+  return Math.abs(impSaldoInsoluto) <= PAGOS_DEFAULTS.tolerancia
+    ? "liquidado"
+    : "con saldo";
+}
+//
+// Decisiones del Paso 8 (documentadas, no implícitas):
 // - Los campos se copian tal cual los entrega el parser, sin
 //   renombrarlos: el modelo no inventa nombres nuevos. Cada
 //   complemento lleva además `archivo` (el nombre del XML del lote,
@@ -57,7 +94,8 @@
  *   idDocumento: string | null, serie: string | null,
  *   folio: string | null, monedaDR: string | null,
  *   numParcialidad: number | null, impSaldoAnt: number | null,
- *   impPagado: number | null, impSaldoInsoluto: number | null }>,
+ *   impPagado: number | null, impSaldoInsoluto: number | null,
+ *   estado: "liquidado" | "con saldo" | null }>,
  *   errores: Array<{ name: string, code: string, message: string }>,
  *   noAplica: Array<{ name: string, motivo: string }> }}
  *   Las tres tablas en el orden de entrada, con enlaces por índice
@@ -66,8 +104,8 @@
  *   `operacionId` y cada operación su lista `documentos`. `errores`
  *   es el mismo reporte del parser, sin tocar; `noAplica` trae un
  *   elemento por cada resultado `{ aplica: false }` con su motivo.
- *   Sin totales, sin estados y sin validaciones: eso no es de este
- *   paso.
+ *   Cada documento trae su `estado` derivado (Fase 1, Paso 9): sin
+ *   totales y sin validaciones, eso no es de esta fase.
  * @throws {TypeError} si `lote` no es un objeto, si `resultados` no
  *   es una lista, si `errores` está presente y no es una lista, o si
  *   un resultado no trae `aplica` booleano: eso es un error de uso
@@ -118,6 +156,7 @@ export function buildPagosModel(lote) {
           impSaldoAnt: docto?.impSaldoAnt ?? null,
           impPagado: docto?.impPagado ?? null,
           impSaldoInsoluto: docto?.impSaldoInsoluto ?? null,
+          estado: derivarEstadoDocumento(docto?.impSaldoInsoluto ?? null),
         });
         documentoIds.push(documentoId);
       }
