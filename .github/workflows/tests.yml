@@ -14,6 +14,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  asset-version:
+    name: ASSET_VERSION guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Solo en PR: en push a main no hay base contra la que comparar.
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+
+      - name: Check ASSET_VERSION bump
+        # Falla si el PR toca src/**/*.js o src/**/*.css sin subir
+        # ASSET_VERSION (P0-1 de la revisión de producción: el PR #33
+        # cambió island.js sin subirla y el arreglo no llegó por caché).
+        run: node scripts/check-asset-version.mjs ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
   unit:
     name: Unit tests
     runs-on: ubuntu-latest
@@ -43,10 +65,10 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix:
+        matrix:
         project:
           - chromium
-          - mobile-chromium
+        - mobile-chromium
     steps:
       - name: Checkout
         uses: actions/checkout@v4
