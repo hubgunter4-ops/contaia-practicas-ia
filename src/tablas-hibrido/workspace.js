@@ -59,6 +59,10 @@ export const tablasHibridoState = {
   pagosSesion: null,
   pagosSesiones: {},
   pagosSesionError: "",
+  // Fase 2, Paso 6 — Pestaña activa de Pagos ("detalle" o
+  // "registro"; Resumen y Catálogo llegan en las Fases 4 y 5 y nunca
+  // son la activa en esta fase).
+  pagosPestana: "detalle",
   pagosCarga: { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" },
   assistant: {
     open: false,
@@ -88,6 +92,7 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.pagosSesion = null;
   tablasHibridoState.pagosSesiones = {};
   tablasHibridoState.pagosSesionError = "";
+  tablasHibridoState.pagosPestana = "detalle";
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
   tablasHibridoState.assistant = {
     open: false,
@@ -787,6 +792,76 @@ export function cambiarSesionPagos(id) {
   return true;
 }
 
+// Fase 2, Paso 6 — Pestañas Detalle y Registro (Resumen y Catálogo
+// llegan después). Las cuatro pestañas se ven siempre (spec §8: las
+// cuatro replican las hojas del Excel, en el mismo orden: Resumen,
+// Detalle, Registro, Catálogo); Detalle y Registro están activas en
+// esta fase, y Resumen y Catálogo visibles pero deshabilitadas con su
+// motivo (Arreglo B de la Fase 0: nunca ocultas en silencio). La
+// pestaña activa vive en `pagosPestana`. Las tablas de Detalle y
+// Registro se construyen en los Pasos 7 y 9, así que en este paso el
+// contenido de la pestaña activa es solo su estado vacío: con la
+// jerarquía incompleta queda vacía con el motivo del breadcrumb (ya
+// calculado, sin recalcularlo), sin carga queda vacía con su motivo,
+// y con carga dice cuándo llega su tabla. Nunca se inventan filas.
+
+// Las cuatro pestañas de Pagos, en el orden del spec §8. `llega`
+// vacío significa activa en esta fase; con texto, la pestaña está
+// deshabilitada y explica cuándo llega.
+const PESTANAS_PAGOS = [
+  { clave: "resumen", etiqueta: "Resumen", llega: "Llega en la Fase 4" },
+  { clave: "detalle", etiqueta: "Detalle", llega: "" },
+  { clave: "registro", etiqueta: "Registro", llega: "" },
+  { clave: "catalogo", etiqueta: "Catálogo", llega: "Llega en la Fase 5" },
+];
+
+// Cambia la pestaña activa de Pagos. Solo Detalle y Registro pueden
+// ser la activa: Resumen y Catálogo (y cualquier otro valor) devuelven
+// false sin cambiar nada. Devuelve true solo cuando cambia.
+export function cambiarPestanaPagos(pestana) {
+  if (pestana !== "detalle" && pestana !== "registro") return false;
+  if (tablasHibridoState.pagosPestana === pestana) return false;
+  tablasHibridoState.pagosPestana = pestana;
+  return true;
+}
+
+// Dibuja la barra de pestañas: las cuatro se ven, en el orden del
+// spec; la activa lleva `is-activa` y `aria-selected="true"`, y las
+// que llegan después van deshabilitadas con su motivo visible.
+// Función pura: sin estado.
+export function renderPestanasPagos(pestanaActiva = "detalle") {
+  const activa = pestanaActiva === "registro" ? "registro" : "detalle";
+  const botones = PESTANAS_PAGOS.map((pestana) => {
+    if (pestana.llega) {
+      return `<button type="button" class="th-pagos-pestana" role="tab" data-th-pagos-pestana="${pestana.clave}" disabled title="${escapeHtml(pestana.llega)}" aria-selected="false">${escapeHtml(pestana.etiqueta)} <small class="th-pagos-pestana-motivo">${escapeHtml(pestana.llega)}</small></button>`;
+    }
+    const esActiva = pestana.clave === activa;
+    return `<button type="button" class="th-pagos-pestana${esActiva ? " is-activa" : ""}" role="tab" data-th-pagos-pestana="${pestana.clave}" aria-selected="${esActiva}">${escapeHtml(pestana.etiqueta)}</button>`;
+  }).join("");
+  return `<div class="th-pagos-pestanas" role="tablist" data-th-pagos-pestanas aria-label="Vistas de Pagos">${botones}</div>`;
+}
+
+// Contenido de la pestaña activa. `breadcrumb` es el del Paso 3, ya
+// calculado por quien renderiza: cuando falta un nivel, la pestaña
+// queda vacía con su motivo, sin recalcularlo. Sin carga, queda vacía
+// con su motivo; con carga, la tabla llega en el Paso 7 (Detalle) o
+// 9 (Registro), así que solo dice cuándo llega, sin inventar filas.
+// Función pura: sin estado.
+export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null } = {}) {
+  const activa = pestana === "registro" ? "registro" : "detalle";
+  const ruta = breadcrumb || breadcrumbPagos({});
+  const etiqueta = activa === "registro" ? "Registro" : "Detalle";
+  let contenido = "";
+  if (!ruta.completo) {
+    contenido = `<p class="th-pagos-motivo">${escapeHtml(ruta.motivo)}</p>`;
+  } else if (!carga || carga.estado !== "lista" || !carga.modelo) {
+    contenido = `<p class="th-pagos-motivo">Sin carga todavía: sube un ZIP de Pagos en esta sesión para ver ${activa === "registro" ? "las operaciones de pago" : "los documentos relacionados"}.</p>`;
+  } else {
+    contenido = `<p class="th-pagos-motivo">La tabla ${etiqueta} se construye en el Paso ${activa === "registro" ? "9" : "7"}.</p>`;
+  }
+  return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
+}
+
 function renderPagosUpload(derived = {}) {
   const carga = tablasHibridoState.pagosCarga;
   // Fase 2, Paso 3 — Breadcrumb permanente en la cabecera del área
@@ -855,6 +930,13 @@ function renderPagosUpload(derived = {}) {
   const reporteHtml = carga.estado === "lista" && carga.modelo
     ? renderReporteParseoPagos(reporteParseoPagos(carga))
     : "";
+  // Fase 2, Paso 6 — Las cuatro pestañas de Pagos y el contenido de
+  // la activa: con la jerarquía incompleta quedan vacías con el
+  // motivo del breadcrumb (ya calculado arriba, no se recalcula); sin
+  // carga, vacías con su motivo; con carga, la tabla llega en el
+  // Paso 7 (Detalle) o 9 (Registro).
+  const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
+  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga });
   return `
     <div class="th-panel th-pagos-subida">
       <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
@@ -865,6 +947,8 @@ function renderPagosUpload(derived = {}) {
       <input type="file" accept=".zip,application/zip" data-th-pagos-archivo hidden>
       ${estadoHtml}
       ${reporteHtml}
+      ${pestanasHtml}
+      ${contenidoHtml}
     </div>`;
 }
 
@@ -977,6 +1061,16 @@ export function bindTablasHibridoWorkspace(host, {
       if (crearSesion.disabled) return;
       const input = host.querySelector("[data-th-pagos-sesion-nombre]");
       crearSesionPagos(input?.value || "");
+      onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 6 — Las pestañas Detalle y Registro cambian la
+    // pestaña activa; Resumen y Catálogo están deshabilitadas
+    // (llegan en las Fases 4 y 5) y el clic se ignora.
+    const pestanaPagos = target.closest("[data-th-pagos-pestana]");
+    if (pestanaPagos) {
+      if (pestanaPagos.disabled) return;
+      cambiarPestanaPagos(pestanaPagos.getAttribute("data-th-pagos-pestana"));
       onUpdate?.();
       return;
     }
