@@ -36,12 +36,19 @@
 // si el XML trae un insoluto mal, hay que verlo y marcarlo en la
 // Fase 2 (validación V1), no esconderlo en el parser.
 //
+// El Paso 7 añade parsePagosLote: envuelve el parseo de cada XML de
+// un lote, así que un XML mal formado o truncado produce un error
+// con su nombre de archivo y su motivo, y el resto de la lista
+// continúa. El resultado del lote es siempre aciertos más errores,
+// nunca una excepción del lote. "No aplica" sigue sin ser un error:
+// un CFDI sin complemento va a resultados, no a errores.
+//
 // NO SE TOCA en este paso: no se calcula ni se corrige ningún saldo
 // en el parser, no se valida ningún importe (Fase 2) y no se toca el
 // ZIP (eso es zip.js, CERRADO en el Paso 3). El XML mal formado
-// lanza (parseXmlDocument): el Paso 7 envolverá el parseo de cada
-// archivo para que un XML malo dé un error con nombre de archivo
-// y motivo sin tumbar el lote.
+// lanza en parseComplementoPago (parseXmlDocument); parsePagosLote
+// (Paso 7) lo envuelve por archivo: un XML malo da un error con su
+// nombre de archivo y su motivo sin tumbar el lote.
 //
 // Reutiliza parseXmlDocument de src/cfdi/xml-dom.js (dependencia ya
 // declarada del repo, fast-xml-parser ^5.12.0): en el navegador usa
@@ -87,8 +94,9 @@ export const TIMBRE_NAMESPACE = "http://www.sat.gob.mx/TimbreFiscalDigital";
  *   CFDI 4.0, `motivo` es "no-cfdi"; si es un CFDI 4.0 sin Pagos 2.0
  *   (ingreso, o con Pagos 1.0), `motivo` es "sin-complemento".
  *   Ninguno de los dos casos lanza: "no aplica" no es un error.
- * @throws {Error} si el XML está vacío o mal formado (parseXmlDocument):
- *   el Paso 7 lo envolverá por archivo.
+ * @throws {Error} si el XML está vacío o mal formado (parseXmlDocument).
+ *   parsePagosLote (Paso 7) lo envuelve por archivo: ahí un XML malo
+ *   es un error con nombre y motivo, no una excepción del lote.
  * @throws {TypeError} si la entrada no es un string.
  */
 export function parseComplementoPago(xmlText) {
@@ -131,6 +139,51 @@ export function parseComplementoPago(xmlText) {
       parsePagoNode(pago, xmlns),
     ),
   };
+}
+
+/**
+ * Parsea un lote de XML ya extraídos y devuelve siempre aciertos más
+ * errores, nunca una excepción del lote (plan Paso 7; spec principio 5:
+ * "Error por archivo, nunca total").
+ *
+ * @param {Array<{ name: string, text: string }>} files la lista de
+ *   XML ya leídos (nombre + texto), tal como la devuelve
+ *   extractXmlEntries de zip.js.
+ * @returns {{ resultados: Array<{ name: string } & ReturnType<typeof
+ *   parseComplementoPago>>, errores: Array<{ name: string,
+ *   code: "XML_MAL_FORMADO" | "ENTRADA_INVALIDA", message: string }> }}
+ *   `resultados` trae un objeto por cada archivo que se pudo parsear,
+ *   en el orden de entrada, con su `name` y el resultado de
+ *   parseComplementoPago (incluido `{ aplica: false, motivo }`: "no
+ *   aplica" es un parseo correcto, no un error, así que va a
+ *   resultados, no a errores). `errores` trae un objeto por cada
+ *   archivo cuyo parseo lanzó, en el orden de entrada, con su `name`,
+ *   su código y su `message` (el motivo del fallo): `XML_MAL_FORMADO`
+ *   cuando el XML está vacío o mal formado, `ENTRADA_INVALIDA`
+ *   cuando el texto no es un string. Un archivo sin `name` se
+ *   reporta con `name: ""`: nunca se inventa un nombre.
+ * @throws {TypeError} si `files` no es una lista: eso es un error
+ *   de uso del llamador, no un error por archivo.
+ */
+export function parsePagosLote(files) {
+  if (!Array.isArray(files)) {
+    throw new TypeError("parsePagosLote espera una lista de archivos { name, text }.");
+  }
+  const resultados = [];
+  const errores = [];
+  for (const file of files) {
+    const name = file && typeof file.name === "string" ? file.name : "";
+    try {
+      resultados.push({ name, ...parseComplementoPago(file?.text) });
+    } catch (error) {
+      errores.push({
+        name,
+        code: error instanceof TypeError ? "ENTRADA_INVALIDA" : "XML_MAL_FORMADO",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { resultados, errores };
 }
 
 // Un subnodo pago20:Pago como objeto plano (spec §6, Entidad B).
