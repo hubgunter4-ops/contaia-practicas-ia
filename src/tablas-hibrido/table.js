@@ -120,6 +120,20 @@ export const TPL_REQUIRES = Object.freeze({
   conciliacion: Object.freeze(["fecha", "concepto", "banco", "total"]),
   polizas: Object.freeze(["fecha", "cuenta", "concepto", "debe", "haber"]),
   libro: Object.freeze(["fecha", "concepto", "cuenta", "debe", "haber"]),
+  // Fase 1, Paso 12 — Pagos se registra por el mecanismo común. Los
+  // campos están en el vocabulario canónico de la fila (el que comparten
+  // TPL_REQUIRES, uploadedFields y matchesUploaded): fecha y formaPago y
+  // monto del pago, emisor y receptor y uuid del complemento. Es lo que
+  // una fuente Pagos aporta, expresado como las demás fuentes.
+  // Correspondencia con el spec §6 (vocabulario del modelo): fechaPago
+  // es fecha, monto es total, uuidPago es uuid (el modelo congelado en
+  // el Paso 10 usa `uuid`; el renombrado a nombres del spec sigue
+  // pendiente de Manuel). Los campos de documento (idDocumento,
+  // numParcialidad, impSaldoAnt, impPagado, impSaldoInsoluto) son del
+  // modelo, no de la fila canónica: la fuente los aporta en sus tablas
+  // y la Fase 2 los expone en Detalle. Pagos NO está en TEMPLATES: no
+  // es plantilla del selector todavía (eso es la Fase 6).
+  pagos: Object.freeze(["fecha", "emisor", "receptor", "uuid", "formaPago", "total"]),
   vacia: Object.freeze([]),
 });
 
