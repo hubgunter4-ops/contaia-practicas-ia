@@ -67,6 +67,15 @@ export const tablasHibridoState = {
   // "liquidadas" o "con saldo"). Filtra por el estado ya derivado
   // del modelo (Fase 1, Paso 9), sin recalcular nada en la vista.
   pagosFiltroDetalle: "todas",
+  // Fase 2, Paso 10 — Salto de Registro a Detalle: el id interno de
+  // la operación cuyos documentos muestra Detalle (null cuando no
+  // hay salto activo). Es un enlace del modelo (operacionId), nunca
+  // un folio de texto: dos facturas pueden compartir folio en series
+  // distintas y el salto sigue siendo exacto. Apunta a los ids del
+  // modelo cargado, así que se limpia cuando el modelo se reemplaza
+  // (nueva carga, cambio de RFC o de sesión); el filtro por estado
+  // (Paso 8) no apunta a ids y por eso sí persiste.
+  pagosOperacionDetalle: null,
   pagosCarga: { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" },
   assistant: {
     open: false,
@@ -98,6 +107,7 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.pagosSesionError = "";
   tablasHibridoState.pagosPestana = "detalle";
   tablasHibridoState.pagosFiltroDetalle = "todas";
+  tablasHibridoState.pagosOperacionDetalle = null;
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
   tablasHibridoState.assistant = {
     open: false,
@@ -511,6 +521,11 @@ export async function cargarZipPagos(file, { onUpdate } = {}) {
   // el RFC nuevo.
   const sesionDeLaCarga = tablasHibridoState.pagosSesion;
   tablasHibridoState.pagosCarga = { estado: "procesando", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  // Fase 2, Paso 10 — La carga nueva reemplaza el modelo: el salto
+  // de Registro a Detalle apuntaba a los ids del modelo anterior,
+  // así que se limpia antes de procesar (también si la carga falla:
+  // el modelo anterior ya no está).
+  tablasHibridoState.pagosOperacionDetalle = null;
   onUpdate?.();
   try {
     const { modelo, errores, total } = await procesarZipPagos(file, {
@@ -701,6 +716,9 @@ export function cambiarRfcPagos(nuevoClientId) {
   tablasHibridoState.pagosSesionError = "";
   // 2. Tablas del RFC anterior: la carga y su reporte.
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  // Fase 2, Paso 10 — El salto de Registro a Detalle apuntaba a los
+  // ids del modelo del RFC anterior: se limpia con las tablas.
+  tablasHibridoState.pagosOperacionDetalle = null;
   // 3. Resumen: no existe todavía en Pagos (Fase 4).
   // 4. Borrador de Pagos: no existe todavía (Fase 3).
   tablasHibridoState.clientId = id;
@@ -774,6 +792,9 @@ export function crearSesionPagos(nombre, { tipo } = {}) {
   tablasHibridoState.pagosSesiones[tablasHibridoState.clientId] = [...sesiones, sesion];
   tablasHibridoState.pagosSesion = sesion;
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  // Fase 2, Paso 10 — El salto de Registro a Detalle apuntaba a los
+  // ids del modelo de la sesión anterior: se limpia con la carga.
+  tablasHibridoState.pagosOperacionDetalle = null;
   tablasHibridoState.pagosSesionError = "";
   return { ok: true, sesion };
 }
@@ -793,6 +814,9 @@ export function cambiarSesionPagos(id) {
   if (!sesion) return false;
   tablasHibridoState.pagosSesion = sesion;
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  // Fase 2, Paso 10 — El salto de Registro a Detalle apuntaba a los
+  // ids del modelo de la sesión anterior: se limpia con la carga.
+  tablasHibridoState.pagosOperacionDetalle = null;
   tablasHibridoState.pagosSesionError = "";
   return true;
 }
@@ -1125,20 +1149,85 @@ export function renderTablaRegistroPagos(filas) {
     const banco = fila.nomBancoOrdExt ?? "—";
     const ordenante = enmascararCuenta(fila.ctaOrdenante) ?? "—";
     const beneficiaria = enmascararCuenta(fila.ctaBeneficiario) ?? "—";
-    const operacion = fila.numOperacion == null || fila.numOperacion === "" ? "—" : String(fila.numOperacion);
-    return `<tr><td>${escapeHtml(fila.fechaPago ?? "—")}</td><td>${escapeHtml(forma)}</td><td>${escapeHtml(fila.moneda ?? "—")}</td><td>${escapeHtml(fmtCell(fila.monto))}</td><td>${escapeHtml(operacion)}</td><td>${escapeHtml(banco)}</td><td>${escapeHtml(ordenante)}</td><td>${escapeHtml(beneficiaria)}</td></tr>`;
+    // Fase 2, Paso 10 — El número de operación es el botón del salto
+    // a Detalle: al elegir una operación, Detalle se filtra a sus
+    // documentos. Sin número de operación, el botón dice "Ver
+    // documentos": la operación se puede elegir igual (el salto usa
+    // su id interno, no el número visible).
+    const operacion = fila.numOperacion == null || fila.numOperacion === "" ? "Ver documentos" : String(fila.numOperacion);
+    return `<tr><td>${escapeHtml(fila.fechaPago ?? "—")}</td><td>${escapeHtml(forma)}</td><td>${escapeHtml(fila.moneda ?? "—")}</td><td>${escapeHtml(fmtCell(fila.monto))}</td><td><button type="button" class="th-pagos-salto" data-th-pagos-salto="${fila.id}" title="Ver sus documentos en Detalle">${escapeHtml(operacion)}</button></td><td>${escapeHtml(banco)}</td><td>${escapeHtml(ordenante)}</td><td>${escapeHtml(beneficiaria)}</td></tr>`;
   }).join("");
   return `<table class="th-pagos-registro" data-th-pagos-registro>${head}<tbody>${cuerpo}</tbody></table>`;
+}
+
+// Fase 2, Paso 10 — Salto de Registro a Detalle. Al seleccionar una
+// operación en Registro, Detalle se filtra a los documentos de esa
+// operación, y el breadcrumb interno muestra "viendo documentos de
+// esta operación" con un botón para quitar el filtro. El filtro usa
+// los enlaces del modelo (fila.operacionId), no folios de texto: dos
+// facturas pueden compartir folio en series distintas y el salto
+// sigue siendo exacto. No se crea ninguna vista nueva: es un filtro
+// sobre la Detalle existente (Paso 7) que se compone con el filtro
+// rápido por estado (Paso 8): con un salto activo, la barra del
+// filtro cuenta solo los documentos de esa operación. El salto es
+// también navegación: al elegir la operación, la pestaña activa
+// cambia a Detalle.
+
+// Salta de Registro a Detalle: guarda la operación elegida y cambia
+// la pestaña activa a Detalle. Devuelve true solo cuando algo cambia
+// (otra operación, o la pestaña no era Detalle); la misma operación
+// con Detalle ya activa no cambia nada. Un id no entero no es una
+// operación del modelo y no cambia nada.
+export function saltarADetallePagos(operacionId) {
+  if (!Number.isInteger(operacionId)) return false;
+  if (tablasHibridoState.pagosOperacionDetalle === operacionId && tablasHibridoState.pagosPestana === "detalle") return false;
+  tablasHibridoState.pagosOperacionDetalle = operacionId;
+  tablasHibridoState.pagosPestana = "detalle";
+  return true;
+}
+
+// Quita el salto: Detalle vuelve a mostrar todos sus documentos. La
+// pestaña no cambia (se sigue en Detalle). Devuelve true solo cuando
+// había un salto activo.
+export function quitarSaltoPagos() {
+  if (tablasHibridoState.pagosOperacionDetalle == null) return false;
+  tablasHibridoState.pagosOperacionDetalle = null;
+  return true;
+}
+
+// Filtra las filas de Detalle a los documentos de una operación, por
+// el enlace interno del modelo (fila.operacionId), nunca por folio de
+// texto. Sin operación (null) devuelve todas las filas, en el mismo
+// orden; una operación sin documentos (o que no existe en el modelo)
+// devuelve la lista vacía, sin inventar filas. Función pura: sin
+// estado.
+export function filtrarFilasDetallePorOperacion(filas, operacionId) {
+  const lista = Array.isArray(filas) ? filas : [];
+  if (operacionId == null) return [...lista];
+  return lista.filter((fila) => fila?.operacionId === operacionId);
+}
+
+// Dibuja el breadcrumb interno del salto: la frase del plan y el
+// botón para quitar el filtro. Sin salto activo no dibuja nada. La
+// frase es la del plan, sin el número de operación: el salto usa el
+// id interno del modelo y el número visible puede no existir (una
+// operación en efectivo no trae NumOperacion). Función pura: sin
+// estado.
+export function renderSaltoPagos(operacionId) {
+  if (operacionId == null) return "";
+  return `<p class="th-pagos-salto" data-th-pagos-salto-activo>viendo documentos de esta operación <button type="button" class="th-btn" data-th-pagos-quitar-salto>Quitar filtro</button></p>`;
 }
 
 // Contenido de la pestaña activa. `breadcrumb` es el del Paso 3, ya
 // calculado por quien renderiza: cuando falta un nivel, la pestaña
 // queda vacía con su motivo, sin recalcularlo. Sin carga, queda vacía
 // con su motivo; con carga, Detalle muestra su tabla (Paso 7) con la
-// barra del filtro rápido (Paso 8) y Registro muestra la suya (Paso
-// 9), sin inventar filas.
+// barra del filtro rápido (Paso 8) y, cuando hay un salto activo
+// (Paso 10, `operacion` es el id interno de la operación elegida),
+// solo los documentos de esa operación con su breadcrumb interno;
+// Registro muestra la suya (Paso 9), sin inventar filas.
 // Función pura: sin estado.
-export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas" } = {}) {
+export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null } = {}) {
   const activa = pestana === "registro" ? "registro" : "detalle";
   const ruta = breadcrumb || breadcrumbPagos({});
   let contenido = "";
@@ -1147,8 +1236,8 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
   } else if (!carga || carga.estado !== "lista" || !carga.modelo) {
     contenido = `<p class="th-pagos-motivo">Sin carga todavía: sube un ZIP de Pagos en esta sesión para ver ${activa === "registro" ? "las operaciones de pago" : "los documentos relacionados"}.</p>`;
   } else if (activa === "detalle") {
-    const filas = filasDetallePagos(carga.modelo);
-    contenido = renderFiltroDetallePagos(filas, filtro) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro));
+    const filas = filtrarFilasDetallePorOperacion(filasDetallePagos(carga.modelo), operacion);
+    contenido = renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro));
   } else {
     const filas = filasRegistroPagos(carga.modelo);
     contenido = renderTablaRegistroPagos(filas);
@@ -1229,9 +1318,11 @@ function renderPagosUpload(derived = {}) {
   // motivo del breadcrumb (ya calculado arriba, no se recalcula); sin
   // carga, vacías con su motivo; con carga, Detalle muestra su tabla
   // (Paso 7) con la barra del filtro rápido (Paso 8) y Registro
-  // muestra la suya (Paso 9).
+  // muestra la suya (Paso 9). El salto de Registro a Detalle (Paso
+  // 10) se pasa como `operacion`: Detalle muestra solo los
+  // documentos de esa operación, con su breadcrumb interno.
   const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
-  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle });
+  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle });
   return `
     <div class="th-panel th-pagos-subida">
       <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
@@ -1376,6 +1467,24 @@ export function bindTablasHibridoWorkspace(host, {
     const filtroDetalle = target.closest("[data-th-pagos-filtro-detalle]");
     if (filtroDetalle) {
       if (cambiarFiltroDetallePagos(filtroDetalle.getAttribute("data-th-pagos-filtro-detalle"))) onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 10 — Salto de Registro a Detalle: al elegir una
+    // operación en Registro, Detalle se filtra a sus documentos y la
+    // pestaña cambia a Detalle; el botón "Quitar filtro" del
+    // breadcrumb interno quita el salto y Detalle vuelve a mostrar
+    // todos sus documentos. Si no hay cambio (misma operación con
+    // Detalle ya activa, quitar sin salto activo, o un id inválido),
+    // no se repinta.
+    const saltoPagos = target.closest("[data-th-pagos-salto]");
+    if (saltoPagos) {
+      const id = Number(saltoPagos.getAttribute("data-th-pagos-salto"));
+      if (saltarADetallePagos(id)) onUpdate?.();
+      return;
+    }
+    const quitarSalto = target.closest("[data-th-pagos-quitar-salto]");
+    if (quitarSalto) {
+      if (quitarSaltoPagos()) onUpdate?.();
       return;
     }
     const selToCols = target.closest("[data-th-sel-to-cols]");
