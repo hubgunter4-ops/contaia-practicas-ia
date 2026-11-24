@@ -996,17 +996,151 @@ export function renderFiltroDetallePagos(filas, filtroActivo = "todas") {
   return `<div class="th-pagos-filtros-detalle" data-th-pagos-filtros-detalle aria-label="Filtrar Detalle por estado">${botones}</div>`;
 }
 
+// Fase 2, Paso 9 — Columnas y orden de Registro. Una fila por
+// operación del modelo, con: fecha de pago, forma de pago (clave SAT
+// y nombre del catálogo c_FormaPago), moneda, monto, número de
+// operación y datos bancarios (banco, cuenta ordenante y
+// beneficiaria), vacíos sin error cuando el XML no los trae. No se
+// agrupa ni se totaliza en esta vista: los totales son del Resumen
+// (Fase 4). Orden por defecto: por fechaPago descendente (spec §9
+// Vista 3); la operación sin fecha va al final, porque no se puede
+// ordenar por ella. Las filas llevan además los enlaces internos del
+// modelo (id, complementoId, documentos) para que el Paso 10 salte
+// de Registro a Detalle; no son columnas.
+//
+// El nombre de la forma de pago viene del catálogo SAT c_FormaPago
+// (lista oficial: 01 Efectivo, 02 Cheque nominativo, 03
+// Transferencia electrónica de fondos, etc.). Una clave que no está
+// en el catálogo se muestra sola, sin nombre inventado: la V4 (Paso
+// 15) es la que juzga si la clave es válida, y este mapa es el que
+// esa validación reutilizará. Las cuentas se muestran enmascaradas
+// en pantalla (últimos 4 dígitos, spec §9 Vista 3): completas solo
+// en el Excel si el usuario lo pide (eso es la Fase 4, no este paso).
+// El UUID del comprobante, el emisor y el receptor no son columnas
+// en este paso: el plan no los lista (el UUID del complemento se ve
+// en Detalle y los RFC en el breadcrumb); si Manuel los quiere en
+// Registro, van en un paso posterior.
+//
+// Nombres del catálogo SAT c_FormaPago (vigente). Congelado aquí
+// para la vista; la V4 lo reutiliza.
+const NOMBRES_FORMA_PAGO = Object.freeze({
+  "01": "Efectivo",
+  "02": "Cheque nominativo",
+  "03": "Transferencia electrónica de fondos",
+  "04": "Tarjeta de crédito",
+  "05": "Monedero electrónico",
+  "06": "Dinero electrónico",
+  "08": "Vales de despensa",
+  "12": "Dación en pago",
+  "13": "Pago por subrogación",
+  "14": "Pago por consignación",
+  "15": "Condonación",
+  "17": "Compensación",
+  "23": "Novación",
+  "24": "Confusión",
+  "25": "Remisión de deuda",
+  "26": "Prescripción o caducidad",
+  "27": "A satisfacción del acreedor",
+  "28": "Tarjeta de débito",
+  "29": "Tarjeta de servicios",
+  "30": "Aplicación de anticipos",
+  "31": "Intermediario de pagos",
+  "99": "Por definir",
+});
+
+// Nombre de la forma de pago según el catálogo SAT c_FormaPago.
+// Una clave desconocida devuelve null (la vista muestra solo la
+// clave, sin inventar un nombre). Función pura: sin estado.
+export function nombreFormaPago(clave) {
+  if (clave == null || clave === "") return null;
+  return NOMBRES_FORMA_PAGO[String(clave)] ?? null;
+}
+
+// Enmascara una cuenta bancaria para pantalla: solo los últimos 4
+// dígitos se ven (spec §9 Vista 3). Una cuenta de 4 dígitos o menos
+// se muestra tal cual (sus últimos 4 son la cuenta entera); sin
+// cuenta devuelve null (la vista muestra "—"). Función pura.
+export function enmascararCuenta(cuenta) {
+  if (cuenta == null || cuenta === "") return null;
+  const texto = String(cuenta);
+  if (texto.length <= 4) return texto;
+  return `••••${texto.slice(-4)}`;
+}
+
+// Fase 2, Paso 9 — Columnas y orden de Registro. Una fila por
+// operación del modelo, en el orden del plan (por fechaPago
+// descendente; la operación sin fecha va al final). Cada fila trae
+// los ocho valores de las columnas más los enlaces internos del
+// modelo (id, complementoId, documentos) para que el Paso 10 salte
+// de Registro a Detalle; no son columnas. Sin modelo devuelve [].
+// Función pura: sin estado.
+export function filasRegistroPagos(modelo) {
+  if (
+    !modelo
+    || !Array.isArray(modelo.operaciones)
+    || !Array.isArray(modelo.complementos)
+  ) return [];
+  const filas = modelo.operaciones.map((operacion) => ({
+    id: operacion.id,
+    complementoId: operacion.complementoId,
+    documentos: Array.isArray(operacion.documentos) ? [...operacion.documentos] : [],
+    fechaPago: operacion.fechaPago ?? null,
+    formaPago: operacion.formaPago ?? null,
+    moneda: operacion.moneda ?? null,
+    monto: operacion.monto ?? null,
+    numOperacion: operacion.numOperacion ?? null,
+    nomBancoOrdExt: operacion.nomBancoOrdExt ?? null,
+    ctaOrdenante: operacion.ctaOrdenante ?? null,
+    ctaBeneficiario: operacion.ctaBeneficiario ?? null,
+  }));
+  // Orden por defecto del spec §9 Vista 3: por fechaPago
+  // descendente. Array.prototype.sort es estable: dos operaciones
+  // con la misma fecha mantienen el orden del modelo (el del XML).
+  filas.sort((a, b) => {
+    if (a.fechaPago == null && b.fechaPago == null) return 0;
+    if (a.fechaPago == null) return 1;
+    if (b.fechaPago == null) return -1;
+    if (a.fechaPago === b.fechaPago) return 0;
+    return a.fechaPago < b.fechaPago ? 1 : -1;
+  });
+  return filas;
+}
+
+// Dibuja la tabla de Registro: una fila por operación, con las ocho
+// columnas del plan en su orden. El monto usa el formato de moneda
+// del Creador; la forma de pago muestra su clave y su nombre del
+// catálogo c_FormaPago; las cuentas van enmascaradas (últimos 4
+// dígitos) y los valores que faltan se muestran como "—". No hay
+// fila de totales: totalizar aquí duplicaría el Resumen (Fase 4).
+// Función pura.
+export function renderTablaRegistroPagos(filas) {
+  const lista = Array.isArray(filas) ? filas : [];
+  const encabezados = ["Fecha de pago", "Forma de pago", "Moneda", "Monto", "Número de operación", "Banco", "Cuenta ordenante", "Cuenta beneficiaria"];
+  const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
+  const cuerpo = lista.map((fila) => {
+    const nombre = nombreFormaPago(fila.formaPago);
+    const forma = fila.formaPago == null
+      ? "—"
+      : (nombre ? `${fila.formaPago} — ${nombre}` : String(fila.formaPago));
+    const banco = fila.nomBancoOrdExt ?? "—";
+    const ordenante = enmascararCuenta(fila.ctaOrdenante) ?? "—";
+    const beneficiaria = enmascararCuenta(fila.ctaBeneficiario) ?? "—";
+    const operacion = fila.numOperacion == null || fila.numOperacion === "" ? "—" : String(fila.numOperacion);
+    return `<tr><td>${escapeHtml(fila.fechaPago ?? "—")}</td><td>${escapeHtml(forma)}</td><td>${escapeHtml(fila.moneda ?? "—")}</td><td>${escapeHtml(fmtCell(fila.monto))}</td><td>${escapeHtml(operacion)}</td><td>${escapeHtml(banco)}</td><td>${escapeHtml(ordenante)}</td><td>${escapeHtml(beneficiaria)}</td></tr>`;
+  }).join("");
+  return `<table class="th-pagos-registro" data-th-pagos-registro>${head}<tbody>${cuerpo}</tbody></table>`;
+}
+
 // Contenido de la pestaña activa. `breadcrumb` es el del Paso 3, ya
 // calculado por quien renderiza: cuando falta un nivel, la pestaña
 // queda vacía con su motivo, sin recalcularlo. Sin carga, queda vacía
 // con su motivo; con carga, Detalle muestra su tabla (Paso 7) con la
-// barra del filtro rápido (Paso 8) y Registro dice cuándo llega la
-// suya (Paso 9), sin inventar filas.
+// barra del filtro rápido (Paso 8) y Registro muestra la suya (Paso
+// 9), sin inventar filas.
 // Función pura: sin estado.
 export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas" } = {}) {
   const activa = pestana === "registro" ? "registro" : "detalle";
   const ruta = breadcrumb || breadcrumbPagos({});
-  const etiqueta = activa === "registro" ? "Registro" : "Detalle";
   let contenido = "";
   if (!ruta.completo) {
     contenido = `<p class="th-pagos-motivo">${escapeHtml(ruta.motivo)}</p>`;
@@ -1016,7 +1150,8 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     const filas = filasDetallePagos(carga.modelo);
     contenido = renderFiltroDetallePagos(filas, filtro) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro));
   } else {
-    contenido = `<p class="th-pagos-motivo">La tabla ${etiqueta} se construye en el Paso 9.</p>`;
+    const filas = filasRegistroPagos(carga.modelo);
+    contenido = renderTablaRegistroPagos(filas);
   }
   return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
 }
@@ -1093,8 +1228,8 @@ function renderPagosUpload(derived = {}) {
   // la activa: con la jerarquía incompleta quedan vacías con el
   // motivo del breadcrumb (ya calculado arriba, no se recalcula); sin
   // carga, vacías con su motivo; con carga, Detalle muestra su tabla
-  // (Paso 7) con la barra del filtro rápido (Paso 8) y Registro dice
-  // cuándo llega la suya (Paso 9).
+  // (Paso 7) con la barra del filtro rápido (Paso 8) y Registro
+  // muestra la suya (Paso 9).
   const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
   const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle });
   return `

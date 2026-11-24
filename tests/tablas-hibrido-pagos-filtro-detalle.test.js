@@ -218,7 +218,11 @@ test("filtro: con carga, Detalle muestra la barra y solo las filas del estado el
   assert.equal(filasTbody(porDefecto), 10, "sin filtro, Detalle muestra todas");
   const registro = renderContenidoPestanaPagos({ pestana: "registro", breadcrumb: breadcrumbCompleto(), carga, filtro: "liquidadas" });
   assert.ok(!registro.includes("data-th-pagos-filtros-detalle"), "el filtro es solo de Detalle: Registro no lo lleva");
-  assert.ok(registro.includes("La tabla Registro se construye en el Paso 9."), "Registro sigue esperando su tabla");
+  // Fase 2, Paso 9 — Registro ya no dice cuándo llega su tabla:
+  // la muestra, con sus 11 filas, sin el filtro de Detalle.
+  assert.ok(registro.includes(`data-th-pagos-registro`), "con carga, Registro muestra su tabla");
+  assert.equal(filasTbody(registro), 11);
+  assert.ok(!registro.includes("La tabla Registro se construye en el Paso 9."), "Registro ya no dice cuándo llega su tabla");
 });
 
 test("filtro: el filtro sigue el estado derivado, nunca lo recalcula", async () => {

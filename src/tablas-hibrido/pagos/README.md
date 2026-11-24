@@ -111,7 +111,7 @@ interna y Supabase se conectan en los pasos siguientes.
   recalcularlo); sin carga, vacía con su motivo; con carga, decía
   cuándo llega su tabla, porque las tablas se construían en los
   Pasos 7 (Detalle) y 9 (Registro): la de Detalle llegó en el Paso 7
-  y la de Registro sigue esperando el Paso 9. Nunca se inventan filas.
+  y la de Registro llegó en el Paso 9. Nunca se inventan filas.
 - **Fase 2, Paso 7 — Columnas y orden de Detalle.** La pestaña
   Detalle muestra una fila por documento del modelo, con las siete
   columnas del plan en su orden: factura (IdDocumento, Serie-Folio),
@@ -123,7 +123,7 @@ interna y Supabase se conectan en los pasos siguientes.
   renombrar campos; la moneda del documento (monedaDR) vive en el
   modelo pero no es columna en este paso (el plan no la pide y la V8
   la comprobará después). Sin carga, la pestaña queda vacía con su
-  motivo; Registro sigue esperando su tabla (Paso 9).
+  motivo; con carga, Registro muestra su tabla (Paso 9).
 - **Fase 2, Paso 8 — Filtro rápido por estado.** Sobre Detalle, tres
   botones ("Todas", "Liquidadas" y "Con saldo") que filtran por el
   estado ya derivado del modelo, sin recalcular nada en la vista;
@@ -132,6 +132,19 @@ interna y Supabase se conectan en los pasos siguientes.
   derivado solo aparece en "Todas". Sin carga, la pestaña queda
   vacía con su motivo, sin filtro ni tabla; el filtro es solo de
   Detalle y no se añade ningún otro en esta fase.
+- **Fase 2, Paso 9 — Columnas y orden de Registro.** La pestaña
+  Registro muestra una fila por operación del modelo, con las ocho
+  columnas del plan en su orden: fecha de pago, forma de pago (clave
+  SAT y nombre del catálogo c_FormaPago), moneda, monto, número de
+  operación y datos bancarios (banco, cuenta ordenante y
+  beneficiaria). Orden por defecto: por fechaPago descendente. La
+  forma de pago sin nombre en el catálogo se muestra solo con su
+  clave, sin inventar un nombre (la V4 juzgará si la clave es
+  válida). Las cuentas se ven enmascaradas en pantalla (últimos 4
+  dígitos, spec §9 Vista 3); el UUID del comprobante, el emisor y el
+  receptor no son columnas en este paso (el plan no los lista). No se
+  agrupa ni se totaliza en esta vista: los totales son del Resumen
+  (Fase 4). Sin carga, la pestaña queda vacía con su motivo.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 

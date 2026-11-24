@@ -268,7 +268,7 @@ test("detalle: sin modelo no hay filas", () => {
   assert.equal(filasTbody(renderTablaDetallePagos(null)), 0);
 });
 
-test("detalle: con carga, la pestaña Detalle muestra la tabla y Registro sigue esperando su tabla", async () => {
+test("detalle: con carga, la pestaña Detalle muestra la tabla y Registro muestra la suya", async () => {
   const modelo = await modeloFixture();
   const carga = { estado: "lista", modelo };
   const detalle = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga });
@@ -276,7 +276,11 @@ test("detalle: con carga, la pestaña Detalle muestra la tabla y Registro sigue 
   assert.equal(filasTbody(detalle), 10);
   assert.ok(!detalle.includes("La tabla Detalle se construye en el Paso 7."), "Detalle ya no dice cuándo llega su tabla: ya está aquí");
   const registro = renderContenidoPestanaPagos({ pestana: "registro", breadcrumb: breadcrumbCompleto(), carga });
-  assert.ok(registro.includes("La tabla Registro se construye en el Paso 9."), "Registro sigue esperando su tabla (Paso 9)");
+  // Fase 2, Paso 9 — Registro ya no dice cuándo llega su tabla:
+  // la muestra, con sus 11 filas.
+  assert.ok(registro.includes(`data-th-pagos-registro`), "con carga, Registro muestra su tabla");
+  assert.equal(filasTbody(registro), 11);
+  assert.ok(!registro.includes("La tabla Registro se construye en el Paso 9."), "Registro ya no dice cuándo llega su tabla: ya está aquí");
 });
 
 test("detalle: sin carga la pestaña queda vacía con su motivo, sin tabla", () => {
