@@ -1,0 +1,430 @@
+# Módulo Pagos 2.0 — `src/tablas-hibrido/pagos/`
+
+Motor determinista y parametrizable del Creador de tablas híbrido para el
+Complemento de Recepción de Pagos 2.0: convierte un ZIP de XML de pagos en
+el modelo de datos (complementos, operaciones, documentos) que consumen
+las vistas, las validaciones, el Resumen, el Excel y Nora. Sin entrenar
+ningún modelo: mismo ZIP, mismo resultado, siempre, y cada cifra se
+rastrea hasta su XML, su regla y su fórmula.
+
+El módulo nace **desconectado**: nadie lo importa todavía salvo sus
+propios tests, salvo `workspace.js`, que desde la Fase 2, Paso 1 lo
+importa para la subida del ZIP. Las vistas Detalle/Registro, la API
+interna y Supabase se conectan en los pasos siguientes.
+
+## Estado
+
+- **Fase 1, Paso 3 — `core/zip.js` CERRADO.** Su API está congelada y
+  documentada abajo. La Fase 1 continúa con `parser.js` sin volver a
+  abrirlo.
+- **Fase 1, Pasos 4–9 — `core/parser.js` y `core/model.js`
+  construidos.** El parser extrae complemento, pagos y documentos, con
+  errores por archivo; el modelo construye las tres tablas y deriva el
+  estado de cada documento con la tolerancia única de `defaults.js`.
+- **Fase 1, Paso 10 — `core/model.js` CERRADO.** El modelo final está
+  congelado y documentado abajo, como contrato para las Fases 2 a 5.
+- **Fase 1, Paso 11 — Fixture de aceptación guardado.** El ZIP de
+  demostración (reconstruido con XML sintéticos en
+  `tests/fixtures/generar-pagos-demo.mjs`) vive en
+  `tests/fixtures/pagos-demo.zip` junto a su hoja de números
+  esperados `pagos-demo.esperado.json`; el test del fixture corre
+  zip.js + parser.js + model.js sobre el ZIP y comprueba los conteos
+  y el total contra esa hoja, sin ninguna cifra en código de
+  producción.
+- **Fase 1, Paso 12 — Pagos registrado por el mecanismo común.**
+  `TPL_REQUIRES.pagos` declara los campos que una fuente Pagos aporta
+  (fecha, emisor, receptor, uuid, formaPago, total) y
+  `deriveTablasHibrido` calcula `uploadedByTemplate['pagos']` con el
+  mismo patrón que las demás fuentes. Pagos no es plantilla del
+  selector todavía (eso es la Fase 6): el toolbar no cambia. Con este
+  paso la **Fase 1 queda cerrada**.
+- **Fase 2, Paso 1 — Botón único de subida con sus tres estados.**
+  El área de Pagos en `workspace.js` muestra un solo botón, "Subir
+  ZIP de Pagos": sin sesión activa está deshabilitado con el motivo
+  "Elige o crea una sesión primero", con sesión está habilitado y
+  procesando está deshabilitado con progreso por archivo. La subida
+  entrega el archivo a `zip.js` y el resultado al motor
+  (`parsePagosLote` + `buildPagosModel`), en cliente por ahora, y
+  deja el modelo en el estado para las vistas de los pasos
+  siguientes. La sesión la crea el selector del Paso 5; el mapeo del
+  modelo a filas canónicas (`sourceRows.pagos`) es de un paso
+  posterior de la Fase 2, no de este.
+- **Fase 2, Paso 2 — Reporte de parseo tras cada carga.** Tras una
+  carga completa, un panel fijo muestra archivos leídos,
+  complementos creados, operaciones, documentos, archivos con error
+  (nombre y motivo) y archivos "no aplica". El panel se alimenta del
+  reporte del motor (`reporteParseoPagos`, sobre `pagosCarga`), no
+  de conteos recalculados en la vista, y no muestra validaciones:
+  cada archivo del ZIP está contabilizado exactamente una vez
+  (entró, erró o no aplica). Sin carga no hay panel.
+- **Fase 2, Paso 3 — Breadcrumb siempre visible: Usuario, RFC,
+  Sesión.** En la cabecera del área de Pagos, un breadcrumb
+  permanente con los tres niveles en orden. Si falta un nivel, se
+  muestra como pendiente con su motivo (el que las pestañas del
+  Paso 6 usarán para quedarse vacías con ese motivo). Ningún nivel
+  se inventa: sin login no hay identidad de usuario en cliente (la
+  aporta el contexto interno de ContaIA, en servidor, Fase 3) y la
+  sesión la crea el selector del Paso 5.
+- **Fase 2, Paso 4 — Selector de RFC que cambia la empresa entera.**
+  El área de Pagos tiene su selector de RFC (los perfiles fiscales
+  del cliente; en la Fase 3 vendrá de `GET /api/pagos/empresas`),
+  que comparte el `clientId` con el selector del toolbar, así que
+  los dos cambian la empresa entera por el mismo camino
+  (`cambiarRfcPagos`): al cambiar se limpian la sesión activa y la
+  carga (modelo y reporte) del RFC anterior, en ese orden, antes de
+  repintar con el nuevo; si el RFC no cambia, no se limpia nada. En
+  esta fase Pagos no tiene Resumen (Fase 4) ni borrador persistente
+  (Fase 3), así que de esos dos no hay nada que limpiar. Una carga
+  en curso pertenece a la sesión que la inició: si el RFC cambia en
+  mitad de ella, su resultado se descarta y nunca aparece bajo el
+  RFC nuevo. El catálogo de empresas no se cambia en este paso.
+- **Fase 2, Paso 5 — Selector de sesión o clasificación, con
+  creación.** Junto al selector de RFC, el selector de sesión lista
+  las sesiones y clasificaciones del RFC activo y marca siempre cuál
+  es la activa; crear una nueva pide solo un nombre (por ejemplo
+  "Cobranza enero") y la deja vacía y activa, sin heredar datos,
+  borrador ni configuración de otra. La forma de la sesión que define
+  este paso es `{ id, nombre, tipo, rfc }`: id local único dentro del
+  RFC, nombre dado por el usuario (único por usuario y RFC, sin
+  distinguir mayúsculas ni espacios de más), tipo `"sesion"` o
+  `"clasificacion"` (la creación desde la interfaz pide solo un nombre
+  y crea tipo `"sesion"`) y rfc del RFC al que pertenece; es la forma
+  que la Fase 3 persistirá en `pagos_sesiones`. Al cambiar de sesión
+  se limpia la carga de la sesión anterior: dos sesiones del mismo
+  RFC no comparten ni una fila. Sin RFC no se puede crear ninguna
+  sesión; sin sesión activa no se sube, no se ve ni se guarda
+  borrador (el botón de subida sigue deshabilitado con su motivo).
+  En esta fase las sesiones viven solo en cliente, en memoria, y la
+  carga no se guarda por sesión: al volver a una sesión anterior, su
+  carga ya no está y hay que volver a subir el ZIP (la persistencia
+  por sesión es la Fase 3). No se permite renombrar ni borrar
+  sesiones en esta fase.
+- **Fase 2, Paso 6 — Pestañas Detalle y Registro (Resumen y Catálogo
+  llegan después).** El área de Pagos muestra siempre las cuatro
+  pestañas, en el orden del spec §8 (Resumen, Detalle, Registro,
+  Catálogo): Detalle y Registro están activas en esta fase y Resumen
+  y Catálogo visibles pero deshabilitadas con su motivo (\"Llega en
+  la Fase 4\" y \"Llega en la Fase 5\"), nunca ocultas en silencio. La
+  pestaña activa vive en `pagosPestana` y cambia con
+  `cambiarPestanaPagos`. Con la jerarquía incompleta, la pestaña
+  queda vacía con el motivo del breadcrumb (ya calculado, sin
+  recalcularlo); sin carga, vacía con su motivo; con carga, decía
+  cuándo llega su tabla, porque las tablas se construían en los
+  Pasos 7 (Detalle) y 9 (Registro): la de Detalle llegó en el Paso 7
+  y la de Registro llegó en el Paso 9. Nunca se inventan filas.
+- **Fase 2, Paso 7 — Columnas y orden de Detalle.** La pestaña
+  Detalle muestra una fila por documento del modelo, con las siete
+  columnas del plan en su orden: factura (IdDocumento, Serie-Folio),
+  complemento que la paga (su UUID), parcialidad, saldo anterior,
+  importe pagado, saldo insoluto (el del XML, nunca el recalculado:
+  el recalculado es la validación V2, no una columna) y estado
+  derivado (liquidado / con saldo). Orden por defecto: por
+  complemento y parcialidad. La tabla lee el modelo tal cual, sin
+  renombrar campos; la moneda del documento (monedaDR) vive en el
+  modelo pero no es columna en este paso (el plan no la pide y la V8
+  la comprobará después). Sin carga, la pestaña queda vacía con su
+  motivo; con carga, Registro muestra su tabla (Paso 9).
+- **Fase 2, Paso 8 — Filtro rápido por estado.** Sobre Detalle, tres
+  botones ("Todas", "Liquidadas" y "Con saldo") que filtran por el
+  estado ya derivado del modelo, sin recalcular nada en la vista;
+  cada botón muestra su conteo y los dos filtros suman el total de
+  filas, cuadrando con el reporte de parseo. Un documento sin estado
+  derivado solo aparece en "Todas". Sin carga, la pestaña queda
+  vacía con su motivo, sin filtro ni tabla; el filtro es solo de
+  Detalle y no se añade ningún otro en esta fase.
+- **Fase 2, Paso 9 — Columnas y orden de Registro.** La pestaña
+  Registro muestra una fila por operación del modelo, con las ocho
+  columnas del plan en su orden: fecha de pago, forma de pago (clave
+  SAT y nombre del catálogo c_FormaPago), moneda, monto, número de
+  operación y datos bancarios (banco, cuenta ordenante y
+  beneficiaria). Orden por defecto: por fechaPago descendente. La
+  forma de pago sin nombre en el catálogo se muestra solo con su
+  clave, sin inventar un nombre (la V4 juzgará si la clave es
+  válida). Las cuentas se ven enmascaradas en pantalla (últimos 4
+  dígitos, spec §9 Vista 3); el UUID del comprobante, el emisor y el
+  receptor no son columnas en este paso (el plan no los lista). No se
+  agrupa ni se totaliza en esta vista: los totales son del Resumen
+  (Fase 4). Sin carga, la pestaña queda vacía con su motivo.
+- **Fase 2, Paso 10 — Salto de Registro a Detalle.** Al seleccionar
+  una operación en Registro (su número de operación es el botón del
+  salto; sin número, el botón dice "Ver documentos"), Detalle se
+  filtra a los documentos de esa operación y la pestaña activa cambia
+  a Detalle; el breadcrumb interno muestra "viendo documentos de
+  esta operación" con un botón para quitar el filtro, y al quitarlo
+  Detalle vuelve a mostrar todos sus documentos. El filtro usa los
+  enlaces del modelo (operacionId), nunca folios de texto, y se
+  compone con el filtro rápido por estado (Paso 8): con un salto
+  activo, la barra del filtro cuenta solo los documentos de esa
+  operación. El salto apunta a los ids del modelo cargado, así que se
+  limpia cuando el modelo se reemplaza (nueva carga, cambio de RFC o
+  de sesión). Sin carga o con la jerarquía incompleta no hay salto ni
+  tabla.
+- **Fase 2, Paso 11 — Restablecer con confirmación y retorno.** El
+  botón Restablecer de Pagos descarta la carga y el borrador de la
+  sesión activa (solo de esa sesión) y deja la sesión vacía y lista
+  para otra carga. Descartar nunca es un clic sin retorno: el botón
+  primero pide confirmación explicando qué se descarta, y antes de
+  descartar guarda una copia recuperable del estado descartado
+  (la carga y la vista asociada: pestaña, filtro y salto) dentro de
+  la misma sesión, recuperable desde el propio aviso durante la
+  sesión de trabajo. La copia se consume al recuperarla y se limpia
+  al cargar un ZIP nuevo o al cambiar de RFC o de sesión: el alcance
+  es exactamente una sesión. Sin carga, o con una carga en curso, el
+  botón queda deshabilitado con su motivo. En esta fase no hay un
+  borrador persistente de Pagos (llega en la Fase 3,
+  pagos_borradores): el estado descartado es la carga en el estado
+  de la página (spec §14). El resto del Creador (plantilla,
+  columnas, periodo, RFC activo, sesiones creadas) no se toca.
+- **Fase 2, Paso 12 — V1: la suma de documentos iguala el monto del
+  pago.** Primera validación, en `core/validations.js` (`validarV1`,
+  función pura sobre el modelo): por cada operación, la suma de
+  ImpPagado de sus documentos debe igualar su Monto dentro de la
+  tolerancia única de `defaults.js`. Cada fallo trae la operación
+  exacta con su diferencia exacta en centavos; Registro muestra el
+  bloque de V1 (aplica o no aplica, cuántas cuadran y cuáles no) y
+  marca la fila infractora junto a su monto. Una operación sin
+  documentos, sin Monto o sin ImpPagado no es un error: se cuenta
+  aparte como sin datos para revisar (el fixture trae dos pagos sin
+  documentos y sale limpio: 9 juzgadas, 0 errores). La V1 del plan
+  es la V2 del spec §9 ("Monto del pago cuadra"); la V1 del spec
+  ("Saldo insoluto correcto") es la V2 del plan y llega en el
+  Paso 13. El panel completo de V1–V8 es el Paso 20.
+- Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
+  el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
+
+## Estructura
+
+```text
+src/tablas-hibrido/pagos/
+  README.md        — este documento (API congelada de zip.js y modelo congelado)
+  core/
+    zip.js         — leer el ZIP y extraer solo los XML (CERRADO, Paso 3)
+    parser.js      — parsear cada XML: complemento, pagos, documentos (Pasos 4–7)
+    model.js       — construir las tres tablas y derivar el estado (Pasos 8–10, CERRADO)
+    defaults.js    — parámetros del motor: tolerancia única y resto (Sección 0, Paso 4)
+    validations.js — validaciones V1–V8, una función pura por regla (Fase 2, desde el Paso 12)
+```
+
+`core/` es lógica pura: sin DOM, sin red, sin `sessionStorage` y sin
+Supabase. Sus tests corren en Node, sin navegador ni servidor.
+
+## API congelada de `core/zip.js`
+
+A partir de aquí, quien usa `zip.js` no mira su interior. Cambiar esta
+API exige actualizar este README y el test de congelación
+(`tests/tablas-hibrido-pagos-zip-api.test.js`) en el mismo PR. No se
+añaden opciones ni parámetros nuevos "por si acaso".
+
+### `listZipEntries(input, options?)`
+
+Lista las entradas de un ZIP **sin descomprimir** su contenido.
+
+- **Entrada:** `input` es `Uint8Array`, `ArrayBuffer` o `Blob`/`File`
+  (cualquier objeto con `arrayBuffer()`). `options` admite solo
+  `{ maxBytes }`: tamaño máximo del ZIP en bytes.
+- **Salida:** `Promise<Array<{ name: string, size: number }>>`, una
+  entrada por registro del directorio central, en el orden del ZIP.
+  `size` es el tamaño **sin comprimir** declarado en el directorio
+  central. Las carpetas (nombres terminados en `/`) se listan tal cual:
+  filtrarlas es trabajo de la extracción, no de este.
+- **Sin dependencias:** se lee con `DataView` sobre el directorio
+  central. No filtra por extensión, no descomprime y no interpreta
+  ningún XML.
+- **Lanza `PagosZipError`** (ver códigos abajo): `NOT_A_ZIP`,
+  `EMPTY_ZIP` o `ZIP_TOO_LARGE`. Lanza `TypeError` si la entrada no es
+  `Uint8Array`, `ArrayBuffer` ni `Blob`.
+
+### `extractXmlEntries(input, options?)`
+
+Extrae **solo los XML** de un ZIP, con límite de tamaño por archivo.
+
+- **Entrada:** igual que `listZipEntries`. `options` admite solo
+  `{ maxBytes, maxFileBytes }`: tamaño máximo del ZIP y tamaño máximo
+  por entrada `.xml`, en bytes.
+- **Salida:**
+  `Promise<{ files: Array<{ name: string, text: string }>, errors: Array<{ name: string, code: string, message: string }> }>`.
+  `files` es la entrada del motor según el contrato de la Sección 0
+  (lista de XML ya leídos, nombre + texto), en el orden del ZIP, con el
+  texto decodificado como UTF-8 por JSZip. `errors` es un elemento por
+  cada entrada `.xml` que no se pudo extraer; un error de entrada
+  **nunca aborta** a las demás.
+- **Qué se extrae:** solo entradas terminadas en `.xml`, sin distinguir
+  mayúsculas (`.XML` es el mismo formato). Se ignoran en silencio — no
+  aparecen ni en `files` ni en `errors` — las carpetas, las rutas
+  `__MACOSX`, los archivos de resource fork `._*` (basura del Finder de
+  macOS: su contenido es binario AppleDouble, no XML) y los archivos
+  no-XML.
+- **Límite por archivo:** se comprueba con el tamaño declarado en el
+  directorio central, **antes de descomprimir**: la entrada grande
+  nunca se descomprime.
+- **Lanza `PagosZipError`** solo ante un fallo total del ZIP
+  (`NOT_A_ZIP`, `EMPTY_ZIP` o `ZIP_TOO_LARGE`, reutilizando la
+  validación de `listZipEntries`). Lanza `TypeError` si la entrada no
+  es `Uint8Array`, `ArrayBuffer` ni `Blob`.
+- **No interpreta ningún XML:** el texto se entrega tal cual. Eso es
+  `parser.js`.
+
+### Constantes exportadas
+
+| Constante | Valor | Significado |
+|---|---|---|
+| `PAGOS_ZIP_MAX_BYTES` | `25 * 1024 * 1024` (25 MB) | Tamaño máximo del ZIP. |
+| `PAGOS_XML_MAX_BYTES` | `5 * 1024 * 1024` (5 MB) | Tamaño máximo por entrada `.xml`. |
+
+Ambos son **valores iniciales** del spec (§7 paso 1): quedan pendientes
+de confirmar con los lotes reales de Manuel. Desde la Sección 0,
+Paso 4 viven en `core/defaults.js` (`PAGOS_DEFAULTS.limites`) y `zip.js`
+los reexporta con los mismos nombres y valores, **sin cambiar su API**.
+Ninguna cifra de la fixture de aceptación del video aparece en el
+código de producción.
+
+### `PagosZipError`
+
+Error con código propio, distinto de una excepción sin capturar del
+lector:
+
+```js
+class PagosZipError extends Error {
+  constructor(code, message) { /* this.name = "PagosZipError"; this.code = code; */ }
+}
+```
+
+### Códigos de error
+
+| Código | Tipo | Cuándo |
+|---|---|---|
+| `NOT_A_ZIP` | Total (lanza) | Sin registro EOCD, directorio central truncado o corrupto, ZIP multidisco, o JSZip no puede cargar un ZIP cuyo directorio central era válido. Un archivo de 0 bytes es `NOT_A_ZIP`, no `EMPTY_ZIP`. |
+| `EMPTY_ZIP` | Total (lanza) | ZIP válido con 0 entradas. |
+| `ZIP_TOO_LARGE` | Total (lanza) | El archivo supera `PAGOS_ZIP_MAX_BYTES`. |
+| `XML_TOO_LARGE` | Por entrada (en `errors`) | Una entrada `.xml` supera `PAGOS_XML_MAX_BYTES`. |
+| `XML_NOT_FOUND` | Por entrada (en `errors`) | La entrada está en el directorio central pero JSZip no la encuentra al extraerla. |
+
+## Modelo congelado de `core/model.js`
+
+A partir de aquí, el modelo es un **contrato para las Fases 2 a 5**:
+cualquier cambio posterior exige actualizar este documento y el test de
+congelación (`tests/tablas-hibrido-pagos-modelo-congelado.test.js`) en el
+mismo PR. No se añaden campos "para el futuro".
+
+### `buildPagosModel(lote)`
+
+Construye el modelo a partir de la salida de `parsePagosLote`
+(`{ resultados, errores }`).
+
+- **Entrada:** la salida del parser. No lee el ZIP ni archivos: el ZIP
+  es trabajo de `zip.js` y el parseo, de `parser.js`.
+- **Salida:** `{ complementos, operaciones, documentos, errores,
+  noAplica }`, siempre en el orden de entrada. Las tres tablas se
+  enlazan **por índice interno** generado aquí (`id` enteros
+  secuenciales por tabla, 0, 1, 2...), nunca por UUID ni folio de
+  texto: dos facturas pueden compartir folio en series distintas y
+  cruzarse. Los `id` solo son estables dentro de una construcción: no
+  son identidad persistente (eso es Supabase, Fase 3).
+- **Lanza `TypeError`** solo ante mal uso del llamador: `lote` no es
+  un objeto, `resultados` no es una lista, `errores` presente y no es
+  una lista, o un resultado sin `aplica` booleano.
+- **Cada campo tiene origen conocido:** un atributo del XML o un
+  derivado documentado en las tablas de abajo. No hay campos
+  huérfanos: si un campo no se puede rastrear a uno de esos dos
+  orígenes, no va en el modelo.
+
+### Tabla `complementos` — una fila por CFDI de pago (`{ aplica: true }`)
+
+| Campo | Tipo | Origen |
+|---|---|---|
+| `id` | `number` | Derivado: índice interno de la tabla. |
+| `archivo` | `string` | Derivado: nombre del XML en el lote, para rastrear cada cifra hasta su XML. |
+| `uuid` | `string \| null` | TimbreFiscalDigital / `@UUID` (spec §6: `uuidPago`). |
+| `fecha` | `string \| null` | Comprobante / `@Fecha` (spec §6: `fechaEmision`). |
+| `rfcEmisor` | `string \| null` | Comprobante / Emisor / `@Rfc` (spec §6: `emisorRfc`). |
+| `rfcReceptor` | `string \| null` | Comprobante / Receptor / `@Rfc` (spec §6: `receptorRfc`). |
+| `total` | `number \| null` | Pagos / Totales / `@MontoTotalPagos` (spec §6: `totales.MontoTotalPagos`). |
+| `operaciones` | `Array<number>` | Derivado: lista de `id` de sus operaciones, en el orden del XML. |
+
+Un complemento sin pagos sigue siendo una fila, con `operaciones: []`:
+la ausencia no borra la fila.
+
+### Tabla `operaciones` — una fila por subnodo `pago20:Pago`
+
+| Campo | Tipo | Origen |
+|---|---|---|
+| `id` | `number` | Derivado: índice interno de la tabla. |
+| `complementoId` | `number` | Derivado: `id` del complemento al que pertenece. |
+| `fechaPago` | `string \| null` | Pago / `@FechaPago`. |
+| `formaPago` | `string \| null` | Pago / `@FormaDePagoP` (clave `c_FormaPago`). |
+| `moneda` | `string \| null` | Pago / `@MonedaP`. |
+| `monto` | `number \| null` | Pago / `@Monto`. |
+| `numOperacion` | `string \| null` | Pago / `@NumOperacion` (opcional). |
+| `rfcEmisorCtaOrd` | `string \| null` | Pago / `@RfcEmisorCtaOrd` (spec §6: `rfcCtaOrd`). |
+| `nomBancoOrdExt` | `string \| null` | Pago / `@NomBancoOrdExt` (spec §6: `bancoOrd`). |
+| `ctaOrdenante` | `string \| null` | Pago / `@CtaOrdenante`. |
+| `rfcEmisorCtaBen` | `string \| null` | Pago / `@RfcEmisorCtaBen` (spec §6: `rfcCtaBen`). |
+| `ctaBeneficiario` | `string \| null` | Pago / `@CtaBeneficiario`. |
+| `documentos` | `Array<number>` | Derivado: lista de `id` de sus documentos, en el orden del XML. |
+
+Un pago sin documentos sigue siendo una operación, con
+`documentos: []`. Los datos bancarios son opcionales: el que falte
+queda en `null`, nunca un error y nunca un valor inventado.
+
+### Tabla `documentos` — una fila por `pago20:DoctoRelacionado`
+
+| Campo | Tipo | Origen |
+|---|---|---|
+| `id` | `number` | Derivado: índice interno de la tabla. |
+| `operacionId` | `number` | Derivado: `id` de la operación a la que pertenece. |
+| `idDocumento` | `string \| null` | DoctoRelacionado / `@IdDocumento`. |
+| `serie` | `string \| null` | DoctoRelacionado / `@Serie` (opcional). |
+| `folio` | `string \| null` | DoctoRelacionado / `@Folio` (opcional). |
+| `monedaDR` | `string \| null` | DoctoRelacionado / `@MonedaDR`. |
+| `numParcialidad` | `number \| null` | DoctoRelacionado / `@NumParcialidad`. |
+| `impSaldoAnt` | `number \| null` | DoctoRelacionado / `@ImpSaldoAnt`. |
+| `impPagado` | `number \| null` | DoctoRelacionado / `@ImpPagado`. |
+| `impSaldoInsoluto` | `number \| null` | DoctoRelacionado / `@ImpSaldoInsoluto`, tal como viene en el XML, sin recalcularlo (la comprobación es la validación V1 de la Fase 2). |
+| `estado` | `"liquidado" \| "con saldo" \| null` | Derivado (Fase 1, Paso 9): `"liquidado"` si `\|impSaldoInsoluto\|` es cero dentro de la tolerancia única de `defaults.js`, `"con saldo"` en caso contrario, `null` si el XML no trae insoluto. Es el **único** campo derivado con valor del modelo. |
+
+### `errores` y `noAplica` — lo que no entra en las tablas
+
+| Clave | Forma | Origen |
+|---|---|---|
+| `errores` | `Array<{ name, code, message }>` | Se pasa tal cual viene del parser (Paso 7): un XML malo no entra en ninguna tabla, pero tampoco se pierde. |
+| `noAplica` | `Array<{ name, motivo }>` | Un elemento por cada resultado `{ aplica: false }`, con `motivo` `"no-cfdi"` o `"sin-complemento"` (spec §7 paso 3: se cuentan y se reportan por tipo). |
+
+### Correspondencia con el spec §6 (nombres)
+
+Los campos se copian tal cual los entrega el parser, **sin
+renombrarlos** a los nombres del spec §6: el modelo no inventa nombres
+nuevos. La correspondencia es esta — si Manuel decide renombrar, va en
+un paso posterior con sus tests actualizados, sin tocar la forma de las
+tablas:
+
+| Nombre en el spec §6 | Nombre en el código |
+|---|---|
+| `uuidPago` | `uuid` |
+| `emisorRfc` | `rfcEmisor` |
+| `receptorRfc` | `rfcReceptor` |
+| `fechaEmision` | `fecha` |
+| `totales.MontoTotalPagos` | `total` |
+| `rfcCtaOrd` | `rfcEmisorCtaOrd` |
+| `bancoOrd` | `nomBancoOrdExt` |
+| `rfcCtaBen` | `rfcEmisorCtaBen` |
+
+Campos del spec §6 que el modelo **no trae** (pendientes de decisión,
+no de este paso): `emisorNombre` / `receptorNombre` (el parser solo lee
+`@Rfc`), `totales.TotalTrasladosBaseIVA16` /
+`totales.TotalTrasladosImpuestoIVA16` (solo se extrae
+`MontoTotalPagos`), `@TipoCambioP` (obligatorio si la moneda no es
+MXN) y `@ObjetoImpDR` (si es 02, trae nodo `ImpuestosDR`).
+
+### Lo que `model.js` NO hace
+
+- No calcula totales ni porcentajes (eso es `aggregate.js`, Fase 4).
+- No valida importes ni saldos (eso son las validaciones V1–V8, Fase 2).
+- No toca el DOM, la red, `sessionStorage` ni Supabase.
+
+## Lo que `zip.js` NO hace
+
+- No interpreta el contenido de los XML (eso es `parser.js`).
+- No valida importes ni saldos (eso son las validaciones V1–V8, Fase 2).
+- No toca el DOM, la red, `sessionStorage` ni Supabase.
+- No decide qué sesión, RFC o usuario es el dueño de los datos (eso es
+  la jerarquía de la Fase 3).
