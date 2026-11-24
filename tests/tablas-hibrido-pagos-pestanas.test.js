@@ -8,9 +8,9 @@
 // en la Fase 5"), nunca ocultas en silencio. La pestaña activa vive
 // en `pagosPestana`. Con la jerarquía incompleta, la pestaña queda
 // vacía con el motivo del breadcrumb (ya calculado, sin
-// recalcularlo); sin carga, vacía con su motivo; con carga, dice
-// cuándo llega su tabla, porque las tablas se construyen en los
-// Pasos 7 (Detalle) y 9 (Registro). Nunca se inventan filas.
+// recalcularlo); sin carga, vacía con su motivo; con carga, Detalle
+// muestra su tabla (Fase 2, Paso 7) y Registro dice cuándo llega la
+// suya (Paso 9). Nunca se inventan filas.
 //
 // Los datos de prueba se construyen aquí mismo, sin fixtures
 // externos salvo el ZIP del fixture del Paso 11, y los números
@@ -145,7 +145,7 @@ test("pestanas: con la jerarquía completa y sin carga, el contenido queda vací
   assert.ok(procesando.includes("Sin carga todavía"), "procesando aún no hay carga que mostrar");
 });
 
-test("pestanas: con carga, el contenido dice cuándo llega la tabla, sin inventar filas", async () => {
+test("pestanas: con carga, Detalle muestra su tabla y Registro dice cuándo llega la suya, sin inventar filas", async () => {
   conSesion();
   try {
     const extraidos = await extractXmlEntries(ZIP_BYTES);
@@ -154,7 +154,10 @@ test("pestanas: con carga, el contenido dice cuándo llega la tabla, sin inventa
     assert.equal(modelo.documentos.length, 10);
     const carga = { estado: "lista", modelo };
     const detalle = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga });
-    assert.ok(detalle.includes("La tabla Detalle se construye en el Paso 7."), "con carga, Detalle dice cuándo llega su tabla");
+    // Fase 2, Paso 7 — Detalle ya no dice cuándo llega su tabla:
+    // la muestra, con sus 10 filas.
+    assert.ok(detalle.includes(`data-th-pagos-detalle`), "con carga, Detalle muestra su tabla");
+    assert.ok(!detalle.includes("La tabla Detalle se construye en el Paso 7."), "Detalle ya no dice cuándo llega su tabla");
     assert.ok(!detalle.includes("7703"), "el contenido no inventa cifras del fixture");
     const registro = renderContenidoPestanaPagos({ pestana: "registro", breadcrumb: breadcrumbCompleto(), carga });
     assert.ok(registro.includes("La tabla Registro se construye en el Paso 9."), "con carga, Registro dice cuándo llega su tabla");
@@ -193,14 +196,17 @@ test("pestanas: con jerarquía completa y sin carga, el render muestra Detalle v
   }
 });
 
-test("pestanas: con carga del fixture, el render muestra la nota de la tabla de Detalle", async () => {
+test("pestanas: con carga del fixture, el render muestra la tabla de Detalle", async () => {
   conSesion();
   try {
     const modelo = await cargarZipPagos(ZIP_BYTES, { onUpdate: () => {} });
     assert.ok(modelo);
     assert.equal(tablasHibridoState.pagosCarga.estado, "lista");
     const html = renderTablasHibridoWorkspace({ profiles: [PERFIL], usuario: "manuel" });
-    assert.ok(html.includes("La tabla Detalle se construye en el Paso 7."), "con carga, Detalle dice cuándo llega su tabla");
+    // Fase 2, Paso 7 — con carga, Detalle muestra su tabla (10 filas
+    // del fixture), no la nota de cuándo llega.
+    assert.ok(html.includes(`data-th-pagos-detalle`), "con carga, Detalle muestra su tabla");
+    assert.ok(!html.includes("La tabla Detalle se construye en el Paso 7."), "Detalle ya no dice cuándo llega su tabla");
     assert.ok(html.includes("15 archivo(s) procesados"), "el reporte de parseo sigue ahí");
   } finally {
     resetTablasHibridoWorkspace();

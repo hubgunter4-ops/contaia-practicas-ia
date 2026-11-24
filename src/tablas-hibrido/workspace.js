@@ -841,11 +841,87 @@ export function renderPestanasPagos(pestanaActiva = "detalle") {
   return `<div class="th-pagos-pestanas" role="tablist" data-th-pagos-pestanas aria-label="Vistas de Pagos">${botones}</div>`;
 }
 
+// Fase 2, Paso 7 — Columnas y orden de Detalle. Una fila por
+// documento del modelo, con: factura (IdDocumento, Serie-Folio),
+// complemento que la paga (su UUID), parcialidad, saldo anterior,
+// importe pagado, saldo insoluto (el del XML, nunca recalculado: el
+// recalculado es la validación V2, no una columna que sustituya al
+// dato) y estado derivado (liquidado / con saldo). Orden por
+// defecto: por complemento y parcialidad (la parcialidad sin valor
+// va al final, porque no se puede ordenar por ella). La moneda del
+// documento (monedaDR) vive en el modelo pero no es columna en este
+// paso: el plan no la pide y la V8 la comprobará después; si Manuel
+// la quiere visible, va en un paso posterior. Las filas llevan
+// además los enlaces internos del modelo (id, operacionId,
+// complementoId) para que los pasos siguientes puedan marcar la fila
+// exacta (validaciones) o saltar a ella (Paso 10); no son columnas.
+// Función pura: sin estado.
+export function filasDetallePagos(modelo) {
+  if (
+    !modelo
+    || !Array.isArray(modelo.documentos)
+    || !Array.isArray(modelo.operaciones)
+    || !Array.isArray(modelo.complementos)
+  ) return [];
+  const filas = modelo.documentos.map((documento) => {
+    const operacion = modelo.operaciones[documento.operacionId] || null;
+    const complementoId = operacion && typeof operacion.complementoId === "number"
+      ? operacion.complementoId
+      : -1;
+    const complemento = complementoId >= 0 ? modelo.complementos[complementoId] || null : null;
+    return {
+      id: documento.id,
+      operacionId: documento.operacionId,
+      complementoId,
+      idDocumento: documento.idDocumento ?? null,
+      serie: documento.serie ?? null,
+      folio: documento.folio ?? null,
+      complementoUuid: complemento ? complemento.uuid ?? null : null,
+      numParcialidad: documento.numParcialidad ?? null,
+      impSaldoAnt: documento.impSaldoAnt ?? null,
+      impPagado: documento.impPagado ?? null,
+      impSaldoInsoluto: documento.impSaldoInsoluto ?? null,
+      estado: documento.estado ?? null,
+    };
+  });
+  // Orden por defecto del plan: por complemento y parcialidad.
+  // Array.prototype.sort es estable: dos documentos del mismo
+  // complemento con la misma parcialidad mantienen el orden del
+  // modelo (el del XML).
+  filas.sort((a, b) => {
+    if (a.complementoId !== b.complementoId) return a.complementoId - b.complementoId;
+    if (a.numParcialidad == null && b.numParcialidad == null) return 0;
+    if (a.numParcialidad == null) return 1;
+    if (b.numParcialidad == null) return -1;
+    return a.numParcialidad - b.numParcialidad;
+  });
+  return filas;
+}
+
+// Dibuja la tabla de Detalle: una fila por documento, con las siete
+// columnas del plan en su orden. Los importes usan el formato de
+// moneda del Creador y los valores que faltan se muestran como "—";
+// el insoluto es el del XML, nunca el recalculado. Función pura.
+export function renderTablaDetallePagos(filas) {
+  const lista = Array.isArray(filas) ? filas : [];
+  const encabezados = ["Factura", "Complemento", "Parcialidad", "Saldo anterior", "Importe pagado", "Saldo insoluto", "Estado"];
+  const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
+  const cuerpo = lista.map((fila) => {
+    const serieFolio = [fila.serie, fila.folio].filter((parte) => parte != null && parte !== "").join("-");
+    const factura = fila.idDocumento == null
+      ? (serieFolio || "—")
+      : (serieFolio ? `${fila.idDocumento} (${serieFolio})` : fila.idDocumento);
+    const parcialidad = fila.numParcialidad == null ? "—" : String(fila.numParcialidad);
+    return `<tr><td>${escapeHtml(factura)}</td><td>${escapeHtml(fila.complementoUuid ?? "—")}</td><td>${escapeHtml(parcialidad)}</td><td>${escapeHtml(fmtCell(fila.impSaldoAnt))}</td><td>${escapeHtml(fmtCell(fila.impPagado))}</td><td>${escapeHtml(fmtCell(fila.impSaldoInsoluto))}</td><td>${escapeHtml(fila.estado ?? "—")}</td></tr>`;
+  }).join("");
+  return `<table class="th-pagos-detalle" data-th-pagos-detalle>${head}<tbody>${cuerpo}</tbody></table>`;
+}
+
 // Contenido de la pestaña activa. `breadcrumb` es el del Paso 3, ya
 // calculado por quien renderiza: cuando falta un nivel, la pestaña
 // queda vacía con su motivo, sin recalcularlo. Sin carga, queda vacía
-// con su motivo; con carga, la tabla llega en el Paso 7 (Detalle) o
-// 9 (Registro), así que solo dice cuándo llega, sin inventar filas.
+// con su motivo; con carga, Detalle muestra su tabla (Paso 7) y
+// Registro dice cuándo llega la suya (Paso 9), sin inventar filas.
 // Función pura: sin estado.
 export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null } = {}) {
   const activa = pestana === "registro" ? "registro" : "detalle";
@@ -856,8 +932,10 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     contenido = `<p class="th-pagos-motivo">${escapeHtml(ruta.motivo)}</p>`;
   } else if (!carga || carga.estado !== "lista" || !carga.modelo) {
     contenido = `<p class="th-pagos-motivo">Sin carga todavía: sube un ZIP de Pagos en esta sesión para ver ${activa === "registro" ? "las operaciones de pago" : "los documentos relacionados"}.</p>`;
+  } else if (activa === "detalle") {
+    contenido = renderTablaDetallePagos(filasDetallePagos(carga.modelo));
   } else {
-    contenido = `<p class="th-pagos-motivo">La tabla ${etiqueta} se construye en el Paso ${activa === "registro" ? "9" : "7"}.</p>`;
+    contenido = `<p class="th-pagos-motivo">La tabla ${etiqueta} se construye en el Paso 9.</p>`;
   }
   return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
 }
@@ -933,8 +1011,8 @@ function renderPagosUpload(derived = {}) {
   // Fase 2, Paso 6 — Las cuatro pestañas de Pagos y el contenido de
   // la activa: con la jerarquía incompleta quedan vacías con el
   // motivo del breadcrumb (ya calculado arriba, no se recalcula); sin
-  // carga, vacías con su motivo; con carga, la tabla llega en el
-  // Paso 7 (Detalle) o 9 (Registro).
+  // carga, vacías con su motivo; con carga, Detalle muestra su tabla
+  // (Paso 7) y Registro dice cuándo llega la suya (Paso 9).
   const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
   const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga });
   return `
