@@ -1,4 +1,5 @@
 // Fase 1, Paso 4 — Parsear el complemento y el timbre.
+// Fase 1, Paso 5 — Extraer cada subnodo Pago.
 //
 // Crea core/parser.js: parsea un texto XML y extrae solo el nivel
 // complemento: UUID del timbre, fecha, RFC emisor, RFC receptor y
@@ -6,6 +7,14 @@
 // complemento de Pagos 2.0, devuelve un resultado "no aplica"
 // distinguible de un error: en un ZIP mixto, un CFDI sin complemento
 // no es un fallo.
+//
+// El Paso 5 añade a ese resultado la lista `pagos`: un objeto por
+// cada subnodo pago20:Pago, con FechaPago, FormaDePagoP, MonedaP,
+// Monto, NumOperacion y los datos bancarios (RfcEmisorCtaOrd,
+// NomBancoOrdExt, CtaOrdenante, RfcEmisorCtaBen, CtaBeneficiario).
+// Todo dato bancario es opcional: su ausencia deja el campo en null,
+// nunca un error — que falte el banco en un pago en efectivo no
+// pierde el pago entero: es el caso más común, no el borde.
 //
 // Resolución por namespace URI, nunca por prefijo (spec §7 paso 4):
 // el prefijo varía por PAC (cfdi:, cfd:, c: ...), así que cada
@@ -16,14 +25,15 @@
 //
 // Campos faltantes quedan en null (spec §7 paso 5): nunca se inventa
 // un valor. El total es MontoTotalPagos del nodo Pagos/Totales cuando
-// existe; si falta o no es un número, es null.
+// existe; si falta o no es un número, es null. Lo mismo para el
+// Monto de cada Pago.
 //
-// NO SE TOCA en este paso: no se extraen pagos ni documentos
-// (Pasos 5 y 6), no se valida ningún importe (Fase 2) y no se toca el
-// ZIP (eso es zip.js, CERRADO en el Paso 3). El XML mal formado lanza
-// (parseXmlDocument): el Paso 7 envolverá el parseo de cada archivo
-// para que un XML malo dé un error con nombre de archivo y motivo sin
-// tumbar el lote.
+// NO SE TOCA en este paso: no se extraen los DoctoRelacionado de
+// cada pago (Paso 6), no se valida ningún importe (Fase 2) y no se
+// toca el ZIP (eso es zip.js, CERRADO en el Paso 3). El XML mal
+// formado lanza (parseXmlDocument): el Paso 7 envolverá el parseo de
+// cada archivo para que un XML malo dé un error con nombre de archivo
+// y motivo sin tumbar el lote.
 //
 // Reutiliza parseXmlDocument de src/cfdi/xml-dom.js (dependencia ya
 // declarada del repo, fast-xml-parser ^5.12.0): en el navegador usa
@@ -38,20 +48,28 @@ export const PAGOS_NAMESPACE = "http://www.sat.gob.mx/Pagos20";
 export const TIMBRE_NAMESPACE = "http://www.sat.gob.mx/TimbreFiscalDigital";
 
 /**
- * Parsea un texto XML y extrae solo el nivel complemento.
+ * Parsea un texto XML y extrae el nivel complemento y sus pagos.
  *
  * @param {string} xmlText el texto del XML (ya extraído del ZIP por
  *   extractXmlEntries).
  * @returns {{ aplica: true, uuid: string | null, fecha: string | null,
  *   rfcEmisor: string | null, rfcReceptor: string | null,
- *   total: number | null } | { aplica: false,
+ *   total: number | null, pagos: Array<{ fechaPago: string | null,
+ *   formaPago: string | null, moneda: string | null,
+ *   monto: number | null, numOperacion: string | null,
+ *   rfcEmisorCtaOrd: string | null, nomBancoOrdExt: string | null,
+ *   ctaOrdenante: string | null, rfcEmisorCtaBen: string | null,
+ *   ctaBeneficiario: string | null }> } | { aplica: false,
  *   motivo: "no-cfdi" | "sin-complemento" }} Si el XML trae
  *   complemento de Pagos 2.0, `aplica` es true con sus cinco campos
- *   (uuid del timbre, fecha del comprobante, RFC emisor, RFC receptor
- *   y total MontoTotalPagos; el que falte queda en null). Si no es un
+ *   del complemento (uuid del timbre, fecha del comprobante, RFC
+ *   emisor, RFC receptor y total MontoTotalPagos; el que falte queda
+ *   en null) y `pagos`, un objeto por cada subnodo Pago en el orden
+ *   del XML (los datos bancarios que falten quedan en null; el
+ *   Monto que falte o no sea número queda en null). Si no es un
  *   CFDI 4.0, `motivo` es "no-cfdi"; si es un CFDI 4.0 sin Pagos 2.0
- *   (ingreso, o con Pagos 1.0), `motivo` es "sin-complemento". Ninguno
- *   de los dos casos lanza: "no aplica" no es un error.
+ *   (ingreso, o con Pagos 1.0), `motivo` es "sin-complemento".
+ *   Ninguno de los dos casos lanza: "no aplica" no es un error.
  * @throws {Error} si el XML está vacío o mal formado (parseXmlDocument):
  *   el Paso 7 lo envolverá por archivo.
  * @throws {TypeError} si la entrada no es un string.
@@ -92,6 +110,32 @@ export function parseComplementoPago(xmlText) {
     rfcEmisor: attributeValue(emisor, "Rfc"),
     rfcReceptor: attributeValue(receptor, "Rfc"),
     total: totalRaw === null || !Number.isFinite(total) ? null : total,
+    pagos: findChildren(pagos, "Pago", PAGOS_NAMESPACE, xmlns).map((pago) =>
+      parsePagoNode(pago, xmlns),
+    ),
+  };
+}
+
+// Un subnodo pago20:Pago como objeto plano (spec §6, Entidad B).
+// Los datos bancarios son opcionales: su ausencia deja el campo en
+// null, nunca un error. El Monto que falte o no sea número es null,
+// igual que el total del complemento. No se extraen aquí los
+// DoctoRelacionado del pago (Paso 6) ni se valida ningún importe
+// (Fase 2).
+function parsePagoNode(pago, xmlns) {
+  const montoRaw = attributeValue(pago, "Monto");
+  const monto = montoRaw === null ? null : Number.parseFloat(montoRaw);
+  return {
+    fechaPago: attributeValue(pago, "FechaPago"),
+    formaPago: attributeValue(pago, "FormaDePagoP"),
+    moneda: attributeValue(pago, "MonedaP"),
+    monto: montoRaw === null || !Number.isFinite(monto) ? null : monto,
+    numOperacion: attributeValue(pago, "NumOperacion"),
+    rfcEmisorCtaOrd: attributeValue(pago, "RfcEmisorCtaOrd"),
+    nomBancoOrdExt: attributeValue(pago, "NomBancoOrdExt"),
+    ctaOrdenante: attributeValue(pago, "CtaOrdenante"),
+    rfcEmisorCtaBen: attributeValue(pago, "RfcEmisorCtaBen"),
+    ctaBeneficiario: attributeValue(pago, "CtaBeneficiario"),
   };
 }
 
@@ -136,6 +180,16 @@ function elementChildren(element) {
 // cualquier namespace; aquí siempre se pasa el URI esperado).
 function findChild(parent, localName, namespaceUri, xmlns) {
   return elementChildren(parent).find(
+    (child) =>
+      localNameOf(child) === localName && namespaceUriOf(child, xmlns) === namespaceUri,
+  );
+}
+
+// Todos los hijos con ese nombre local y ese namespace URI, en el
+// orden del XML (para los subnodos Pago, que son varios por
+// complemento).
+function findChildren(parent, localName, namespaceUri, xmlns) {
+  return elementChildren(parent).filter(
     (child) =>
       localNameOf(child) === localName && namespaceUriOf(child, xmlns) === namespaceUri,
   );
