@@ -159,6 +159,22 @@ interna y Supabase se conectan en los pasos siguientes.
   limpia cuando el modelo se reemplaza (nueva carga, cambio de RFC o
   de sesión). Sin carga o con la jerarquía incompleta no hay salto ni
   tabla.
+- **Fase 2, Paso 11 — Restablecer con confirmación y retorno.** El
+  botón Restablecer de Pagos descarta la carga y el borrador de la
+  sesión activa (solo de esa sesión) y deja la sesión vacía y lista
+  para otra carga. Descartar nunca es un clic sin retorno: el botón
+  primero pide confirmación explicando qué se descarta, y antes de
+  descartar guarda una copia recuperable del estado descartado
+  (la carga y la vista asociada: pestaña, filtro y salto) dentro de
+  la misma sesión, recuperable desde el propio aviso durante la
+  sesión de trabajo. La copia se consume al recuperarla y se limpia
+  al cargar un ZIP nuevo o al cambiar de RFC o de sesión: el alcance
+  es exactamente una sesión. Sin carga, o con una carga en curso, el
+  botón queda deshabilitado con su motivo. En esta fase no hay un
+  borrador persistente de Pagos (llega en la Fase 3,
+  pagos_borradores): el estado descartado es la carga en el estado
+  de la página (spec §14). El resto del Creador (plantilla,
+  columnas, periodo, RFC activo, sesiones creadas) no se toca.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
