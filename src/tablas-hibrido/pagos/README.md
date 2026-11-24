@@ -108,9 +108,22 @@ interna y Supabase se conectan en los pasos siguientes.
   pestaña activa vive en `pagosPestana` y cambia con
   `cambiarPestanaPagos`. Con la jerarquía incompleta, la pestaña
   queda vacía con el motivo del breadcrumb (ya calculado, sin
-  recalcularlo); sin carga, vacía con su motivo; con carga, dice
-  cuándo llega su tabla, porque las tablas se construyen en los
-  Pasos 7 (Detalle) y 9 (Registro). Nunca se inventan filas.
+  recalcularlo); sin carga, vacía con su motivo; con carga, decía
+  cuándo llega su tabla, porque las tablas se construían en los
+  Pasos 7 (Detalle) y 9 (Registro): la de Detalle llegó en el Paso 7
+  y la de Registro sigue esperando el Paso 9. Nunca se inventan filas.
+- **Fase 2, Paso 7 — Columnas y orden de Detalle.** La pestaña
+  Detalle muestra una fila por documento del modelo, con las siete
+  columnas del plan en su orden: factura (IdDocumento, Serie-Folio),
+  complemento que la paga (su UUID), parcialidad, saldo anterior,
+  importe pagado, saldo insoluto (el del XML, nunca el recalculado:
+  el recalculado es la validación V2, no una columna) y estado
+  derivado (liquidado / con saldo). Orden por defecto: por
+  complemento y parcialidad. La tabla lee el modelo tal cual, sin
+  renombrar campos; la moneda del documento (monedaDR) vive en el
+  modelo pero no es columna en este paso (el plan no la pide y la V8
+  la comprobará después). Sin carga, la pestaña queda vacía con su
+  motivo; Registro sigue esperando su tabla (Paso 9).
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
