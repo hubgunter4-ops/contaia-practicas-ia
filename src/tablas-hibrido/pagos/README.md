@@ -49,6 +49,14 @@ interna y Supabase se conectan en los pasos siguientes.
   siguientes. La sesión la crea el selector del Paso 5; el mapeo del
   modelo a filas canónicas (`sourceRows.pagos`) es de un paso
   posterior de la Fase 2, no de este.
+- **Fase 2, Paso 2 — Reporte de parseo tras cada carga.** Tras una
+  carga completa, un panel fijo muestra archivos leídos,
+  complementos creados, operaciones, documentos, archivos con error
+  (nombre y motivo) y archivos "no aplica". El panel se alimenta del
+  reporte del motor (`reporteParseoPagos`, sobre `pagosCarga`), no
+  de conteos recalculados en la vista, y no muestra validaciones:
+  cada archivo del ZIP está contabilizado exactamente una vez
+  (entró, erró o no aplica). Sin carga no hay panel.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
