@@ -63,6 +63,10 @@ export const tablasHibridoState = {
   // "registro"; Resumen y Catálogo llegan en las Fases 4 y 5 y nunca
   // son la activa en esta fase).
   pagosPestana: "detalle",
+  // Fase 2, Paso 8 — Filtro rápido de Detalle por estado ("todas",
+  // "liquidadas" o "con saldo"). Filtra por el estado ya derivado
+  // del modelo (Fase 1, Paso 9), sin recalcular nada en la vista.
+  pagosFiltroDetalle: "todas",
   pagosCarga: { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" },
   assistant: {
     open: false,
@@ -93,6 +97,7 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.pagosSesiones = {};
   tablasHibridoState.pagosSesionError = "";
   tablasHibridoState.pagosPestana = "detalle";
+  tablasHibridoState.pagosFiltroDetalle = "todas";
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
   tablasHibridoState.assistant = {
     open: false,
@@ -917,13 +922,88 @@ export function renderTablaDetallePagos(filas) {
   return `<table class="th-pagos-detalle" data-th-pagos-detalle>${head}<tbody>${cuerpo}</tbody></table>`;
 }
 
+// Fase 2, Paso 8 — Filtro rápido por estado sobre Detalle. Los
+// dos filtros del plan ("liquidadas" y "con saldo") filtran por el
+// estado ya derivado del modelo (Fase 1, Paso 9: "liquidado" /
+// "con saldo"), sin recalcular nada en la vista; "todas" quita el
+// filtro. No se añaden más filtros en esta fase. Un documento sin
+// estado derivado (insoluto ausente en el XML, estado null) no es
+// ni liquidado ni con saldo: solo aparece en "todas", nunca se
+// inventa su estado para meterlo en un filtro.
+
+// Los filtros de Detalle, en su orden. `clave` es el valor del
+// filtro; `etiqueta` es lo que se ve en el botón.
+const FILTROS_DETALLE_PAGOS = [
+  { clave: "todas", etiqueta: "Todas" },
+  { clave: "liquidadas", etiqueta: "Liquidadas" },
+  { clave: "con saldo", etiqueta: "Con saldo" },
+];
+
+// Cambia el filtro rápido de Detalle. Solo acepta "todas",
+// "liquidadas" y "con saldo"; cualquier otro valor devuelve false
+// sin cambiar nada. Si el filtro ya es el activo, también devuelve
+// false. Devuelve true solo cuando cambia.
+export function cambiarFiltroDetallePagos(filtro) {
+  if (filtro !== "todas" && filtro !== "liquidadas" && filtro !== "con saldo") return false;
+  if (tablasHibridoState.pagosFiltroDetalle === filtro) return false;
+  tablasHibridoState.pagosFiltroDetalle = filtro;
+  return true;
+}
+
+// Filtra las filas de Detalle por el estado ya derivado del modelo.
+// "liquidadas" deja solo las de estado "liquidado" y "con saldo"
+// solo las de estado "con saldo"; "todas" (y cualquier otro valor)
+// devuelve todas las filas, en el mismo orden. No recalcula el
+// estado: lo lee de la fila, que lo trae del modelo. Función pura:
+// sin estado.
+export function filtrarFilasDetallePagos(filas, filtro = "todas") {
+  const lista = Array.isArray(filas) ? filas : [];
+  if (filtro === "liquidadas") return lista.filter((fila) => fila?.estado === "liquidado");
+  if (filtro === "con saldo") return lista.filter((fila) => fila?.estado === "con saldo");
+  return [...lista];
+}
+
+// Cuenta las filas de Detalle por estado, para que los botones del
+// filtro muestren su conteo: los dos filtros suman el total de
+// filas y ninguno deja filas del otro estado. Los conteos se leen
+// del estado derivado del modelo, nunca se recalculan, y cuadran
+// con el reporte de parseo (el total es el número de documentos).
+// Una fila sin estado derivado (null) cuenta solo en "todas".
+// Función pura: sin estado.
+export function conteosFiltroDetallePagos(filas) {
+  const lista = Array.isArray(filas) ? filas : [];
+  let liquidadas = 0;
+  let conSaldo = 0;
+  for (const fila of lista) {
+    if (fila?.estado === "liquidado") liquidadas += 1;
+    else if (fila?.estado === "con saldo") conSaldo += 1;
+  }
+  return { todas: lista.length, liquidadas, conSaldo };
+}
+
+// Dibuja la barra del filtro rápido de Detalle: los tres botones en
+// su orden, cada uno con su conteo entre paréntesis, y el activo con
+// `is-activa` y `aria-pressed="true"`. Un valor inválido dibuja
+// "todas" como activa. Función pura: sin estado.
+export function renderFiltroDetallePagos(filas, filtroActivo = "todas") {
+  const conteos = conteosFiltroDetallePagos(filas);
+  const activo = FILTROS_DETALLE_PAGOS.some((filtro) => filtro.clave === filtroActivo) ? filtroActivo : "todas";
+  const botones = FILTROS_DETALLE_PAGOS.map((filtro) => {
+    const esActivo = filtro.clave === activo;
+    const conteo = filtro.clave === "liquidadas" ? conteos.liquidadas : filtro.clave === "con saldo" ? conteos.conSaldo : conteos.todas;
+    return `<button type="button" class="th-pagos-filtro-detalle${esActivo ? " is-activa" : ""}" data-th-pagos-filtro-detalle="${filtro.clave}" aria-pressed="${esActivo}">${escapeHtml(filtro.etiqueta)} (${conteo})</button>`;
+  }).join("");
+  return `<div class="th-pagos-filtros-detalle" data-th-pagos-filtros-detalle aria-label="Filtrar Detalle por estado">${botones}</div>`;
+}
+
 // Contenido de la pestaña activa. `breadcrumb` es el del Paso 3, ya
 // calculado por quien renderiza: cuando falta un nivel, la pestaña
 // queda vacía con su motivo, sin recalcularlo. Sin carga, queda vacía
-// con su motivo; con carga, Detalle muestra su tabla (Paso 7) y
-// Registro dice cuándo llega la suya (Paso 9), sin inventar filas.
+// con su motivo; con carga, Detalle muestra su tabla (Paso 7) con la
+// barra del filtro rápido (Paso 8) y Registro dice cuándo llega la
+// suya (Paso 9), sin inventar filas.
 // Función pura: sin estado.
-export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null } = {}) {
+export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas" } = {}) {
   const activa = pestana === "registro" ? "registro" : "detalle";
   const ruta = breadcrumb || breadcrumbPagos({});
   const etiqueta = activa === "registro" ? "Registro" : "Detalle";
@@ -933,7 +1013,8 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
   } else if (!carga || carga.estado !== "lista" || !carga.modelo) {
     contenido = `<p class="th-pagos-motivo">Sin carga todavía: sube un ZIP de Pagos en esta sesión para ver ${activa === "registro" ? "las operaciones de pago" : "los documentos relacionados"}.</p>`;
   } else if (activa === "detalle") {
-    contenido = renderTablaDetallePagos(filasDetallePagos(carga.modelo));
+    const filas = filasDetallePagos(carga.modelo);
+    contenido = renderFiltroDetallePagos(filas, filtro) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro));
   } else {
     contenido = `<p class="th-pagos-motivo">La tabla ${etiqueta} se construye en el Paso 9.</p>`;
   }
@@ -1012,9 +1093,10 @@ function renderPagosUpload(derived = {}) {
   // la activa: con la jerarquía incompleta quedan vacías con el
   // motivo del breadcrumb (ya calculado arriba, no se recalcula); sin
   // carga, vacías con su motivo; con carga, Detalle muestra su tabla
-  // (Paso 7) y Registro dice cuándo llega la suya (Paso 9).
+  // (Paso 7) con la barra del filtro rápido (Paso 8) y Registro dice
+  // cuándo llega la suya (Paso 9).
   const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
-  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga });
+  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle });
   return `
     <div class="th-panel th-pagos-subida">
       <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
@@ -1150,6 +1232,15 @@ export function bindTablasHibridoWorkspace(host, {
       if (pestanaPagos.disabled) return;
       cambiarPestanaPagos(pestanaPagos.getAttribute("data-th-pagos-pestana"));
       onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 8 — El filtro rápido de Detalle cambia el filtro
+    // activo y repinta la tabla con solo las filas de ese estado; si
+    // el filtro ya es el activo (o el valor es inválido), no hay
+    // cambio y no se repinta.
+    const filtroDetalle = target.closest("[data-th-pagos-filtro-detalle]");
+    if (filtroDetalle) {
+      if (cambiarFiltroDetallePagos(filtroDetalle.getAttribute("data-th-pagos-filtro-detalle"))) onUpdate?.();
       return;
     }
     const selToCols = target.closest("[data-th-sel-to-cols]");

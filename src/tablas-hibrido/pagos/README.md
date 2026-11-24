@@ -124,6 +124,14 @@ interna y Supabase se conectan en los pasos siguientes.
   modelo pero no es columna en este paso (el plan no la pide y la V8
   la comprobará después). Sin carga, la pestaña queda vacía con su
   motivo; Registro sigue esperando su tabla (Paso 9).
+- **Fase 2, Paso 8 — Filtro rápido por estado.** Sobre Detalle, tres
+  botones ("Todas", "Liquidadas" y "Con saldo") que filtran por el
+  estado ya derivado del modelo, sin recalcular nada en la vista;
+  cada botón muestra su conteo y los dos filtros suman el total de
+  filas, cuadrando con el reporte de parseo. Un documento sin estado
+  derivado solo aparece en "Todas". Sin carga, la pestaña queda
+  vacía con su motivo, sin filtro ni tabla; el filtro es solo de
+  Detalle y no se añade ningún otro en esta fase.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
