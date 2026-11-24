@@ -76,6 +76,19 @@ export const tablasHibridoState = {
   // (nueva carga, cambio de RFC o de sesión); el filtro por estado
   // (Paso 8) no apunta a ids y por eso sí persiste.
   pagosOperacionDetalle: null,
+  // Fase 2, Paso 11 — Restablecer con confirmación y retorno: la
+  // confirmación pendiente (true mientras el aviso de confirmación
+  // está en pantalla) y la copia recuperable del estado descartado
+  // (la carga y la vista asociada: pestaña, filtro y salto). La
+  // copia vive solo en cliente, en memoria, dentro de la misma
+  // sesión de trabajo: se consume al recuperarla y se limpia al
+  // cargar un ZIP nuevo o al cambiar de RFC o de sesión, para que
+  // nunca se recupere la carga de otra sesión. En esta fase no hay
+  // un borrador persistente de Pagos (llega en la Fase 3,
+  // pagos_borradores): el estado descartado es la carga en el estado
+  // de la página (spec §14).
+  pagosRestablecerPendiente: false,
+  pagosRestablecerCopia: null,
   pagosCarga: { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" },
   assistant: {
     open: false,
@@ -108,6 +121,8 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.pagosPestana = "detalle";
   tablasHibridoState.pagosFiltroDetalle = "todas";
   tablasHibridoState.pagosOperacionDetalle = null;
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  tablasHibridoState.pagosRestablecerCopia = null;
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
   tablasHibridoState.assistant = {
     open: false,
@@ -526,6 +541,12 @@ export async function cargarZipPagos(file, { onUpdate } = {}) {
   // así que se limpia antes de procesar (también si la carga falla:
   // el modelo anterior ya no está).
   tablasHibridoState.pagosOperacionDetalle = null;
+  // Fase 2, Paso 11 — La carga nueva también invalida el
+  // Restablecer pendiente y la copia recuperable: la confirmación
+  // era sobre la carga anterior y la copia es de otro modelo, así
+  // que recuperar después reemplazaría la carga nueva por la vieja.
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  tablasHibridoState.pagosRestablecerCopia = null;
   onUpdate?.();
   try {
     const { modelo, errores, total } = await procesarZipPagos(file, {
@@ -719,6 +740,12 @@ export function cambiarRfcPagos(nuevoClientId) {
   // Fase 2, Paso 10 — El salto de Registro a Detalle apuntaba a los
   // ids del modelo del RFC anterior: se limpia con las tablas.
   tablasHibridoState.pagosOperacionDetalle = null;
+  // Fase 2, Paso 11 — La copia recuperable y la confirmación
+  // pendiente pertenecen a la sesión del RFC anterior: el alcance
+  // del Restablecer es exactamente una sesión, así que también se
+  // limpian al cambiar de RFC.
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  tablasHibridoState.pagosRestablecerCopia = null;
   // 3. Resumen: no existe todavía en Pagos (Fase 4).
   // 4. Borrador de Pagos: no existe todavía (Fase 3).
   tablasHibridoState.clientId = id;
@@ -795,6 +822,11 @@ export function crearSesionPagos(nombre, { tipo } = {}) {
   // Fase 2, Paso 10 — El salto de Registro a Detalle apuntaba a los
   // ids del modelo de la sesión anterior: se limpia con la carga.
   tablasHibridoState.pagosOperacionDetalle = null;
+  // Fase 2, Paso 11 — La copia recuperable y la confirmación
+  // pendiente pertenecen a la sesión anterior: la sesión nueva nace
+  // vacía, sin copia que recuperar.
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  tablasHibridoState.pagosRestablecerCopia = null;
   tablasHibridoState.pagosSesionError = "";
   return { ok: true, sesion };
 }
@@ -817,6 +849,11 @@ export function cambiarSesionPagos(id) {
   // Fase 2, Paso 10 — El salto de Registro a Detalle apuntaba a los
   // ids del modelo de la sesión anterior: se limpia con la carga.
   tablasHibridoState.pagosOperacionDetalle = null;
+  // Fase 2, Paso 11 — La copia recuperable y la confirmación
+  // pendiente pertenecen a la sesión anterior: dos sesiones del
+  // mismo RFC no comparten ni una fila, tampoco una copia.
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  tablasHibridoState.pagosRestablecerCopia = null;
   tablasHibridoState.pagosSesionError = "";
   return true;
 }
@@ -1218,6 +1255,123 @@ export function renderSaltoPagos(operacionId) {
   return `<p class="th-pagos-salto" data-th-pagos-salto-activo>viendo documentos de esta operación <button type="button" class="th-btn" data-th-pagos-quitar-salto>Quitar filtro</button></p>`;
 }
 
+// Fase 2, Paso 11 — Botón Restablecer con confirmación y retorno.
+//
+// El botón Restablecer de Pagos descarta la carga y el borrador de
+// la sesión activa (solo de esa sesión) y deja la sesión vacía y
+// lista para otra carga. Descartar nunca es un clic sin retorno: el
+// botón primero pide confirmación explicando qué se descarta, y
+// antes de descartar guarda una copia recuperable del estado
+// descartado dentro de la misma sesión, recuperable desde el propio
+// aviso durante la sesión de trabajo. En esta fase no hay un
+// borrador persistente de Pagos (llega en la Fase 3,
+// pagos_borradores) y el lote vive en el estado de la página (spec
+// §14): el estado descartado es la carga (pagosCarga) y la vista
+// asociada (pestaña, filtro y salto). La copia se consume al
+// recuperarla y se limpia al cargar un ZIP nuevo o al cambiar de RFC
+// o de sesión: el alcance es exactamente una sesión. No se toca
+// ninguna otra sesión ni el catálogo de RFC, y el resto del Creador
+// (plantilla, columnas, periodo, RFC activo, sesiones creadas) no se
+// toca: el Restablecer es solo de Pagos.
+
+// Estado del botón Restablecer: habilitado solo cuando hay algo que
+// descartar (una carga completa o un error de carga); sin carga, o
+// con una carga en curso, deshabilitado con su motivo, como el botón
+// de subida del Paso 1. Mientras la confirmación está en pantalla
+// el botón queda deshabilitado sin motivo: el aviso ya explica qué
+// pasa. Función pura: sin DOM ni estado.
+export function estadoBotonRestablecerPagos({ carga = null, pendiente = false } = {}) {
+  if (pendiente) return { habilitado: false, motivo: "" };
+  const estado = carga?.estado || "vacia";
+  if (estado === "procesando") return { habilitado: false, motivo: "Hay una carga en curso." };
+  if (estado === "vacia") return { habilitado: false, motivo: "Sin carga en esta sesión." };
+  return { habilitado: true, motivo: "" };
+}
+
+// Pide la confirmación: muestra el aviso y todavía no borra nada.
+// Devuelve true solo cuando algo cambia (hay algo que descartar y
+// no había ya una confirmación en pantalla).
+export function pedirRestablecerPagos() {
+  if (tablasHibridoState.pagosRestablecerPendiente) return false;
+  const boton = estadoBotonRestablecerPagos({ carga: tablasHibridoState.pagosCarga });
+  if (!boton.habilitado) return false;
+  tablasHibridoState.pagosRestablecerPendiente = true;
+  return true;
+}
+
+// Cancela la confirmación: vuelve sin borrar nada. Devuelve true
+// solo cuando había una confirmación en pantalla.
+export function cancelarRestablecerPagos() {
+  if (!tablasHibridoState.pagosRestablecerPendiente) return false;
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  return true;
+}
+
+// Confirma el restablecimiento: guarda primero la copia
+// recuperable del estado descartado y luego deja la sesión vacía
+// (carga vacía, pestaña en Detalle, filtro en "todas", sin salto) y
+// lista para otra carga. La sesión activa, el RFC y las sesiones
+// creadas no se tocan. Devuelve false sin borrar nada cuando no
+// había confirmación en pantalla: sin confirmación no se borra nada.
+export function confirmarRestablecerPagos() {
+  if (!tablasHibridoState.pagosRestablecerPendiente) return false;
+  // La copia comparte la referencia del modelo: el modelo nunca se
+  // muta en su sitio, cada carga lo reemplaza entero (Paso 1), así
+  // que la copia sigue siendo el estado descartado exacto; solo la
+  // lista de errores se copia, porque es la única parte que se
+  // construye por acumulación.
+  tablasHibridoState.pagosRestablecerCopia = {
+    carga: { ...tablasHibridoState.pagosCarga, errores: [...(tablasHibridoState.pagosCarga.errores || [])] },
+    pestana: tablasHibridoState.pagosPestana,
+    filtro: tablasHibridoState.pagosFiltroDetalle,
+    operacion: tablasHibridoState.pagosOperacionDetalle,
+  };
+  tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  tablasHibridoState.pagosPestana = "detalle";
+  tablasHibridoState.pagosFiltroDetalle = "todas";
+  tablasHibridoState.pagosOperacionDetalle = null;
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  return true;
+}
+
+// Recupera la copia guardada al confirmar: la carga y la vista
+// vuelven tal como estaban antes de descartar. La copia se consume
+// al recuperarla: el aviso desaparece y no se puede recuperar dos
+// veces lo mismo. Devuelve false cuando no hay copia que recuperar.
+export function recuperarCopiaPagos() {
+  const copia = tablasHibridoState.pagosRestablecerCopia;
+  if (!copia) return false;
+  tablasHibridoState.pagosCarga = { ...copia.carga, errores: [...(copia.carga.errores || [])] };
+  tablasHibridoState.pagosPestana = copia.pestana;
+  tablasHibridoState.pagosFiltroDetalle = copia.filtro;
+  tablasHibridoState.pagosOperacionDetalle = copia.operacion;
+  tablasHibridoState.pagosRestablecerCopia = null;
+  return true;
+}
+
+// Dibuja el botón Restablecer y, según el estado, el aviso de
+// confirmación o el aviso con la copia recuperable. El botón se ve
+// siempre, deshabilitado con su motivo cuando no hay nada que
+// descartar (nunca oculto en silencio). La confirmación explica que
+// se descarta la carga y el borrador de la sesión activa (solo de
+// esa sesión) y que antes de descartar se guarda una copia
+// recuperable; el aviso de la copia ofrece recuperarla durante la
+// sesión de trabajo. Función pura: sin estado.
+export function renderRestablecerPagos({ carga = null, pendiente = false, copia = null } = {}) {
+  const boton = estadoBotonRestablecerPagos({ carga, pendiente });
+  let html = `<button type="button" class="th-btn" data-th-pagos-restablecer${boton.habilitado ? "" : " disabled"}>Restablecer</button>`;
+  if (boton.motivo) {
+    html += `<p class="th-pagos-motivo">${escapeHtml(boton.motivo)}</p>`;
+  }
+  if (pendiente) {
+    html += `<div class="th-pagos-confirmar" data-th-pagos-restablecer-confirmacion><p>¿Restablecer la sesión? Se descarta la carga y el borrador de la sesión activa (solo de esta sesión). Antes de descartar se guarda una copia recuperable.</p><button type="button" class="th-btn th-btn-coral" data-th-pagos-restablecer-confirmar>Confirmar restablecimiento</button> <button type="button" class="th-btn" data-th-pagos-restablecer-cancelar>Cancelar</button></div>`;
+  }
+  if (copia) {
+    html += `<p class="th-pagos-aviso" data-th-pagos-restablecer-aviso>Sesión restablecida. La carga descartada está guardada en esta sesión. <button type="button" class="th-btn" data-th-pagos-recuperar>Recuperar la carga descartada</button></p>`;
+  }
+  return html;
+}
+
 // Contenido de la pestaña activa. `breadcrumb` es el del Paso 3, ya
 // calculado por quien renderiza: cuando falta un nivel, la pestaña
 // queda vacía con su motivo, sin recalcularlo. Sin carga, queda vacía
@@ -1307,6 +1461,16 @@ function renderPagosUpload(derived = {}) {
   } else if (carga.estado === "error") {
     estadoHtml = `<p class="th-pagos-motivo is-error">${escapeHtml(carga.error)}</p>`;
   }
+  // Fase 2, Paso 11 — Botón Restablecer con confirmación y retorno,
+  // tras el botón de subida: pide confirmación antes de descartar
+  // la carga de la sesión activa y, tras confirmar, muestra el aviso
+  // con la copia recuperable. Sin carga, el botón queda
+  // deshabilitado con su motivo.
+  const restablecerHtml = renderRestablecerPagos({
+    carga,
+    pendiente: tablasHibridoState.pagosRestablecerPendiente,
+    copia: tablasHibridoState.pagosRestablecerCopia,
+  });
   // Fase 2, Paso 2 — Tras una carga completa, el panel fijo del
   // reporte de parseo, alimentado por el reporte del motor. Sin carga
   // no hay panel: no hay nada que reportar.
@@ -1331,6 +1495,7 @@ function renderPagosUpload(derived = {}) {
       ${selectorSesionHtml}
       <button type="button" class="th-btn th-btn-coral" data-th-pagos-subir${boton.habilitado ? "" : " disabled"}>${escapeHtml(boton.etiqueta)}</button>
       <input type="file" accept=".zip,application/zip" data-th-pagos-archivo hidden>
+      ${restablecerHtml}
       ${estadoHtml}
       ${reporteHtml}
       ${pestanasHtml}
@@ -1485,6 +1650,34 @@ export function bindTablasHibridoWorkspace(host, {
     const quitarSalto = target.closest("[data-th-pagos-quitar-salto]");
     if (quitarSalto) {
       if (quitarSaltoPagos()) onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 11 — Restablecer con confirmación y retorno: el
+    // botón pide la confirmación y todavía no borra nada; confirmar
+    // descarta la carga de la sesión activa y guarda la copia
+    // recuperable; cancelar vuelve sin borrar; recuperar restaura la
+    // copia. Si no hay cambio (botón deshabilitado, confirmar o
+    // cancelar sin confirmación en pantalla, recuperar sin copia),
+    // no se repinta.
+    const restablecerPagos = target.closest("[data-th-pagos-restablecer]");
+    if (restablecerPagos) {
+      if (restablecerPagos.disabled) return;
+      if (pedirRestablecerPagos()) onUpdate?.();
+      return;
+    }
+    const confirmarRestablecer = target.closest("[data-th-pagos-restablecer-confirmar]");
+    if (confirmarRestablecer) {
+      if (confirmarRestablecerPagos()) onUpdate?.();
+      return;
+    }
+    const cancelarRestablecer = target.closest("[data-th-pagos-restablecer-cancelar]");
+    if (cancelarRestablecer) {
+      if (cancelarRestablecerPagos()) onUpdate?.();
+      return;
+    }
+    const recuperarPagos = target.closest("[data-th-pagos-recuperar]");
+    if (recuperarPagos) {
+      if (recuperarCopiaPagos()) onUpdate?.();
       return;
     }
     const selToCols = target.closest("[data-th-sel-to-cols]");
