@@ -145,6 +145,20 @@ interna y Supabase se conectan en los pasos siguientes.
   receptor no son columnas en este paso (el plan no los lista). No se
   agrupa ni se totaliza en esta vista: los totales son del Resumen
   (Fase 4). Sin carga, la pestaña queda vacía con su motivo.
+- **Fase 2, Paso 10 — Salto de Registro a Detalle.** Al seleccionar
+  una operación en Registro (su número de operación es el botón del
+  salto; sin número, el botón dice "Ver documentos"), Detalle se
+  filtra a los documentos de esa operación y la pestaña activa cambia
+  a Detalle; el breadcrumb interno muestra "viendo documentos de
+  esta operación" con un botón para quitar el filtro, y al quitarlo
+  Detalle vuelve a mostrar todos sus documentos. El filtro usa los
+  enlaces del modelo (operacionId), nunca folios de texto, y se
+  compone con el filtro rápido por estado (Paso 8): con un salto
+  activo, la barra del filtro cuenta solo los documentos de esa
+  operación. El salto apunta a los ids del modelo cargado, así que se
+  limpia cuando el modelo se reemplaza (nueva carga, cambio de RFC o
+  de sesión). Sin carga o con la jerarquía incompleta no hay salto ni
+  tabla.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
