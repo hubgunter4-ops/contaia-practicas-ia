@@ -16,18 +16,27 @@ Fases 2 y 3.
 - **Fase 1, Paso 3 — `core/zip.js` CERRADO.** Su API está congelada y
   documentada abajo. La Fase 1 continúa con `parser.js` sin volver a
   abrirlo.
-- Pendientes: `core/parser.js` (Pasos 4–7), `core/model.js` (Pasos 8–10),
-  el fixture de aceptación (Paso 11) y el registro en `TPL_REQUIRES`
-  (Paso 12). De la Sección 0 (motor parametrizado) ya está ejecutado el
-  Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
+- **Fase 1, Pasos 4–9 — `core/parser.js` y `core/model.js`
+  construidos.** El parser extrae complemento, pagos y documentos, con
+  errores por archivo; el modelo construye las tres tablas y deriva el
+  estado de cada documento con la tolerancia única de `defaults.js`.
+- **Fase 1, Paso 10 — `core/model.js` CERRADO.** El modelo final está
+  congelado y documentado abajo, como contrato para las Fases 2 a 5.
+- Pendientes: el fixture de aceptación (Paso 11) y el registro en
+  `TPL_REQUIRES` (Paso 12). De la Sección 0 (motor parametrizado) ya
+  está ejecutado el Paso 4 (`core/defaults.js`); falta
+  `resolve-config.js` (Paso 5).
 
 ## Estructura
 
 ```text
 src/tablas-hibrido/pagos/
-  README.md        — este documento (API congelada de zip.js)
+  README.md        — este documento (API congelada de zip.js y modelo congelado)
   core/
-    zip.js         — leer el ZIP y extraer solo los XML (CERRADO)
+    zip.js         — leer el ZIP y extraer solo los XML (CERRADO, Paso 3)
+    parser.js      — parsear cada XML: complemento, pagos, documentos (Pasos 4–7)
+    model.js       — construir las tres tablas y derivar el estado (Pasos 8–10, CERRADO)
+    defaults.js    — parámetros del motor: tolerancia única y resto (Sección 0, Paso 4)
 ```
 
 `core/` es lógica pura: sin DOM, sin red, sin `sessionStorage` y sin
@@ -123,6 +132,128 @@ class PagosZipError extends Error {
 | `ZIP_TOO_LARGE` | Total (lanza) | El archivo supera `PAGOS_ZIP_MAX_BYTES`. |
 | `XML_TOO_LARGE` | Por entrada (en `errors`) | Una entrada `.xml` supera `PAGOS_XML_MAX_BYTES`. |
 | `XML_NOT_FOUND` | Por entrada (en `errors`) | La entrada está en el directorio central pero JSZip no la encuentra al extraerla. |
+
+## Modelo congelado de `core/model.js`
+
+A partir de aquí, el modelo es un **contrato para las Fases 2 a 5**:
+cualquier cambio posterior exige actualizar este documento y el test de
+congelación (`tests/tablas-hibrido-pagos-modelo-congelado.test.js`) en el
+mismo PR. No se añaden campos "para el futuro".
+
+### `buildPagosModel(lote)`
+
+Construye el modelo a partir de la salida de `parsePagosLote`
+(`{ resultados, errores }`).
+
+- **Entrada:** la salida del parser. No lee el ZIP ni archivos: el ZIP
+  es trabajo de `zip.js` y el parseo, de `parser.js`.
+- **Salida:** `{ complementos, operaciones, documentos, errores,
+  noAplica }`, siempre en el orden de entrada. Las tres tablas se
+  enlazan **por índice interno** generado aquí (`id` enteros
+  secuenciales por tabla, 0, 1, 2...), nunca por UUID ni folio de
+  texto: dos facturas pueden compartir folio en series distintas y
+  cruzarse. Los `id` solo son estables dentro de una construcción: no
+  son identidad persistente (eso es Supabase, Fase 3).
+- **Lanza `TypeError`** solo ante mal uso del llamador: `lote` no es
+  un objeto, `resultados` no es una lista, `errores` presente y no es
+  una lista, o un resultado sin `aplica` booleano.
+- **Cada campo tiene origen conocido:** un atributo del XML o un
+  derivado documentado en las tablas de abajo. No hay campos
+  huérfanos: si un campo no se puede rastrear a uno de esos dos
+  orígenes, no va en el modelo.
+
+### Tabla `complementos` — una fila por CFDI de pago (`{ aplica: true }`)
+
+| Campo | Tipo | Origen |
+|---|---|---|
+| `id` | `number` | Derivado: índice interno de la tabla. |
+| `archivo` | `string` | Derivado: nombre del XML en el lote, para rastrear cada cifra hasta su XML. |
+| `uuid` | `string \| null` | TimbreFiscalDigital / `@UUID` (spec §6: `uuidPago`). |
+| `fecha` | `string \| null` | Comprobante / `@Fecha` (spec §6: `fechaEmision`). |
+| `rfcEmisor` | `string \| null` | Comprobante / Emisor / `@Rfc` (spec §6: `emisorRfc`). |
+| `rfcReceptor` | `string \| null` | Comprobante / Receptor / `@Rfc` (spec §6: `receptorRfc`). |
+| `total` | `number \| null` | Pagos / Totales / `@MontoTotalPagos` (spec §6: `totales.MontoTotalPagos`). |
+| `operaciones` | `Array<number>` | Derivado: lista de `id` de sus operaciones, en el orden del XML. |
+
+Un complemento sin pagos sigue siendo una fila, con `operaciones: []`:
+la ausencia no borra la fila.
+
+### Tabla `operaciones` — una fila por subnodo `pago20:Pago`
+
+| Campo | Tipo | Origen |
+|---|---|---|
+| `id` | `number` | Derivado: índice interno de la tabla. |
+| `complementoId` | `number` | Derivado: `id` del complemento al que pertenece. |
+| `fechaPago` | `string \| null` | Pago / `@FechaPago`. |
+| `formaPago` | `string \| null` | Pago / `@FormaDePagoP` (clave `c_FormaPago`). |
+| `moneda` | `string \| null` | Pago / `@MonedaP`. |
+| `monto` | `number \| null` | Pago / `@Monto`. |
+| `numOperacion` | `string \| null` | Pago / `@NumOperacion` (opcional). |
+| `rfcEmisorCtaOrd` | `string \| null` | Pago / `@RfcEmisorCtaOrd` (spec §6: `rfcCtaOrd`). |
+| `nomBancoOrdExt` | `string \| null` | Pago / `@NomBancoOrdExt` (spec §6: `bancoOrd`). |
+| `ctaOrdenante` | `string \| null` | Pago / `@CtaOrdenante`. |
+| `rfcEmisorCtaBen` | `string \| null` | Pago / `@RfcEmisorCtaBen` (spec §6: `rfcCtaBen`). |
+| `ctaBeneficiario` | `string \| null` | Pago / `@CtaBeneficiario`. |
+| `documentos` | `Array<number>` | Derivado: lista de `id` de sus documentos, en el orden del XML. |
+
+Un pago sin documentos sigue siendo una operación, con
+`documentos: []`. Los datos bancarios son opcionales: el que falte
+queda en `null`, nunca un error y nunca un valor inventado.
+
+### Tabla `documentos` — una fila por `pago20:DoctoRelacionado`
+
+| Campo | Tipo | Origen |
+|---|---|---|
+| `id` | `number` | Derivado: índice interno de la tabla. |
+| `operacionId` | `number` | Derivado: `id` de la operación a la que pertenece. |
+| `idDocumento` | `string \| null` | DoctoRelacionado / `@IdDocumento`. |
+| `serie` | `string \| null` | DoctoRelacionado / `@Serie` (opcional). |
+| `folio` | `string \| null` | DoctoRelacionado / `@Folio` (opcional). |
+| `monedaDR` | `string \| null` | DoctoRelacionado / `@MonedaDR`. |
+| `numParcialidad` | `number \| null` | DoctoRelacionado / `@NumParcialidad`. |
+| `impSaldoAnt` | `number \| null` | DoctoRelacionado / `@ImpSaldoAnt`. |
+| `impPagado` | `number \| null` | DoctoRelacionado / `@ImpPagado`. |
+| `impSaldoInsoluto` | `number \| null` | DoctoRelacionado / `@ImpSaldoInsoluto`, tal como viene en el XML, sin recalcularlo (la comprobación es la validación V1 de la Fase 2). |
+| `estado` | `"liquidado" \| "con saldo" \| null` | Derivado (Fase 1, Paso 9): `"liquidado"` si `\|impSaldoInsoluto\|` es cero dentro de la tolerancia única de `defaults.js`, `"con saldo"` en caso contrario, `null` si el XML no trae insoluto. Es el **único** campo derivado con valor del modelo. |
+
+### `errores` y `noAplica` — lo que no entra en las tablas
+
+| Clave | Forma | Origen |
+|---|---|---|
+| `errores` | `Array<{ name, code, message }>` | Se pasa tal cual viene del parser (Paso 7): un XML malo no entra en ninguna tabla, pero tampoco se pierde. |
+| `noAplica` | `Array<{ name, motivo }>` | Un elemento por cada resultado `{ aplica: false }`, con `motivo` `"no-cfdi"` o `"sin-complemento"` (spec §7 paso 3: se cuentan y se reportan por tipo). |
+
+### Correspondencia con el spec §6 (nombres)
+
+Los campos se copian tal cual los entrega el parser, **sin
+renombrarlos** a los nombres del spec §6: el modelo no inventa nombres
+nuevos. La correspondencia es esta — si Manuel decide renombrar, va en
+un paso posterior con sus tests actualizados, sin tocar la forma de las
+tablas:
+
+| Nombre en el spec §6 | Nombre en el código |
+|---|---|
+| `uuidPago` | `uuid` |
+| `emisorRfc` | `rfcEmisor` |
+| `receptorRfc` | `rfcReceptor` |
+| `fechaEmision` | `fecha` |
+| `totales.MontoTotalPagos` | `total` |
+| `rfcCtaOrd` | `rfcEmisorCtaOrd` |
+| `bancoOrd` | `nomBancoOrdExt` |
+| `rfcCtaBen` | `rfcEmisorCtaBen` |
+
+Campos del spec §6 que el modelo **no trae** (pendientes de decisión,
+no de este paso): `emisorNombre` / `receptorNombre` (el parser solo lee
+`@Rfc`), `totales.TotalTrasladosBaseIVA16` /
+`totales.TotalTrasladosImpuestoIVA16` (solo se extrae
+`MontoTotalPagos`), `@TipoCambioP` (obligatorio si la moneda no es
+MXN) y `@ObjetoImpDR` (si es 02, trae nodo `ImpuestosDR`).
+
+### Lo que `model.js` NO hace
+
+- No calcula totales ni porcentajes (eso es `aggregate.js`, Fase 4).
+- No valida importes ni saldos (eso son las validaciones V1–V8, Fase 2).
+- No toca el DOM, la red, `sessionStorage` ni Supabase.
 
 ## Lo que `zip.js` NO hace
 
