@@ -312,7 +312,7 @@ test("modelo: un lote vacío da las tres tablas, los errores y los no-aplica vac
   });
 });
 
-test("modelo: los campos se copian tal cual del parser y las filas no traen campos derivados", () => {
+test("modelo: los campos se copian tal cual del parser y el documento trae su estado derivado", () => {
   const lote = parsePagosLote([
     {
       name: "pago-1.xml",
@@ -374,9 +374,13 @@ test("modelo: los campos se copian tal cual del parser y las filas no traen camp
     impSaldoAnt: 1500,
     impPagado: 1500,
     impSaldoInsoluto: 0,
+    // Único derivado de esta fase (Fase 1, Paso 9): insoluto 0 es
+    // liquidado dentro de la tolerancia de defaults.js.
+    estado: "liquidado",
   });
-  // Ni totales, ni estados, ni validaciones en este paso: las claves
-  // de cada fila son exactamente las del contrato, ni una más.
+  // Ni totales ni validaciones en esta fase: el único derivado es el
+  // estado del documento (Fase 1, Paso 9). Las claves de cada fila
+  // son exactamente las del contrato, ni una más.
   assert.deepEqual(Object.keys(modelo.complementos[0]), [
     "id",
     "archivo",
@@ -387,7 +391,19 @@ test("modelo: los campos se copian tal cual del parser y las filas no traen camp
     "total",
     "operaciones",
   ]);
-  assert.ok(!("estado" in modelo.documentos[0]));
+  assert.deepEqual(Object.keys(modelo.documentos[0]), [
+    "id",
+    "operacionId",
+    "idDocumento",
+    "serie",
+    "folio",
+    "monedaDR",
+    "numParcialidad",
+    "impSaldoAnt",
+    "impPagado",
+    "impSaldoInsoluto",
+    "estado",
+  ]);
 });
 
 test("modelo: la entrada que no es la salida del parser lanza TypeError", () => {
