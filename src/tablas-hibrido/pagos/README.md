@@ -57,6 +57,14 @@ interna y Supabase se conectan en los pasos siguientes.
   de conteos recalculados en la vista, y no muestra validaciones:
   cada archivo del ZIP está contabilizado exactamente una vez
   (entró, erró o no aplica). Sin carga no hay panel.
+- **Fase 2, Paso 3 — Breadcrumb siempre visible: Usuario, RFC,
+  Sesión.** En la cabecera del área de Pagos, un breadcrumb
+  permanente con los tres niveles en orden. Si falta un nivel, se
+  muestra como pendiente con su motivo (el que las pestañas del
+  Paso 6 usarán para quedarse vacías con ese motivo). Ningún nivel
+  se inventa: sin login no hay identidad de usuario en cliente (la
+  aporta el contexto interno de ContaIA, en servidor, Fase 3) y la
+  sesión la crea el selector del Paso 5.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
