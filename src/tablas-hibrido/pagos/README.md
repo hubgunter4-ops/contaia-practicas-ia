@@ -30,9 +30,15 @@ Fases 2 y 3.
   zip.js + parser.js + model.js sobre el ZIP y comprueba los conteos
   y el total contra esa hoja, sin ninguna cifra en código de
   producción.
-- Pendientes: el registro en `TPL_REQUIRES` (Paso 12). De la Sección 0 (motor parametrizado) ya
-  está ejecutado el Paso 4 (`core/defaults.js`); falta
-  `resolve-config.js` (Paso 5).
+- **Fase 1, Paso 12 — Pagos registrado por el mecanismo común.**
+  `TPL_REQUIRES.pagos` declara los campos que una fuente Pagos aporta
+  (fecha, emisor, receptor, uuid, formaPago, total) y
+  `deriveTablasHibrido` calcula `uploadedByTemplate['pagos']` con el
+  mismo patrón que las demás fuentes. Pagos no es plantilla del
+  selector todavía (eso es la Fase 6): el toolbar no cambia. Con este
+  paso la **Fase 1 queda cerrada**.
+- Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
+  el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
 ## Estructura
 
