@@ -18,8 +18,8 @@ Fases 2 y 3.
   abrirlo.
 - Pendientes: `core/parser.js` (Pasos 4–7), `core/model.js` (Pasos 8–10),
   el fixture de aceptación (Paso 11) y el registro en `TPL_REQUIRES`
-  (Paso 12). La Sección 0 (motor parametrizado, `defaults.js`,
-  `resolve-config.js`) tampoco está ejecutada todavía.
+  (Paso 12). De la Sección 0 (motor parametrizado) ya está ejecutado el
+  Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
 ## Estructura
 
@@ -97,10 +97,11 @@ Extrae **solo los XML** de un ZIP, con límite de tamaño por archivo.
 | `PAGOS_XML_MAX_BYTES` | `5 * 1024 * 1024` (5 MB) | Tamaño máximo por entrada `.xml`. |
 
 Ambos son **valores iniciales** del spec (§7 paso 1): quedan pendientes
-de confirmar con los lotes reales de Manuel. Cuando la Sección 0,
-Paso 4 cree `defaults.js`, se mueven allí y `zip.js` los recibe por
-parámetro, **sin cambiar su API**. Ninguna cifra de la fixture de
-aceptación del video aparece en el código de producción.
+de confirmar con los lotes reales de Manuel. Desde la Sección 0,
+Paso 4 viven en `core/defaults.js` (`PAGOS_DEFAULTS.limites`) y `zip.js`
+los reexporta con los mismos nombres y valores, **sin cambiar su API**.
+Ninguna cifra de la fixture de aceptación del video aparece en el
+código de producción.
 
 ### `PagosZipError`
 
