@@ -29,6 +29,9 @@ import {
   uploadedFields,
 } from "./table.js";
 import { buildTablasHibridoWorkbookDownload, buildTablasHibridoWorkbookSpec } from "./excel.js";
+import { extractXmlEntries } from "./pagos/core/zip.js";
+import { parsePagosLote } from "./pagos/core/parser.js";
+import { buildPagosModel } from "./pagos/core/model.js";
 
 export const tablasHibridoState = {
   template: "cfdi",
@@ -44,6 +47,11 @@ export const tablasHibridoState = {
   error: "",
   exportBusy: false,
   savedAt: "",
+  // Fase 2, Paso 1 — Sesión de Pagos activa (la crea el selector del
+  // Paso 5; hasta entonces es null y el botón de subida nace
+  // deshabilitado con el motivo) y estado de la carga en curso.
+  pagosSesion: null,
+  pagosCarga: { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" },
   assistant: {
     open: false,
     pending: false,
@@ -69,6 +77,8 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.error = "";
   tablasHibridoState.exportBusy = false;
   tablasHibridoState.savedAt = "";
+  tablasHibridoState.pagosSesion = null;
+  tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
   tablasHibridoState.assistant = {
     open: false,
     pending: false,
@@ -405,6 +415,121 @@ function renderLivePanel(derived) {
     </div>`;
 }
 
+// Fase 2, Paso 1 — Botón único de subida con sus tres estados.
+//
+// El área de Pagos muestra un solo botón, "Subir ZIP de Pagos":
+//   sin sesión activa → deshabilitado, con el motivo "Elige o crea una
+//     sesión primero" (cargar sin sesión dejaría datos "en el aire",
+//     sin clasificación a la que pertenezcan);
+//   con sesión y sin carga en curso → habilitado;
+//   procesando → deshabilitado, con progreso por archivo.
+// La sesión la crea el selector del Paso 5; hasta entonces el botón
+// nace deshabilitado con el motivo. Función pura: sin DOM ni estado.
+export function estadoBotonSubidaPagos({ sesionActiva = null, procesando = false, procesados = 0, total = 0 } = {}) {
+  if (procesando) {
+    return {
+      habilitado: false,
+      motivo: total > 0 ? `Procesando archivo ${procesados} de ${total}…` : "Procesando…",
+      etiqueta: "Procesando…",
+    };
+  }
+  if (!sesionActiva) {
+    return {
+      habilitado: false,
+      motivo: "Elige o crea una sesión primero",
+      etiqueta: "Subir ZIP de Pagos",
+    };
+  }
+  return { habilitado: true, motivo: "", etiqueta: "Subir ZIP de Pagos" };
+}
+
+// Fase 2, Paso 1 — La subida entrega el archivo a zip.js y el
+// resultado al motor, en cliente por ahora (la ingesta en servidor es
+// la Fase 3 y la subida cambiará de destino sin cambiar de interfaz).
+// Extrae los XML, los parsea uno por uno (progreso por archivo, con
+// cesión entre archivos para que la vista repinte) y construye el
+// modelo. Los errores por entrada del ZIP y del parseo se juntan en
+// una sola lista, en el orden del ZIP: son el reporte de lo que entró
+// y lo que no, que el panel del Paso 2 mostrará. Un ZIP corrupto es
+// el único fallo total y se propaga como PagosZipError.
+export async function procesarZipPagos(input, { onProgress } = {}) {
+  const { files, errors: erroresZip } = await extractXmlEntries(input);
+  const total = files.length;
+  const resultados = [];
+  const erroresParseo = [];
+  for (let i = 0; i < files.length; i += 1) {
+    const lote = parsePagosLote([files[i]]);
+    resultados.push(...lote.resultados);
+    erroresParseo.push(...lote.errores);
+    onProgress?.({ procesados: i + 1, total });
+    await Promise.resolve();
+  }
+  const modelo = buildPagosModel({ resultados, errores: [...erroresZip, ...erroresParseo] });
+  return { modelo, resultados, errores: modelo.errores, total };
+}
+
+// Fase 2, Paso 1 — Orquesta la carga desde el botón: guarda el
+// progreso en el estado para que el render lo muestre, y al terminar
+// deja el modelo en `pagosCarga.modelo` para las vistas de los pasos
+// siguientes. Sin sesión activa o con una carga en curso, no hace
+// nada y devuelve null (el botón ya está deshabilitado en esos casos;
+// esto es la guarda, no la interfaz). Un fallo total del ZIP deja el
+// estado en "error" con el mensaje, sin tocar el modelo anterior.
+export async function cargarZipPagos(file, { onUpdate } = {}) {
+  if (!tablasHibridoState.pagosSesion) return null;
+  if (tablasHibridoState.pagosCarga.estado === "procesando") return null;
+  if (!file) return null;
+  tablasHibridoState.pagosCarga = { estado: "procesando", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  onUpdate?.();
+  try {
+    const { modelo, errores, total } = await procesarZipPagos(file, {
+      onProgress: ({ procesados, total: totalProgreso }) => {
+        tablasHibridoState.pagosCarga = { ...tablasHibridoState.pagosCarga, procesados, total: totalProgreso };
+        onUpdate?.();
+      },
+    });
+    tablasHibridoState.pagosCarga = { estado: "lista", procesados: total, total, modelo, errores, error: "" };
+    onUpdate?.();
+    return modelo;
+  } catch (error) {
+    tablasHibridoState.pagosCarga = {
+      estado: "error",
+      procesados: 0,
+      total: 0,
+      modelo: null,
+      errores: [],
+      error: error instanceof Error ? error.message : "No se pudo procesar el ZIP.",
+    };
+    onUpdate?.();
+    return null;
+  }
+}
+
+function renderPagosUpload() {
+  const carga = tablasHibridoState.pagosCarga;
+  const boton = estadoBotonSubidaPagos({
+    sesionActiva: tablasHibridoState.pagosSesion,
+    procesando: carga.estado === "procesando",
+    procesados: carga.procesados,
+    total: carga.total,
+  });
+  let estadoHtml = "";
+  if (boton.motivo) {
+    estadoHtml = `<p class="th-pagos-motivo">${escapeHtml(boton.motivo)}</p>`;
+  } else if (carga.estado === "lista") {
+    estadoHtml = `<p class="th-pagos-motivo">Carga completa: ${carga.total} archivo(s) procesados.</p>`;
+  } else if (carga.estado === "error") {
+    estadoHtml = `<p class="th-pagos-motivo is-error">${escapeHtml(carga.error)}</p>`;
+  }
+  return `
+    <div class="th-panel th-pagos-subida">
+      <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
+      <button type="button" class="th-btn th-btn-coral" data-th-pagos-subir${boton.habilitado ? "" : " disabled"}>${escapeHtml(boton.etiqueta)}</button>
+      <input type="file" accept=".zip,application/zip" data-th-pagos-archivo hidden>
+      ${estadoHtml}
+    </div>`;
+}
+
 export function renderTablasHibridoWorkspace(ctx = {}) {
   const tool = toolById("tablas-hibrido");
   const derived = deriveTablasHibrido(ctx);
@@ -426,6 +551,7 @@ export function renderTablasHibridoWorkspace(ctx = {}) {
       ${notice}
       ${error}
       ${renderToolbar(derived)}
+      ${renderPagosUpload()}
       <div class="th-layout">
         <div class="th-stack">${renderSheet(derived)}</div>
         <div class="th-stack">${renderNoraPanel(derived)}${renderLivePanel(derived)}</div>
@@ -493,6 +619,16 @@ export function bindTablasHibridoWorkspace(host, {
       const key = delCol.getAttribute("data-th-del-col");
       tablasHibridoState.columns = tablasHibridoState.columns.filter((col) => col !== key);
       onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 1 — El botón único de subida abre el selector de
+    // archivo; si está deshabilitado (sin sesión o procesando) se
+    // ignora el clic. La carga la orquesta cargarZipPagos.
+    const subirPagos = target.closest("[data-th-pagos-subir]");
+    if (subirPagos) {
+      if (subirPagos.disabled) return;
+      const input = host.querySelector("[data-th-pagos-archivo]");
+      input?.click();
       return;
     }
     const selToCols = target.closest("[data-th-sel-to-cols]");
@@ -563,6 +699,12 @@ export function bindTablasHibridoWorkspace(host, {
   add(host, "change", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
+    if (target.matches("[data-th-pagos-archivo]")) {
+      const file = target.files?.[0] || null;
+      target.value = "";
+      void cargarZipPagos(file, { onUpdate });
+      return;
+    }
     if (target.matches("[data-th-client]")) {
       tablasHibridoState.clientId = target.value || "";
       onUpdate?.();

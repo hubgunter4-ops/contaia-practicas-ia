@@ -8,8 +8,9 @@ ningún modelo: mismo ZIP, mismo resultado, siempre, y cada cifra se
 rastrea hasta su XML, su regla y su fórmula.
 
 El módulo nace **desconectado**: nadie lo importa todavía salvo sus
-propios tests. Las vistas, la API interna y Supabase se conectan en las
-Fases 2 y 3.
+propios tests, salvo `workspace.js`, que desde la Fase 2, Paso 1 lo
+importa para la subida del ZIP. Las vistas Detalle/Registro, la API
+interna y Supabase se conectan en los pasos siguientes.
 
 ## Estado
 
@@ -37,6 +38,17 @@ Fases 2 y 3.
   mismo patrón que las demás fuentes. Pagos no es plantilla del
   selector todavía (eso es la Fase 6): el toolbar no cambia. Con este
   paso la **Fase 1 queda cerrada**.
+- **Fase 2, Paso 1 — Botón único de subida con sus tres estados.**
+  El área de Pagos en `workspace.js` muestra un solo botón, "Subir
+  ZIP de Pagos": sin sesión activa está deshabilitado con el motivo
+  "Elige o crea una sesión primero", con sesión está habilitado y
+  procesando está deshabilitado con progreso por archivo. La subida
+  entrega el archivo a `zip.js` y el resultado al motor
+  (`parsePagosLote` + `buildPagosModel`), en cliente por ahora, y
+  deja el modelo en el estado para las vistas de los pasos
+  siguientes. La sesión la crea el selector del Paso 5; el mapeo del
+  modelo a filas canónicas (`sourceRows.pagos`) es de un paso
+  posterior de la Fase 2, no de este.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
