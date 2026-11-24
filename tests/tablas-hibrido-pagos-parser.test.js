@@ -11,8 +11,9 @@ import assert from "node:assert/strict";
 import { parseComplementoPago } from "../src/tablas-hibrido/pagos/core/parser.js";
 
 // XML de pago realista anonimizado: CFDI 4.0 + Complemento de
-// Recepción de Pagos 2.0 + timbre. El nodo Pago y su DoctoRelacionado
-// están para realismo: el Paso 4 no los extrae (Pasos 5 y 6).
+// Recepción de Pagos 2.0 + timbre. El nodo Pago se extrae desde el
+// Paso 5; su DoctoRelacionado está para realismo y todavía no se
+// extrae (Paso 6).
 const XML_PAGO = `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:pago20="http://www.sat.gob.mx/Pagos20" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" Serie="P" Folio="101" Fecha="2026-01-15T10:30:00" SubTotal="0" Moneda="XXX" Total="0" TipoDeComprobante="P" Exportacion="01" LugarExpedicion="64000">
   <cfdi:Emisor Rfc="AAA010101AAA" Nombre="EMPRESA EJEMPLO SA DE CV" RegimenFiscal="601"/>
@@ -42,6 +43,21 @@ const XML_INGRESO = `<?xml version="1.0" encoding="UTF-8"?>
   </cfdi:Conceptos>
 </cfdi:Comprobante>`;
 
+// El pago del XML de prueba: transferencia sin datos bancarios
+// (el Paso 5 los deja en null, nunca un error).
+const PAGO_XML_PAGO = {
+  fechaPago: "2026-01-14T09:00:00",
+  formaPago: "03",
+  moneda: "MXN",
+  monto: 1500,
+  numOperacion: null,
+  rfcEmisorCtaOrd: null,
+  nomBancoOrdExt: null,
+  ctaOrdenante: null,
+  rfcEmisorCtaBen: null,
+  ctaBeneficiario: null,
+};
+
 test("parser: un XML de pago da sus cinco campos del complemento", () => {
   assert.deepEqual(parseComplementoPago(XML_PAGO), {
     aplica: true,
@@ -50,6 +66,7 @@ test("parser: un XML de pago da sus cinco campos del complemento", () => {
     rfcEmisor: "AAA010101AAA",
     rfcReceptor: "BBB010101BBB",
     total: 1500,
+    pagos: [PAGO_XML_PAGO],
   });
 });
 
@@ -87,6 +104,7 @@ test("parser: los prefijos distintos de otro PAC parsean igual (resolución por 
     rfcEmisor: "AAA010101AAA",
     rfcReceptor: "BBB010101BBB",
     total: 1500,
+    pagos: [PAGO_XML_PAGO],
   });
 });
 
@@ -113,6 +131,7 @@ test("parser: sin nodo Totales el total queda en null y el resto sale", () => {
     rfcEmisor: "AAA010101AAA",
     rfcReceptor: "BBB010101BBB",
     total: null,
+    pagos: [PAGO_XML_PAGO],
   });
 });
 
@@ -128,6 +147,7 @@ test("parser: sin timbre el UUID queda en null y el resto sale", () => {
     rfcEmisor: "AAA010101AAA",
     rfcReceptor: "BBB010101BBB",
     total: 1500,
+    pagos: [PAGO_XML_PAGO],
   });
 });
 
