@@ -41,6 +41,23 @@
 //
 // Solo V1 vive aquí en este paso: las V2–V8 son los Pasos 13–19,
 // cada una con su función y su test, en este mismo archivo.
+//
+// Fase 2, Paso 13 — V2: saldo insoluto coherente (anterior menos
+// pagado). Numeración del plan: la V2 del plan es la V1 del spec
+// §9 ("Saldo insoluto correcto"). Por cada documento,
+// ImpSaldoInsoluto del XML debe igualar ImpSaldoAnt menos ImpPagado
+// dentro de la tolerancia única de defaults.js. La regla señala el
+// documento exacto con su diferencia exacta: cada fallo trae el id
+// interno del documento, su factura visible, los tres importes del
+// XML, el insoluto esperado (Ant − Pagado) y la diferencia. No se
+// corrige nada: el dato del XML sigue siendo el que muestra
+// Detalle; V2 solo marca. Un documento sin ImpSaldoAnt, sin
+// ImpPagado o sin ImpSaldoInsoluto no se puede juzgar: se cuenta
+// aparte como no verificable, igual que hizo la V1 con las
+// operaciones sin documentos.
+//
+// Solo V1 y V2 viven aquí en este paso: las V3–V8 son los Pasos
+// 14–19, cada una con su función y su test, en este mismo archivo.
 import { PAGOS_DEFAULTS } from "./defaults.js";
 
 /**
@@ -120,6 +137,90 @@ export function validarV1(modelo) {
     regla: "V1",
     aplica: operaciones > 0,
     operaciones,
+    correctas,
+    conError: fallos.length,
+    noVerificables,
+    fallos,
+  };
+}
+
+/**
+ * Valida V2 sobre el modelo Pagos: por cada documento, el
+ * ImpSaldoInsoluto del XML debe igualar ImpSaldoAnt menos ImpPagado
+ * dentro de la tolerancia única de defaults.js. El insoluto se toma
+ * tal como viene en el XML, nunca se recalcula: esta regla es
+ * justamente la comprobación de esa coherencia.
+ *
+ * @param {{ documentos: Array<{ id: number, operacionId: number,
+ *   idDocumento: string | null, serie: string | null,
+ *   folio: string | null, impSaldoAnt: number | null,
+ *   impPagado: number | null, impSaldoInsoluto: number | null }> }}
+ *   modelo el modelo construido por buildPagosModel (Fase 1, Paso 8,
+ *   congelado en el Paso 10). Solo se leen sus documentos.
+ * @returns {{ regla: "V2", aplica: boolean, documentos: number,
+ *   correctas: number, conError: number, noVerificables: number,
+ *   fallos: Array<{ documentoId: number, operacionId: number | null,
+ *   idDocumento: string | null, serie: string | null,
+ *   folio: string | null, impSaldoAnt: number, impPagado: number,
+ *   impSaldoInsoluto: number, insolutoEsperado: number,
+ *   diferencia: number }> }} El resultado en el formato de
+ *   computeValidations: `aplica` es falso cuando no hay documentos
+ *   juzgables; `documentos` son solo los juzgados; `fallos` trae una
+ *   entrada por documento incoherente, con su diferencia exacta en
+ *   centavos (insoluto del XML menos el esperado).
+ * @throws {TypeError} si `modelo` no es un objeto o no trae
+ *   `documentos` como lista: eso es un error de uso del llamador,
+ *   no un dato del lote.
+ */
+export function validarV2(modelo) {
+  if (
+    !modelo
+    || typeof modelo !== "object"
+    || !Array.isArray(modelo.documentos)
+  ) {
+    throw new TypeError(
+      "validarV2 espera el modelo Pagos ({ documentos }).",
+    );
+  }
+  const fallos = [];
+  let correctas = 0;
+  let noVerificables = 0;
+  for (const documento of modelo.documentos) {
+    const impSaldoAnt = documento?.impSaldoAnt ?? null;
+    const impPagado = documento?.impPagado ?? null;
+    const impSaldoInsoluto = documento?.impSaldoInsoluto ?? null;
+    if (
+      !Number.isFinite(impSaldoAnt)
+      || !Number.isFinite(impPagado)
+      || !Number.isFinite(impSaldoInsoluto)
+    ) {
+      noVerificables += 1;
+      continue;
+    }
+    const insolutoEsperado = Math.round((impSaldoAnt - impPagado) * 100) / 100;
+    const diferencia = Math.round((impSaldoInsoluto - insolutoEsperado) * 100) / 100;
+    if (Math.abs(diferencia) <= PAGOS_DEFAULTS.tolerancia) {
+      correctas += 1;
+    } else {
+      fallos.push({
+        documentoId: documento.id,
+        operacionId: documento.operacionId ?? null,
+        idDocumento: documento.idDocumento ?? null,
+        serie: documento.serie ?? null,
+        folio: documento.folio ?? null,
+        impSaldoAnt,
+        impPagado,
+        impSaldoInsoluto,
+        insolutoEsperado,
+        diferencia,
+      });
+    }
+  }
+  const documentos = correctas + fallos.length;
+  return {
+    regla: "V2",
+    aplica: documentos > 0,
+    documentos,
     correctas,
     conError: fallos.length,
     noVerificables,

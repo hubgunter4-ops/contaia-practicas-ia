@@ -32,7 +32,7 @@ import { buildTablasHibridoWorkbookDownload, buildTablasHibridoWorkbookSpec } fr
 import { extractXmlEntries } from "./pagos/core/zip.js";
 import { parsePagosLote } from "./pagos/core/parser.js";
 import { buildPagosModel } from "./pagos/core/model.js";
-import { validarV1 } from "./pagos/core/validations.js";
+import { validarV1, validarV2 } from "./pagos/core/validations.js";
 
 export const tablasHibridoState = {
   template: "cfdi",
@@ -968,18 +968,33 @@ export function filasDetallePagos(modelo) {
 // Dibuja la tabla de Detalle: una fila por documento, con las siete
 // columnas del plan en su orden. Los importes usan el formato de
 // moneda del Creador y los valores que faltan se muestran como "—";
-// el insoluto es el del XML, nunca el recalculado. Función pura.
-export function renderTablaDetallePagos(filas) {
+// el insoluto es el del XML, nunca el recalculado. Con el resultado
+// de V2 (segundo parámetro, opcional), la fila de un documento
+// incoherente queda marcada con su diferencia exacta (Fase 2,
+// Paso 13). Función pura.
+export function renderTablaDetallePagos(filas, { v2 = null } = {}) {
   const lista = Array.isArray(filas) ? filas : [];
   const encabezados = ["Factura", "Complemento", "Parcialidad", "Saldo anterior", "Importe pagado", "Saldo insoluto", "Estado"];
   const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
+  const fallosV2 = new Map(
+    (v2 && Array.isArray(v2.fallos) ? v2.fallos : []).map((fallo) => [fallo.documentoId, fallo]),
+  );
   const cuerpo = lista.map((fila) => {
     const serieFolio = [fila.serie, fila.folio].filter((parte) => parte != null && parte !== "").join("-");
     const factura = fila.idDocumento == null
       ? (serieFolio || "—")
       : (serieFolio ? `${fila.idDocumento} (${serieFolio})` : fila.idDocumento);
     const parcialidad = fila.numParcialidad == null ? "—" : String(fila.numParcialidad);
-    return `<tr><td>${escapeHtml(factura)}</td><td>${escapeHtml(fila.complementoUuid ?? "—")}</td><td>${escapeHtml(parcialidad)}</td><td>${escapeHtml(fmtCell(fila.impSaldoAnt))}</td><td>${escapeHtml(fmtCell(fila.impPagado))}</td><td>${escapeHtml(fmtCell(fila.impSaldoInsoluto))}</td><td>${escapeHtml(fila.estado ?? "—")}</td></tr>`;
+    // Fase 2, Paso 13 — El documento incoherente en V2 se marca en
+    // su fila con la diferencia exacta, junto al insoluto: la regla
+    // señala la fila exacta, no solo un conteo. La celda sigue
+    // mostrando el insoluto del XML, nunca el recalculado: V2 marca,
+    // no corrige.
+    const falloV2 = fallosV2.get(fila.id) || null;
+    const insoluto = falloV2
+      ? `${escapeHtml(fmtCell(fila.impSaldoInsoluto))} <small class="th-pagos-validacion">V2: anterior menos pagado es ${escapeHtml(fmtCell(falloV2.insolutoEsperado))}; diferencia ${escapeHtml(fmtCell(falloV2.diferencia))}</small>`
+      : escapeHtml(fmtCell(fila.impSaldoInsoluto));
+    return `<tr${falloV2 ? ` class="is-error"` : ""}><td>${escapeHtml(factura)}</td><td>${escapeHtml(fila.complementoUuid ?? "—")}</td><td>${escapeHtml(parcialidad)}</td><td>${escapeHtml(fmtCell(fila.impSaldoAnt))}</td><td>${escapeHtml(fmtCell(fila.impPagado))}</td><td>${insoluto}</td><td>${escapeHtml(fila.estado ?? "—")}</td></tr>`;
   }).join("");
   return `<table class="th-pagos-detalle" data-th-pagos-detalle>${head}<tbody>${cuerpo}</tbody></table>`;
 }
@@ -1237,6 +1252,34 @@ export function renderValidacionV1Pagos(resultado) {
   return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v1><p>V1 — Monto del pago cuadra: ${resultado.conError} de ${resultado.operaciones} operaciones no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
 }
 
+// Fase 2, Paso 13 — V2: saldo insoluto coherente (anterior menos
+// pagado). El resultado de validarV2 se presenta con el formato de
+// computeValidations (spec §9): si aplica o no aplica, cuántos
+// documentos cuadran y cuáles no. Con error, el bloque nombra el
+// documento incoherente con su diferencia exacta, no solo un conteo;
+// sin error, dice cuántos cuadran. El panel completo de V1–V8 con
+// salto a la primera fila afectada es el Paso 20: aquí solo se
+// presenta V2, junto a la tabla que juzga (Detalle). Función pura.
+export function renderValidacionV2Pagos(resultado) {
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v2>V2 — Saldo insoluto coherente: no aplica, no hay documentos para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  if (resultado.conError === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v2>V2 — Saldo insoluto coherente: ${resultado.correctas} de ${resultado.documentos} documentos cuadran.${sinDatos}</p>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const serieFolio = [fallo.serie, fallo.folio].filter((parte) => parte != null && parte !== "").join("-");
+    const factura = fallo.idDocumento == null
+      ? (serieFolio || "sin factura")
+      : (serieFolio ? `${fallo.idDocumento} (${serieFolio})` : fallo.idDocumento);
+    return `<li>${escapeHtml(factura)}: insoluto ${escapeHtml(fmtCell(fallo.impSaldoInsoluto))}; anterior menos pagado ${escapeHtml(fmtCell(fallo.insolutoEsperado))}; diferencia ${escapeHtml(fmtCell(fallo.diferencia))}</li>`;
+  }).join("");
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v2><p>V2 — Saldo insoluto coherente: ${resultado.conError} de ${resultado.documentos} documentos no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
+}
+
 // Fase 2, Paso 10 — Salto de Registro a Detalle. Al seleccionar una
 // operación en Registro, Detalle se filtra a los documentos de esa
 // operación, y el breadcrumb interno muestra "viendo documentos de
@@ -1431,7 +1474,16 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     contenido = `<p class="th-pagos-motivo">Sin carga todavía: sube un ZIP de Pagos en esta sesión para ver ${activa === "registro" ? "las operaciones de pago" : "los documentos relacionados"}.</p>`;
   } else if (activa === "detalle") {
     const filas = filtrarFilasDetallePorOperacion(filasDetallePagos(carga.modelo), operacion);
-    contenido = renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro));
+    // Fase 2, Paso 13 — V2 se calcula sobre el modelo cargado y se
+    // presenta junto a la tabla que juzga: el bloque nombra el
+    // documento incoherente con su diferencia exacta y su fila queda
+    // marcada. El bloque juzga la carga completa, no el subconjunto
+    // que deja el filtro o el salto: con un filtro activo, la tabla
+    // muestra solo sus filas, pero el bloque sigue diciendo cuántos
+    // documentos de la carga cuadran. El panel completo de V1–V8 es
+    // el Paso 20.
+    const v2 = validarV2(carga.modelo);
+    contenido = renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro), { v2 });
   } else {
     const filas = filasRegistroPagos(carga.modelo);
     // Fase 2, Paso 12 — V1 se calcula sobre el modelo cargado y se

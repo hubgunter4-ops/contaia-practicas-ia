@@ -189,6 +189,22 @@ interna y Supabase se conectan en los pasos siguientes.
   es la V2 del spec §9 ("Monto del pago cuadra"); la V1 del spec
   ("Saldo insoluto correcto") es la V2 del plan y llega en el
   Paso 13. El panel completo de V1–V8 es el Paso 20.
+- **Fase 2, Paso 13 — V2: saldo insoluto coherente (anterior menos
+  pagado).** Segunda validación, en `core/validations.js`
+  (`validarV2`, función pura sobre el modelo): por cada documento,
+  el ImpSaldoInsoluto del XML debe igualar ImpSaldoAnt menos
+  ImpPagado dentro de la tolerancia única de `defaults.js`. Cada
+  fallo trae el documento exacto con su diferencia exacta en
+  centavos; Detalle muestra el bloque de V2 (aplica o no aplica,
+  cuántos cuadran y cuáles no) y marca la fila incoherente junto a
+  su insoluto. El insoluto se toma tal como viene en el XML, nunca
+  se recalcula: la celda sigue mostrando el dato del XML y la marca
+  muestra el esperado. Un documento sin ImpSaldoAnt, sin ImpPagado
+  o sin ImpSaldoInsoluto no se puede juzgar: se cuenta aparte como
+  sin datos para revisar (el fixture sale limpio: 10 juzgados, 0
+  errores). La V2 del plan es la V1 del spec §9 ("Saldo insoluto
+  correcto"); la V1 del plan ("Monto del pago cuadra") es la V2
+  del spec. El panel completo de V1–V8 es el Paso 20.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
