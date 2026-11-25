@@ -56,10 +56,6 @@
 // aparte como no verificable, igual que hizo la V1 con las
 // operaciones sin documentos.
 //
-// Solo V1, V2 y V3 viven aquí en este paso: las V4–V8 son los
-// Pasos 15–19, cada una con su función y su test, en este mismo
-// archivo.
-//
 // Fase 2, Paso 14 — V3: parcialidades secuenciales sin saltos.
 // Numeración del plan: la V3 del plan es la V3 del spec §9
 // ("Parcialidad secuencial"), misma numeración en ambos. Por cada
@@ -83,7 +79,30 @@
 // n+1): si falta la intermedia, no hay par que juzgar; y si falta
 // alguno de los dos importes, ese par se salta sin marcar nada, que
 // un importe ausente ya es asunto de la V2.
+//
+// Fase 2, Paso 15 — V4: forma de pago dentro del catálogo SAT
+// c_FormaPago. Numeración del plan: la V4 del plan es la V4 del
+// spec §9 ("Forma de pago válida"), misma numeración en ambos. Por
+// cada operación, su FormaDePagoP debe existir en el catálogo
+// c_FormaPago versionado en el módulo (core/formas-pago.js): la
+// clave "03" cuadra con su nombre, la clave "99" ("Por definir")
+// es válida pero se marca como aviso (debe revisarse antes de que
+// el Resumen la agrupe como una forma de pago más) y una clave
+// fuera del catálogo es un error. La regla señala la operación
+// exacta: cada fallo y cada aviso trae el id interno de la
+// operación, su número visible, la clave y su nombre (null si la
+// clave no existe). No se corrige nada: el dato del XML sigue
+// siendo el que muestra Registro; V4 solo marca. Una operación sin
+// forma de pago no se puede juzgar: se cuenta aparte como no
+// verificable, igual que hizo la V1 con las operaciones sin
+// documentos. La clave se juzga tal como viene del XML, sin
+// rellenar ni recortar: "3" no es "03" y no está en el catálogo.
+//
+// Solo V1, V2, V3 y V4 viven aquí en este paso: las V5–V8 son los
+// Pasos 16–19, cada una con su función y su test, en este mismo
+// archivo.
 import { PAGOS_DEFAULTS } from "./defaults.js";
+import { nombreFormaPago } from "./formas-pago.js";
 
 /**
  * Valida V1 sobre el modelo Pagos: por cada operación, la suma de
@@ -444,6 +463,94 @@ export function validarV3(modelo) {
     regla: "V3",
     aplica: documentos > 0,
     documentos,
+    correctas,
+    conError: fallos.length,
+    conAviso: avisos.length,
+    noVerificables,
+    fallos,
+    avisos,
+  };
+}
+
+/**
+ * Valida V4 sobre el modelo Pagos: por cada operación, su
+ * FormaDePagoP debe existir en el catálogo SAT c_FormaPago
+ * versionado en el módulo (core/formas-pago.js). La clave "99"
+ * ("Por definir") existe en el catálogo y es válida, pero se marca
+ * como aviso: debe revisarse antes de que el Resumen la agrupe.
+ * Una clave fuera del catálogo es un error. La clave se juzga tal
+ * como viene del XML, sin rellenar ni recortar.
+ *
+ * @param {{ operaciones: Array<{ id: number, complementoId: number,
+ *   formaPago: string | number | null, numOperacion: string | null }> }}
+ *   modelo el modelo construido por buildPagosModel (Fase 1, Paso 8,
+ *   congelado en el Paso 10). Solo se leen sus operaciones.
+ * @returns {{ regla: "V4", aplica: boolean, operaciones: number,
+ *   correctas: number, conError: number, conAviso: number,
+ *   noVerificables: number, fallos: Array<{ operacionId: number,
+ *   complementoId: number | null, numOperacion: string | null,
+ *   formaPago: string, nombre: null, motivo: "clave-inexistente" }>,
+ *   avisos: Array<{ operacionId: number, complementoId: number | null,
+ *   numOperacion: string | null, formaPago: "99",
+ *   nombre: "Por definir", motivo: "por-definir" }> }} El resultado
+ *   en el formato de computeValidations: `aplica` es falso cuando
+ *   no hay operaciones juzgables; `operaciones` son solo las
+ *   juzgadas (correctas + con error + con aviso); `fallos` trae una
+ *   entrada por operación con clave fuera del catálogo y `avisos`
+ *   una por operación "por definir".
+ * @throws {TypeError} si `modelo` no es un objeto o no trae
+ *   `operaciones` como lista: eso es un error de uso del llamador,
+ *   no un dato del lote.
+ */
+export function validarV4(modelo) {
+  if (
+    !modelo
+    || typeof modelo !== "object"
+    || !Array.isArray(modelo.operaciones)
+  ) {
+    throw new TypeError(
+      "validarV4 espera el modelo Pagos ({ operaciones }).",
+    );
+  }
+  const fallos = [];
+  const avisos = [];
+  let correctas = 0;
+  let noVerificables = 0;
+  for (const operacion of modelo.operaciones) {
+    const formaPago = operacion?.formaPago ?? null;
+    if (formaPago == null || formaPago === "") {
+      noVerificables += 1;
+      continue;
+    }
+    const clave = String(formaPago);
+    const nombre = nombreFormaPago(clave);
+    if (nombre == null) {
+      fallos.push({
+        operacionId: operacion.id,
+        complementoId: operacion.complementoId ?? null,
+        numOperacion: operacion.numOperacion ?? null,
+        formaPago: clave,
+        nombre: null,
+        motivo: "clave-inexistente",
+      });
+    } else if (clave === "99") {
+      avisos.push({
+        operacionId: operacion.id,
+        complementoId: operacion.complementoId ?? null,
+        numOperacion: operacion.numOperacion ?? null,
+        formaPago: "99",
+        nombre,
+        motivo: "por-definir",
+      });
+    } else {
+      correctas += 1;
+    }
+  }
+  const operaciones = correctas + fallos.length + avisos.length;
+  return {
+    regla: "V4",
+    aplica: operaciones > 0,
+    operaciones,
     correctas,
     conError: fallos.length,
     conAviso: avisos.length,

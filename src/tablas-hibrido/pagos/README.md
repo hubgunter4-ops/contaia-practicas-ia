@@ -224,6 +224,25 @@ interna y Supabase se conectan en los pasos siguientes.
   sale con 9 correctas, 0 errores y 1 aviso). La V3 del plan es la
   V3 del spec §9 ("Parcialidad secuencial"), misma numeración en
   ambos. El panel completo de V1–V8 es el Paso 20.
+- **Fase 2, Paso 15 — V4: forma de pago dentro del catálogo SAT
+  c_FormaPago.** Cuarta validación, en `core/validations.js`
+  (`validarV4`, función pura sobre el modelo): por cada operación,
+  su FormaDePagoP debe existir en el catálogo c_FormaPago
+  versionado en el módulo (`core/formas-pago.js`, al que se
+  promueve el mapa desde `workspace.js` para que la validación lo
+  reutilice sin ciclo; `workspace.js` lo reexporta y la vista sigue
+  igual). La clave "03" cuadra con su nombre, la "99" ("Por
+  definir") es válida pero se marca como aviso, y una clave fuera
+  del catálogo es un error. Cada fallo y cada aviso trae la
+  operación exacta con su clave y su nombre; Registro muestra el
+  bloque de V4 (aplica o no aplica, cuántas cuadran, cuáles no y
+  cuántos avisos) y marca la fila con error junto a su forma de
+  pago y la fila por definir como aviso. Una operación sin forma de
+  pago no se puede juzgar: se cuenta aparte como sin datos para
+  revisar (el fixture sale limpio: 11 juzgadas, 0 errores, 0
+  avisos). La V4 del plan es la V4 del spec §9 ("Forma de pago
+  válida"), misma numeración en ambos. El panel completo de V1–V8
+  es el Paso 20.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
@@ -238,6 +257,7 @@ src/tablas-hibrido/pagos/
     model.js       — construir las tres tablas y derivar el estado (Pasos 8–10, CERRADO)
     defaults.js    — parámetros del motor: tolerancia única y resto (Sección 0, Paso 4)
     validations.js — validaciones V1–V8, una función pura por regla (Fase 2, desde el Paso 12)
+    formas-pago.js — catálogo SAT c_FormaPago versionado en el módulo (Fase 2, Paso 15)
 ```
 
 `core/` es lógica pura: sin DOM, sin red, sin `sessionStorage` y sin
