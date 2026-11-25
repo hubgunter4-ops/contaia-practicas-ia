@@ -254,7 +254,8 @@
 //
 // Con este paso, V1, V2, V3, V4, V5, V6, V7 y V8 viven aquí: la V8
 // es la última validación (Paso 19); el panel completo de V1–V8 es
-// el Paso 20.
+// el Paso 20, que añade computeValidationsPagos y
+// primeraFilaAfectadaPagos abajo, sin tocar las ocho reglas.
 import { PAGOS_DEFAULTS } from "./defaults.js";
 import { nombreFormaPago } from "./formas-pago.js";
 
@@ -1088,6 +1089,195 @@ export function validarV8(modelo) {
     fallos: [],
     avisos,
   };
+}
+
+// Fase 2, Paso 20 — Panel de validaciones con la presentación
+// común (spec §9): computeValidationsPagos ejecuta V1–V8 sobre el
+// modelo y devuelve sus resultados en el orden numerado, en el
+// formato común (aplica / no aplica, conteo de filas afectadas).
+// Se llama computeValidationsPagos — y no computeValidations —
+// porque workspace.js ya importa un computeValidations de
+// ./table.js (el del Creador general); el sufijo Pagos evita la
+// colisión y dice de qué motor es. Las funciones validarV1–
+// validarV8 no cambian: el panel las reutiliza tal cual.
+//
+// La configuración de la sesión (validacionesActivas de
+// defaults.js) decide qué reglas se juzgan: una regla desactivada
+// no se ejecuta y su resultado es { regla, aplica: false,
+// desactivada: true, ... } con los conteos en cero, para que el
+// panel la muestre como "desactivada en esta sesión" y nunca
+// desaparezca. Solo un `false` explícito desactiva: sin
+// configuración, o sin esa clave, la regla está activa, que es el
+// valor por defecto de PAGOS_DEFAULTS.validacionesActivas.
+//
+// primeraFilaAfectadaPagos dice a dónde salta el panel por cada
+// regla: el primer fallo, o el primer aviso cuando la regla no
+// tiene fallos (V3, V4 y V8). V2, V3 y V8 viven en Detalle (el
+// salto filtra Detalle a la operación del documento); V1, V4, V5,
+// V6 y V7 viven en Registro (el salto activa Registro, donde la
+// fila queda marcada). V5 y V7 juzgan complementos, así que su
+// primera fila es la primera operación de ese complemento en el
+// modelo; V5 no marca filas (el descuadre es del complemento, no
+// de un pago), pero el salto lleva a Registro, donde su bloque
+// nombra el complemento. Sin fila afectada (regla limpia, sin
+// aplica o desactivada) no hay salto: devuelve null.
+
+// Las ocho reglas, en el orden numerado del plan. El panel las
+// presenta en este orden y nunca en otro.
+const REGLAS_PAGOS = ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8"];
+
+// Cada regla con su validador. El panel no reimplementa ninguna
+// regla: ejecuta estas mismas funciones.
+const VALIDADORES_PAGOS = {
+  V1: validarV1,
+  V2: validarV2,
+  V3: validarV3,
+  V4: validarV4,
+  V5: validarV5,
+  V6: validarV6,
+  V7: validarV7,
+  V8: validarV8,
+};
+
+// La clave de conteo de cada resultado: V1, V4 y V6 cuentan
+// operaciones; V2, V3 y V8, documentos; V5 y V7, complementos.
+// Es la clave que el panel lee para decir "cuántas filas afecta".
+const CONTEO_REGLA_PAGOS = {
+  V1: "operaciones",
+  V2: "documentos",
+  V3: "documentos",
+  V4: "operaciones",
+  V5: "complementos",
+  V6: "operaciones",
+  V7: "complementos",
+  V8: "documentos",
+};
+
+/**
+ * Ejecuta V1–V8 sobre el modelo y devuelve sus resultados en el
+ * orden numerado, en el formato común de computeValidations
+ * (spec §9): por regla, si aplica o no aplica y cuántas filas
+ * afecta. Una regla desactivada por la configuración de la sesión
+ * no se ejecuta: su resultado lleva `desactivada: true` y los
+ * conteos en cero, y el panel la muestra como "desactivada en
+ * esta sesión".
+ *
+ * @param {{ complementos: Array, operaciones: Array,
+ *   documentos: Array }} modelo el modelo construido por
+ *   buildPagosModel (Fase 1, Paso 8, congelado en el Paso 10).
+ * @param {{ validacionesActivas?: Record<string, boolean> }} [config]
+ *   la configuración de la sesión: qué reglas V1–V8 se juzgan.
+ *   Sin ella (o sin una clave) todas están activas, como en
+ *   PAGOS_DEFAULTS.validacionesActivas.
+ * @returns {{ reglas: Array<object> }} los ocho resultados, en el
+ *   orden V1–V8; cada uno es el de su validarVX, salvo las
+ *   desactivadas, que llevan `desactivada: true`.
+ * @throws {TypeError} si `modelo` no es un objeto: eso es un error
+ *   de uso del llamador, no un dato del lote. Los validadores de
+ *   cada regla lanzan su propio TypeError cuando corren y el
+ *   modelo no trae la lista que necesitan.
+ */
+export function computeValidationsPagos(modelo, config = {}) {
+  if (!modelo || typeof modelo !== "object") {
+    throw new TypeError(
+      "computeValidationsPagos espera el modelo Pagos ({ complementos, operaciones, documentos }).",
+    );
+  }
+  const activas = config?.validacionesActivas
+    || PAGOS_DEFAULTS.validacionesActivas;
+  const reglas = REGLAS_PAGOS.map((regla) => {
+    if (activas?.[regla] === false) {
+      return {
+        regla,
+        aplica: false,
+        desactivada: true,
+        [CONTEO_REGLA_PAGOS[regla]]: 0,
+        correctas: 0,
+        conError: 0,
+        conAviso: 0,
+        noVerificables: 0,
+        fallos: [],
+        avisos: [],
+      };
+    }
+    return VALIDADORES_PAGOS[regla](modelo);
+  });
+  return { reglas };
+}
+
+/**
+ * La primera fila afectada por una regla, para el salto del panel:
+ * el primer fallo, o el primer aviso cuando la regla no tiene
+ * fallos. Devuelve la pestaña donde vive esa fila y los enlaces
+ * internos del modelo para llegar a ella, o null cuando no hay
+ * fila a la que saltar (regla limpia, sin aplica, desactivada o
+ * desconocida).
+ *
+ * @param {object | null} resultado el resultado de una regla
+ *   (de validarVX o de computeValidationsPagos).
+ * @param {{ complementos: Array, operaciones: Array } | null}
+ *   [modelo] el modelo cargado: solo se usa para resolver la
+ *   primera operación de un complemento (V5 y V7).
+ * @returns {{ pestana: "detalle" | "registro",
+ *   operacionId: number | null, documentoId: number | null,
+ *   complementoId: number | null } | null} el salto, o null.
+ */
+export function primeraFilaAfectadaPagos(resultado, modelo = null) {
+  if (!resultado || typeof resultado !== "object") return null;
+  if (resultado.desactivada || !resultado.aplica) return null;
+  const fallos = Array.isArray(resultado.fallos) ? resultado.fallos : [];
+  const avisos = Array.isArray(resultado.avisos) ? resultado.avisos : [];
+  const primero = fallos[0] || avisos[0] || null;
+  if (!primero) return null;
+  switch (resultado.regla) {
+    case "V1":
+    case "V4":
+    case "V6":
+      return {
+        pestana: "registro",
+        operacionId: primero.operacionId ?? null,
+        documentoId: null,
+        complementoId: primero.complementoId ?? null,
+      };
+    case "V2":
+    case "V3":
+    case "V8":
+      return {
+        pestana: "detalle",
+        operacionId: primero.operacionId ?? null,
+        documentoId: primero.documentoId ?? null,
+        complementoId: null,
+      };
+    case "V5":
+    case "V7": {
+      const complementoId = primero.complementoId ?? null;
+      return {
+        pestana: "registro",
+        operacionId: primeraOperacionDeComplementoPagos(modelo, complementoId),
+        documentoId: null,
+        complementoId,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+// La primera operación de un complemento en el modelo (la primera
+// de su lista de operaciones), o null cuando el complemento no
+// existe o no trae operaciones. V5 y V7 juzgan complementos y su
+// salto lleva a la primera fila de ese complemento en Registro.
+function primeraOperacionDeComplementoPagos(modelo, complementoId) {
+  if (!modelo || typeof modelo !== "object" || complementoId == null) {
+    return null;
+  }
+  const complemento = Array.isArray(modelo.complementos)
+    ? modelo.complementos.find((item) => item?.id === complementoId)
+    : null;
+  const ids = Array.isArray(complemento?.operaciones)
+    ? complemento.operaciones
+    : [];
+  return ids.length > 0 ? ids[0] : null;
 }
 
 /**

@@ -32,7 +32,8 @@ import { buildTablasHibridoWorkbookDownload, buildTablasHibridoWorkbookSpec } fr
 import { extractXmlEntries } from "./pagos/core/zip.js";
 import { parsePagosLote } from "./pagos/core/parser.js";
 import { buildPagosModel } from "./pagos/core/model.js";
-import { validarV1, validarV2, validarV3, validarV4, validarV5, validarV6, validarV7, validarV8 } from "./pagos/core/validations.js";
+import { computeValidationsPagos, primeraFilaAfectadaPagos } from "./pagos/core/validations.js";
+import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 
 export const tablasHibridoState = {
@@ -78,6 +79,14 @@ export const tablasHibridoState = {
   // (nueva carga, cambio de RFC o de sesión); el filtro por estado
   // (Paso 8) no apunta a ids y por eso sí persiste.
   pagosOperacionDetalle: null,
+  // Fase 2, Paso 20 — Configuración de validaciones de la sesión:
+  // qué reglas V1–V8 se juzgan en esta sesión. Nace como copia de
+  // los valores por defecto de defaults.js (todas activas); la
+  // resolución por jerarquía (Sección 0, Paso 5) podrá cambiarla
+  // después sin tocar el panel. Una regla desactivada no se juzga:
+  // el panel y su bloque la muestran como "desactivada en esta
+  // sesión" y nunca desaparece.
+  pagosValidacionesActivas: { ...PAGOS_DEFAULTS.validacionesActivas },
   // Fase 2, Paso 11 — Restablecer con confirmación y retorno: la
   // confirmación pendiente (true mientras el aviso de confirmación
   // está en pantalla) y la copia recuperable del estado descartado
@@ -123,6 +132,7 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.pagosPestana = "detalle";
   tablasHibridoState.pagosFiltroDetalle = "todas";
   tablasHibridoState.pagosOperacionDetalle = null;
+  tablasHibridoState.pagosValidacionesActivas = { ...PAGOS_DEFAULTS.validacionesActivas };
   tablasHibridoState.pagosRestablecerPendiente = false;
   tablasHibridoState.pagosRestablecerCopia = null;
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
@@ -1310,6 +1320,9 @@ export function renderTablaRegistroPagos(filas, { v1 = null, v4 = null, v6 = nul
 // salto a la primera fila afectada es el Paso 20: aquí solo se
 // presenta V1, junto a la tabla que juzga (Registro). Función pura.
 export function renderValidacionV1Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v1>V1 — Monto del pago cuadra: desactivada en esta sesión.</p>`;
+  }
   if (!resultado || !resultado.aplica) {
     return `<p class="th-pagos-motivo" data-th-pagos-validacion-v1>V1 — Monto del pago cuadra: no aplica, no hay operaciones para revisar.</p>`;
   }
@@ -1337,6 +1350,9 @@ export function renderValidacionV1Pagos(resultado) {
 // salto a la primera fila afectada es el Paso 20: aquí solo se
 // presenta V2, junto a la tabla que juzga (Detalle). Función pura.
 export function renderValidacionV2Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v2>V2 — Saldo insoluto coherente: desactivada en esta sesión.</p>`;
+  }
   if (!resultado || !resultado.aplica) {
     return `<p class="th-pagos-motivo" data-th-pagos-validacion-v2>V2 — Saldo insoluto coherente: no aplica, no hay documentos para revisar.</p>`;
   }
@@ -1367,6 +1383,9 @@ export function renderValidacionV2Pagos(resultado) {
 // Paso 20: aquí solo se presenta V3, junto a la tabla que juzga
 // (Detalle). Función pura.
 export function renderValidacionV3Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v3>V3 — Parcialidades secuenciales: desactivada en esta sesión.</p>`;
+  }
   if (!resultado || !resultado.aplica) {
     return `<p class="th-pagos-motivo" data-th-pagos-validacion-v3>V3 — Parcialidades secuenciales: no aplica, no hay documentos para revisar.</p>`;
   }
@@ -1419,6 +1438,9 @@ export function renderValidacionV3Pagos(resultado) {
 // aquí solo se presenta V4, junto a la tabla que juzga (Registro).
 // Función pura.
 export function renderValidacionV4Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v4>V4 — Forma de pago válida: desactivada en esta sesión.</p>`;
+  }
   if (!resultado || !resultado.aplica) {
     return `<p class="th-pagos-motivo" data-th-pagos-validacion-v4>V4 — Forma de pago válida: no aplica, no hay operaciones para revisar.</p>`;
   }
@@ -1465,6 +1487,9 @@ export function renderValidacionV4Pagos(resultado) {
 // (Registro, donde viven los pagos de cada complemento). Función
 // pura.
 export function renderValidacionV5Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v5>V5 — Totales del complemento: desactivada en esta sesión.</p>`;
+  }
   if (!resultado || !resultado.aplica) {
     return `<p class="th-pagos-motivo" data-th-pagos-validacion-v5>V5 — Totales del complemento: no aplica, no hay complementos para revisar.</p>`;
   }
@@ -1496,6 +1521,9 @@ export function renderValidacionV5Pagos(resultado) {
 // primera fila afectada es el Paso 20: aquí solo se presenta V6,
 // junto a la tabla que juzga (Registro). Función pura.
 export function renderValidacionV6Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v6>V6 — Fechas coherentes: desactivada en esta sesión.</p>`;
+  }
   if (!resultado || !resultado.aplica) {
     return `<p class="th-pagos-motivo" data-th-pagos-validacion-v6>V6 — Fechas coherentes: no aplica, no hay operaciones para revisar.</p>`;
   }
@@ -1528,6 +1556,9 @@ export function renderValidacionV6Pagos(resultado) {
 // la tabla que juzga (Registro, donde viven las operaciones de
 // cada complemento). Función pura.
 export function renderValidacionV7Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v7>V7 — UUID de complemento no duplicado: desactivada en esta sesión.</p>`;
+  }
   if (!resultado || !resultado.aplica) {
     return `<p class="th-pagos-motivo" data-th-pagos-validacion-v7>V7 — UUID de complemento no duplicado: no aplica, no hay complementos para revisar.</p>`;
   }
@@ -1558,6 +1589,9 @@ export function renderValidacionV7Pagos(resultado) {
 // Paso 20: aquí solo se presenta V8, junto a la tabla que juzga
 // (Detalle). Función pura.
 export function renderValidacionV8Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v8>V8 — Monedas coherentes: desactivada en esta sesión.</p>`;
+  }
   if (!resultado || !resultado.aplica) {
     return `<p class="th-pagos-motivo" data-th-pagos-validacion-v8>V8 — Monedas coherentes: no aplica, no hay documentos para revisar.</p>`;
   }
@@ -1594,6 +1628,84 @@ export function renderValidacionV8Pagos(resultado) {
 // filtro cuenta solo los documentos de esa operación. El salto es
 // también navegación: al elegir la operación, la pestaña activa
 // cambia a Detalle.
+
+// Fase 2, Paso 20 — Panel de validaciones con la presentación
+// común (spec §9): las ocho reglas en un solo sitio, en el orden
+// numerado, cada una con si aplica o no aplica, cuántas filas
+// afecta y, cuando hay fila afectada, el salto a la primera
+// (botón data-th-pagos-salto-validacion). Una regla desactivada
+// por la configuración de la sesión se muestra como "desactivada
+// en esta sesión" y nunca desaparece; una que no aplica dice que
+// no aplica. El panel no juzga nada por su cuenta: recibe el
+// resultado de computeValidationsPagos y el modelo (para resolver
+// la primera fila afectada de V5 y V7). Función pura: sin estado.
+
+// Las ocho reglas del panel, en el orden numerado del plan, con su
+// título (el mismo de su bloque junto a la tabla) y la clave de
+// conteo de su resultado ("cuántas filas afecta").
+const REGLAS_PANEL_PAGOS = [
+  { regla: "V1", titulo: "Monto del pago cuadra", filas: "operaciones" },
+  { regla: "V2", titulo: "Saldo insoluto coherente", filas: "documentos" },
+  { regla: "V3", titulo: "Parcialidades secuenciales", filas: "documentos" },
+  { regla: "V4", titulo: "Forma de pago válida", filas: "operaciones" },
+  { regla: "V5", titulo: "Totales del complemento", filas: "complementos" },
+  { regla: "V6", titulo: "Fechas coherentes", filas: "operaciones" },
+  { regla: "V7", titulo: "UUID de complemento no duplicado", filas: "complementos" },
+  { regla: "V8", titulo: "Monedas coherentes", filas: "documentos" },
+];
+
+export function renderPanelValidacionesPagos(validaciones, modelo = null) {
+  const reglas = Array.isArray(validaciones?.reglas) ? validaciones.reglas : [];
+  const lineas = REGLAS_PANEL_PAGOS.map((meta) => {
+    const resultado = reglas.find((item) => item?.regla === meta.regla) || null;
+    if (!resultado || resultado.desactivada) {
+      return `<li data-th-pagos-panel-regla="${meta.regla}">${meta.regla} — ${meta.titulo}: desactivada en esta sesión.</li>`;
+    }
+    if (!resultado.aplica) {
+      return `<li data-th-pagos-panel-regla="${meta.regla}">${meta.regla} — ${meta.titulo}: no aplica, no hay ${meta.filas} para revisar.</li>`;
+    }
+    const total = resultado[meta.filas] || 0;
+    const sinDatos = resultado.noVerificables > 0
+      ? ` ${resultado.noVerificables} sin datos para revisar.`
+      : "";
+    const conAviso = resultado.conAviso || 0;
+    const salto = primeraFilaAfectadaPagos(resultado, modelo);
+    const boton = salto
+      ? ` <button type="button" class="th-btn" data-th-pagos-salto-validacion="${meta.regla}">Ir a la primera fila</button>`
+      : "";
+    if (resultado.conError > 0) {
+      const avisos = conAviso > 0
+        ? ` ${conAviso} aviso${conAviso === 1 ? "" : "s"} además.`
+        : "";
+      return `<li class="is-error" data-th-pagos-panel-regla="${meta.regla}">${meta.regla} — ${meta.titulo}: ${resultado.conError} de ${total} ${meta.filas} no cuadran.${avisos}${sinDatos}${boton}</li>`;
+    }
+    if (conAviso > 0) {
+      return `<li data-th-pagos-panel-regla="${meta.regla}">${meta.regla} — ${meta.titulo}: ${resultado.correctas} de ${total} ${meta.filas} cuadran. ${conAviso} aviso${conAviso === 1 ? "" : "s"}.${sinDatos}${boton}</li>`;
+    }
+    return `<li data-th-pagos-panel-regla="${meta.regla}">${meta.regla} — ${meta.titulo}: ${resultado.correctas} de ${total} ${meta.filas} cuadran.${sinDatos}</li>`;
+  }).join("");
+  return `<section class="th-pagos-panel-validaciones" data-th-pagos-panel-validaciones><h3>Validaciones</h3><ul>${lineas}</ul></section>`;
+}
+
+// Salta del panel de validaciones a la primera fila afectada por
+// una regla: V2, V3 y V8 filtran Detalle a la operación del
+// documento (reutiliza saltarADetallePagos, con su breadcrumb
+// interno); V1, V4, V5, V6 y V7 activan Registro, donde la fila
+// afectada queda marcada. Devuelve true solo cuando algo cambia:
+// sin modelo, sin regla conocida, con la regla desactivada o sin
+// fila afectada no cambia nada y no se repinta. Si ya se está en
+// Registro y la regla es de Registro, tampoco hay cambio: la fila
+// ya está a la vista y marcada.
+export function saltarAValidacionPagos(regla) {
+  const modelo = tablasHibridoState.pagosCarga?.modelo;
+  if (!modelo) return false;
+  const validaciones = computeValidationsPagos(modelo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas });
+  const resultado = validaciones.reglas.find((item) => item.regla === regla) || null;
+  const salto = primeraFilaAfectadaPagos(resultado, modelo);
+  if (!salto) return false;
+  if (salto.pestana === "detalle") return saltarADetallePagos(salto.operacionId);
+  return cambiarPestanaPagos("registro");
+}
 
 // Salta de Registro a Detalle: guarda la operación elegida y cambia
 // la pestaña activa a Detalle. Devuelve true solo cuando algo cambia
@@ -1766,7 +1878,7 @@ export function renderRestablecerPagos({ carga = null, pendiente = false, copia 
 // solo los documentos de esa operación con su breadcrumb interno;
 // Registro muestra la suya (Paso 9), sin inventar filas.
 // Función pura: sin estado.
-export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null } = {}) {
+export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null } = {}) {
   const activa = pestana === "registro" ? "registro" : "detalle";
   const ruta = breadcrumb || breadcrumbPagos({});
   let contenido = "";
@@ -1776,6 +1888,14 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     contenido = `<p class="th-pagos-motivo">Sin carga todavía: sube un ZIP de Pagos en esta sesión para ver ${activa === "registro" ? "las operaciones de pago" : "los documentos relacionados"}.</p>`;
   } else if (activa === "detalle") {
     const filas = filtrarFilasDetallePorOperacion(filasDetallePagos(carga.modelo), operacion);
+    // Fase 2, Paso 20 — Las validaciones se calculan por
+    // computeValidationsPagos, una sola vez por repintado y con la
+    // configuración de la sesión: el contenido de la pestaña y el
+    // panel comparten los mismos resultados, así que una regla
+    // desactivada se muestra aquí como "desactivada en esta
+    // sesión" y su fila no queda marcada (sus fallos están vacíos).
+    // Sin `validaciones` (llamada directa, como en los tests) se
+    // calculan aquí mismo.
     // Fase 2, Paso 13 — V2 se calcula sobre el modelo cargado y se
     // presenta junto a la tabla que juzga: el bloque nombra el
     // documento incoherente con su diferencia exacta y su fila queda
@@ -1794,12 +1914,17 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // nombra el documento con moneda distinta y sus filas quedan
     // marcadas como aviso junto a la factura. Como V2 y V3, juzga
     // la carga completa: V8 no tiene errores, solo avisos.
-    const v2 = validarV2(carga.modelo);
-    const v3 = validarV3(carga.modelo);
-    const v8 = validarV8(carga.modelo);
+    const lista = validaciones ?? computeValidationsPagos(carga.modelo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas });
+    const v2 = lista.reglas[1];
+    const v3 = lista.reglas[2];
+    const v8 = lista.reglas[7];
     contenido = renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderValidacionV3Pagos(v3) + renderValidacionV8Pagos(v8) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro), { v2, v3, v8 });
   } else {
     const filas = filasRegistroPagos(carga.modelo);
+    // Fase 2, Paso 20 — Igual que en Detalle: las validaciones se
+    // calculan por computeValidationsPagos y se comparten con el
+    // panel; una regla desactivada se muestra como "desactivada en
+    // esta sesión" y no marca filas.
     // Fase 2, Paso 12 — V1 se calcula sobre el modelo cargado y se
     // presenta junto a la tabla que juzga: el bloque nombra la
     // operación infractora con su diferencia exacta y su fila queda
@@ -1826,11 +1951,12 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // operaciones de la copia duplicada quedan marcadas junto al
     // número de operación. Como V1, V4, V5 y V6, juzga la carga
     // completa.
-    const v1 = validarV1(carga.modelo);
-    const v4 = validarV4(carga.modelo);
-    const v5 = validarV5(carga.modelo);
-    const v6 = validarV6(carga.modelo);
-    const v7 = validarV7(carga.modelo);
+    const lista = validaciones ?? computeValidationsPagos(carga.modelo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas });
+    const v1 = lista.reglas[0];
+    const v4 = lista.reglas[3];
+    const v5 = lista.reglas[4];
+    const v6 = lista.reglas[5];
+    const v7 = lista.reglas[6];
     contenido = renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderValidacionV5Pagos(v5) + renderValidacionV6Pagos(v6) + renderValidacionV7Pagos(v7) + renderTablaRegistroPagos(filas, { v1, v4, v6, v7 });
   }
   return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
@@ -1914,6 +2040,16 @@ function renderPagosUpload(derived = {}) {
   const reporteHtml = carga.estado === "lista" && carga.modelo
     ? renderReporteParseoPagos(reporteParseoPagos(carga))
     : "";
+  // Fase 2, Paso 20 — Panel de validaciones con la presentación
+  // común: V1–V8 en un solo sitio, con su salto a la primera fila
+  // afectada. Se calcula una sola vez por repintado y se comparte
+  // con el contenido de la pestaña, para que el panel y los bloques
+  // junto a las tablas digan lo mismo. Solo con carga lista y
+  // modelo: sin carga no hay nada que validar.
+  const validaciones = carga.estado === "lista" && carga.modelo
+    ? computeValidationsPagos(carga.modelo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas })
+    : null;
+  const panelHtml = validaciones ? renderPanelValidacionesPagos(validaciones, carga.modelo) : "";
   // Fase 2, Paso 6 — Las cuatro pestañas de Pagos y el contenido de
   // la activa: con la jerarquía incompleta quedan vacías con el
   // motivo del breadcrumb (ya calculado arriba, no se recalcula); sin
@@ -1923,7 +2059,7 @@ function renderPagosUpload(derived = {}) {
   // 10) se pasa como `operacion`: Detalle muestra solo los
   // documentos de esa operación, con su breadcrumb interno.
   const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
-  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle });
+  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones });
   return `
     <div class="th-panel th-pagos-subida">
       <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
@@ -1935,6 +2071,7 @@ function renderPagosUpload(derived = {}) {
       ${restablecerHtml}
       ${estadoHtml}
       ${reporteHtml}
+      ${panelHtml}
       ${pestanasHtml}
       ${contenidoHtml}
     </div>`;
@@ -2082,6 +2219,16 @@ export function bindTablasHibridoWorkspace(host, {
     if (saltoPagos) {
       const id = Number(saltoPagos.getAttribute("data-th-pagos-salto"));
       if (saltarADetallePagos(id)) onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 20 — Salto del panel de validaciones a la primera
+    // fila afectada: Detalle se filtra a la operación del documento
+    // (V2, V3, V8) y Registro se activa (V1, V4, V5, V6, V7). Sin
+    // fila afectada (regla limpia, sin aplica o desactivada) no hay
+    // cambio y no se repinta.
+    const saltoValidacion = target.closest("[data-th-pagos-salto-validacion]");
+    if (saltoValidacion) {
+      if (saltarAValidacionPagos(saltoValidacion.getAttribute("data-th-pagos-salto-validacion"))) onUpdate?.();
       return;
     }
     const quitarSalto = target.closest("[data-th-pagos-quitar-salto]");
