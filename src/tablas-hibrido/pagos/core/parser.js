@@ -27,7 +27,14 @@
 // Campos faltantes quedan en null (spec §7 paso 5): nunca se inventa
 // un valor. El total es MontoTotalPagos del nodo Pagos/Totales cuando
 // existe; si falta o no es un número, es null. Lo mismo para el
-// Monto de cada Pago.
+// Monto de cada Pago. Desde la Sección 0, Función 4, Paso 5, los
+// importes y las fechas pasan por core/normalize.js, el único sitio
+// donde se decide cómo se redondea un importe (a dos decimales,
+// mitad hacia afuera de cero) o cómo se interpreta una fecha (a
+// ISO): un importe con separador de miles ("1,234.56") ya no se
+// lee como 1 por parseFloat, y una fecha con hora en otra escritura
+// ("2026-01-15 10:30:00") queda en ISO. Las claves de catálogo
+// (formaPago, moneda, monedaDR) van sin espacios.
 //
 // El Paso 6 añade a cada pago su lista `documentos`: un objeto por
 // cada subnodo pago20:DoctoRelacionado, con IdDocumento, Serie,
@@ -56,6 +63,11 @@
 // corren en Node sin navegador.
 
 import { parseXmlDocument } from "../../../cfdi/xml-dom.js";
+import {
+  normalizarClave,
+  normalizarFecha,
+  normalizarImporte,
+} from "./normalize.js";
 
 // URIs de los namespaces SAT que resuelve este parser.
 export const CFDI_NAMESPACE = "http://www.sat.gob.mx/cfd/4";
@@ -127,14 +139,14 @@ export function parseComplementoPago(xmlText) {
   const receptor = findChild(root, "Receptor", CFDI_NAMESPACE, xmlns);
   const totales = findChild(pagos, "Totales", PAGOS_NAMESPACE, xmlns);
   const totalRaw = attributeValue(totales, "MontoTotalPagos");
-  const total = totalRaw === null ? null : Number.parseFloat(totalRaw);
+  const total = normalizarImporte(totalRaw);
   return {
     aplica: true,
     uuid: attributeValue(timbre, "UUID"),
-    fecha: attributeValue(root, "Fecha"),
+    fecha: normalizarFecha(attributeValue(root, "Fecha")),
     rfcEmisor: attributeValue(emisor, "Rfc"),
     rfcReceptor: attributeValue(receptor, "Rfc"),
-    total: totalRaw === null || !Number.isFinite(total) ? null : total,
+    total,
     pagos: findChildren(pagos, "Pago", PAGOS_NAMESPACE, xmlns).map((pago) =>
       parsePagoNode(pago, xmlns),
     ),
@@ -189,20 +201,21 @@ export function parsePagosLote(files) {
 // Un subnodo pago20:Pago como objeto plano (spec §6, Entidad B).
 // Los datos bancarios son opcionales: su ausencia deja el campo en
 // null, nunca un error. El Monto que falte o no sea número es null,
-// igual que el total del complemento. Cada pago trae su lista
-// `documentos` (Paso 6): un objeto por cada DoctoRelacionado, en el
-// orden del XML; un pago sin documentos trae `documentos: []`. Los
-// importes del documento se extraen tal como vienen en el XML, sin
-// recalcular el insoluto (Fase 2, V1). No se valida ningún importe
-// (Fase 2).
+// igual que el total del complemento. Los importes y la fecha pasan
+// por normalize.js (Sección 0, Función 4, Paso 5): el Monto se
+// redondea a dos decimales y la FechaPago queda en ISO. Cada pago
+// trae su lista `documentos` (Paso 6): un objeto por cada
+// DoctoRelacionado, en el orden del XML; un pago sin documentos trae
+// `documentos: []`. Los importes del documento se extraen tal como
+// vienen en el XML, sin recalcular el insoluto (Fase 2, V1). No se
+// valida ningún importe (Fase 2).
 function parsePagoNode(pago, xmlns) {
   const montoRaw = attributeValue(pago, "Monto");
-  const monto = montoRaw === null ? null : Number.parseFloat(montoRaw);
   return {
-    fechaPago: attributeValue(pago, "FechaPago"),
-    formaPago: attributeValue(pago, "FormaDePagoP"),
-    moneda: attributeValue(pago, "MonedaP"),
-    monto: montoRaw === null || !Number.isFinite(monto) ? null : monto,
+    fechaPago: normalizarFecha(attributeValue(pago, "FechaPago")),
+    formaPago: normalizarClave(attributeValue(pago, "FormaDePagoP")),
+    moneda: normalizarClave(attributeValue(pago, "MonedaP")),
+    monto: normalizarImporte(montoRaw),
     numOperacion: attributeValue(pago, "NumOperacion"),
     rfcEmisorCtaOrd: attributeValue(pago, "RfcEmisorCtaOrd"),
     nomBancoOrdExt: attributeValue(pago, "NomBancoOrdExt"),
@@ -217,23 +230,24 @@ function parsePagoNode(pago, xmlns) {
 
 // Un subnodo pago20:DoctoRelacionado como objeto plano (spec §6,
 // Entidad C; plan Paso 6: los ocho campos tal como vienen en el
-// XML). Serie y Folio son opcionales. Los tres importes se
-// convierten a número; el que falte o no sea número queda en null.
-// El ImpSaldoInsoluto se extrae tal como viene: NO se recalcula
-// como ImpSaldoAnt - ImpPagado — si el XML trae un insoluto mal,
-// la evidencia debe verse y marcarse en la Fase 2 (V1), no
-// esconderse en el parser. NumParcialidad es un entero secuencial
-// (1, 2, 3...); si falta o no es número, queda en null.
+// XML). Serie y Folio son opcionales. Los tres importes pasan por
+// normalize.js (Sección 0, Función 4, Paso 5): a dos decimales, con
+// separador de miles admitido; el que falte o no sea número queda en
+// null. El ImpSaldoInsoluto se extrae tal como viene: NO se
+// recalcula como ImpSaldoAnt - ImpPagado — si el XML trae un
+// insoluto mal, la evidencia debe verse y marcarse en la Fase 2
+// (V1), no esconderse en el parser. NumParcialidad es un entero
+// secuencial (1, 2, 3...); si falta o no es número, queda en null.
 function parseDoctoRelacionadoNode(docto) {
   return {
     idDocumento: attributeValue(docto, "IdDocumento"),
     serie: attributeValue(docto, "Serie"),
     folio: attributeValue(docto, "Folio"),
-    monedaDR: attributeValue(docto, "MonedaDR"),
+    monedaDR: normalizarClave(attributeValue(docto, "MonedaDR")),
     numParcialidad: numberAttribute(docto, "NumParcialidad"),
-    impSaldoAnt: numberAttribute(docto, "ImpSaldoAnt"),
-    impPagado: numberAttribute(docto, "ImpPagado"),
-    impSaldoInsoluto: numberAttribute(docto, "ImpSaldoInsoluto"),
+    impSaldoAnt: normalizarImporte(attributeValue(docto, "ImpSaldoAnt")),
+    impPagado: normalizarImporte(attributeValue(docto, "ImpPagado")),
+    impSaldoInsoluto: normalizarImporte(attributeValue(docto, "ImpSaldoInsoluto")),
   };
 }
 
