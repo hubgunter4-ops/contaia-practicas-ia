@@ -3,7 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f5f4ec" />
+    <meta name="theme-color" content="#123B43" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="ContaIA" />
     <meta name="description" content="ContaIA Aprende ofrece una ruta guiada de práctica contable. ContaIA Herramientas analiza CFDI localmente y muestra con claridad qué módulos están disponibles." />
     <link rel="canonical" href="https://contaia.site/" />
     <meta property="og:type" content="website" />
@@ -31,7 +36,7 @@
     <link rel="icon" type="image/png" sizes="64x64" href="/brand/contaia-logo-64.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="/brand/contaia-logo-192.png" />
     <link rel="stylesheet" href="/src/design-tokens.css" />
-    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/styles.css?v=48" />
     <link rel="stylesheet" href="/src/cfdi/cfdi.css" />
     <link rel="stylesheet" href="/src/tools/tools.css" />
     <link rel="stylesheet" href="/src/reconciliation/reconciliation.css" />
@@ -39,14 +44,16 @@
     <link rel="stylesheet" href="/src/ledger/ledger.css" />
     <link rel="stylesheet" href="/src/diot/diot.css" />
     <link rel="stylesheet" href="/src/workpapers/workpapers.css" />
+    <link rel="stylesheet" href="/src/payroll/payroll.css" />
     <link rel="stylesheet" href="/src/monitor/monitor.css" />
+    <link rel="stylesheet" href="/src/pagos-tabla/pagos-tabla.css" />
+    <link rel="stylesheet" href="/src/tablas-hibrido/tablas-hibrido.css" />
     <link rel="stylesheet" href="/src/app/island-frame.css" />
     <link rel="stylesheet" href="/src/app/island-visual.css" />
     <link rel="stylesheet" href="/src/auth/auth.css" />
     <link rel="stylesheet" href="/src/app/platform-theme.css" />
-    <script>
-      window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-    </script>
+    <link rel="stylesheet" href="/src/landing/promo-video.css" />
+    <script defer src="/analytics.js"></script>
     <script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
     <script>
       window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
