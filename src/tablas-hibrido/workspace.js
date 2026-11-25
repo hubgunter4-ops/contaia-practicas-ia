@@ -32,7 +32,7 @@ import { buildTablasHibridoWorkbookDownload, buildTablasHibridoWorkbookSpec } fr
 import { extractXmlEntries } from "./pagos/core/zip.js";
 import { parsePagosLote } from "./pagos/core/parser.js";
 import { buildPagosModel } from "./pagos/core/model.js";
-import { validarV1, validarV2 } from "./pagos/core/validations.js";
+import { validarV1, validarV2, validarV3 } from "./pagos/core/validations.js";
 
 export const tablasHibridoState = {
   template: "cfdi",
@@ -971,20 +971,49 @@ export function filasDetallePagos(modelo) {
 // el insoluto es el del XML, nunca el recalculado. Con el resultado
 // de V2 (segundo parámetro, opcional), la fila de un documento
 // incoherente queda marcada con su diferencia exacta (Fase 2,
-// Paso 13). Función pura.
-export function renderTablaDetallePagos(filas, { v2 = null } = {}) {
+// Paso 13). Con el resultado de V3, la fila de un documento con
+// error de secuencia queda marcada junto a su parcialidad, y la de
+// uno con aviso queda marcada como aviso, no como error (Fase 2,
+// Paso 14). Función pura.
+export function renderTablaDetallePagos(filas, { v2 = null, v3 = null } = {}) {
   const lista = Array.isArray(filas) ? filas : [];
   const encabezados = ["Factura", "Complemento", "Parcialidad", "Saldo anterior", "Importe pagado", "Saldo insoluto", "Estado"];
   const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
   const fallosV2 = new Map(
     (v2 && Array.isArray(v2.fallos) ? v2.fallos : []).map((fallo) => [fallo.documentoId, fallo]),
   );
+  const fallosV3 = new Map(
+    (v3 && Array.isArray(v3.fallos) ? v3.fallos : []).map((fallo) => [fallo.documentoId, fallo]),
+  );
+  const avisosV3 = new Map(
+    (v3 && Array.isArray(v3.avisos) ? v3.avisos : []).map((aviso) => [aviso.documentoId, aviso]),
+  );
   const cuerpo = lista.map((fila) => {
     const serieFolio = [fila.serie, fila.folio].filter((parte) => parte != null && parte !== "").join("-");
     const factura = fila.idDocumento == null
       ? (serieFolio || "—")
       : (serieFolio ? `${fila.idDocumento} (${serieFolio})` : fila.idDocumento);
-    const parcialidad = fila.numParcialidad == null ? "—" : String(fila.numParcialidad);
+    const parcialidadBase = fila.numParcialidad == null ? "—" : String(fila.numParcialidad);
+    // Fase 2, Paso 14 — El documento con error de secuencia en V3
+    // se marca en su fila junto a la parcialidad, y el que solo
+    // tiene un aviso (la secuencia empieza después de la 1) queda
+    // marcado como aviso, no como error: la parcialidad que falta
+    // puede estar en otra sesión. La regla señala la fila exacta,
+    // no solo un conteo.
+    const falloV3 = fallosV3.get(fila.id) || null;
+    const avisoV3 = avisosV3.get(fila.id) || null;
+    const marcaV3 = falloV3
+      ? (falloV3.motivo === "repetida"
+        ? `V3: parcialidad ${falloV3.numParcialidad} repetida`
+        : falloV3.motivo === "salto"
+          ? `V3: salto — falta la parcialidad ${falloV3.numParcialidadEsperada}`
+          : `V3: el saldo anterior ${fmtCell(falloV3.saldoAnt)} no continúa el insoluto de la parcialidad ${falloV3.numParcialidad - 1} (${fmtCell(falloV3.insolutoAnterior)}); diferencia ${fmtCell(falloV3.diferencia)}`)
+      : (avisoV3
+        ? `V3: aviso — empieza en la parcialidad ${avisoV3.numParcialidad}; la 1 puede estar en otra sesión`
+        : "");
+    const parcialidad = marcaV3
+      ? `${escapeHtml(parcialidadBase)} <small class="th-pagos-validacion">${escapeHtml(marcaV3)}</small>`
+      : escapeHtml(parcialidadBase);
     // Fase 2, Paso 13 — El documento incoherente en V2 se marca en
     // su fila con la diferencia exacta, junto al insoluto: la regla
     // señala la fila exacta, no solo un conteo. La celda sigue
@@ -994,7 +1023,8 @@ export function renderTablaDetallePagos(filas, { v2 = null } = {}) {
     const insoluto = falloV2
       ? `${escapeHtml(fmtCell(fila.impSaldoInsoluto))} <small class="th-pagos-validacion">V2: anterior menos pagado es ${escapeHtml(fmtCell(falloV2.insolutoEsperado))}; diferencia ${escapeHtml(fmtCell(falloV2.diferencia))}</small>`
       : escapeHtml(fmtCell(fila.impSaldoInsoluto));
-    return `<tr${falloV2 ? ` class="is-error"` : ""}><td>${escapeHtml(factura)}</td><td>${escapeHtml(fila.complementoUuid ?? "—")}</td><td>${escapeHtml(parcialidad)}</td><td>${escapeHtml(fmtCell(fila.impSaldoAnt))}</td><td>${escapeHtml(fmtCell(fila.impPagado))}</td><td>${insoluto}</td><td>${escapeHtml(fila.estado ?? "—")}</td></tr>`;
+    const claseFila = (falloV2 || falloV3) ? ` class="is-error"` : (avisoV3 ? ` class="is-aviso"` : "");
+    return `<tr${claseFila}><td>${escapeHtml(factura)}</td><td>${escapeHtml(fila.complementoUuid ?? "—")}</td><td>${parcialidad}</td><td>${escapeHtml(fmtCell(fila.impSaldoAnt))}</td><td>${escapeHtml(fmtCell(fila.impPagado))}</td><td>${insoluto}</td><td>${escapeHtml(fila.estado ?? "—")}</td></tr>`;
   }).join("");
   return `<table class="th-pagos-detalle" data-th-pagos-detalle>${head}<tbody>${cuerpo}</tbody></table>`;
 }
@@ -1280,6 +1310,57 @@ export function renderValidacionV2Pagos(resultado) {
   return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v2><p>V2 — Saldo insoluto coherente: ${resultado.conError} de ${resultado.documentos} documentos no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
 }
 
+// Fase 2, Paso 14 — V3: parcialidades secuenciales sin saltos. El
+// resultado de validarV3 se presenta con el formato de
+// computeValidations (spec §9): si aplica o no aplica, cuántos
+// documentos cuadran, cuáles no y cuántos avisos. Con error, el
+// bloque nombra el documento con su motivo exacto, no solo un
+// conteo; con solo avisos, el bloque los nombra sin marcarse como
+// error: empezar después de la 1 es un aviso, no un error. El panel
+// completo de V1–V8 con salto a la primera fila afectada es el
+// Paso 20: aquí solo se presenta V3, junto a la tabla que juzga
+// (Detalle). Función pura.
+export function renderValidacionV3Pagos(resultado) {
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v3>V3 — Parcialidades secuenciales: no aplica, no hay documentos para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  const avisos = Array.isArray(resultado.avisos) ? resultado.avisos : [];
+  const listaAvisos = avisos.map((aviso) => {
+    const serieFolio = [aviso.serie, aviso.folio].filter((parte) => parte != null && parte !== "").join("-");
+    const factura = aviso.idDocumento == null
+      ? (serieFolio || "sin factura")
+      : (serieFolio ? `${aviso.idDocumento} (${serieFolio})` : aviso.idDocumento);
+    return `<li>${escapeHtml(factura)}: empieza en la parcialidad ${escapeHtml(String(aviso.numParcialidad))}; la 1 puede estar en otra sesión.</li>`;
+  }).join("");
+  if (resultado.conError === 0 && avisos.length === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v3>V3 — Parcialidades secuenciales: ${resultado.correctas} de ${resultado.documentos} documentos cuadran.${sinDatos}</p>`;
+  }
+  if (resultado.conError === 0) {
+    const etiquetaAviso = avisos.length === 1 ? "1 aviso" : `${avisos.length} avisos`;
+    return `<div class="th-pagos-validacion" data-th-pagos-validacion-v3><p>V3 — Parcialidades secuenciales: ${resultado.correctas} de ${resultado.documentos} documentos cuadran. ${etiquetaAviso}: la secuencia empieza después de la 1; la parcialidad que falta puede estar en otra sesión.${sinDatos}</p><ul>${listaAvisos}</ul></div>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const serieFolio = [fallo.serie, fallo.folio].filter((parte) => parte != null && parte !== "").join("-");
+    const factura = fallo.idDocumento == null
+      ? (serieFolio || "sin factura")
+      : (serieFolio ? `${fallo.idDocumento} (${serieFolio})` : fallo.idDocumento);
+    if (fallo.motivo === "repetida") {
+      return `<li>${escapeHtml(factura)}: parcialidad ${escapeHtml(String(fallo.numParcialidad))} repetida</li>`;
+    }
+    if (fallo.motivo === "salto") {
+      return `<li>${escapeHtml(factura)}: parcialidad ${escapeHtml(String(fallo.numParcialidad))}; falta la parcialidad ${escapeHtml(String(fallo.numParcialidadEsperada))}</li>`;
+    }
+    return `<li>${escapeHtml(factura)}: saldo anterior ${escapeHtml(fmtCell(fallo.saldoAnt))}; el insoluto de la parcialidad ${fallo.numParcialidad - 1} es ${escapeHtml(fmtCell(fallo.insolutoAnterior))}; diferencia ${escapeHtml(fmtCell(fallo.diferencia))}</li>`;
+  }).join("");
+  const bloqueAvisos = avisos.length > 0
+    ? `<p>Además, ${avisos.length === 1 ? "1 aviso" : `${avisos.length} avisos`}: la secuencia empieza después de la 1; la parcialidad que falta puede estar en otra sesión.</p><ul>${listaAvisos}</ul>`
+    : "";
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v3><p>V3 — Parcialidades secuenciales: ${resultado.conError} de ${resultado.documentos} documentos no cuadran.${sinDatos}</p><ul>${fallos}</ul>${bloqueAvisos}</div>`;
+}
+
 // Fase 2, Paso 10 — Salto de Registro a Detalle. Al seleccionar una
 // operación en Registro, Detalle se filtra a los documentos de esa
 // operación, y el breadcrumb interno muestra "viendo documentos de
@@ -1482,8 +1563,14 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // muestra solo sus filas, pero el bloque sigue diciendo cuántos
     // documentos de la carga cuadran. El panel completo de V1–V8 es
     // el Paso 20.
+    // Fase 2, Paso 14 — V3 se calcula igual, sobre el mismo modelo,
+    // y se presenta junto a V2 antes de la tabla: su bloque nombra
+    // el documento con error de secuencia y el aviso cuando la
+    // secuencia empieza después de la 1, y sus filas quedan
+    // marcadas (error o aviso). Como V2, juzga la carga completa.
     const v2 = validarV2(carga.modelo);
-    contenido = renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro), { v2 });
+    const v3 = validarV3(carga.modelo);
+    contenido = renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderValidacionV3Pagos(v3) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro), { v2, v3 });
   } else {
     const filas = filasRegistroPagos(carga.modelo);
     // Fase 2, Paso 12 — V1 se calcula sobre el modelo cargado y se

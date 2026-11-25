@@ -94,7 +94,7 @@ function breadcrumbCompleto() {
 
 function filasTbody(html) {
   const cuerpo = html.split("<tbody>")[1].split("</tbody>")[0];
-  return (cuerpo.match(/<tr>/g) || []).length;
+  return (cuerpo.match(/<tr/g) || []).length;
 }
 
 test("salto: en el fixture, la operación que paga dos facturas muestra exactamente esas dos en Detalle", async () => {

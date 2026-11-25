@@ -86,7 +86,7 @@ function breadcrumbCompleto() {
 
 function filasTbody(html) {
   const cuerpo = html.split("<tbody>")[1].split("</tbody>")[0];
-  return (cuerpo.match(/<tr>/g) || []).length;
+  return (cuerpo.match(/<tr/g) || []).length;
 }
 
 test("filtro: los dos filtros suman el total de filas y ninguno deja filas del otro estado", async () => {

@@ -205,6 +205,25 @@ interna y Supabase se conectan en los pasos siguientes.
   errores). La V2 del plan es la V1 del spec §9 ("Saldo insoluto
   correcto"); la V1 del plan ("Monto del pago cuadra") es la V2
   del spec. El panel completo de V1–V8 es el Paso 20.
+- **Fase 2, Paso 14 — V3: parcialidades secuenciales sin saltos.**
+  Tercera validación, en `core/validations.js` (`validarV3`,
+  función pura sobre el modelo): por cada IdDocumento, las
+  parcialidades dentro de la sesión deben ser 1, 2, 3... sin saltos
+  ni repetidos, y el saldo anterior de cada una debe continuar el
+  insoluto de la anterior cuando ambas están en la sesión (esa
+  continuidad se juzga con la tolerancia única de `defaults.js`).
+  Cada fallo trae el documento exacto con su motivo ("repetida",
+  "salto" o "saldo-anterior") y la parcialidad esperada; Detalle
+  muestra el bloque de V3 (aplica o no aplica, cuántos cuadran,
+  cuáles no y cuántos avisos) y marca la fila con error junto a su
+  parcialidad. Empezar después de la 1 es un aviso, no un error: la
+  parcialidad que falta puede estar en otra sesión. Un documento
+  sin IdDocumento o sin una parcialidad entera positiva no se puede
+  juzgar: se cuenta aparte como sin datos para revisar (el fixture
+  trae un documento en parcialidad 2 sin su 1 en la sesión, así que
+  sale con 9 correctas, 0 errores y 1 aviso). La V3 del plan es la
+  V3 del spec §9 ("Parcialidad secuencial"), misma numeración en
+  ambos. El panel completo de V1–V8 es el Paso 20.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
