@@ -175,6 +175,20 @@ interna y Supabase se conectan en los pasos siguientes.
   pagos_borradores): el estado descartado es la carga en el estado
   de la página (spec §14). El resto del Creador (plantilla,
   columnas, periodo, RFC activo, sesiones creadas) no se toca.
+- **Fase 2, Paso 12 — V1: la suma de documentos iguala el monto del
+  pago.** Primera validación, en `core/validations.js` (`validarV1`,
+  función pura sobre el modelo): por cada operación, la suma de
+  ImpPagado de sus documentos debe igualar su Monto dentro de la
+  tolerancia única de `defaults.js`. Cada fallo trae la operación
+  exacta con su diferencia exacta en centavos; Registro muestra el
+  bloque de V1 (aplica o no aplica, cuántas cuadran y cuáles no) y
+  marca la fila infractora junto a su monto. Una operación sin
+  documentos, sin Monto o sin ImpPagado no es un error: se cuenta
+  aparte como sin datos para revisar (el fixture trae dos pagos sin
+  documentos y sale limpio: 9 juzgadas, 0 errores). La V1 del plan
+  es la V2 del spec §9 ("Monto del pago cuadra"); la V1 del spec
+  ("Saldo insoluto correcto") es la V2 del plan y llega en el
+  Paso 13. El panel completo de V1–V8 es el Paso 20.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
@@ -188,6 +202,7 @@ src/tablas-hibrido/pagos/
     parser.js      — parsear cada XML: complemento, pagos, documentos (Pasos 4–7)
     model.js       — construir las tres tablas y derivar el estado (Pasos 8–10, CERRADO)
     defaults.js    — parámetros del motor: tolerancia única y resto (Sección 0, Paso 4)
+    validations.js — validaciones V1–V8, una función pura por regla (Fase 2, desde el Paso 12)
 ```
 
 `core/` es lógica pura: sin DOM, sin red, sin `sessionStorage` y sin
