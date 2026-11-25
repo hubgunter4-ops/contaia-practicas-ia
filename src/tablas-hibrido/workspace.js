@@ -32,7 +32,7 @@ import { buildTablasHibridoWorkbookDownload, buildTablasHibridoWorkbookSpec } fr
 import { extractXmlEntries } from "./pagos/core/zip.js";
 import { parsePagosLote } from "./pagos/core/parser.js";
 import { buildPagosModel } from "./pagos/core/model.js";
-import { validarV1, validarV2, validarV3, validarV4, validarV5 } from "./pagos/core/validations.js";
+import { validarV1, validarV2, validarV3, validarV4, validarV5, validarV6 } from "./pagos/core/validations.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 
 export const tablasHibridoState = {
@@ -1197,8 +1197,10 @@ export function filasRegistroPagos(modelo) {
 // exacta (Fase 2, Paso 12). Con el resultado de V4, la fila con
 // forma de pago fuera del catálogo queda marcada junto a la forma
 // de pago, y la "99" (por definir) como aviso (Fase 2, Paso 15).
-// Función pura.
-export function renderTablaRegistroPagos(filas, { v1 = null, v4 = null } = {}) {
+// Con el resultado de V6, la fila con su pago fechado después de su
+// comprobante queda marcada junto a la fecha de pago (Fase 2,
+// Paso 17). Función pura.
+export function renderTablaRegistroPagos(filas, { v1 = null, v4 = null, v6 = null } = {}) {
   const lista = Array.isArray(filas) ? filas : [];
   const encabezados = ["Fecha de pago", "Forma de pago", "Moneda", "Monto", "Número de operación", "Banco", "Cuenta ordenante", "Cuenta beneficiaria"];
   const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
@@ -1210,6 +1212,9 @@ export function renderTablaRegistroPagos(filas, { v1 = null, v4 = null } = {}) {
   );
   const avisosV4 = new Map(
     (v4 && Array.isArray(v4.avisos) ? v4.avisos : []).map((aviso) => [aviso.operacionId, aviso]),
+  );
+  const fallosV6 = new Map(
+    (v6 && Array.isArray(v6.fallos) ? v6.fallos : []).map((fallo) => [fallo.operacionId, fallo]),
   );
   const cuerpo = lista.map((fila) => {
     const nombre = nombreFormaPago(fila.formaPago);
@@ -1228,6 +1233,13 @@ export function renderTablaRegistroPagos(filas, { v1 = null, v4 = null } = {}) {
       : (avisoV4
         ? `${escapeHtml(formaTexto)} <small class="th-pagos-validacion">V4: por definir, se revisa</small>`
         : escapeHtml(formaTexto));
+    // Fase 2, Paso 17 — La operación con su pago fechado después de
+    // su comprobante se marca junto a la fecha de pago: un
+    // comprobante no puede emitirse antes del pago que documenta.
+    const falloV6 = fallosV6.get(fila.id) || null;
+    const fechaPago = falloV6
+      ? `${escapeHtml(fila.fechaPago ?? "—")} <small class="th-pagos-validacion">V6: pago posterior a su comprobante (${escapeHtml(String(falloV6.fechaComprobante))})</small>`
+      : escapeHtml(fila.fechaPago ?? "—");
     const banco = fila.nomBancoOrdExt ?? "—";
     const ordenante = enmascararCuenta(fila.ctaOrdenante) ?? "—";
     const beneficiaria = enmascararCuenta(fila.ctaBeneficiario) ?? "—";
@@ -1245,10 +1257,11 @@ export function renderTablaRegistroPagos(filas, { v1 = null, v4 = null } = {}) {
     // su id interno, no el número visible).
     const operacion = fila.numOperacion == null || fila.numOperacion === "" ? "Ver documentos" : String(fila.numOperacion);
     // Una fila puede llevar a la vez la marca de V1 (junto al
-    // monto) y la de V4 (junto a la forma de pago): el error manda
-    // sobre el aviso en la clase de la fila.
-    const clase = (falloV1 || falloV4) ? "is-error" : (avisoV4 ? "is-aviso" : "");
-    return `<tr${clase ? ` class="${clase}"` : ""}><td>${escapeHtml(fila.fechaPago ?? "—")}</td><td>${forma}</td><td>${escapeHtml(fila.moneda ?? "—")}</td><td>${monto}</td><td><button type="button" class="th-pagos-salto" data-th-pagos-salto="${fila.id}" title="Ver sus documentos en Detalle">${escapeHtml(operacion)}</button></td><td>${escapeHtml(banco)}</td><td>${escapeHtml(ordenante)}</td><td>${escapeHtml(beneficiaria)}</td></tr>`;
+    // monto), la de V4 (junto a la forma de pago) y la de V6 (junto
+    // a la fecha de pago): el error manda sobre el aviso en la
+    // clase de la fila.
+    const clase = (falloV1 || falloV4 || falloV6) ? "is-error" : (avisoV4 ? "is-aviso" : "");
+    return `<tr${clase ? ` class="${clase}"` : ""}><td>${fechaPago}</td><td>${forma}</td><td>${escapeHtml(fila.moneda ?? "—")}</td><td>${monto}</td><td><button type="button" class="th-pagos-salto" data-th-pagos-salto="${fila.id}" title="Ver sus documentos en Detalle">${escapeHtml(operacion)}</button></td><td>${escapeHtml(banco)}</td><td>${escapeHtml(ordenante)}</td><td>${escapeHtml(beneficiaria)}</td></tr>`;
   }).join("");
   return `<table class="th-pagos-registro" data-th-pagos-registro>${head}<tbody>${cuerpo}</tbody></table>`;
 }
@@ -1433,6 +1446,37 @@ export function renderValidacionV5Pagos(resultado) {
     return `<li>Complemento ${escapeHtml(complemento)}: pagos suman ${escapeHtml(fmtCell(fallo.sumaPagos))}; total ${escapeHtml(fmtCell(fallo.total))}; diferencia ${escapeHtml(fmtCell(fallo.diferencia))}</li>`;
   }).join("");
   return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v5><p>V5 — Totales del complemento: ${resultado.conError} de ${resultado.complementos} complementos no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
+}
+
+// Fase 2, Paso 17 — V6: fechas coherentes (el pago no precede a la
+// factura). El resultado de validarV6 se presenta con el formato
+// de computeValidations (spec §9): si aplica o no aplica, cuántas
+// operaciones cuadran y cuáles no. Con error, el bloque nombra la
+// operación con su pago fechado después de su comprobante, no solo
+// un conteo; sin error, dice cuántas cuadran. La fecha de emisión
+// de la factura que paga la operación no está en los datos cargados
+// y no se juzga en esta fase (ver la cabecera de validations.js):
+// V6 juzga el par que sí está en los datos, FechaPago contra Fecha
+// de su complemento. El panel completo de V1–V8 con salto a la
+// primera fila afectada es el Paso 20: aquí solo se presenta V6,
+// junto a la tabla que juzga (Registro). Función pura.
+export function renderValidacionV6Pagos(resultado) {
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v6>V6 — Fechas coherentes: no aplica, no hay operaciones para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  if (resultado.conError === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v6>V6 — Fechas coherentes: ${resultado.correctas} de ${resultado.operaciones} operaciones cuadran.${sinDatos}</p>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const operacion = fallo.numOperacion == null || fallo.numOperacion === ""
+      ? "sin número de operación"
+      : String(fallo.numOperacion);
+    return `<li>${escapeHtml(operacion)}: pago el ${escapeHtml(String(fallo.fechaPago))}; su comprobante es del ${escapeHtml(String(fallo.fechaComprobante))}</li>`;
+  }).join("");
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v6><p>V6 — Fechas coherentes: ${resultado.conError} de ${resultado.operaciones} operaciones no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
 }
 
 // Fase 2, Paso 10 — Salto de Registro a Detalle. Al seleccionar una
@@ -1661,10 +1705,16 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // el complemento que no cuadra con su diferencia exacta. No
     // marca ninguna fila: el descuadre es del complemento, no de
     // las operaciones. Como V1 y V4, juzga la carga completa.
+    // Fase 2, Paso 17 — V6 se calcula sobre el mismo modelo y se
+    // presenta junto a V1, V4 y V5 antes de la tabla: su bloque
+    // nombra la operación con su pago fechado después de su
+    // comprobante y su fila queda marcada junto a la fecha de pago.
+    // Como V1, V4 y V5, juzga la carga completa.
     const v1 = validarV1(carga.modelo);
     const v4 = validarV4(carga.modelo);
     const v5 = validarV5(carga.modelo);
-    contenido = renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderValidacionV5Pagos(v5) + renderTablaRegistroPagos(filas, { v1, v4 });
+    const v6 = validarV6(carga.modelo);
+    contenido = renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderValidacionV5Pagos(v5) + renderValidacionV6Pagos(v6) + renderTablaRegistroPagos(filas, { v1, v4, v6 });
   }
   return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
 }
