@@ -51,15 +51,16 @@ test("Bloque 54: Libro diario dice en tu cuenta en ficha, botón, aviso y tarjet
 });
 
 test("Bloque 54: Pólizas dice que se guarda en tu cuenta y no promete guardar las reglas", () => {
-  assert.match(main, /No contabiliza ni exporta pólizas\. Se guarda en tu cuenta\. Requiere aprobación humana/);
+  assert.match(main, /Pólizas, Conciliación, Libro diario, DIOT y Papeles son revisión local y se guardan en tu cuenta con sesión/);
   assert.doesNotMatch(main, /no exporta pólizas ni guarda/);
   const accounting = toolById("accounting");
   assert.match(accounting.detail, /generar borradores del ciclo CFDI o con plantillas manuales y guardarlos en tu cuenta/);
   assert.match(accounting.detail, /auditar el ciclo CFDI y generar reglas/);
   assert.doesNotMatch(accounting.detail, /auditar el ciclo CFDI en esta sesión/);
-  // Las reglas confirmadas siguen siendo solo-sesión por diseño (no van en
-  // tool_states): su reutilización "dentro de la sesión" sigue siendo verdad.
-  assert.match(accounting.detail, /una confirmada se reutiliza como sugerencia en CFDI del mismo patrón dentro de la sesión/);
+  // Punto 3: las reglas confirmadas viven por perfil fiscal en la nube
+  // (fila "journal" de tool_states); sessionStorage queda como respaldo
+  // para el trabajo sin perfil. La ficha lo dice así: "para ese perfil".
+  assert.match(accounting.detail, /se reutiliza como sugerencia en CFDI del mismo patrón para ese perfil/);
 
   resetJournalWorkspace();
   const html = renderJournalWorkspace({ analysis: { facturas: [{ uuid: "uuid-1", serieFolio: "A-100", fecha: "2025-03-10", total: 1250, moneda: "MXN" }] } });
@@ -71,9 +72,10 @@ test("Bloque 54: Pólizas dice que se guarda en tu cuenta y no promete guardar l
   assert.match(journalSrc, /Decisión de auditoría guardada en tu cuenta/);
   assert.match(journalSrc, /Borrador marcado como rechazado\."/);
   assert.doesNotMatch(journalSrc, /guardada solo en memoria|queda solo en memoria/);
-  // El generador de reglas es solo-sesión: su aviso no se toca.
+  // El aviso del generador cubre los dos casos: con perfil fiscal, para ese
+  // perfil; sin perfil, solo en esta sesión (ternario en el aviso).
   assert.match(journalSrc, /todo queda solo en esta sesión/);
-  assert.match(journalSrc, /Se sugerirá en CFDI futuros del mismo patrón dentro de la sesión/);
+  assert.match(journalSrc, /Se sugerirá en CFDI futuros del mismo patrón \$\{journalState\.profileId \? "para este perfil fiscal" : "dentro de la sesión"\}\./);
   resetJournalWorkspace();
 });
 
