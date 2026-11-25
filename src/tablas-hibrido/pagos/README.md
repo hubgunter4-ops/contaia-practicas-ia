@@ -260,6 +260,26 @@ interna y Supabase se conectan en los pasos siguientes.
   errores, 5 sin datos). La V5 del plan es la V5 del spec §9
   ("Totales del complemento"), misma numeración en ambos. El panel
   completo de V1–V8 es el Paso 20.
+- **Fase 2, Paso 17 — V6: fechas coherentes (el pago no precede a
+  la factura).** Sexta validación, en `core/validations.js`
+  (`validarV6`, función pura sobre el modelo): por cada operación,
+  su FechaPago no debe ser posterior a la Fecha de su complemento
+  (un comprobante no puede emitirse antes del pago que documenta).
+  Cada fallo trae la operación exacta con su FechaPago y la Fecha
+  de su comprobante; Registro muestra el bloque de V6 y la fila
+  queda marcada junto a la fecha de pago. Una operación sin
+  FechaPago, o con su complemento sin Fecha, o con una fecha que no
+  se puede leer, no se puede juzgar: se cuenta aparte como sin
+  datos para revisar (el fixture sale limpio: 11 juzgadas, 0
+  errores, 0 sin datos). Desviación documentada respecto al plan:
+  la comparación literal del plan (FechaPago contra la fecha de
+  emisión de la factura) no se puede juzgar en esta fase porque esa
+  fecha no está en los datos cargados (el DoctoRelacionado no trae
+  Fecha y el modelo congelado no la lleva), y su dirección literal
+  marcaría como error todo pago real (en el fixture, pagos del 5
+  al 14 de enero con comprobantes del 15); la V6 del plan además no
+  tiene contraparte en el spec §9 (la V6 del spec es "UUIDs
+  presentes y únicos"). El panel completo de V1–V8 es el Paso 20.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 

@@ -98,9 +98,58 @@
 // documentos. La clave se juzga tal como viene del XML, sin
 // rellenar ni recortar: "3" no es "03" y no está en el catálogo.
 //
-// Solo V1, V2, V3, V4 y V5 viven aquí en este paso: las V6–V8 son
-// los Pasos 17–19, cada una con su función y su test, en este mismo
-// archivo.
+//
+// Fase 2, Paso 17 — V6: fechas coherentes (el pago no precede a la
+// factura). Numeración del plan: la V6 del plan es una regla de
+// fechas que NO tiene contraparte en el spec §9: la V6 del spec
+// ("UUIDs presentes y únicos") es otra regla con el mismo número;
+// el plan cubre parte de ella en el Paso 18 (V7, UUID de
+// complemento no duplicado en la sesión) y la V7 del spec (datos
+// bancarios según forma) no tiene paso en la Fase 2 del plan. El
+// plan es la autoridad de ejecución y su V6 es la que se
+// implementa aquí; la correspondencia completa plan/spec vive en el
+// README del módulo y en el documento del parche de este paso.
+//
+// Regla del plan, literal: la FechaPago de una operación no debe
+// ser anterior a la fecha de emisión del documento que paga,
+// cuando ambas fechas están en los datos cargados. La fecha de
+// emisión de la factura (DoctoRelacionado) NO está en los datos
+// cargados: el DoctoRelacionado no trae Fecha, el CFDI relacionado
+// no se carga y el modelo congelado (Fase 1, Paso 10) no lleva
+// fecha de factura; esa comparación queda como no verificable en
+// esta fase, no se inventa. La única fecha de emisión en los datos
+// cargados es la Fecha del complemento que documenta el pago
+// (Comprobante/@Fecha), así que V6 juzga ese par: un comprobante
+// no puede emitirse antes del pago que documenta; una FechaPago
+// posterior a la Fecha de su complemento es el error. La dirección
+// literal del plan (pago anterior a la fecha del documento =
+// error) NO se aplica: en los datos cargados — incluido el fixture
+// del propio plan, pagos del 5 al 14 de enero con comprobantes del
+// 15 — todo pago real precede a su comprobante, así que aplicarla
+// marcaría las 11 operaciones del fixture y todo dato real normal
+// como error, que es justo el falso error que el plan ordena a V6
+// evitar ("el contador dejaría de creer en todas las
+// validaciones"). La desviación queda documentada aquí y en el
+// parche para que Manuel decida: si quiere la regla literal contra
+// la fecha de la factura, hace falta la fecha de la factura en el
+// modelo (cambio al modelo congelado, con su test de congelación,
+// o dato de Fase 3), en un paso posterior.
+//
+// La regla señala la operación exacta: cada fallo trae el id
+// interno de la operación, su complemento, su número visible, su
+// FechaPago y la Fecha del comprobante. No se corrige nada: el dato
+// del XML sigue siendo el que muestra Registro; V6 solo marca.
+// Una operación sin FechaPago, o con su complemento sin Fecha, o
+// con una fecha que no se puede leer, no se puede juzgar: se cuenta
+// aparte como no verificable, igual que hizo la V1 con las
+// operaciones sin documentos. La comparación usa la marca de
+// tiempo completa tal como viene del XML (FechaPago y Fecha llevan
+// hora): el mismo instante es coherente; un segundo después del
+// comprobante ya es error.
+//
+// Solo V1, V2, V3, V4, V5 y V6 viven aquí en este paso: las V7–V8
+// son los Pasos 18–19, cada una con su función y su test, en este
+// mismo archivo.
 //
 // Fase 2, Paso 16 — V5: el total del complemento iguala la suma de
 // sus pagos. Numeración del plan: la V5 del plan es la V5 del spec
@@ -662,4 +711,98 @@ export function validarV5(modelo) {
     noVerificables,
     fallos,
   };
+}
+
+/**
+ * Valida V6 sobre el modelo Pagos: por cada operación, su FechaPago
+ * no debe ser posterior a la Fecha de su complemento (el
+ * comprobante que documenta el pago no puede emitirse antes del
+ * pago). La comparación usa la marca de tiempo completa tal como
+ * viene del XML; el mismo instante es coherente.
+ *
+ * La fecha de emisión de la factura que paga la operación no está
+ * en los datos cargados (el DoctoRelacionado no trae Fecha y el
+ * modelo congelado no la lleva), así que esa comparación no se
+ * intenta: no es un error, es no verificable por construcción de
+ * esta fase. Ver la cabecera de este archivo (Fase 2, Paso 17).
+ *
+ * @param {{ complementos: Array<{ id: number, uuid: string | null,
+ *   fecha: string | null }>, operaciones: Array<{ id: number,
+ *   complementoId: number, fechaPago: string | null,
+ *   numOperacion: string | null }> }} modelo el modelo construido
+ *   por buildPagosModel (Fase 1, Paso 8, congelado en el Paso 10).
+ *   Solo se leen sus complementos y sus operaciones.
+ * @returns {{ regla: "V6", aplica: boolean, operaciones: number,
+ *   correctas: number, conError: number, noVerificables: number,
+ *   fallos: Array<{ operacionId: number, complementoId: number,
+ *   numOperacion: string | null, fechaPago: string,
+ *   fechaComprobante: string, uuid: string | null }> }} El resultado
+ *   en el formato de computeValidations: `aplica` es falso cuando
+ *   no hay operaciones juzgables; `operaciones` son solo las
+ *   juzgadas; `fallos` trae una entrada por operación con su pago
+ *   fechado después de su comprobante.
+ * @throws {TypeError} si `modelo` no es un objeto o no trae
+ *   `complementos` y `operaciones` como listas: eso es un error de
+ *   uso del llamador, no un dato del lote.
+ */
+export function validarV6(modelo) {
+  if (
+    !modelo
+    || typeof modelo !== "object"
+    || !Array.isArray(modelo.complementos)
+    || !Array.isArray(modelo.operaciones)
+  ) {
+    throw new TypeError(
+      "validarV6 espera el modelo Pagos ({ complementos, operaciones }).",
+    );
+  }
+  const complementosPorId = new Map(
+    modelo.complementos.map((complemento) => [complemento?.id, complemento]),
+  );
+  const fallos = [];
+  let correctas = 0;
+  let noVerificables = 0;
+  for (const operacion of modelo.operaciones) {
+    const fechaPago = leerFecha(operacion?.fechaPago);
+    const complemento = complementosPorId.get(operacion?.complementoId);
+    const fechaComprobante = leerFecha(complemento?.fecha);
+    if (fechaPago == null || fechaComprobante == null) {
+      noVerificables += 1;
+      continue;
+    }
+    if (fechaPago > fechaComprobante) {
+      fallos.push({
+        operacionId: operacion.id,
+        complementoId: operacion.complementoId ?? null,
+        numOperacion: operacion.numOperacion ?? null,
+        fechaPago: operacion.fechaPago,
+        fechaComprobante: complemento.fecha,
+        uuid: complemento.uuid ?? null,
+      });
+    } else {
+      correctas += 1;
+    }
+  }
+  const operaciones = correctas + fallos.length;
+  return {
+    regla: "V6",
+    aplica: operaciones > 0,
+    operaciones,
+    correctas,
+    conError: fallos.length,
+    noVerificables,
+    fallos,
+  };
+}
+
+/**
+ * Lee una fecha del modelo como marca de tiempo en milisegundos, o
+ * null cuando no hay fecha que juzgar: ausente, no es texto, vacía
+ * o no se puede leer. Una fecha ilegible no es un error de la
+ * regla: es un dato sin el que no se puede juzgar.
+ */
+function leerFecha(valor) {
+  if (typeof valor !== "string" || valor === "") return null;
+  const marca = new Date(valor).getTime();
+  return Number.isFinite(marca) ? marca : null;
 }
