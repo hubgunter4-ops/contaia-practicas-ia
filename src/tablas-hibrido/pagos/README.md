@@ -476,6 +476,24 @@ interna y Supabase se conectan en los pasos siguientes.
   carga de la sesión, no filas: solo el alcance de sesión los
   conserva; un alcance más estrecho los devuelve vacíos, para que
   Nora no vea archivos fuera del alcance.
+- **Sección 0, Función 7, Paso 8 — Contrato de exportación del
+  motor.** Nuevo `adapters/export-contract.js`:
+  `crearContratoExportacion(modelo, config)` declara qué necesita
+  la exportación — el modelo, la configuración efectiva y el
+  catálogo cerrado de fórmulas — sin generar ningún archivo: la
+  generación es la Fase 4 (`workbook.js`). Las cuatro hojas van
+  declaradas en el orden del spec §8 (`Resumen_Ejecutivo`,
+  `Detalle_DoctosRelacionados`, `Registro_Pagos_CFD`,
+  `Catalogo_Escenarios`) como intención, con su vista, su fuente
+  de datos y si llevan fórmulas vivas; `archivo` es `null` hasta
+  que la Fase 4 lo escriba. El contrato falla rápido si la
+  configuración efectiva no trae lo que la exportación necesita
+  (`tolerancia` y `resumenGraficoMedida`): la Fase 4 nunca descubre
+  a mitad de camino que le falta un dato. Convertir a Slides queda
+  fuera de alcance y así queda escrito en el contrato
+  (`FORMATOS_EXCLUIDOS`), para que nadie lo reintroduzca. Con este
+  paso la **Sección 0 queda cerrada**: las 7 funciones de Genspark
+  tienen su pieza creada o su exclusión escrita en este README.
 - Pendientes: de la Sección 0 (motor parametrizado) ya están
   ejecutados el Paso 4 (`core/defaults.js`) y el Paso 5
   (`core/resolve-config.js`), y de las 7 funciones de Genspark la
@@ -487,16 +505,19 @@ interna y Supabase se conectan en los pasos siguientes.
   (normalizador común de entrada, `core/normalize.js`) y la Función 5
   tiene hecho el Paso 6 (la edición manual queda fuera del motor, por
   escrito en este README) y la Función 6 tiene hecho el Paso 7
-  (filtro de alcance como función pura, `core/scope.js`). Los Pasos 1–3 del motor
+  (filtro de alcance como función pura, `core/scope.js`) y la Función 7
+  tiene hecho el Paso 8 (contrato de exportación,
+  `adapters/export-contract.js`). Los Pasos 1–3 del motor
   (`index.js` con `createPagosEngine`, contrato en `index.js`,
   subcarpetas `core/` y `adapters/`) no se ejecutaron literales: su
   sustancia la cubrió la Fase 1 al construir el módulo real (el
   módulo existe, el contrato de entrada y salida quedó fijado por
   `parsePagosLote` + `buildPagosModel` y sus tests, y `core/` es
   lógica pura), así que no se rellenan con un motor vacío; `adapters/`
-  existe desde la Función 1, Paso 1 con `sources/source.js`. Falta el
-  resto de la segunda mitad de la Sección 0: la Función 7 (el contrato
-  de exportación, Paso 8), y la Fase 3 (Supabase interno).
+  existe desde la Función 1, Paso 1 con `sources/source.js`. Con el
+  Paso 8 la **Sección 0 queda cerrada**: el motor parametrizado está
+  completo (parámetros, resolución por capas, las 7 funciones) y el
+  siguiente trabajo es la Fase 3 (Supabase interno).
 
 ## Estructura
 
@@ -516,6 +537,7 @@ src/tablas-hibrido/pagos/
     formulas.js — catálogo cerrado de fórmulas permitidas: seis funciones puras que reciben celdas y devuelven la cadena de fórmula (suma, contarSi, sumarSi, si, porcentaje, promedio); toda fórmula empieza por `=` y nunca es un valor pegado (Sección 0, Función 3, Paso 4; la Fase 4 lo conecta con la exportación)
     scope.js — filtro de alcance como función pura: `aplicarAlcance(modelo, alcance)` devuelve el subconjunto exacto del modelo dentro del alcance (toda la sesión, una factura por IdDocumento, o un rango de filas con sus filas enlazadas), como modelo válido y sin mutar el original; Nora lo usará en la Fase 5 para responder solo sobre lo seleccionado (Sección 0, Función 6, Paso 7)
   adapters/
+    export-contract.js — contrato de exportación del motor: `crearContratoExportacion(modelo, config)` declara qué necesita la exportación (el modelo, la configuración efectiva y el catálogo cerrado de fórmulas) sin generar ningún archivo; las cuatro hojas van declaradas como intención en el orden del spec §8 (Sección 0, Función 7, Paso 8; la generación es la Fase 4)
     sources/
       source.js — interfaz única de fuente: toda fuente recibe su entrada y devuelve { files, errors } con la misma forma; solo ZIP implementada (delega en core/zip.js), más una fuente en memoria para los tests (Sección 0, Función 1, Pasos 1 y 2: la interfaz, más el registro por `entradasAdmitidas` en `leerFuente`)
 ```
@@ -735,6 +757,63 @@ que nunca puede ver fuera del alcance.
   selección: no decide qué alcance usar, solo lo aplica.
 - No valida importes ni saldos (eso son las validaciones V1–V8,
   Fase 2) ni recalcula ningún insoluto: las filas se copian tal cual.
+- No toca el DOM, la red, `sessionStorage` ni Supabase.
+
+## Contrato de `adapters/export-contract.js`
+
+Contrato de exportación del motor (Sección 0, Función 7, Paso 8):
+declara qué necesita la exportación antes de que la Fase 4
+escriba ningún archivo. Con este paso la **Sección 0 queda
+cerrada**: las 7 funciones de Genspark tienen su pieza creada o su
+exclusión escrita en este README.
+
+### `crearContratoExportacion(modelo, config)`
+
+Recibe el modelo ya parseado (el que construye `buildPagosModel`,
+o un subconjunto válido de `aplicarAlcance` si la exportación
+cubre solo una parte) y la configuración efectiva (la que devuelve
+`resolvePagosConfig`, con `sistema: PAGOS_DEFAULTS`), y devuelve
+el contrato congelado:
+
+| Campo | Contenido |
+|---|---|
+| `formato` | `"xlsx"`, el único formato admitido. |
+| `hojas` | Las cuatro hojas declaradas, en el orden del spec §8, como intención (no su contenido). |
+| `modelo` | El modelo, por referencia: la Fase 4 lo lee, nunca lo muta. |
+| `config` | Una copia de la configuración efectiva. |
+| `formulas` | El catálogo cerrado de `core/formulas.js` (las seis funciones). |
+| `archivo` | `null`: aún no generado; la Fase 4 lo escribe. |
+
+### Las cuatro hojas
+
+| Hoja | Vista | Fuente de sus datos | Fórmulas vivas |
+|---|---|---|---|
+| `Resumen_Ejecutivo` | resumen | El agregado del periodo, que calcula la Fase 4 (`aggregate.js`) sobre el modelo | Sí (COUNTIF/SUMIF sobre Registro y referencias cruzadas) |
+| `Detalle_DoctosRelacionados` | detalle | `modelo.documentos` (una fila por documento) | Sí (el insoluto es `=SaldoAnt - Pagado`, nunca un valor) |
+| `Registro_Pagos_CFD` | registro | `modelo.operaciones` (una fila por operación) | Sí (totales; es la fuente de los COUNTIF/SUMIF del Resumen) |
+| `Catalogo_Escenarios` | catalogo | Estática (referencia SAT, sin datos del modelo) | No (hoja estática, sin fórmulas) |
+
+### Falla rápido si falta un dato
+
+La configuración efectiva debe traer `tolerancia` (número finito)
+y `resumenGraficoMedida` (texto no vacío): son lo que la
+exportación necesita para juzgar los totales y saber qué medida
+graficar en el Resumen. Si falta alguna, `crearContratoExportacion`
+lanza `TypeError` nombrándola: la Fase 4 nunca descubre a mitad
+de camino que le falta un dato. Un modelo sin las tres tablas como
+listas también es `TypeError`, como en `aplicarAlcance`.
+
+### Lo que `export-contract.js` NO hace
+
+- No genera ningún archivo ni toca `excel.js`: `archivo` es `null`
+  hasta que la Fase 4 lo escriba.
+- No convierte a Slides: `FORMATO_EXPORTACION` es `"xlsx"` y
+  `FORMATOS_EXCLUIDOS` es `["slides"]`. No es un pendiente: es una
+  exclusión escrita para que nadie la reintroduzca como si fuera
+  un hueco del contrato.
+- No calcula ningún total ni agrega nada (eso es `aggregate.js`,
+  Fase 4) ni valida importes ni saldos (eso son las validaciones
+  V1–V8, Fase 2).
 - No toca el DOM, la red, `sessionStorage` ni Supabase.
 
 ## API congelada de `core/zip.js`
