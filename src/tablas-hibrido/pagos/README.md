@@ -243,6 +243,23 @@ interna y Supabase se conectan en los pasos siguientes.
   avisos). La V4 del plan es la V4 del spec §9 ("Forma de pago
   válida"), misma numeración en ambos. El panel completo de V1–V8
   es el Paso 20.
+- **Fase 2, Paso 16 — V5: el total del complemento iguala la suma
+  de sus pagos.** Quinta validación, en `core/validations.js`
+  (`validarV5`, función pura sobre el modelo): por cada
+  complemento, su total (MontoTotalPagos del nodo Totales) debe
+  igualar la suma de los Monto de sus subnodos Pago dentro de la
+  tolerancia única de `defaults.js`. Cada fallo trae el complemento
+  exacto con su UUID, su total, la suma de sus pagos y su
+  diferencia; el juicio es solo dentro del mismo complemento,
+  nunca con sumas cruzadas. Registro muestra el bloque de V5
+  (aplica o no aplica, cuántos cuadran y cuáles no) y el descuadre
+  se señala en el complemento, no en las operaciones: V5 no marca
+  ninguna fila de Registro. Un complemento sin total, sin pagos, o
+  con un pago sin Monto no se puede juzgar: se cuenta aparte como
+  sin datos para revisar (el fixture sale limpio: 10 juzgados, 0
+  errores, 5 sin datos). La V5 del plan es la V5 del spec §9
+  ("Totales del complemento"), misma numeración en ambos. El panel
+  completo de V1–V8 es el Paso 20.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 

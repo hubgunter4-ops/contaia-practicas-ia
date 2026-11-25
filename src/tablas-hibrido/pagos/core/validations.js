@@ -98,9 +98,26 @@
 // documentos. La clave se juzga tal como viene del XML, sin
 // rellenar ni recortar: "3" no es "03" y no está en el catálogo.
 //
-// Solo V1, V2, V3 y V4 viven aquí en este paso: las V5–V8 son los
-// Pasos 16–19, cada una con su función y su test, en este mismo
+// Solo V1, V2, V3, V4 y V5 viven aquí en este paso: las V6–V8 son
+// los Pasos 17–19, cada una con su función y su test, en este mismo
 // archivo.
+//
+// Fase 2, Paso 16 — V5: el total del complemento iguala la suma de
+// sus pagos. Numeración del plan: la V5 del plan es la V5 del spec
+// §9 ("Totales del complemento"), misma numeración en ambos. Por
+// cada complemento, su total (MontoTotalPagos del nodo Totales)
+// debe igualar la suma de los Monto de sus subnodos Pago dentro de
+// la tolerancia única de defaults.js. La regla señala el
+// complemento exacto: cada fallo trae el id interno del
+// complemento, su UUID, su archivo, el total, la suma de sus pagos
+// y la diferencia. El error se atribuye al nivel que lo comete: el
+// descuadre se señala en el complemento, no en las operaciones, y
+// solo se juzga dentro del mismo complemento, nunca con sumas
+// cruzadas entre complementos. No se corrige nada: el dato del XML
+// sigue siendo el que muestra Registro; V5 solo marca. Un
+// complemento sin total, sin pagos, o con un pago sin Monto no se
+// puede juzgar: se cuenta aparte como no verificable, igual que
+// hizo la V1 con las operaciones sin documentos.
 import { PAGOS_DEFAULTS } from "./defaults.js";
 import { nombreFormaPago } from "./formas-pago.js";
 
@@ -557,5 +574,92 @@ export function validarV4(modelo) {
     noVerificables,
     fallos,
     avisos,
+  };
+}
+
+/**
+ * Valida V5 sobre el modelo Pagos: por cada complemento, su total
+ * (MontoTotalPagos del nodo Totales) debe igualar la suma de los
+ * Monto de sus subnodos Pago dentro de la tolerancia única de
+ * defaults.js. El juicio es solo dentro del mismo complemento:
+ * nunca se suman pagos de complementos distintos.
+ *
+ * @param {{ complementos: Array<{ id: number, uuid: string | null,
+ *   archivo: string | null, total: number | null,
+ *   operaciones: Array<number> }>, operaciones: Array<{ id: number,
+ *   monto: number | null }> }} modelo el modelo construido por
+ *   buildPagosModel (Fase 1, Paso 8, congelado en el Paso 10). Solo
+ *   se leen sus complementos y sus operaciones.
+ * @returns {{ regla: "V5", aplica: boolean, complementos: number,
+ *   correctas: number, conError: number, noVerificables: number,
+ *   fallos: Array<{ complementoId: number, uuid: string | null,
+ *   archivo: string | null, total: number, sumaPagos: number,
+ *   diferencia: number }> }} El resultado en el formato de
+ *   computeValidations: `aplica` es falso cuando no hay
+ *   complementos juzgables; `complementos` son solo los juzgados;
+ *   `fallos` trae una entrada por complemento que no cuadra, con su
+ *   diferencia exacta en centavos (suma de pagos menos total).
+ * @throws {TypeError} si `modelo` no es un objeto o no trae
+ *   `complementos` y `operaciones` como listas: eso es un error de
+ *   uso del llamador, no un dato del lote.
+ */
+export function validarV5(modelo) {
+  if (
+    !modelo
+    || typeof modelo !== "object"
+    || !Array.isArray(modelo.complementos)
+    || !Array.isArray(modelo.operaciones)
+  ) {
+    throw new TypeError(
+      "validarV5 espera el modelo Pagos ({ complementos, operaciones }).",
+    );
+  }
+  const operacionesPorId = new Map(
+    modelo.operaciones.map((operacion) => [operacion?.id, operacion]),
+  );
+  const fallos = [];
+  let correctas = 0;
+  let noVerificables = 0;
+  for (const complemento of modelo.complementos) {
+    const total = complemento?.total ?? null;
+    const ids = Array.isArray(complemento?.operaciones)
+      ? complemento.operaciones
+      : [];
+    const montos = ids.map(
+      (id) => operacionesPorId.get(id)?.monto ?? null,
+    );
+    if (
+      !Number.isFinite(total)
+      || ids.length === 0
+      || montos.some((monto) => !Number.isFinite(monto))
+    ) {
+      noVerificables += 1;
+      continue;
+    }
+    const suma = montos.reduce((acumulado, monto) => acumulado + monto, 0);
+    const sumaPagos = Math.round(suma * 100) / 100;
+    const diferencia = Math.round((sumaPagos - total) * 100) / 100;
+    if (Math.abs(diferencia) <= PAGOS_DEFAULTS.tolerancia) {
+      correctas += 1;
+    } else {
+      fallos.push({
+        complementoId: complemento.id,
+        uuid: complemento.uuid ?? null,
+        archivo: complemento.archivo ?? null,
+        total,
+        sumaPagos,
+        diferencia,
+      });
+    }
+  }
+  const complementos = correctas + fallos.length;
+  return {
+    regla: "V5",
+    aplica: complementos > 0,
+    complementos,
+    correctas,
+    conError: fallos.length,
+    noVerificables,
+    fallos,
   };
 }

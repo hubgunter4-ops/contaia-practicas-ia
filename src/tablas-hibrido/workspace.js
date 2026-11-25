@@ -32,7 +32,7 @@ import { buildTablasHibridoWorkbookDownload, buildTablasHibridoWorkbookSpec } fr
 import { extractXmlEntries } from "./pagos/core/zip.js";
 import { parsePagosLote } from "./pagos/core/parser.js";
 import { buildPagosModel } from "./pagos/core/model.js";
-import { validarV1, validarV2, validarV3, validarV4 } from "./pagos/core/validations.js";
+import { validarV1, validarV2, validarV3, validarV4, validarV5 } from "./pagos/core/validations.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 
 export const tablasHibridoState = {
@@ -1403,6 +1403,38 @@ export function renderValidacionV4Pagos(resultado) {
   return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v4><p>V4 — Forma de pago válida: ${resultado.conError} de ${resultado.operaciones} operaciones no cuadran.${sinDatos}</p><ul>${fallos}</ul>${bloqueAvisos}</div>`;
 }
 
+// Fase 2, Paso 16 — V5: el total del complemento iguala la suma de
+// sus pagos. El resultado de validarV5 se presenta con el formato
+// de computeValidations (spec §9): si aplica o no aplica, cuántos
+// complementos cuadran y cuáles no. Con error, el bloque nombra el
+// complemento infractor con su total, la suma de sus pagos y su
+// diferencia exacta, no solo un conteo; sin error, dice cuántos
+// cuadran. El descuadre se señala en el complemento, no en las
+// operaciones: V5 no marca ninguna fila de Registro, porque el
+// error es del total del complemento y no de un pago concreto. El
+// panel completo de V1–V8 con salto a la primera fila afectada es
+// el Paso 20: aquí solo se presenta V5, junto a la tabla que juzga
+// (Registro, donde viven los pagos de cada complemento). Función
+// pura.
+export function renderValidacionV5Pagos(resultado) {
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v5>V5 — Totales del complemento: no aplica, no hay complementos para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  if (resultado.conError === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v5>V5 — Totales del complemento: ${resultado.correctas} de ${resultado.complementos} complementos cuadran.${sinDatos}</p>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const complemento = fallo.uuid == null || fallo.uuid === ""
+      ? (fallo.archivo == null || fallo.archivo === "" ? "sin UUID" : String(fallo.archivo))
+      : String(fallo.uuid);
+    return `<li>Complemento ${escapeHtml(complemento)}: pagos suman ${escapeHtml(fmtCell(fallo.sumaPagos))}; total ${escapeHtml(fmtCell(fallo.total))}; diferencia ${escapeHtml(fmtCell(fallo.diferencia))}</li>`;
+  }).join("");
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v5><p>V5 — Totales del complemento: ${resultado.conError} de ${resultado.complementos} complementos no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
+}
+
 // Fase 2, Paso 10 — Salto de Registro a Detalle. Al seleccionar una
 // operación en Registro, Detalle se filtra a los documentos de esa
 // operación, y el breadcrumb interno muestra "viendo documentos de
@@ -1624,9 +1656,15 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // operación con clave fuera del catálogo y la "99" como aviso,
     // y sus filas quedan marcadas. Como V1, juzga la carga
     // completa.
+    // Fase 2, Paso 16 — V5 se calcula sobre el mismo modelo y se
+    // presenta junto a V1 y V4 antes de la tabla: su bloque nombra
+    // el complemento que no cuadra con su diferencia exacta. No
+    // marca ninguna fila: el descuadre es del complemento, no de
+    // las operaciones. Como V1 y V4, juzga la carga completa.
     const v1 = validarV1(carga.modelo);
     const v4 = validarV4(carga.modelo);
-    contenido = renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderTablaRegistroPagos(filas, { v1, v4 });
+    const v5 = validarV5(carga.modelo);
+    contenido = renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderValidacionV5Pagos(v5) + renderTablaRegistroPagos(filas, { v1, v4 });
   }
   return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
 }
