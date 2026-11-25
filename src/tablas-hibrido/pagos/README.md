@@ -392,11 +392,26 @@ interna y Supabase se conectan en los pasos siguientes.
   solo ZIP está activa: no se habilita ninguna fuente nueva (ni CSV,
   ni PDF, ni .xlsx). `esEntradaAdmitida(tipo, config)` expone la
   comprobación como función pura para quien la necesite (Fase 3).
+- **Sección 0, Función 2, Paso 3 — Punto de análisis reservado en
+  el motor.** `core/analyze.js` (`analizarPagos`, función pura)
+  recibe el modelo ya parseado y devuelve la lista de hallazgos
+  como datos; por ahora devuelve la lista vacía: no implementa
+  ninguna regla, ningún pronóstico contable ni ninguna decisión
+  automática sobre los datos — el análisis marca, nunca corrige
+  solo. La forma del hallazgo queda fijada (`{ regla, fila,
+  mensaje }`, con `fila` como referencia `{ tabla, id }` a la fila
+  del modelo por sus ids internos, o `null` si el hallazgo es del
+  modelo completo) y `crearHallazgo` la construye, así que la
+  implementación real no puede derivarla entre reglas. Esa
+  implementación usará las validaciones V1–V8 de la Fase 2 y los
+  umbrales de `defaults.js`, y Nora podrá consumir la salida
+  después sin cambios de forma.
 - Pendientes: de la Sección 0 (motor parametrizado) ya están
   ejecutados el Paso 4 (`core/defaults.js`) y el Paso 5
   (`core/resolve-config.js`), y de las 7 funciones de Genspark la
   Función 1 tiene hechos los Pasos 1 y 2 (interfaz de fuente y
-  registro por parámetro). Los Pasos 1–3 del motor
+  registro por parámetro) y la Función 2 tiene hecho el Paso 3
+  (punto de análisis reservado, `core/analyze.js`). Los Pasos 1–3 del motor
   (`index.js` con `createPagosEngine`, contrato en `index.js`,
   subcarpetas `core/` y `adapters/`) no se ejecutaron literales: su
   sustancia la cubrió la Fase 1 al construir el módulo real (el
@@ -405,7 +420,7 @@ interna y Supabase se conectan en los pasos siguientes.
   lógica pura), así que no se rellenan con un motor vacío; `adapters/`
   existe desde la Función 1, Paso 1 con `sources/source.js`. Falta el
   resto de la segunda mitad de la Sección 0, las 7 funciones de
-  Genspark (el análisis, el catálogo de fórmulas, el normalizador, la
+  Genspark (el catálogo de fórmulas, el normalizador, la
   edición manual fuera del motor, el alcance puro y el contrato de
   exportación), y la Fase 3 (Supabase interno).
 
@@ -422,6 +437,7 @@ src/tablas-hibrido/pagos/
     resolve-config.js — resolución de la configuración por jerarquía sistema > RFC > sesión, clave por clave (Sección 0, Paso 5)
     validations.js — validaciones V1–V8, una función pura por regla, más computeValidationsPagos y primeraFilaAfectadaPagos (Fase 2, desde el Paso 12; panel en el Paso 20)
     formas-pago.js — catálogo SAT c_FormaPago versionado en el módulo (Fase 2, Paso 15)
+    analyze.js — punto de análisis: recibe el modelo ya parseado y devuelve la lista de hallazgos `{ regla, fila, mensaje }`; por ahora devuelve la lista vacía, sin implementar ninguna regla (Sección 0, Función 2, Paso 3; la implementación real usa V1–V8 y los umbrales de defaults.js)
   adapters/
     sources/
       source.js — interfaz única de fuente: toda fuente recibe su entrada y devuelve { files, errors } con la misma forma; solo ZIP implementada (delega en core/zip.js), más una fuente en memoria para los tests (Sección 0, Función 1, Pasos 1 y 2: la interfaz, más el registro por `entradasAdmitidas` en `leerFuente`)
@@ -429,6 +445,40 @@ src/tablas-hibrido/pagos/
 
 `core/` es lógica pura: sin DOM, sin red, sin `sessionStorage` y sin
 Supabase. Sus tests corren en Node, sin navegador ni servidor.
+
+## Contrato de `core/analyze.js`
+
+Reserva del punto de análisis del motor (Sección 0, Función 2,
+Paso 3): fija la forma de los hallazgos antes de escribir ninguna
+regla, para que Nora pueda consumirlos después sin cambios de forma.
+
+### `analizarPagos(modelo)`
+
+Recibe el modelo ya parseado (el que construye `buildPagosModel`) y
+devuelve la lista de hallazgos. Por ahora devuelve la lista vacía:
+ninguna regla está implementada todavía. Cada llamada devuelve una
+lista nueva y no toca el modelo que recibe. Lanza `TypeError` si el
+modelo no es un objeto.
+
+### El hallazgo — `{ regla, fila, mensaje }`
+
+| Campo | Tipo | Significado |
+|---|---|---|
+| `regla` | `string` | Id de la regla que produjo el hallazgo ("V1"–"V8" en la implementación real; otros ids de anomalía después). |
+| `fila` | `{ tabla, id } \| null` | Referencia a la fila afectada: `tabla` es una de las tres tablas del modelo ("complementos", "operaciones" o "documentos") e `id` es su id interno (entero desde 0). Nunca UUID ni folio de texto. `null` cuando el hallazgo es del modelo completo. |
+| `mensaje` | `string` | Texto legible para el contador. |
+
+`crearHallazgo(regla, fila, mensaje)` construye un hallazgo con
+exactamente esa forma (y copia la `fila`); la implementación real
+construirá sus hallazgos con esta función.
+
+### Lo que `analyze.js` NO hace
+
+- No implementa ninguna regla, ningún pronóstico contable ni ninguna
+  decisión automática sobre los datos: el análisis marca, nunca
+  corrige solo. Su implementación real usa las validaciones V1–V8 de
+  la Fase 2 y los umbrales de `defaults.js`.
+- No toca el DOM, la red, `sessionStorage` ni Supabase.
 
 ## API congelada de `core/zip.js`
 
