@@ -147,9 +147,8 @@
 // hora): el mismo instante es coherente; un segundo después del
 // comprobante ya es error.
 //
-// Solo V1, V2, V3, V4, V5 y V6 viven aquí en este paso: las V7–V8
-// son los Pasos 18–19, cada una con su función y su test, en este
-// mismo archivo.
+// Solo V1, V2, V3, V4, V5, V6 y V7 viven aquí en este paso: la V8
+// es el Paso 19, con su función y su test, en este mismo archivo.
 //
 // Fase 2, Paso 16 — V5: el total del complemento iguala la suma de
 // sus pagos. Numeración del plan: la V5 del plan es la V5 del spec
@@ -167,6 +166,50 @@
 // complemento sin total, sin pagos, o con un pago sin Monto no se
 // puede juzgar: se cuenta aparte como no verificable, igual que
 // hizo la V1 con las operaciones sin documentos.
+//
+// Fase 2, Paso 18 — V7: UUID de complemento no duplicado en la
+// sesión. Numeración del plan: la V7 del plan es parte de la V6
+// del spec §9 ("UUIDs presentes y únicos"); el spec además pide
+// formato UUID de uuidPago e IdDocumento, cosa que este paso NO
+// juzga: solo la duplicidad del UUID de complemento dentro de la
+// sesión. El plan es la autoridad de ejecución y su V7 es la que
+// se implementa aquí. La correspondencia completa plan/spec vive
+// en el README del módulo y en el documento del parche de este
+// paso.
+//
+// Regla: el mismo UUID de complemento no puede aparecer dos veces
+// en la misma sesión. Se conserva la primera copia (spec §7:
+// "mismo uuidPago dos veces en el ZIP — se conserva el primero y
+// se avisa") y cada copia posterior es un fallo: la regla señala
+// el complemento exacto con su UUID, su archivo y cuántas
+// operaciones y documentos trae la copia duplicada. La segunda
+// copia queda excluida de los conteos: no se cuenta como
+// complemento válido (las correctas son solo las primeras copias)
+// y el bloque lo dice con sus conteos, para que no se sumen sus
+// pagos como si fueran nuevos. El reporte de parseo (Paso 2)
+// sigue contando el archivo como leído — el archivo sí se leyó;
+// el contrato del Paso 2 cuenta cada archivo una sola vez como
+// entrado, con error o no aplica, y un duplicado no es un archivo
+// sin leer — y el modelo no se toca: V7 solo marca, como la V1,
+// la V2, la V3, la V4, la V5 y la V6. La unicidad es por sesión:
+// V7 juzga solo el modelo que recibe (la carga de una sesión), así
+// que el mismo UUID en dos sesiones distintas no se marca: es la
+// contraprueba del plan y el error que esta regla existe para
+// evitar es justo el contrario, la deduplicación global por UUID
+// (subir el mismo ZIP en la clasificación de febrero "perdería"
+// pagos porque ya estaban en enero).
+//
+// Un UUID es un valor de 128 bits escrito en hexadecimal: la
+// comparación ignora mayúsculas y minúsculas (la caja es
+// presentación, no identidad) y juzga el resto tal como viene del
+// XML, sin normalizar nada más. Un complemento sin UUID no se
+// puede juzgar: se cuenta aparte como no verificable, igual que
+// hizo la V1 con las operaciones sin documentos. V7 no usa
+// tolerancia: los UUID se comparan exactos, no con
+// PAGOS_DEFAULTS.tolerancia (que es de importes).
+//
+// Solo V1, V2, V3, V4, V5, V6 y V7 viven aquí en este paso: la V8
+// es el Paso 19, con su función y su test, en este mismo archivo.
 import { PAGOS_DEFAULTS } from "./defaults.js";
 import { nombreFormaPago } from "./formas-pago.js";
 
@@ -788,6 +831,98 @@ export function validarV6(modelo) {
     regla: "V6",
     aplica: operaciones > 0,
     operaciones,
+    correctas,
+    conError: fallos.length,
+    noVerificables,
+    fallos,
+  };
+}
+
+/**
+ * Valida V7 sobre el modelo Pagos: el mismo UUID de complemento no
+ * puede aparecer dos veces en la misma sesión. Se conserva la
+ * primera copia y cada copia posterior es un fallo. La comparación
+ * ignora mayúsculas y minúsculas (un UUID es un valor en
+ * hexadecimal: la caja es presentación, no identidad).
+ *
+ * @param {{ complementos: Array<{ id: number, uuid: string | null,
+ *   archivo: string | null, operaciones: Array<number> }>,
+ *   operaciones: Array<{ id: number, documentos: Array<number> }> }}
+ *   modelo el modelo construido por buildPagosModel (Fase 1, Paso 8,
+ *   congelado en el Paso 10). Solo se leen sus complementos y sus
+ *   operaciones (para contar las de la copia duplicada).
+ * @returns {{ regla: "V7", aplica: boolean, complementos: number,
+ *   correctas: number, conError: number, noVerificables: number,
+ *   fallos: Array<{ complementoId: number, uuid: string,
+ *   archivo: string | null, operaciones: number,
+ *   documentos: number }> }} El resultado en el formato de
+ *   computeValidations: `aplica` es falso cuando no hay
+ *   complementos juzgables; `complementos` son solo los juzgados
+ *   (primeras copias + duplicados); `correctas` son solo las
+ *   primeras copias (la segunda copia nunca cuenta como
+ *   complemento válido); `fallos` trae una entrada por copia
+ *   duplicada, con su UUID, su archivo y cuántas operaciones y
+ *   documentos trae (los que quedan excluidos de los conteos).
+ * @throws {TypeError} si `modelo` no es un objeto o no trae
+ *   `complementos` y `operaciones` como listas: eso es un error de
+ *   uso del llamador, no un dato del lote.
+ */
+export function validarV7(modelo) {
+  if (
+    !modelo
+    || typeof modelo !== "object"
+    || !Array.isArray(modelo.complementos)
+    || !Array.isArray(modelo.operaciones)
+  ) {
+    throw new TypeError(
+      "validarV7 espera el modelo Pagos ({ complementos, operaciones }).",
+    );
+  }
+  const operacionesPorId = new Map(
+    modelo.operaciones.map((operacion) => [operacion?.id, operacion]),
+  );
+  const fallos = [];
+  let correctas = 0;
+  let noVerificables = 0;
+  // La unicidad es por sesión: se agrupa solo dentro del modelo
+  // recibido (la carga de una sesión). La primera copia de cada
+  // UUID se conserva; las demás son duplicados.
+  const vistos = new Map();
+  for (const complemento of modelo.complementos) {
+    const uuid = complemento?.uuid ?? null;
+    if (uuid == null || uuid === "") {
+      noVerificables += 1;
+      continue;
+    }
+    const clave = String(uuid).toLowerCase();
+    if (!vistos.has(clave)) {
+      vistos.set(clave, complemento);
+      correctas += 1;
+      continue;
+    }
+    const ids = Array.isArray(complemento?.operaciones)
+      ? complemento.operaciones
+      : [];
+    let documentos = 0;
+    for (const id of ids) {
+      const operacion = operacionesPorId.get(id);
+      if (operacion && Array.isArray(operacion.documentos)) {
+        documentos += operacion.documentos.length;
+      }
+    }
+    fallos.push({
+      complementoId: complemento.id,
+      uuid: complemento.uuid,
+      archivo: complemento.archivo ?? null,
+      operaciones: ids.length,
+      documentos,
+    });
+  }
+  const complementos = correctas + fallos.length;
+  return {
+    regla: "V7",
+    aplica: complementos > 0,
+    complementos,
     correctas,
     conError: fallos.length,
     noVerificables,
