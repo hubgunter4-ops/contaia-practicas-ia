@@ -147,8 +147,9 @@
 // hora): el mismo instante es coherente; un segundo después del
 // comprobante ya es error.
 //
-// Solo V1, V2, V3, V4, V5, V6 y V7 viven aquí en este paso: la V8
-// es el Paso 19, con su función y su test, en este mismo archivo.
+// Con el Paso 19, V1, V2, V3, V4, V5, V6, V7 y V8 viven aquí: la V8
+// es la última validación (Paso 19); el panel completo de V1–V8 es
+// el Paso 20.
 //
 // Fase 2, Paso 16 — V5: el total del complemento iguala la suma de
 // sus pagos. Numeración del plan: la V5 del plan es la V5 del spec
@@ -208,8 +209,52 @@
 // tolerancia: los UUID se comparan exactos, no con
 // PAGOS_DEFAULTS.tolerancia (que es de importes).
 //
-// Solo V1, V2, V3, V4, V5, V6 y V7 viven aquí en este paso: la V8
-// es el Paso 19, con su función y su test, en este mismo archivo.
+// Fase 2, Paso 19 — V8: monedas coherentes entre pago y documentos.
+// Numeración del plan: la V8 del plan es la V8 del spec §9
+// ("Moneda consistente"), misma numeración en ambos. Por cada
+// documento, su MonedaDR debe ser coherente con la MonedaP de su
+// pago: si un pago es en MXN, sus documentos en otra moneda se
+// marcan para revisión, y si MonedaDR difiere entre documentos del
+// mismo pago, también se marca.
+//
+// Las dos condiciones son avisos, no errores: un documento en otra
+// moneda puede ser legítimo con tipo de cambio (el spec §9 acepta
+// "MonedaDR igual a MonedaP o conversión con TipoCambio
+// presente"), así que marcarlo como error castigaría datos
+// correctos. El modelo no lleva TipoCambioP (Fase 1, Pasos 5 y 6:
+// @TipoCambioP no se extrae), así que la conversión no se puede
+// confirmar aquí: el aviso es la marca de revisión que el plan
+// ordena ("deben verse"), y no se hace ninguna conversión de moneda
+// en esta regla ni en esta fase. La regla señala el documento
+// exacto: cada aviso trae el id interno del documento, su factura
+// visible, la moneda del documento, la moneda del pago y su motivo
+// ("moneda-distinta-pago" o "moneda-distinta-documentos"). No se
+// corrige nada: el dato del XML sigue siendo el que muestra
+// Detalle; V8 solo marca. Los importes no se tocan: sumar dólares
+// como pesos es el error que esta regla existe para evitar, y
+// convertirlos sería inventar un tipo de cambio que el XML no trae
+// en el modelo.
+//
+// Un documento, un veredicto (como la V3): cada documento juzgado
+// se cuenta una sola vez, correcta o con aviso. La diferencia
+// entre documentos del mismo pago se juzga sobre el grupo: si los
+// documentos de un pago van en más de una moneda, todos sus
+// documentos con moneda llevan el aviso — también el que coincide
+// con la moneda del pago, que es parte de la mezcla que el
+// contador debe ver —, con el motivo "moneda-distinta-pago" cuando
+// además difiere de la moneda del pago, que manda como motivo. Un
+// documento sin moneda, o con su pago sin moneda y sin hermanos
+// con los que discrepar, no se puede juzgar: se cuenta aparte como
+// no verificable, igual que hizo la V1 con las operaciones sin
+// documentos. La comparación ignora caja y espacios (un código de
+// moneda es "MXN", no "mxn" ni " MXN "): la moneda que muestran el
+// bloque y la fila es la original del XML, sin normalizar. V8 no
+// usa tolerancia: las monedas se comparan exactas (salvo la caja),
+// no con PAGOS_DEFAULTS.tolerancia (que es de importes).
+//
+// Con este paso, V1, V2, V3, V4, V5, V6, V7 y V8 viven aquí: la V8
+// es la última validación (Paso 19); el panel completo de V1–V8 es
+// el Paso 20.
 import { PAGOS_DEFAULTS } from "./defaults.js";
 import { nombreFormaPago } from "./formas-pago.js";
 
@@ -931,6 +976,121 @@ export function validarV7(modelo) {
 }
 
 /**
+ * Valida V8 sobre el modelo Pagos: por cada documento, su MonedaDR
+ * debe ser coherente con la MonedaP de su pago. Un documento en
+ * otra moneda que la de su pago se marca para revisión (puede ser
+ * legítimo con tipo de cambio, pero debe verse), y si MonedaDR
+ * difiere entre documentos del mismo pago, también se marca. Las
+ * dos condiciones son avisos, nunca errores: V8 no bloquea y no
+ * convierte importes.
+ *
+ * @param {{ operaciones: Array<{ id: number, moneda: string | null }>,
+ *   documentos: Array<{ id: number, operacionId: number,
+ *   idDocumento: string | null, serie: string | null,
+ *   folio: string | null, monedaDR: string | null }> }} modelo el
+ *   modelo construido por buildPagosModel (Fase 1, Paso 8,
+ *   congelado en el Paso 10). Solo se leen sus operaciones y sus
+ *   documentos.
+ * @returns {{ regla: "V8", aplica: boolean, documentos: number,
+ *   correctas: number, conError: 0, conAviso: number,
+ *   noVerificables: number, fallos: Array<never>,
+ *   avisos: Array<{ documentoId: number, operacionId: number | null,
+ *   idDocumento: string | null, serie: string | null,
+ *   folio: string | null, monedaDocumento: string,
+ *   monedaPago: string | null,
+ *   motivo: "moneda-distinta-pago" | "moneda-distinta-documentos" }> }}
+ *   El resultado en el formato de computeValidations: `aplica` es
+ *   falso cuando no hay documentos juzgables; `documentos` son
+ *   solo los juzgados (correctas + con aviso); `avisos` trae una
+ *   entrada por documento marcado, con las dos monedas tal como
+ *   vienen del XML y su motivo exacto. V8 no tiene fallos: su
+ *   `conError` es siempre 0 y `fallos` siempre está vacío.
+ * @throws {TypeError} si `modelo` no es un objeto o no trae
+ *   `operaciones` y `documentos` como listas: eso es un error de
+ *   uso del llamador, no un dato del lote.
+ */
+export function validarV8(modelo) {
+  if (
+    !modelo
+    || typeof modelo !== "object"
+    || !Array.isArray(modelo.operaciones)
+    || !Array.isArray(modelo.documentos)
+  ) {
+    throw new TypeError(
+      "validarV8 espera el modelo Pagos ({ operaciones, documentos }).",
+    );
+  }
+  const operacionesPorId = new Map(
+    modelo.operaciones.map((operacion) => [operacion?.id, operacion]),
+  );
+  // Las monedas distintas entre los documentos con moneda de cada
+  // operación: si hay más de una, los documentos de ese pago no
+  // van todos en la misma moneda y cada uno lleva el aviso.
+  const monedasPorOperacion = new Map();
+  for (const documento of modelo.documentos) {
+    const moneda = leerMoneda(documento?.monedaDR);
+    if (moneda == null) continue;
+    if (!monedasPorOperacion.has(documento?.operacionId)) {
+      monedasPorOperacion.set(documento.operacionId, new Set());
+    }
+    monedasPorOperacion.get(documento.operacionId).add(moneda);
+  }
+  const avisos = [];
+  let correctas = 0;
+  let noVerificables = 0;
+  for (const documento of modelo.documentos) {
+    const monedaDocumento = leerMoneda(documento?.monedaDR);
+    if (monedaDocumento == null) {
+      noVerificables += 1;
+      continue;
+    }
+    const operacion = operacionesPorId.get(documento?.operacionId);
+    const monedaPago = leerMoneda(operacion?.moneda);
+    const monedasHermanas = monedasPorOperacion.get(documento?.operacionId);
+    const difierenEntreSi = monedasHermanas != null && monedasHermanas.size > 1;
+    const base = {
+      documentoId: documento.id,
+      operacionId: documento.operacionId ?? null,
+      idDocumento: documento.idDocumento ?? null,
+      serie: documento.serie ?? null,
+      folio: documento.folio ?? null,
+      monedaDocumento: documento.monedaDR,
+      monedaPago: operacion?.moneda ?? null,
+    };
+    if (monedaPago != null && monedaDocumento !== monedaPago) {
+      // El documento va en otra moneda que su pago: se marca para
+      // revisión. El motivo de la diferencia con el pago manda
+      // sobre el de la diferencia entre documentos.
+      avisos.push({ ...base, motivo: "moneda-distinta-pago" });
+    } else if (difierenEntreSi) {
+      // Los documentos de este pago van en más de una moneda: cada
+      // uno lleva el aviso, también el que coincide con la moneda
+      // del pago, que es parte de la mezcla que debe verse.
+      avisos.push({ ...base, motivo: "moneda-distinta-documentos" });
+    } else if (monedaPago == null) {
+      // Sin moneda del pago no se puede juzgar la coherencia con
+      // el pago, y los hermanos van todos en la misma moneda: no
+      // hay nada que señalar.
+      noVerificables += 1;
+    } else {
+      correctas += 1;
+    }
+  }
+  const documentos = correctas + avisos.length;
+  return {
+    regla: "V8",
+    aplica: documentos > 0,
+    documentos,
+    correctas,
+    conError: 0,
+    conAviso: avisos.length,
+    noVerificables,
+    fallos: [],
+    avisos,
+  };
+}
+
+/**
  * Lee una fecha del modelo como marca de tiempo en milisegundos, o
  * null cuando no hay fecha que juzgar: ausente, no es texto, vacía
  * o no se puede leer. Una fecha ilegible no es un error de la
@@ -940,4 +1100,18 @@ function leerFecha(valor) {
   if (typeof valor !== "string" || valor === "") return null;
   const marca = new Date(valor).getTime();
   return Number.isFinite(marca) ? marca : null;
+}
+
+/**
+ * Lee una moneda del modelo como su código en mayúsculas y sin
+ * espacios, o null cuando no hay moneda que juzgar: ausente, no es
+ * texto o vacía. Un código de moneda es "MXN", no "mxn" ni
+ * " MXN ": la caja y los espacios son presentación, no identidad.
+ * La comparación usa este valor; el bloque y la fila muestran la
+ * moneda original del XML, sin normalizar.
+ */
+function leerMoneda(valor) {
+  if (typeof valor !== "string") return null;
+  const moneda = valor.trim().toUpperCase();
+  return moneda === "" ? null : moneda;
 }

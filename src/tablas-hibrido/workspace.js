@@ -32,7 +32,7 @@ import { buildTablasHibridoWorkbookDownload, buildTablasHibridoWorkbookSpec } fr
 import { extractXmlEntries } from "./pagos/core/zip.js";
 import { parsePagosLote } from "./pagos/core/parser.js";
 import { buildPagosModel } from "./pagos/core/model.js";
-import { validarV1, validarV2, validarV3, validarV4, validarV5, validarV6, validarV7 } from "./pagos/core/validations.js";
+import { validarV1, validarV2, validarV3, validarV4, validarV5, validarV6, validarV7, validarV8 } from "./pagos/core/validations.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 
 export const tablasHibridoState = {
@@ -975,8 +975,12 @@ export function filasDetallePagos(modelo) {
 // Paso 13). Con el resultado de V3, la fila de un documento con
 // error de secuencia queda marcada junto a su parcialidad, y la de
 // uno con aviso queda marcada como aviso, no como error (Fase 2,
-// Paso 14). Función pura.
-export function renderTablaDetallePagos(filas, { v2 = null, v3 = null } = {}) {
+// Paso 14). Con el resultado de V8, la fila de un documento con
+// moneda distinta queda marcada como aviso junto a su factura
+// (Fase 2, Paso 19): Detalle no tiene columna de moneda — el plan
+// fija siete columnas —, así que la marca vive en la celda de la
+// factura, con las dos monedas. Función pura.
+export function renderTablaDetallePagos(filas, { v2 = null, v3 = null, v8 = null } = {}) {
   const lista = Array.isArray(filas) ? filas : [];
   const encabezados = ["Factura", "Complemento", "Parcialidad", "Saldo anterior", "Importe pagado", "Saldo insoluto", "Estado"];
   const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
@@ -989,11 +993,28 @@ export function renderTablaDetallePagos(filas, { v2 = null, v3 = null } = {}) {
   const avisosV3 = new Map(
     (v3 && Array.isArray(v3.avisos) ? v3.avisos : []).map((aviso) => [aviso.documentoId, aviso]),
   );
+  const avisosV8 = new Map(
+    (v8 && Array.isArray(v8.avisos) ? v8.avisos : []).map((aviso) => [aviso.documentoId, aviso]),
+  );
   const cuerpo = lista.map((fila) => {
     const serieFolio = [fila.serie, fila.folio].filter((parte) => parte != null && parte !== "").join("-");
-    const factura = fila.idDocumento == null
+    const facturaBase = fila.idDocumento == null
       ? (serieFolio || "—")
       : (serieFolio ? `${fila.idDocumento} (${serieFolio})` : fila.idDocumento);
+    // Fase 2, Paso 19 — El documento con moneda distinta en V8 se
+    // marca en su fila como aviso junto a la factura, con las dos
+    // monedas: Detalle no tiene columna de moneda, así que la marca
+    // vive aquí y no añade ninguna columna. La regla señala la fila
+    // exacta, no solo un conteo.
+    const avisoV8 = avisosV8.get(fila.id) || null;
+    const marcaV8 = avisoV8
+      ? (avisoV8.motivo === "moneda-distinta-pago"
+        ? `V8: aviso — moneda ${avisoV8.monedaDocumento} distinta de la del pago (${avisoV8.monedaPago})`
+        : `V8: aviso — moneda ${avisoV8.monedaDocumento} distinta de la de otros documentos del pago`)
+      : "";
+    const factura = marcaV8
+      ? `${escapeHtml(facturaBase)} <small class="th-pagos-validacion">${escapeHtml(marcaV8)}</small>`
+      : escapeHtml(facturaBase);
     const parcialidadBase = fila.numParcialidad == null ? "—" : String(fila.numParcialidad);
     // Fase 2, Paso 14 — El documento con error de secuencia en V3
     // se marca en su fila junto a la parcialidad, y el que solo
@@ -1024,8 +1045,8 @@ export function renderTablaDetallePagos(filas, { v2 = null, v3 = null } = {}) {
     const insoluto = falloV2
       ? `${escapeHtml(fmtCell(fila.impSaldoInsoluto))} <small class="th-pagos-validacion">V2: anterior menos pagado es ${escapeHtml(fmtCell(falloV2.insolutoEsperado))}; diferencia ${escapeHtml(fmtCell(falloV2.diferencia))}</small>`
       : escapeHtml(fmtCell(fila.impSaldoInsoluto));
-    const claseFila = (falloV2 || falloV3) ? ` class="is-error"` : (avisoV3 ? ` class="is-aviso"` : "");
-    return `<tr${claseFila}><td>${escapeHtml(factura)}</td><td>${escapeHtml(fila.complementoUuid ?? "—")}</td><td>${parcialidad}</td><td>${escapeHtml(fmtCell(fila.impSaldoAnt))}</td><td>${escapeHtml(fmtCell(fila.impPagado))}</td><td>${insoluto}</td><td>${escapeHtml(fila.estado ?? "—")}</td></tr>`;
+    const claseFila = (falloV2 || falloV3) ? ` class="is-error"` : ((avisoV3 || avisoV8) ? ` class="is-aviso"` : "");
+    return `<tr${claseFila}><td>${factura}</td><td>${escapeHtml(fila.complementoUuid ?? "—")}</td><td>${parcialidad}</td><td>${escapeHtml(fmtCell(fila.impSaldoAnt))}</td><td>${escapeHtml(fmtCell(fila.impPagado))}</td><td>${insoluto}</td><td>${escapeHtml(fila.estado ?? "—")}</td></tr>`;
   }).join("");
   return `<table class="th-pagos-detalle" data-th-pagos-detalle>${head}<tbody>${cuerpo}</tbody></table>`;
 }
@@ -1526,6 +1547,41 @@ export function renderValidacionV7Pagos(resultado) {
   return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v7><p>V7 — UUID de complemento no duplicado: ${resultado.conError} de ${resultado.complementos} complementos no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
 }
 
+// Fase 2, Paso 19 — V8: monedas coherentes entre pago y
+// documentos. El resultado de validarV8 se presenta con el formato
+// de computeValidations (spec §9): si aplica o no aplica, cuántos
+// documentos cuadran y cuántos avisos. V8 no tiene errores, solo
+// avisos: un documento en otra moneda que su pago puede ser
+// legítimo con tipo de cambio, así que el bloque los nombra sin
+// marcarse como error; tampoco convierte importes. El panel
+// completo de V1–V8 con salto a la primera fila afectada es el
+// Paso 20: aquí solo se presenta V8, junto a la tabla que juzga
+// (Detalle). Función pura.
+export function renderValidacionV8Pagos(resultado) {
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v8>V8 — Monedas coherentes: no aplica, no hay documentos para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  const avisos = Array.isArray(resultado.avisos) ? resultado.avisos : [];
+  if (avisos.length === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v8>V8 — Monedas coherentes: ${resultado.correctas} de ${resultado.documentos} documentos cuadran.${sinDatos}</p>`;
+  }
+  const etiquetaAviso = avisos.length === 1 ? "1 aviso" : `${avisos.length} avisos`;
+  const listaAvisos = avisos.map((aviso) => {
+    const serieFolio = [aviso.serie, aviso.folio].filter((parte) => parte != null && parte !== "").join("-");
+    const factura = aviso.idDocumento == null
+      ? (serieFolio || "sin factura")
+      : (serieFolio ? `${aviso.idDocumento} (${serieFolio})` : aviso.idDocumento);
+    const detalle = aviso.motivo === "moneda-distinta-pago"
+      ? `moneda ${escapeHtml(String(aviso.monedaDocumento))} distinta de la del pago (${escapeHtml(String(aviso.monedaPago))}); puede ser legítima con tipo de cambio, se revisa`
+      : `moneda ${escapeHtml(String(aviso.monedaDocumento))} distinta de la de otros documentos del mismo pago`;
+    return `<li>${escapeHtml(factura)}: ${detalle}</li>`;
+  }).join("");
+  return `<div class="th-pagos-validacion" data-th-pagos-validacion-v8><p>V8 — Monedas coherentes: ${resultado.correctas} de ${resultado.documentos} documentos cuadran. ${etiquetaAviso}: monedas distintas que deben verse antes de sumar.${sinDatos}</p><ul>${listaAvisos}</ul></div>`;
+}
+
 // Fase 2, Paso 10 — Salto de Registro a Detalle. Al seleccionar una
 // operación en Registro, Detalle se filtra a los documentos de esa
 // operación, y el breadcrumb interno muestra "viendo documentos de
@@ -1733,9 +1789,15 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // el documento con error de secuencia y el aviso cuando la
     // secuencia empieza después de la 1, y sus filas quedan
     // marcadas (error o aviso). Como V2, juzga la carga completa.
+    // Fase 2, Paso 19 — V8 se calcula igual, sobre el mismo modelo,
+    // y se presenta junto a V2 y V3 antes de la tabla: su bloque
+    // nombra el documento con moneda distinta y sus filas quedan
+    // marcadas como aviso junto a la factura. Como V2 y V3, juzga
+    // la carga completa: V8 no tiene errores, solo avisos.
     const v2 = validarV2(carga.modelo);
     const v3 = validarV3(carga.modelo);
-    contenido = renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderValidacionV3Pagos(v3) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro), { v2, v3 });
+    const v8 = validarV8(carga.modelo);
+    contenido = renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderValidacionV3Pagos(v3) + renderValidacionV8Pagos(v8) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro), { v2, v3, v8 });
   } else {
     const filas = filasRegistroPagos(carga.modelo);
     // Fase 2, Paso 12 — V1 se calcula sobre el modelo cargado y se
