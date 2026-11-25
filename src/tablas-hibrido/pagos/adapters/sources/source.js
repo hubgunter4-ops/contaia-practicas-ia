@@ -13,9 +13,25 @@
 //   - `leer(entrada, opciones?)`: función que devuelve la promesa con
 //     `{ files, errors }`.
 // La comprobación es estructural a propósito: el conjunto de fuentes
-// está abierto. Qué fuentes están admitidas en una sesión no lo decide
-// este archivo: es el registro de la Función 1, Paso 2, que lee
-// `entradasAdmitidas` de la configuración efectiva.
+// está abierto.
+//
+// Función 1, Paso 2 — Registro de fuentes por parámetro: qué fuentes
+// están admitidas en una sesión lo decide la configuración efectiva
+// (`entradasAdmitidas`, de core/defaults.js, resuelta por
+// core/resolve-config.js), no este archivo ni una lista cerrada aquí.
+// `leerFuente` acepta la configuración efectiva en
+// `opciones.config`: si el `tipo` de la fuente no está en
+// `entradasAdmitidas`, la fuente no se lee y la salida es
+// `{ files: [], errors }` con un error por archivo de entrada
+// (código `ENTRADA_NO_ADMITIDA`, con el nombre del archivo, el tipo
+// rechazado y la lista admitida). Es un rechazo por archivo, no un
+// fallo general: no se lanza ninguna excepción y el resto de la carga
+// (otras fuentes, otras llamadas) no se ve afectado. Sin `config` en
+// las opciones no hay puerta: el comportamiento es el del Paso 1.
+// Una `config` que no trae `entradasAdmitidas` como lista es
+// `CONFIG_INVALIDA`: una configuración a medias nunca se interpreta
+// en silencio. Por defecto solo ZIP está activa: no se habilita
+// ninguna fuente nueva en este paso.
 //
 // Solo está implementada la fuente ZIP, que delega en `extractXmlEntries`
 // (Fase 1, Paso 2) sin traducir nada: su salida es la salida de zip.js
@@ -85,12 +101,83 @@ export function validarFuente(fuente) {
   return true;
 }
 
+// ¿Está admitido este tipo de entrada en la configuración efectiva?
+// `tipo` es el `tipo` de la fuente ("zip", "csv", ...); `config` es
+// la configuración efectiva tal como la devuelve `resolvePagosConfig`
+// (la Fase 3 la pasa con `sistema: PAGOS_DEFAULTS`, así que la clave
+// siempre está). Devuelve `false` cuando el tipo no es un texto no
+// vacío o no está en la lista. Lanza `PagosFuenteError` con código
+// `CONFIG_INVALIDA` cuando la configuración no trae
+// `entradasAdmitidas` como lista: una configuración a medias no se
+// interpreta en silencio (ni como "todo admitido" ni como "nada
+// admitido").
+export function esEntradaAdmitida(tipo, config) {
+  if (typeof tipo !== "string" || tipo.length === 0) return false;
+  if (
+    !config ||
+    typeof config !== "object" ||
+    !Array.isArray(config.entradasAdmitidas)
+  ) {
+    throw new PagosFuenteError(
+      "CONFIG_INVALIDA",
+      `La configuración efectiva debe traer \`entradasAdmitidas\` como ` +
+        `una lista de tipos admitidos para decidir si la fuente "${tipo}" ` +
+        `está admitida; sin esa lista el motor no lee ninguna fuente.`,
+    );
+  }
+  return config.entradasAdmitidas.includes(tipo);
+}
+
+// Nombres de los archivos de entrada para un rechazo por archivo: la
+// lista de entrada (cada elemento con su `name`, o `entrada ${i}` si
+// no lo trae), un solo archivo con `name` (Blob/File), o el tipo de
+// la fuente cuando la entrada no tiene nombre (un ZIP como bytes).
+// Solo nombra, no lee nada.
+function nombresDeEntrada(entrada, tipo) {
+  if (Array.isArray(entrada)) {
+    return entrada.map((archivo, i) =>
+      typeof archivo?.name === "string" ? archivo.name : `entrada ${i}`,
+    );
+  }
+  if (entrada && typeof entrada.name === "string") return [entrada.name];
+  return [tipo];
+}
+
 // Punto único de entrada al motor para cualquier fuente: valida la
-// fuente, la lee y valida la forma de su salida. Los errores que lanza
-// la propia fuente se propagan tal cual (un ZIP corrupto sigue siendo
+// fuente, comprueba el registro (si hay configuración efectiva) y la
+// lee, y valida la forma de su salida. Los errores que lanza la
+// propia fuente se propagan tal cual (un ZIP corrupto sigue siendo
 // `PagosZipError`, no se envuelve en otro error).
+//
+// Registro (Función 1, Paso 2): con `opciones.config` (la
+// configuración efectiva de la sesión), una fuente cuyo `tipo` no
+// está en `entradasAdmitidas` no se lee: la salida es `{ files: [],
+// errors }` con un error `ENTRADA_NO_ADMITIDA` por archivo de
+// entrada, que nombra el archivo, el tipo rechazado y la lista
+// admitida. No se lanza ninguna excepción: el rechazo es por archivo
+// y el resto de la carga no se ve afectado. Sin `config` no hay
+// puerta (comportamiento del Paso 1). `config` la consume la puerta;
+// el resto de `opciones` pasa a la fuente tal cual.
 export async function leerFuente(fuente, entrada, opciones = {}) {
   validarFuente(fuente);
+  const config = opciones?.config;
+  if (config !== null && config !== undefined) {
+    if (!esEntradaAdmitida(fuente.tipo, config)) {
+      const admitidas = config.entradasAdmitidas.join(", ") || "ninguna";
+      const rechazo = {
+        files: [],
+        errors: nombresDeEntrada(entrada, fuente.tipo).map((name) => ({
+          name,
+          code: "ENTRADA_NO_ADMITIDA",
+          message:
+            `La fuente "${fuente.tipo}" no está admitida en la ` +
+            `configuración efectiva (entradas admitidas: ${admitidas}): ` +
+            `el archivo "${name}" no se leyó.`,
+        })),
+      };
+      return validarSalidaFuente(rechazo, fuente.tipo);
+    }
+  }
   const salida = await fuente.leer(entrada, opciones);
   return validarSalidaFuente(salida, fuente.tipo);
 }

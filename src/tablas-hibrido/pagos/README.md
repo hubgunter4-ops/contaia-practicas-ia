@@ -378,9 +378,25 @@ interna y Supabase se conectan en los pasos siguientes.
   conjunto de fuentes está abierto y añadir una no toca el motor; qué
   fuentes están admitidas en una sesión es el registro del Paso 2
   (`entradasAdmitidas`), no este.
+- **Sección 0, Función 1, Paso 2 — Registro de fuentes por
+  parámetro.** `leerFuente` acepta la configuración efectiva en
+  `opciones.config` (la que devuelve `resolvePagosConfig`, con
+  `sistema: PAGOS_DEFAULTS`): si el `tipo` de la fuente no está en
+  `entradasAdmitidas`, la fuente no se lee y la salida es `{ files:
+  [], errors }` con un error `ENTRADA_NO_ADMITIDA` por archivo de
+  entrada (con el nombre del archivo, el tipo rechazado y la lista
+  admitida). Es un rechazo por archivo, no un fallo general: no se
+  lanza ninguna excepción y el resto de la carga no se ve afectado.
+  Sin `config` no hay puerta. Una `config` sin `entradasAdmitidas`
+  como lista es `CONFIG_INVALIDA`, nunca un silencio. Por defecto
+  solo ZIP está activa: no se habilita ninguna fuente nueva (ni CSV,
+  ni PDF, ni .xlsx). `esEntradaAdmitida(tipo, config)` expone la
+  comprobación como función pura para quien la necesite (Fase 3).
 - Pendientes: de la Sección 0 (motor parametrizado) ya están
   ejecutados el Paso 4 (`core/defaults.js`) y el Paso 5
-  (`core/resolve-config.js`). Los Pasos 1–3 del motor
+  (`core/resolve-config.js`), y de las 7 funciones de Genspark la
+  Función 1 tiene hechos los Pasos 1 y 2 (interfaz de fuente y
+  registro por parámetro). Los Pasos 1–3 del motor
   (`index.js` con `createPagosEngine`, contrato en `index.js`,
   subcarpetas `core/` y `adapters/`) no se ejecutaron literales: su
   sustancia la cubrió la Fase 1 al construir el módulo real (el
@@ -389,9 +405,8 @@ interna y Supabase se conectan en los pasos siguientes.
   lógica pura), así que no se rellenan con un motor vacío; `adapters/`
   existe desde la Función 1, Paso 1 con `sources/source.js`. Falta el
   resto de la segunda mitad de la Sección 0, las 7 funciones de
-  Genspark (el registro de fuentes del Paso 2 de la Función 1, el
-  análisis, el catálogo de fórmulas, el normalizador, la edición
-  manual fuera del motor, el alcance puro y el contrato de
+  Genspark (el análisis, el catálogo de fórmulas, el normalizador, la
+  edición manual fuera del motor, el alcance puro y el contrato de
   exportación), y la Fase 3 (Supabase interno).
 
 ## Estructura
@@ -409,7 +424,7 @@ src/tablas-hibrido/pagos/
     formas-pago.js — catálogo SAT c_FormaPago versionado en el módulo (Fase 2, Paso 15)
   adapters/
     sources/
-      source.js — interfaz única de fuente: toda fuente recibe su entrada y devuelve { files, errors } con la misma forma; solo ZIP implementada (delega en core/zip.js), más una fuente en memoria para los tests (Sección 0, Función 1, Paso 1)
+      source.js — interfaz única de fuente: toda fuente recibe su entrada y devuelve { files, errors } con la misma forma; solo ZIP implementada (delega en core/zip.js), más una fuente en memoria para los tests (Sección 0, Función 1, Pasos 1 y 2: la interfaz, más el registro por `entradasAdmitidas` en `leerFuente`)
 ```
 
 `core/` es lógica pura: sin DOM, sin red, sin `sessionStorage` y sin
