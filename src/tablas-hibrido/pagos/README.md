@@ -299,6 +299,28 @@ interna y Supabase se conectan en los pasos siguientes.
   la V6 del spec §9 ("UUIDs presentes y únicos"); el formato UUID
   de uuidPago e IdDocumento que el spec también pide no se juzga en
   este paso. El panel completo de V1–V8 es el Paso 20.
+- **Fase 2, Paso 19 — V8: monedas coherentes entre pago y
+  documentos.** Octava y última validación, en
+  `core/validations.js` (`validarV8`, función pura sobre el modelo):
+  por cada documento, su MonedaDR debe ser coherente con la MonedaP
+  de su pago; si un pago es en MXN, sus documentos en otra moneda se
+  marcan para revisión, y si MonedaDR difiere entre documentos del
+  mismo pago, también se marca. Las dos condiciones son avisos,
+  nunca errores: un documento en otra moneda puede ser legítimo con
+  tipo de cambio (el spec §9 acepta "MonedaDR igual a MonedaP o
+  conversión con TipoCambio presente"), y el modelo no lleva
+  TipoCambioP, así que la conversión no se puede confirmar aquí. No
+  se hace ninguna conversión de moneda en esta regla ni en esta fase
+  y los importes no se tocan. Detalle muestra el bloque de V8 y la
+  fila del documento marcado queda como aviso junto a su factura,
+  con las dos monedas; Detalle no tiene columna de moneda (el plan
+  fija siete columnas), así que la marca vive en la celda de la
+  factura. Un documento sin moneda, o con su pago sin moneda y sin
+  hermanos con los que discrepar, no se puede juzgar: se cuenta
+  aparte como sin datos para revisar (el fixture sale limpio: 10
+  juzgados, 0 errores, 0 avisos). La V8 del plan es la V8 del spec
+  §9 ("Moneda consistente"), misma numeración en ambos. El panel
+  completo de V1–V8 es el Paso 20.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
