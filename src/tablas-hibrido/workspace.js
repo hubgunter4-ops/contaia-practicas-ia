@@ -235,6 +235,27 @@ export function isNoraProposalValid(proposal, derived = {}) {
   );
 }
 
+// Motivo de un botón de plantilla deshabilitado (P1-2, Paso 2): los botones
+// ya no se ocultan, se deshabilitan con motivo. El gating de fondo no cambia:
+// una plantilla está disponible cuando cumple TPL_REQUIRES en su propia
+// fuente (matchesUploaded, igual que antes). Lo único que cambia es la
+// presentación: en vez de no renderizar el botón, se renderiza deshabilitado
+// y se explica qué campos de TPL_REQUIRES faltan en esa fuente, con las
+// etiquetas de FIELDS. "vacia" nunca tiene requisitos, así que nunca tiene
+// motivo. Los campos variables ({{RFC}} y similares) cuentan como presentes,
+// igual que en matchesUploaded, así que nunca aparecen como faltantes.
+export function missingTemplateFields(tpl, uploaded = {}) {
+  if (!Object.hasOwn(TEMPLATES, tpl) || tpl === "vacia") return [];
+  return (TPL_REQUIRES[tpl] || []).filter(
+    (key) => !Boolean(uploaded[key]) && !Boolean(FIELDS[key]?.variable),
+  );
+}
+
+export function templateButtonReason(tpl, uploaded = {}) {
+  const missing = missingTemplateFields(tpl, uploaded);
+  if (!missing.length) return "";
+  return `Faltan: ${missing.map((key) => FIELDS[key]?.label || key).join(", ")}`;
+}
 function detectKind(value) {
   if (value == null || value === "") return "text";
   if (typeof value === "number") return "money";
@@ -276,10 +297,13 @@ function renderToolbar(derived) {
   const periodOptionsHtml = periodOpts.map((option) =>
     `<option value="${escapeHtml(option.value)}"${option.value === tablasHibridoState.period ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("");
   const templateButtons = Object.keys(TEMPLATES).map((tpl) => {
-    const visible = tpl === "vacia" || matchesUploaded(TPL_REQUIRES[tpl], uploadedByTemplate[tpl] || {});
-    if (!visible) return "";
+    const enabled = tpl === "vacia" || matchesUploaded(TPL_REQUIRES[tpl], uploadedByTemplate[tpl] || {});
+    const reason = enabled ? "" : templateButtonReason(tpl, uploadedByTemplate[tpl] || {});
     const active = tablasHibridoState.template === tpl ? " is-active" : "";
-    return `<button type="button" class="th-tpl${active}" data-th-tpl="${escapeHtml(tpl)}"><strong>${escapeHtml(TPL_NAMES[tpl])}</strong><small>${escapeHtml(TPL_SUBTITLES[tpl])}</small></button>`;
+    const disabledAttr = enabled ? "" : " disabled";
+    const titleAttr = reason ? ` title="${escapeHtml(reason)}"` : "";
+    const reasonHtml = reason ? `<small class="th-tpl-reason">${escapeHtml(reason)}</small>` : "";
+    return `<button type="button" class="th-tpl${active}" data-th-tpl="${escapeHtml(tpl)}"${disabledAttr}${titleAttr}><strong>${escapeHtml(TPL_NAMES[tpl])}</strong><small>${escapeHtml(TPL_SUBTITLES[tpl])}</small>${reasonHtml}</button>`;
   }).join("");
   return `
     <div class="th-toolbar">
@@ -2181,6 +2205,10 @@ export function bindTablasHibridoWorkspace(host, {
     }
     const tplButton = target.closest("[data-th-tpl]");
     if (tplButton) {
+      // Un botón deshabilitado no debería disparar clic en el navegador, pero
+      // se ignora también aquí por si el evento llega por vía programática:
+      // una plantilla sin sus datos no se puede aplicar desde el toolbar.
+      if (tplButton.disabled) return;
       const tpl = tplButton.getAttribute("data-th-tpl");
       if (tpl && Object.hasOwn(TEMPLATES, tpl)) {
         tablasHibridoState.template = tpl;
