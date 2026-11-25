@@ -358,6 +358,26 @@ interna y Supabase se conectan en los pasos siguientes.
   interfaz para editarla: quien la llama pasa como capa `sistema` el
   `PAGOS_DEFAULTS` vigente. Con este paso la **Sección 0, motor,
   queda cerrada salvo las 7 funciones de Genspark** (ver pendientes).
+- **Sección 0, Función 1, Paso 1 — Interfaz única de fuente.**
+  `adapters/sources/source.js` define la interfaz que toda fuente debe
+  cumplir: un objeto con `tipo` (texto no vacío) y `leer(entrada,
+  opciones?)`, que devuelve una promesa con `{ files, errors }`, donde
+  `files` es la lista (nombre + texto XML) que consume el motor — la
+  misma que devuelve `extractXmlEntries` — y `errors` lleva los fallos
+  por entrada sin abortar a las demás. `leerFuente` es la puerta única:
+  valida la fuente (`FUENTE_INVALIDA` si no cumple la interfaz) y la
+  forma de su salida (`SALIDA_INVALIDA` si no es `{ files, errors }`
+  con entradas bien formadas). Solo está implementada la fuente ZIP
+  (`crearFuenteZip`, que delega en `extractXmlEntries` sin traducir
+  nada: su salida es la de `zip.js` tal cual, y un fallo total del ZIP
+  se propaga como `PagosZipError`); además hay una fuente en memoria
+  (`crearFuenteMemoria`, para los tests y para quien ya tenga los XML
+  leídos), cuya salida tiene exactamente la misma forma. No hay PDF,
+  CSV ni .xlsx en este paso, y nada busca datos en la web ni en
+  finanzas en vivo. La comprobación de la interfaz es estructural: el
+  conjunto de fuentes está abierto y añadir una no toca el motor; qué
+  fuentes están admitidas en una sesión es el registro del Paso 2
+  (`entradasAdmitidas`), no este.
 - Pendientes: de la Sección 0 (motor parametrizado) ya están
   ejecutados el Paso 4 (`core/defaults.js`) y el Paso 5
   (`core/resolve-config.js`). Los Pasos 1–3 del motor
@@ -367,10 +387,11 @@ interna y Supabase se conectan en los pasos siguientes.
   módulo existe, el contrato de entrada y salida quedó fijado por
   `parsePagosLote` + `buildPagosModel` y sus tests, y `core/` es
   lógica pura), así que no se rellenan con un motor vacío; `adapters/`
-  no existe todavía y llega con las funciones que lo necesitan. Falta
-  la segunda mitad de la Sección 0, las 7 funciones de Genspark
-  (fuente única, análisis, catálogo de fórmulas, normalizador,
-  edición manual fuera del motor, alcance puro y contrato de
+  existe desde la Función 1, Paso 1 con `sources/source.js`. Falta el
+  resto de la segunda mitad de la Sección 0, las 7 funciones de
+  Genspark (el registro de fuentes del Paso 2 de la Función 1, el
+  análisis, el catálogo de fórmulas, el normalizador, la edición
+  manual fuera del motor, el alcance puro y el contrato de
   exportación), y la Fase 3 (Supabase interno).
 
 ## Estructura
@@ -386,6 +407,9 @@ src/tablas-hibrido/pagos/
     resolve-config.js — resolución de la configuración por jerarquía sistema > RFC > sesión, clave por clave (Sección 0, Paso 5)
     validations.js — validaciones V1–V8, una función pura por regla, más computeValidationsPagos y primeraFilaAfectadaPagos (Fase 2, desde el Paso 12; panel en el Paso 20)
     formas-pago.js — catálogo SAT c_FormaPago versionado en el módulo (Fase 2, Paso 15)
+  adapters/
+    sources/
+      source.js — interfaz única de fuente: toda fuente recibe su entrada y devuelve { files, errors } con la misma forma; solo ZIP implementada (delega en core/zip.js), más una fuente en memoria para los tests (Sección 0, Función 1, Paso 1)
 ```
 
 `core/` es lógica pura: sin DOM, sin red, sin `sessionStorage` y sin
