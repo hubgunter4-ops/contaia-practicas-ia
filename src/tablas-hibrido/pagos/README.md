@@ -340,8 +340,38 @@ interna y Supabase se conectan en los pasos siguientes.
   sin errores en ninguna regla (V1 9 de 9, V2 10 de 10, V3 9 de 10
   con 1 aviso, V4 11 de 11, V5 10 de 10, V6 11 de 11, V7 15 de 15,
   V8 10 de 10).
-- Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
-  el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
+- **Sección 0, Paso 5 — Resolución de configuración por jerarquía.**
+  `core/resolve-config.js` (`resolvePagosConfig`, función pura)
+  recibe tres capas (sistema, RFC, sesión) y devuelve la
+  configuración efectiva del motor, donde la sesión manda sobre el
+  RFC y el RFC sobre el sistema, clave por clave: una capa que toca
+  `validacionesActivas.V3` no borra las demás reglas, y una que toca
+  `umbralesAnomalia.montoMaximoPago` no borra
+  `saldoInsolutoNegativo`; las listas (`entradasAdmitidas`) se
+  reemplazan enteras, no se concatenan. Las claves conocidas son
+  exactamente las de `PAGOS_DEFAULTS`, leídas de ahí y no duplicadas;
+  una clave desconocida en cualquier capa y nivel produce
+  `PagosConfigError` (`CLAVE_DESCONOCIDA`), nunca se ignora en
+  silencio; una capa ausente se ignora. El resultado es una copia
+  nueva: mutarlo no toca ninguna capa ni `PAGOS_DEFAULTS`. En este
+  paso no se persiste configuración (llega en la Fase 3) ni se crea
+  interfaz para editarla: quien la llama pasa como capa `sistema` el
+  `PAGOS_DEFAULTS` vigente. Con este paso la **Sección 0, motor,
+  queda cerrada salvo las 7 funciones de Genspark** (ver pendientes).
+- Pendientes: de la Sección 0 (motor parametrizado) ya están
+  ejecutados el Paso 4 (`core/defaults.js`) y el Paso 5
+  (`core/resolve-config.js`). Los Pasos 1–3 del motor
+  (`index.js` con `createPagosEngine`, contrato en `index.js`,
+  subcarpetas `core/` y `adapters/`) no se ejecutaron literales: su
+  sustancia la cubrió la Fase 1 al construir el módulo real (el
+  módulo existe, el contrato de entrada y salida quedó fijado por
+  `parsePagosLote` + `buildPagosModel` y sus tests, y `core/` es
+  lógica pura), así que no se rellenan con un motor vacío; `adapters/`
+  no existe todavía y llega con las funciones que lo necesitan. Falta
+  la segunda mitad de la Sección 0, las 7 funciones de Genspark
+  (fuente única, análisis, catálogo de fórmulas, normalizador,
+  edición manual fuera del motor, alcance puro y contrato de
+  exportación), y la Fase 3 (Supabase interno).
 
 ## Estructura
 
@@ -353,6 +383,7 @@ src/tablas-hibrido/pagos/
     parser.js      — parsear cada XML: complemento, pagos, documentos (Pasos 4–7)
     model.js       — construir las tres tablas y derivar el estado (Pasos 8–10, CERRADO)
     defaults.js    — parámetros del motor: tolerancia única y resto (Sección 0, Paso 4)
+    resolve-config.js — resolución de la configuración por jerarquía sistema > RFC > sesión, clave por clave (Sección 0, Paso 5)
     validations.js — validaciones V1–V8, una función pura por regla, más computeValidationsPagos y primeraFilaAfectadaPagos (Fase 2, desde el Paso 12; panel en el Paso 20)
     formas-pago.js — catálogo SAT c_FormaPago versionado en el módulo (Fase 2, Paso 15)
 ```
