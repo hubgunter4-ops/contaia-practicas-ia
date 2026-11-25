@@ -14,6 +14,7 @@
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
     "test:supabase:rls": "node scripts/supabase-rls-e2e.mjs",
+    "test:supabase:rls:local": "supabase test db",
     "supabase:rls:accounts": "node scripts/provision-supabase-rls-users.mjs"
   },
   "devDependencies": {
@@ -24,6 +25,7 @@
     "@anam-ai/js-sdk": "^4.28.0",
     "@supabase/supabase-js": "^2.117.3",
     "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.0",
     "ai": "^7.0.169",
     "fast-xml-parser": "^5.12.0",
     "jszip": "^3.10.2",

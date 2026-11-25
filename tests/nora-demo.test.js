@@ -256,8 +256,12 @@ test("una descripción desconectada se da de baja y detiene el temporizador", ()
   assert.ok(timers.cleared.includes(timerId), "el temporizador se limpió");
 });
 
-test("la descripción está conectada en hero, panel y clases, sin tocar a Anam", () => {
-  assert.match(mainSource, /noraDemoCaptionHTML\(\{ variant: "hero", context: "landing"/, "hero con variante grande");
+test("la descripción está conectada en panel y clases, y la variante hero sigue disponible, sin tocar a Anam", () => {
+  // El hero ya no renderiza la descripción: desde el vídeo promocional
+  // (2026-11-18) su arte es promoVideoHTML(). La variante hero sigue
+  // existiendo y renderiza la tarjeta grande; la descripción conectada
+  // vive en el panel y en las clases, en variante compacta.
+  assert.match(noraDemoCaptionHTML({ variant: "hero", context: "landing" }), /nora-demo--hero/, "la variante hero sigue disponible para la tarjeta grande");
   assert.match(mainSource, /noraDemoCaptionHTML\(\{ variant: "compact", context: "app"/, "panel con variante compacta");
   assert.match(mainSource, /initNoraDemoCaptions\(app\)/, "se inicializa al renderizar la app");
   assert.match(mainSource, /initNoraDemoCaptions\(nextPanel\)/, "se reinicializa al refrescar el panel");
