@@ -115,6 +115,12 @@ export function deriveTablasHibrido(ctx = {}) {
   for (const tpl of Object.keys(TEMPLATES)) {
     uploadedByTemplate[tpl] = uploadedFields(sourceRows[tpl] || []);
   }
+  // Fase 1, Paso 12 — Pagos se registra por el mecanismo común, con el
+  // mismo patrón que las demás fuentes: uploadedFields sobre su fila de
+  // sourceRows, al completar una carga. No está en TEMPLATES, así que el
+  // toolbar no cambia (no es plantilla del selector todavía: eso es la
+  // Fase 6). Sin carga de Pagos, sourceRows.pagos no existe y queda {}.
+  uploadedByTemplate.pagos = uploadedFields(sourceRows.pagos || []);
   const filteredRows = filterRowsByPeriod(activeRows, tablasHibridoState.period);
   const periodLabel = periodLabelFor(activeRows, tablasHibridoState.period);
   const periodOpts = periodOptions(activeRows);

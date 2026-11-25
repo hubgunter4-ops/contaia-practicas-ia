@@ -22,10 +22,23 @@ Fases 2 y 3.
   estado de cada documento con la tolerancia única de `defaults.js`.
 - **Fase 1, Paso 10 — `core/model.js` CERRADO.** El modelo final está
   congelado y documentado abajo, como contrato para las Fases 2 a 5.
-- Pendientes: el fixture de aceptación (Paso 11) y el registro en
-  `TPL_REQUIRES` (Paso 12). De la Sección 0 (motor parametrizado) ya
-  está ejecutado el Paso 4 (`core/defaults.js`); falta
-  `resolve-config.js` (Paso 5).
+- **Fase 1, Paso 11 — Fixture de aceptación guardado.** El ZIP de
+  demostración (reconstruido con XML sintéticos en
+  `tests/fixtures/generar-pagos-demo.mjs`) vive en
+  `tests/fixtures/pagos-demo.zip` junto a su hoja de números
+  esperados `pagos-demo.esperado.json`; el test del fixture corre
+  zip.js + parser.js + model.js sobre el ZIP y comprueba los conteos
+  y el total contra esa hoja, sin ninguna cifra en código de
+  producción.
+- **Fase 1, Paso 12 — Pagos registrado por el mecanismo común.**
+  `TPL_REQUIRES.pagos` declara los campos que una fuente Pagos aporta
+  (fecha, emisor, receptor, uuid, formaPago, total) y
+  `deriveTablasHibrido` calcula `uploadedByTemplate['pagos']` con el
+  mismo patrón que las demás fuentes. Pagos no es plantilla del
+  selector todavía (eso es la Fase 6): el toolbar no cambia. Con este
+  paso la **Fase 1 queda cerrada**.
+- Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
+  el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
 ## Estructura
 
