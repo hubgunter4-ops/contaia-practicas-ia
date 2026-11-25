@@ -421,14 +421,37 @@ interna y Supabase se conectan en los pasos siguientes.
   sin depender del formato. La Fase 4 conecta el catálogo con la
   exportación; este paso no toca `excel.js` ni construye ningún
   libro.
+- **Sección 0, Función 4, Paso 5 — Normalizador común de entrada.**
+  `core/normalize.js` es el único sitio del motor donde se decide
+  cómo se redondea un importe o cómo se interpreta una fecha (spec
+  §7 paso 5: "Importes a centavos, fechas a ISO, claves de catálogo
+  sin espacios"): `normalizarImporte` deja todo importe a dos
+  decimales, mitad hacia afuera de cero, con aritmética exacta sobre
+  el texto decimal (nunca con el flotante: 1.005 queda en 1.01, no
+  en 1.00), admite el separador de miles ("1,234.56" → 1234.56) y
+  deja en null lo que no es número; `normalizarFecha` deja toda
+  fecha en ISO con "T" (fecha con hora separada por espacio,
+  día/mes/año con barras y año/mes/día con barras pasan a ISO, y la
+  hora se conserva); `normalizarClave` deja formaPago, moneda y
+  monedaDR sin espacios; `redondearADosDecimales` expone la regla
+  de redondeo para que la Fase 4 la reuse en los porcentajes.
+  `normalizarEntrada` y `normalizarLote` convierten cualquier
+  entrada ya parseada (hoy XML; mañana filas de CSV o .xlsx con
+  esta misma forma) al mismo modelo: una fila de CSV normalizada da
+  el mismo modelo que su XML equivalente. El parser usa el
+  normalizador desde este paso (corrección funcional: antes leía
+  "1,234.56" con parseFloat y daba 1 en silencio, así que el mismo
+  importe daba distinto según entrara por ZIP o por CSV). No se
+  implementan lectores de CSV ni de .xlsx en este paso.
 - Pendientes: de la Sección 0 (motor parametrizado) ya están
   ejecutados el Paso 4 (`core/defaults.js`) y el Paso 5
   (`core/resolve-config.js`), y de las 7 funciones de Genspark la
   Función 1 tiene hechos los Pasos 1 y 2 (interfaz de fuente y
   registro por parámetro), la Función 2 tiene hecho el Paso 3
-  (punto de análisis reservado, `core/analyze.js`) y la Función 3
+  (punto de análisis reservado, `core/analyze.js`), la Función 3
   tiene hecho el Paso 4 (catálogo cerrado de fórmulas permitidas,
-  `core/formulas.js`). Los Pasos 1–3 del motor
+  `core/formulas.js`) y la Función 4 tiene hecho el Paso 5
+  (normalizador común de entrada, `core/normalize.js`). Los Pasos 1–3 del motor
   (`index.js` con `createPagosEngine`, contrato en `index.js`,
   subcarpetas `core/` y `adapters/`) no se ejecutaron literales: su
   sustancia la cubrió la Fase 1 al construir el módulo real (el
@@ -437,8 +460,7 @@ interna y Supabase se conectan en los pasos siguientes.
   lógica pura), así que no se rellenan con un motor vacío; `adapters/`
   existe desde la Función 1, Paso 1 con `sources/source.js`. Falta el
   resto de la segunda mitad de la Sección 0, las 7 funciones de
-  Genspark (el normalizador, la edición manual fuera del motor, el
-  alcance puro y el contrato de exportación), y la Fase 3 (Supabase interno).
+  Genspark (la edición manual fuera del motor, el alcance puro y el contrato de exportación), y la Fase 3 (Supabase interno).
 
 ## Estructura
 
@@ -447,7 +469,8 @@ src/tablas-hibrido/pagos/
   README.md        — este documento (API congelada de zip.js y modelo congelado)
   core/
     zip.js         — leer el ZIP y extraer solo los XML (CERRADO, Paso 3)
-    parser.js      — parsear cada XML: complemento, pagos, documentos (Pasos 4–7)
+    parser.js      — parsear cada XML: complemento, pagos, documentos (Pasos 4–7); desde la Sección 0, Función 4, Paso 5 normaliza importes y fechas con normalize.js (el único sitio donde se decide el redondeo y la interpretación de fechas)
+    normalize.js — normalizador común de entrada: importes a dos decimales, fechas a ISO y claves de catálogo sin espacios; convierte cualquier entrada ya parseada (hoy XML; mañana filas de CSV o .xlsx) al mismo modelo (Sección 0, Función 4, Paso 5)
     model.js       — construir las tres tablas y derivar el estado (Pasos 8–10, CERRADO)
     defaults.js    — parámetros del motor: tolerancia única y resto (Sección 0, Paso 4)
     resolve-config.js — resolución de la configuración por jerarquía sistema > RFC > sesión, clave por clave (Sección 0, Paso 5)
@@ -551,6 +574,78 @@ criterio o un valor válido.
 - No genera valores pegados: toda salida empieza por `=` y es una
   fórmula viva. Un total que salga de aquí recalcula cuando cambia
   el dato que referencia.
+- No toca el DOM, la red, `sessionStorage` ni Supabase.
+
+## Contrato de `core/normalize.js`
+
+Normalizador común de entrada (Sección 0, Función 4, Paso 5; spec
+§7 paso 5): el único sitio del motor donde se decide cómo se
+redondea un importe o cómo se interpreta una fecha. Convierte
+cualquier entrada ya parseada (hoy XML; mañana filas de CSV o
+.xlsx con la misma forma que entrega el parser) al mismo modelo
+de datos del Paso 2 de esta sección, así que una fila de CSV
+normalizada produce el mismo modelo que su XML equivalente.
+
+### La regla de redondeo
+
+Todo importe queda a dos decimales, mitad hacia afuera de cero
+(2.675 → 2.68; -1.005 → -1.01). El redondeo se hace con
+aritmética exacta sobre el texto decimal, nunca con el flotante:
+`Math.round(x * 100) / 100` redondea mal 1.005 (da 1.00) porque el
+flotante que guarda 1.005 es en realidad 1.004999... `redondearADosDecimales`
+expone esta regla para que la Fase 4 la reuse en los porcentajes.
+La tolerancia sigue viviendo solo en `defaults.js`: la regla de
+redondeo y la tolerancia son dos cosas distintas (una decide el
+valor, la otra decide si dos valores cuadran).
+
+### `normalizarImporte(valor)`
+
+| Entrada | Salida |
+|---|---|
+| `"1,234.56"`, `"1,234,567.89"` | `1234.56`, `1234567.89` (las comas son separadores de miles, solo en grupos de tres) |
+| `"1234.56"`, `1234.56` | `1234.56` |
+| `"2.675"`, `1.005` (número) | `2.68`, `1.01` (mitad hacia afuera de cero, sin el artefacto del flotante) |
+| `"0"`, `"0.00"`, `"-0.00"` | `0` (nunca -0) |
+| `null`, `undefined`, `""`, `"abc"`, `"12,34"`, `"1 234.56"`, `NaN` | `null` (sin dato, nunca se inventa un valor) |
+
+Una coma fuera de su sitio ("12,34") no es un importe válido: es
+null, no una adivinanza. El cero es cero: un importe en cero queda
+en 0 y alimenta las validaciones como dato, no como ausencia.
+
+### `normalizarFecha(valor)`
+
+| Entrada | Salida |
+|---|---|
+| `"2026-01-15T10:30:00"`, `"2026-01-15"` | igual (ya está en ISO) |
+| `"2026-01-15 10:30:00"` | `"2026-01-15T10:30:00"` (el espacio pasa a "T"; la hora se conserva, no se recorta a solo fecha) |
+| `"15/01/2026"`, `"15/01/2026 10:30:00"` | `"2026-01-15"`, `"2026-01-15T10:30:00"` (día/mes/año, convención mexicana) |
+| `"2026/01/15"` | `"2026-01-15"` |
+| `null`, `""`, `"no-fecha"`, `"2026-02-30"`, `"2026-13-01"` | `null` (sin dato, nunca se inventa; la V6 la cuenta como no verificable) |
+
+El 29 de febrero solo vale en año bisiesto. Una fecha con zona
+horaria (`"2026-01-15T10:30:00-06:00"`) se conserva tal cual.
+
+### `normalizarClave(valor)` y `normalizarEntrada` / `normalizarLote`
+
+`normalizarClave` deja formaPago, moneda y monedaDR sin espacios
+alrededor (`" 03 "` → `"03"`); la caja no se toca. `normalizarEntrada`
+recibe una entrada ya parseada (la forma de `parseComplementoPago`)
+y devuelve una copia nueva con los importes, las fechas y las
+claves normalizados, sin mutar la entrada; un resultado
+`{ aplica: false }` pasa tal cual, copiado. `normalizarLote`
+hace lo mismo con la salida de `parsePagosLote` (cada resultado
+normalizado, los errores tal cual). El `name` del archivo se
+conserva cuando viene, para que `buildPagosModel` siga dejando
+`archivo` con su XML.
+
+### Lo que `normalize.js` NO hace
+
+- No lee XML, CSV ni .xlsx: recibe entradas ya parseadas. Los
+  lectores de CSV y .xlsx son de pasos posteriores y deben entregar
+  la forma del parser.
+- No valida importes ni saldos (eso son las validaciones V1–V8,
+  Fase 2) ni recalcula ningún insoluto: el insoluto que trae la
+  entrada se normaliza como importe y se deja tal cual.
 - No toca el DOM, la red, `sessionStorage` ni Supabase.
 
 ## API congelada de `core/zip.js`
