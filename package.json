@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "npm run build:vercel && node server.js",
@@ -25,7 +25,11 @@
     "@anam-ai/js-sdk": "^4.28.0",
     "@supabase/supabase-js": "^2.117.3",
     "@vercel/analytics": "^2.0.1",
+    "ai": "^7.0.169",
+    "fast-xml-parser": "^5.12.0",
     "jszip": "^3.10.2",
-    "pdfjs-dist": "^6.4.299"
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.4.299",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }
