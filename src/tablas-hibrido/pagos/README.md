@@ -406,12 +406,29 @@ interna y Supabase se conectan en los pasos siguientes.
   implementación usará las validaciones V1–V8 de la Fase 2 y los
   umbrales de `defaults.js`, y Nora podrá consumir la salida
   después sin cambios de forma.
+- **Sección 0, Función 3, Paso 4 — Catálogo cerrado de fórmulas
+  permitidas.** `core/formulas.js` es el único sitio del motor que
+  genera fórmulas de Excel: seis funciones puras (`suma`,
+  `contarSi`, `sumarSi`, `si`, `porcentaje`, `promedio`) que reciben
+  celdas y devuelven la cadena de fórmula. Las cadenas usan la forma
+  almacenada del archivo XLSX (nombres de función en inglés y comas
+  como separadores, la misma que ya emite `excel.js`); Excel las
+  muestra localizadas al abrir el archivo (SUMA, SI, PROMEDIO). Toda
+  fórmula empieza por `=` y nunca es un valor pegado: el criterio de
+  texto va entre comillas (así "03" sigue siendo texto) y el
+  porcentaje es la división por cien sobre el total
+  (`=B2/B7*100`), así la celda contiene el porcentaje como número
+  sin depender del formato. La Fase 4 conecta el catálogo con la
+  exportación; este paso no toca `excel.js` ni construye ningún
+  libro.
 - Pendientes: de la Sección 0 (motor parametrizado) ya están
   ejecutados el Paso 4 (`core/defaults.js`) y el Paso 5
   (`core/resolve-config.js`), y de las 7 funciones de Genspark la
   Función 1 tiene hechos los Pasos 1 y 2 (interfaz de fuente y
-  registro por parámetro) y la Función 2 tiene hecho el Paso 3
-  (punto de análisis reservado, `core/analyze.js`). Los Pasos 1–3 del motor
+  registro por parámetro), la Función 2 tiene hecho el Paso 3
+  (punto de análisis reservado, `core/analyze.js`) y la Función 3
+  tiene hecho el Paso 4 (catálogo cerrado de fórmulas permitidas,
+  `core/formulas.js`). Los Pasos 1–3 del motor
   (`index.js` con `createPagosEngine`, contrato en `index.js`,
   subcarpetas `core/` y `adapters/`) no se ejecutaron literales: su
   sustancia la cubrió la Fase 1 al construir el módulo real (el
@@ -420,9 +437,8 @@ interna y Supabase se conectan en los pasos siguientes.
   lógica pura), así que no se rellenan con un motor vacío; `adapters/`
   existe desde la Función 1, Paso 1 con `sources/source.js`. Falta el
   resto de la segunda mitad de la Sección 0, las 7 funciones de
-  Genspark (el catálogo de fórmulas, el normalizador, la
-  edición manual fuera del motor, el alcance puro y el contrato de
-  exportación), y la Fase 3 (Supabase interno).
+  Genspark (el normalizador, la edición manual fuera del motor, el
+  alcance puro y el contrato de exportación), y la Fase 3 (Supabase interno).
 
 ## Estructura
 
@@ -438,6 +454,7 @@ src/tablas-hibrido/pagos/
     validations.js — validaciones V1–V8, una función pura por regla, más computeValidationsPagos y primeraFilaAfectadaPagos (Fase 2, desde el Paso 12; panel en el Paso 20)
     formas-pago.js — catálogo SAT c_FormaPago versionado en el módulo (Fase 2, Paso 15)
     analyze.js — punto de análisis: recibe el modelo ya parseado y devuelve la lista de hallazgos `{ regla, fila, mensaje }`; por ahora devuelve la lista vacía, sin implementar ninguna regla (Sección 0, Función 2, Paso 3; la implementación real usa V1–V8 y los umbrales de defaults.js)
+    formulas.js — catálogo cerrado de fórmulas permitidas: seis funciones puras que reciben celdas y devuelven la cadena de fórmula (suma, contarSi, sumarSi, si, porcentaje, promedio); toda fórmula empieza por `=` y nunca es un valor pegado (Sección 0, Función 3, Paso 4; la Fase 4 lo conecta con la exportación)
   adapters/
     sources/
       source.js — interfaz única de fuente: toda fuente recibe su entrada y devuelve { files, errors } con la misma forma; solo ZIP implementada (delega en core/zip.js), más una fuente en memoria para los tests (Sección 0, Función 1, Pasos 1 y 2: la interfaz, más el registro por `entradasAdmitidas` en `leerFuente`)
@@ -478,6 +495,62 @@ construirá sus hallazgos con esta función.
   decisión automática sobre los datos: el análisis marca, nunca
   corrige solo. Su implementación real usa las validaciones V1–V8 de
   la Fase 2 y los umbrales de `defaults.js`.
+- No toca el DOM, la red, `sessionStorage` ni Supabase.
+
+## Catálogo de `core/formulas.js`
+
+Catálogo cerrado de fórmulas permitidas (Sección 0, Función 3,
+Paso 4): el único sitio del motor que genera fórmulas de Excel. Son
+seis funciones puras; cada una recibe celdas y devuelve la cadena de
+fórmula, que siempre empieza por `=` y es visible y editable en la
+celda. Ninguna otra cadena de fórmula puede aparecer en la
+exportación: la Fase 4 construye todas sus fórmulas con este
+catálogo.
+
+| Función | Recibe | Devuelve (ejemplo) |
+|---|---|---|
+| `suma(rango)` | Un rango (`"A2:A12"`, `"Registro!B2:B12"`) | `=SUM(A2:A12)` |
+| `contarSi(rango, criterio)` | Un rango y un criterio (texto o número) | `=COUNTIF(Registro!C2:C12,"03")` |
+| `sumarSi(rangoCriterio, criterio, rangoSuma)` | Dos rangos y un criterio (texto o número) | `=SUMIF(Registro!C2:C12,"03",Registro!B2:B12)` |
+| `si(condicion, valorVerdadero, valorFalso)` | La condición como fragmento (`"A2>0"`) y dos valores (texto o número) | `=IF(A2>0,"Sí","No")` |
+| `porcentaje(parte, total)` | Dos celdas (`"B2"`, `"B7"`) | `=B2/B7*100` |
+| `promedio(rango)` | Un rango | `=AVERAGE(A2:A12)` |
+
+### La forma de las cadenas
+
+Las cadenas usan la forma almacenada del archivo XLSX: nombres de
+función en inglés y comas como separadores. Es la misma forma que ya
+emite `excel.js` (`{ f: "SUM(...)" }`) y la que usa la especificación
+para COUNTIF y SUMIF; Excel las muestra localizadas al abrir el
+archivo (SUMA, SI, PROMEDIO). Escribir `SUMA` o `SI` en la cadena
+almacenada rompería el libro, así que el catálogo no lo hace: los
+nombres en español viven en las funciones de este módulo, no en las
+cadenas.
+
+El criterio de texto va entre comillas, con las comillas internas
+duplicadas como las escapa Excel (`"a""b"`): así la clave "03" sigue
+siendo texto y Excel no la convierte en 3, que es justo lo que
+rompería los COUNTIF y SUMIF por clave en la Fase 4. El criterio
+numérico va sin comillas.
+
+El porcentaje es la división por cien sobre el total
+(`=B2/B7*100`): la celda contiene el porcentaje como número (de 0 a
+100), sin depender del formato de la celda, así la Fase 4 no necesita
+aplicar formato % para que el número sea el porcentaje.
+
+Los rangos son una celda o un rango, con prefijo de hoja opcional
+(`"Registro!B2:B12"`), letras de columna en mayúsculas y nombre de
+hoja sin espacios: las hojas de la Fase 4 no los tienen. Cada función
+lanza `TypeError` si recibe algo que no es un rango, una celda, un
+criterio o un valor válido.
+
+### Lo que `formulas.js` NO hace
+
+- No toca `excel.js` ni construye ningún libro: solo el catálogo.
+  La Fase 4 lo conecta con la exportación.
+- No genera valores pegados: toda salida empieza por `=` y es una
+  fórmula viva. Un total que salga de aquí recalcula cuando cambia
+  el dato que referencia.
 - No toca el DOM, la red, `sessionStorage` ni Supabase.
 
 ## API congelada de `core/zip.js`
