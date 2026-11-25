@@ -56,8 +56,33 @@
 // aparte como no verificable, igual que hizo la V1 con las
 // operaciones sin documentos.
 //
-// Solo V1 y V2 viven aquí en este paso: las V3–V8 son los Pasos
-// 14–19, cada una con su función y su test, en este mismo archivo.
+// Solo V1, V2 y V3 viven aquí en este paso: las V4–V8 son los
+// Pasos 15–19, cada una con su función y su test, en este mismo
+// archivo.
+//
+// Fase 2, Paso 14 — V3: parcialidades secuenciales sin saltos.
+// Numeración del plan: la V3 del plan es la V3 del spec §9
+// ("Parcialidad secuencial"), misma numeración en ambos. Por cada
+// IdDocumento, las parcialidades dentro de la sesión deben ser
+// 1, 2, 3... sin saltos ni repetidos, y el saldo anterior de cada
+// una debe continuar el insoluto de la anterior cuando ambas están
+// en la sesión. La regla señala el documento exacto: cada fallo
+// trae el id interno del documento, su factura visible, su
+// parcialidad, la parcialidad esperada y su motivo ("repetida",
+// "salto" o "saldo-anterior"); cada aviso trae lo mismo para la
+// secuencia que empieza después de la 1. No se corrige nada: el
+// dato del XML sigue siendo el que muestra Detalle; V3 solo marca.
+// Empezar después de la 1 es un aviso, no un error: la parcialidad
+// que falta puede estar en otra sesión, y castigarla como error
+// marcaría mal todo el trabajo por clasificaciones mensuales. Un
+// documento sin IdDocumento, o sin una parcialidad entera positiva,
+// no se puede juzgar: se cuenta aparte como no verificable, igual
+// que hizo la V1 con las operaciones sin documentos y la V2 con
+// los importes ausentes. La continuidad de saldos solo se juzga
+// entre parcialidades consecutivas presentes en la sesión (n y
+// n+1): si falta la intermedia, no hay par que juzgar; y si falta
+// alguno de los dos importes, ese par se salta sin marcar nada, que
+// un importe ausente ya es asunto de la V2.
 import { PAGOS_DEFAULTS } from "./defaults.js";
 
 /**
@@ -225,5 +250,205 @@ export function validarV2(modelo) {
     conError: fallos.length,
     noVerificables,
     fallos,
+  };
+}
+
+/**
+ * Valida V3 sobre el modelo Pagos: por cada IdDocumento, las
+ * parcialidades dentro de la sesión deben ser 1, 2, 3... sin saltos
+ * ni repetidos, y el saldo anterior de cada parcialidad debe
+ * continuar el insoluto de la anterior cuando ambas están en la
+ * sesión. La continuidad de saldos se juzga con la tolerancia
+ * única de defaults.js, como la V1 y la V2.
+ *
+ * Cada documento juzgado se cuenta una sola vez: con error, con
+ * aviso o correcta. Un documento solo puede tener un fallo: si su
+ * parcialidad está repetida, ese es su fallo y no se le juzga nada
+ * más; si salta, ese es su fallo; si su saldo anterior no continúa
+ * el insoluto de la parcialidad anterior, ese es su fallo. Empezar
+ * después de la 1 es un aviso, no un error, y un documento con
+ * aviso no se cuenta como correcta.
+ *
+ * @param {{ documentos: Array<{ id: number, operacionId: number,
+ *   idDocumento: string | null, serie: string | null,
+ *   folio: string | null, numParcialidad: number | null,
+ *   impSaldoAnt: number | null, impSaldoInsoluto: number | null }> }}
+ *   modelo el modelo construido por buildPagosModel (Fase 1, Paso 8,
+ *   congelado en el Paso 10). Solo se leen sus documentos.
+ * @returns {{ regla: "V3", aplica: boolean, documentos: number,
+ *   correctas: number, conError: number, conAviso: number,
+ *   noVerificables: number, fallos: Array<{ documentoId: number,
+ *   operacionId: number | null, idDocumento: string | null,
+ *   serie: string | null, folio: string | null,
+ *   numParcialidad: number, numParcialidadEsperada: number | null,
+ *   motivo: "repetida" | "salto" | "saldo-anterior",
+ *   saldoAnt: number | null, insolutoAnterior: number | null,
+ *   diferencia: number | null }>, avisos: Array<{ documentoId: number,
+ *   operacionId: number | null, idDocumento: string | null,
+ *   serie: string | null, folio: string | null,
+ *   numParcialidad: number, numParcialidadEsperada: 1,
+ *   motivo: "empieza-despues-de-1" }> }} El resultado en el formato
+ *   de computeValidations: `aplica` es falso cuando no hay
+ *   documentos juzgables; `documentos` son solo los juzgados
+ *   (correctas + con error + con aviso); `fallos` trae una entrada
+ *   por documento con error y `avisos` una por documento con aviso.
+ *   En un fallo "salto", `numParcialidadEsperada` es la parcialidad
+ *   que falta; en uno "saldo-anterior" es la propia parcialidad
+ *   (la parcialidad está bien, lo que no cuadra es el saldo) y
+ *   `saldoAnt`, `insolutoAnterior` y `diferencia` traen los
+ *   importes del juicio en centavos; en uno "repetida" la esperada
+ *   es null (no hay una única parcialidad que debería tener).
+ * @throws {TypeError} si `modelo` no es un objeto o no trae
+ *   `documentos` como lista: eso es un error de uso del llamador,
+ *   no un dato del lote.
+ */
+export function validarV3(modelo) {
+  if (
+    !modelo
+    || typeof modelo !== "object"
+    || !Array.isArray(modelo.documentos)
+  ) {
+    throw new TypeError(
+      "validarV3 espera el modelo Pagos ({ documentos }).",
+    );
+  }
+  const fallos = [];
+  const avisos = [];
+  let correctas = 0;
+  let noVerificables = 0;
+  // La secuencia es por factura: se agrupa por IdDocumento, en el
+  // orden en que aparece cada factura en el modelo.
+  const grupos = new Map();
+  for (const documento of modelo.documentos) {
+    const clave = documento?.idDocumento ?? null;
+    if (clave == null || clave === "") {
+      noVerificables += 1;
+      continue;
+    }
+    if (!grupos.has(clave)) grupos.set(clave, []);
+    grupos.get(clave).push(documento);
+  }
+  for (const documentos of grupos.values()) {
+    const juzgables = [];
+    for (const documento of documentos) {
+      const num = documento?.numParcialidad ?? null;
+      if (!Number.isInteger(num) || num < 1) {
+        noVerificables += 1;
+        continue;
+      }
+      juzgables.push({ documento, num });
+    }
+    // Orden por parcialidad; Array.prototype.sort es estable, así
+    // que dos documentos con la misma parcialidad mantienen el
+    // orden del modelo (el del XML).
+    juzgables.sort((a, b) => a.num - b.num);
+    // La primera aparición de cada parcialidad es la canónica; las
+    // demás son repetidas. La continuidad y los saltos se juzgan
+    // solo sobre las canónicas, en orden.
+    const vistos = new Map();
+    const canonicos = [];
+    const falloPorId = new Map();
+    const avisoPorId = new Map();
+    for (const { documento, num } of juzgables) {
+      if (vistos.has(num)) {
+        falloPorId.set(documento.id, {
+          documentoId: documento.id,
+          operacionId: documento.operacionId ?? null,
+          idDocumento: documento.idDocumento ?? null,
+          serie: documento.serie ?? null,
+          folio: documento.folio ?? null,
+          numParcialidad: num,
+          numParcialidadEsperada: null,
+          motivo: "repetida",
+          saldoAnt: null,
+          insolutoAnterior: null,
+          diferencia: null,
+        });
+      } else {
+        vistos.set(num, documento);
+        canonicos.push({ documento, num });
+      }
+    }
+    // Empezar después de la 1 es un aviso, no un error: la
+    // parcialidad que falta puede estar en otra sesión.
+    const primero = canonicos[0] || null;
+    if (primero && primero.num > 1) {
+      avisoPorId.set(primero.documento.id, {
+        documentoId: primero.documento.id,
+        operacionId: primero.documento.operacionId ?? null,
+        idDocumento: primero.documento.idDocumento ?? null,
+        serie: primero.documento.serie ?? null,
+        folio: primero.documento.folio ?? null,
+        numParcialidad: primero.num,
+        numParcialidadEsperada: 1,
+        motivo: "empieza-despues-de-1",
+      });
+    }
+    for (let i = 1; i < canonicos.length; i += 1) {
+      const { documento, num } = canonicos[i];
+      const anterior = canonicos[i - 1];
+      const esperado = anterior.num + 1;
+      if (num !== esperado) {
+        falloPorId.set(documento.id, {
+          documentoId: documento.id,
+          operacionId: documento.operacionId ?? null,
+          idDocumento: documento.idDocumento ?? null,
+          serie: documento.serie ?? null,
+          folio: documento.folio ?? null,
+          numParcialidad: num,
+          numParcialidadEsperada: esperado,
+          motivo: "salto",
+          saldoAnt: null,
+          insolutoAnterior: null,
+          diferencia: null,
+        });
+        continue;
+      }
+      // Parcialidades consecutivas presentes en la sesión: el saldo
+      // anterior de esta debe continuar el insoluto de la anterior.
+      // Si falta alguno de los dos importes, ese par no se juzga.
+      const saldoAnt = documento?.impSaldoAnt ?? null;
+      const insolutoAnterior = anterior.documento?.impSaldoInsoluto ?? null;
+      if (!Number.isFinite(saldoAnt) || !Number.isFinite(insolutoAnterior)) {
+        continue;
+      }
+      const diferencia = Math.round((saldoAnt - insolutoAnterior) * 100) / 100;
+      if (Math.abs(diferencia) > PAGOS_DEFAULTS.tolerancia) {
+        falloPorId.set(documento.id, {
+          documentoId: documento.id,
+          operacionId: documento.operacionId ?? null,
+          idDocumento: documento.idDocumento ?? null,
+          serie: documento.serie ?? null,
+          folio: documento.folio ?? null,
+          numParcialidad: num,
+          numParcialidadEsperada: num,
+          motivo: "saldo-anterior",
+          saldoAnt,
+          insolutoAnterior,
+          diferencia,
+        });
+      }
+    }
+    for (const { documento } of juzgables) {
+      if (falloPorId.has(documento.id)) {
+        fallos.push(falloPorId.get(documento.id));
+      } else if (avisoPorId.has(documento.id)) {
+        avisos.push(avisoPorId.get(documento.id));
+      } else {
+        correctas += 1;
+      }
+    }
+  }
+  const documentos = correctas + fallos.length + avisos.length;
+  return {
+    regla: "V3",
+    aplica: documentos > 0,
+    documentos,
+    correctas,
+    conError: fallos.length,
+    conAviso: avisos.length,
+    noVerificables,
+    fallos,
+    avisos,
   };
 }

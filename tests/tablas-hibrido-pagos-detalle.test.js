@@ -83,7 +83,7 @@ function breadcrumbCompleto() {
 
 function filasTbody(html) {
   const cuerpo = html.split("<tbody>")[1].split("</tbody>")[0];
-  return (cuerpo.match(/<tr>/g) || []).length;
+  return (cuerpo.match(/<tr/g) || []).length;
 }
 
 test("detalle: el fixture da 10 filas, una por documento, con sus importes y su estado", async () => {
