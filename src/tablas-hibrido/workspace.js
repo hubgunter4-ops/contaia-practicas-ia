@@ -32,7 +32,8 @@ import { buildTablasHibridoWorkbookDownload, buildTablasHibridoWorkbookSpec } fr
 import { extractXmlEntries } from "./pagos/core/zip.js";
 import { parsePagosLote } from "./pagos/core/parser.js";
 import { buildPagosModel } from "./pagos/core/model.js";
-import { validarV1, validarV2, validarV3 } from "./pagos/core/validations.js";
+import { validarV1, validarV2, validarV3, validarV4 } from "./pagos/core/validations.js";
+import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 
 export const tablasHibridoState = {
   template: "cfdi",
@@ -1119,8 +1120,8 @@ export function renderFiltroDetallePagos(filas, filtroActivo = "todas") {
 // (lista oficial: 01 Efectivo, 02 Cheque nominativo, 03
 // Transferencia electrónica de fondos, etc.). Una clave que no está
 // en el catálogo se muestra sola, sin nombre inventado: la V4 (Paso
-// 15) es la que juzga si la clave es válida, y este mapa es el que
-// esa validación reutilizará. Las cuentas se muestran enmascaradas
+// 15) es la que juzga si la clave es válida, y reutiliza ese mapa
+// desde core/formas-pago.js. Las cuentas se muestran enmascaradas
 // en pantalla (últimos 4 dígitos, spec §9 Vista 3): completas solo
 // en el Excel si el usuario lo pide (eso es la Fase 4, no este paso).
 // El UUID del comprobante, el emisor y el receptor no son columnas
@@ -1128,40 +1129,12 @@ export function renderFiltroDetallePagos(filas, filtroActivo = "todas") {
 // en Detalle y los RFC en el breadcrumb); si Manuel los quiere en
 // Registro, van en un paso posterior.
 //
-// Nombres del catálogo SAT c_FormaPago (vigente). Congelado aquí
-// para la vista; la V4 lo reutiliza.
-const NOMBRES_FORMA_PAGO = Object.freeze({
-  "01": "Efectivo",
-  "02": "Cheque nominativo",
-  "03": "Transferencia electrónica de fondos",
-  "04": "Tarjeta de crédito",
-  "05": "Monedero electrónico",
-  "06": "Dinero electrónico",
-  "08": "Vales de despensa",
-  "12": "Dación en pago",
-  "13": "Pago por subrogación",
-  "14": "Pago por consignación",
-  "15": "Condonación",
-  "17": "Compensación",
-  "23": "Novación",
-  "24": "Confusión",
-  "25": "Remisión de deuda",
-  "26": "Prescripción o caducidad",
-  "27": "A satisfacción del acreedor",
-  "28": "Tarjeta de débito",
-  "29": "Tarjeta de servicios",
-  "30": "Aplicación de anticipos",
-  "31": "Intermediario de pagos",
-  "99": "Por definir",
-});
-
-// Nombre de la forma de pago según el catálogo SAT c_FormaPago.
-// Una clave desconocida devuelve null (la vista muestra solo la
-// clave, sin inventar un nombre). Función pura: sin estado.
-export function nombreFormaPago(clave) {
-  if (clave == null || clave === "") return null;
-  return NOMBRES_FORMA_PAGO[String(clave)] ?? null;
-}
+// Fase 2, Paso 15 — El catálogo SAT c_FormaPago vive en
+// core/formas-pago.js (antes, el mapa NOMBRES_FORMA_PAGO y
+// nombreFormaPago vivían aquí): la V4 lo reutiliza desde el módulo
+// sin ciclo con workspace.js. Se reexporta para que la vista y sus
+// tests sigan usándolo desde aquí, sin cambiar de sitio.
+export { nombreFormaPago };
 
 // Enmascara una cuenta bancaria para pantalla: solo los últimos 4
 // dígitos se ven (spec §9 Vista 3). Una cuenta de 4 dígitos o menos
@@ -1221,19 +1194,40 @@ export function filasRegistroPagos(modelo) {
 // fila de totales: totalizar aquí duplicaría el Resumen (Fase 4).
 // Con el resultado de V1 (segundo parámetro, opcional), la fila de
 // una operación que no cuadra queda marcada con su diferencia
-// exacta (Fase 2, Paso 12). Función pura.
-export function renderTablaRegistroPagos(filas, { v1 = null } = {}) {
+// exacta (Fase 2, Paso 12). Con el resultado de V4, la fila con
+// forma de pago fuera del catálogo queda marcada junto a la forma
+// de pago, y la "99" (por definir) como aviso (Fase 2, Paso 15).
+// Función pura.
+export function renderTablaRegistroPagos(filas, { v1 = null, v4 = null } = {}) {
   const lista = Array.isArray(filas) ? filas : [];
   const encabezados = ["Fecha de pago", "Forma de pago", "Moneda", "Monto", "Número de operación", "Banco", "Cuenta ordenante", "Cuenta beneficiaria"];
   const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
   const fallosV1 = new Map(
     (v1 && Array.isArray(v1.fallos) ? v1.fallos : []).map((fallo) => [fallo.operacionId, fallo]),
   );
+  const fallosV4 = new Map(
+    (v4 && Array.isArray(v4.fallos) ? v4.fallos : []).map((fallo) => [fallo.operacionId, fallo]),
+  );
+  const avisosV4 = new Map(
+    (v4 && Array.isArray(v4.avisos) ? v4.avisos : []).map((aviso) => [aviso.operacionId, aviso]),
+  );
   const cuerpo = lista.map((fila) => {
     const nombre = nombreFormaPago(fila.formaPago);
-    const forma = fila.formaPago == null
+    const formaTexto = fila.formaPago == null
       ? "—"
       : (nombre ? `${fila.formaPago} — ${nombre}` : String(fila.formaPago));
+    // Fase 2, Paso 15 — La operación con forma de pago fuera del
+    // catálogo se marca junto a la forma de pago con su clave; la
+    // "99" (por definir) se marca como aviso, no como error. La
+    // celda sigue mostrando el nombre junto a la clave solo cuando
+    // la clave existe (Paso 9).
+    const falloV4 = fallosV4.get(fila.id) || null;
+    const avisoV4 = avisosV4.get(fila.id) || null;
+    const forma = falloV4
+      ? `${escapeHtml(formaTexto)} <small class="th-pagos-validacion">V4: clave ${escapeHtml(String(falloV4.formaPago))} fuera del catálogo</small>`
+      : (avisoV4
+        ? `${escapeHtml(formaTexto)} <small class="th-pagos-validacion">V4: por definir, se revisa</small>`
+        : escapeHtml(formaTexto));
     const banco = fila.nomBancoOrdExt ?? "—";
     const ordenante = enmascararCuenta(fila.ctaOrdenante) ?? "—";
     const beneficiaria = enmascararCuenta(fila.ctaBeneficiario) ?? "—";
@@ -1250,7 +1244,11 @@ export function renderTablaRegistroPagos(filas, { v1 = null } = {}) {
     // documentos": la operación se puede elegir igual (el salto usa
     // su id interno, no el número visible).
     const operacion = fila.numOperacion == null || fila.numOperacion === "" ? "Ver documentos" : String(fila.numOperacion);
-    return `<tr${falloV1 ? ` class="is-error"` : ""}><td>${escapeHtml(fila.fechaPago ?? "—")}</td><td>${escapeHtml(forma)}</td><td>${escapeHtml(fila.moneda ?? "—")}</td><td>${monto}</td><td><button type="button" class="th-pagos-salto" data-th-pagos-salto="${fila.id}" title="Ver sus documentos en Detalle">${escapeHtml(operacion)}</button></td><td>${escapeHtml(banco)}</td><td>${escapeHtml(ordenante)}</td><td>${escapeHtml(beneficiaria)}</td></tr>`;
+    // Una fila puede llevar a la vez la marca de V1 (junto al
+    // monto) y la de V4 (junto a la forma de pago): el error manda
+    // sobre el aviso en la clase de la fila.
+    const clase = (falloV1 || falloV4) ? "is-error" : (avisoV4 ? "is-aviso" : "");
+    return `<tr${clase ? ` class="${clase}"` : ""}><td>${escapeHtml(fila.fechaPago ?? "—")}</td><td>${forma}</td><td>${escapeHtml(fila.moneda ?? "—")}</td><td>${monto}</td><td><button type="button" class="th-pagos-salto" data-th-pagos-salto="${fila.id}" title="Ver sus documentos en Detalle">${escapeHtml(operacion)}</button></td><td>${escapeHtml(banco)}</td><td>${escapeHtml(ordenante)}</td><td>${escapeHtml(beneficiaria)}</td></tr>`;
   }).join("");
   return `<table class="th-pagos-registro" data-th-pagos-registro>${head}<tbody>${cuerpo}</tbody></table>`;
 }
@@ -1359,6 +1357,50 @@ export function renderValidacionV3Pagos(resultado) {
     ? `<p>Además, ${avisos.length === 1 ? "1 aviso" : `${avisos.length} avisos`}: la secuencia empieza después de la 1; la parcialidad que falta puede estar en otra sesión.</p><ul>${listaAvisos}</ul>`
     : "";
   return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v3><p>V3 — Parcialidades secuenciales: ${resultado.conError} de ${resultado.documentos} documentos no cuadran.${sinDatos}</p><ul>${fallos}</ul>${bloqueAvisos}</div>`;
+}
+
+// Fase 2, Paso 15 — V4: forma de pago dentro del catálogo SAT
+// c_FormaPago. El resultado de validarV4 se presenta con el formato
+// de computeValidations (spec §9): si aplica o no aplica, cuántas
+// operaciones cuadran, cuáles no y cuántos avisos. Con error, el
+// bloque nombra la operación con su clave fuera del catálogo, no
+// solo un conteo; con solo avisos, el bloque los nombra sin
+// marcarse como error: la "99" (por definir) es válida pero debe
+// revisarse antes de que el Resumen la agrupe. El panel completo
+// de V1–V8 con salto a la primera fila afectada es el Paso 20:
+// aquí solo se presenta V4, junto a la tabla que juzga (Registro).
+// Función pura.
+export function renderValidacionV4Pagos(resultado) {
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v4>V4 — Forma de pago válida: no aplica, no hay operaciones para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  const avisos = Array.isArray(resultado.avisos) ? resultado.avisos : [];
+  const listaAvisos = avisos.map((aviso) => {
+    const operacion = aviso.numOperacion == null || aviso.numOperacion === ""
+      ? "sin número de operación"
+      : String(aviso.numOperacion);
+    return `<li>${escapeHtml(operacion)}: forma de pago 99 — Por definir; se revisa antes de agruparla en el Resumen.</li>`;
+  }).join("");
+  if (resultado.conError === 0 && avisos.length === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v4>V4 — Forma de pago válida: ${resultado.correctas} de ${resultado.operaciones} operaciones cuadran.${sinDatos}</p>`;
+  }
+  if (resultado.conError === 0) {
+    const etiquetaAviso = avisos.length === 1 ? "1 aviso" : `${avisos.length} avisos`;
+    return `<div class="th-pagos-validacion" data-th-pagos-validacion-v4><p>V4 — Forma de pago válida: ${resultado.correctas} de ${resultado.operaciones} operaciones cuadran. ${etiquetaAviso}: forma de pago por definir; se revisa antes de agruparla en el Resumen.${sinDatos}</p><ul>${listaAvisos}</ul></div>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const operacion = fallo.numOperacion == null || fallo.numOperacion === ""
+      ? "sin número de operación"
+      : String(fallo.numOperacion);
+    return `<li>${escapeHtml(operacion)}: forma de pago ${escapeHtml(String(fallo.formaPago))} fuera del catálogo</li>`;
+  }).join("");
+  const bloqueAvisos = avisos.length > 0
+    ? `<p>Además, ${avisos.length === 1 ? "1 aviso" : `${avisos.length} avisos`}: forma de pago por definir.</p><ul>${listaAvisos}</ul>`
+    : "";
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v4><p>V4 — Forma de pago válida: ${resultado.conError} de ${resultado.operaciones} operaciones no cuadran.${sinDatos}</p><ul>${fallos}</ul>${bloqueAvisos}</div>`;
 }
 
 // Fase 2, Paso 10 — Salto de Registro a Detalle. Al seleccionar una
@@ -1577,8 +1619,14 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // presenta junto a la tabla que juzga: el bloque nombra la
     // operación infractora con su diferencia exacta y su fila queda
     // marcada. El panel completo de V1–V8 es el Paso 20.
+    // Fase 2, Paso 15 — V4 se calcula sobre el mismo modelo y se
+    // presenta junto a V1 antes de la tabla: su bloque nombra la
+    // operación con clave fuera del catálogo y la "99" como aviso,
+    // y sus filas quedan marcadas. Como V1, juzga la carga
+    // completa.
     const v1 = validarV1(carga.modelo);
-    contenido = renderValidacionV1Pagos(v1) + renderTablaRegistroPagos(filas, { v1 });
+    const v4 = validarV4(carga.modelo);
+    contenido = renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderTablaRegistroPagos(filas, { v1, v4 });
   }
   return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
 }
