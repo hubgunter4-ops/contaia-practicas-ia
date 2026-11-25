@@ -453,6 +453,29 @@ interna y Supabase se conectan en los pasos siguientes.
   editados). Cuando la edición manual llegue (después de la Fase 6),
   se construirá encima del motor, no dentro de él. No se implementa
   ninguna celda editable ni ningún gráfico en este paso.
+- **Sección 0, Función 6, Paso 7 — Filtro de alcance como función
+  pura.** Nuevo `core/scope.js`: `aplicarAlcance(modelo, alcance)`
+  devuelve el subconjunto exacto del modelo dentro del alcance, con
+  la misma forma del modelo: toda la sesión (`{ tipo: "sesion" }`),
+  una factura por su IdDocumento (`{ tipo: "factura", idDocumento }`)
+  o un rango de filas de una tabla (`{ tipo: "filas", tabla, desde,
+  hasta }`, con sus filas enlazadas). El subconjunto es un modelo
+  válido por sí solo: conserva los ids internos (sin renumerar) y
+  recorta las listas de enlaces a lo presente, sin referencias
+  colgando; las filas se copian y el original nunca se muta. Es la
+  pieza que Nora usará en la Fase 5 para responder solo sobre lo
+  seleccionado: el alcance se aplica sobre los datos antes de que
+  ella los reciba. No se toca a Nora en este paso ni se crea interfaz
+  de selección. Corrección funcional respecto al plan: el plan dice
+  que el alcance por factura "devuelve solo sus documentos y
+  operaciones", pero sin los complementos que contienen esas
+  operaciones el subconjunto no sería un modelo válido (los
+  `complementoId` quedarían colgando y se perdería el UUID de la
+  factura), así que el subconjunto trae también esos complementos,
+  con sus listas recortadas. `errores` y `noAplica` son reportes de
+  carga de la sesión, no filas: solo el alcance de sesión los
+  conserva; un alcance más estrecho los devuelve vacíos, para que
+  Nora no vea archivos fuera del alcance.
 - Pendientes: de la Sección 0 (motor parametrizado) ya están
   ejecutados el Paso 4 (`core/defaults.js`) y el Paso 5
   (`core/resolve-config.js`), y de las 7 funciones de Genspark la
@@ -463,7 +486,8 @@ interna y Supabase se conectan en los pasos siguientes.
   `core/formulas.js`) y la Función 4 tiene hecho el Paso 5
   (normalizador común de entrada, `core/normalize.js`) y la Función 5
   tiene hecho el Paso 6 (la edición manual queda fuera del motor, por
-  escrito en este README). Los Pasos 1–3 del motor
+  escrito en este README) y la Función 6 tiene hecho el Paso 7
+  (filtro de alcance como función pura, `core/scope.js`). Los Pasos 1–3 del motor
   (`index.js` con `createPagosEngine`, contrato en `index.js`,
   subcarpetas `core/` y `adapters/`) no se ejecutaron literales: su
   sustancia la cubrió la Fase 1 al construir el módulo real (el
@@ -471,9 +495,8 @@ interna y Supabase se conectan en los pasos siguientes.
   `parsePagosLote` + `buildPagosModel` y sus tests, y `core/` es
   lógica pura), así que no se rellenan con un motor vacío; `adapters/`
   existe desde la Función 1, Paso 1 con `sources/source.js`. Falta el
-  resto de la segunda mitad de la Sección 0: la Función 6 (el alcance
-  puro, Paso 7) y la Función 7 (el contrato de exportación, Paso 8),
-  y la Fase 3 (Supabase interno).
+  resto de la segunda mitad de la Sección 0: la Función 7 (el contrato
+  de exportación, Paso 8), y la Fase 3 (Supabase interno).
 
 ## Estructura
 
@@ -491,6 +514,7 @@ src/tablas-hibrido/pagos/
     formas-pago.js — catálogo SAT c_FormaPago versionado en el módulo (Fase 2, Paso 15)
     analyze.js — punto de análisis: recibe el modelo ya parseado y devuelve la lista de hallazgos `{ regla, fila, mensaje }`; por ahora devuelve la lista vacía, sin implementar ninguna regla (Sección 0, Función 2, Paso 3; la implementación real usa V1–V8 y los umbrales de defaults.js)
     formulas.js — catálogo cerrado de fórmulas permitidas: seis funciones puras que reciben celdas y devuelven la cadena de fórmula (suma, contarSi, sumarSi, si, porcentaje, promedio); toda fórmula empieza por `=` y nunca es un valor pegado (Sección 0, Función 3, Paso 4; la Fase 4 lo conecta con la exportación)
+    scope.js — filtro de alcance como función pura: `aplicarAlcance(modelo, alcance)` devuelve el subconjunto exacto del modelo dentro del alcance (toda la sesión, una factura por IdDocumento, o un rango de filas con sus filas enlazadas), como modelo válido y sin mutar el original; Nora lo usará en la Fase 5 para responder solo sobre lo seleccionado (Sección 0, Función 6, Paso 7)
   adapters/
     sources/
       source.js — interfaz única de fuente: toda fuente recibe su entrada y devuelve { files, errors } con la misma forma; solo ZIP implementada (delega en core/zip.js), más una fuente en memoria para los tests (Sección 0, Función 1, Pasos 1 y 2: la interfaz, más el registro por `entradasAdmitidas` en `leerFuente`)
@@ -659,6 +683,58 @@ conserva cuando viene, para que `buildPagosModel` siga dejando
 - No valida importes ni saldos (eso son las validaciones V1–V8,
   Fase 2) ni recalcula ningún insoluto: el insoluto que trae la
   entrada se normaliza como importe y se deja tal cual.
+- No toca el DOM, la red, `sessionStorage` ni Supabase.
+
+## Contrato de `core/scope.js`
+
+Filtro de alcance como función pura (Sección 0, Función 6, Paso 7):
+`aplicarAlcance(modelo, alcance)` devuelve el subconjunto exacto del
+modelo dentro del alcance, con la misma forma del modelo. Nora lo
+usará en la Fase 5 para responder solo sobre lo seleccionado: el
+alcance se aplica sobre los datos antes de que ella los reciba, así
+que nunca puede ver fuera del alcance.
+
+### Las tres formas de alcance
+
+| Alcance | Qué devuelve |
+|---|---|
+| `{ tipo: "sesion" }` | El modelo completo, copiado (las tres tablas, `errores` y `noAplica`). |
+| `{ tipo: "factura", idDocumento }` | Los documentos con ese IdDocumento (comparación exacta), sus operaciones y los complementos que las contienen. Una factura en dos pagos trae los documentos de los dos. |
+| `{ tipo: "filas", tabla, desde, hasta }` | Las filas de `tabla` (`"complementos"`, `"operaciones"` o `"documentos"`) con id interno en [desde, hasta] (ambos incluidos), más sus filas enlazadas en las otras dos tablas. |
+
+### Reglas del subconjunto
+
+- **Modelo válido por sí solo.** Las filas conservan sus ids internos
+  (no se renumeran: las referencias `{ tabla, id }` de los hallazgos
+  siguen valiendo) y las listas de enlaces (`operaciones` de un
+  complemento, `documentos` de una operación) solo mencionan filas
+  presentes en el subconjunto. Un complemento sin pagos sigue siendo
+  fila, con su lista vacía.
+- **Copias, nunca el original.** Cada llamada devuelve filas nuevas:
+  mutar el resultado no toca el modelo, y el modelo nunca se muta
+  (comprobado con el modelo congelado en los tests).
+- **Alcance vacío, vacío sin error.** Un alcance que no casa con nada
+  (una factura inexistente, un rango más allá del final, un modelo
+  vacío) devuelve las tres tablas vacías, sin error. Un rango con
+  `hasta` más allá del final devuelve lo que hay; `desde > hasta`
+  es un alcance mal formado, no un rango vacío.
+- **`errores` y `noAplica` solo van con la sesión.** Son reportes de
+  carga de la sesión (por archivo), no filas del modelo: un alcance
+  más estrecho los devuelve vacíos, para que un error no le muestre
+  a Nora un archivo fuera del alcance.
+- **Mal formado es `TypeError`, nunca silencio.** Un `tipo`
+  desconocido, una factura sin `idDocumento` (o vacío, o no texto),
+  una `tabla` que no es del modelo, o un rango con `desde` negativo,
+  no entero o mayor que `hasta`, lanza `TypeError`: un alcance con
+  una errata no debe parecer "alcance vacío". Lo mismo vale para un
+  modelo sin las tres tablas como listas.
+
+### Lo que `scope.js` NO hace
+
+- No toca a Nora (eso es la Fase 5) ni crea ninguna interfaz de
+  selección: no decide qué alcance usar, solo lo aplica.
+- No valida importes ni saldos (eso son las validaciones V1–V8,
+  Fase 2) ni recalcula ningún insoluto: las filas se copian tal cual.
 - No toca el DOM, la red, `sessionStorage` ni Supabase.
 
 ## API congelada de `core/zip.js`
