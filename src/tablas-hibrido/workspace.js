@@ -32,7 +32,7 @@ import { buildTablasHibridoWorkbookDownload, buildTablasHibridoWorkbookSpec } fr
 import { extractXmlEntries } from "./pagos/core/zip.js";
 import { parsePagosLote } from "./pagos/core/parser.js";
 import { buildPagosModel } from "./pagos/core/model.js";
-import { validarV1, validarV2, validarV3, validarV4, validarV5, validarV6 } from "./pagos/core/validations.js";
+import { validarV1, validarV2, validarV3, validarV4, validarV5, validarV6, validarV7 } from "./pagos/core/validations.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 
 export const tablasHibridoState = {
@@ -1199,8 +1199,11 @@ export function filasRegistroPagos(modelo) {
 // de pago, y la "99" (por definir) como aviso (Fase 2, Paso 15).
 // Con el resultado de V6, la fila con su pago fechado después de su
 // comprobante queda marcada junto a la fecha de pago (Fase 2,
-// Paso 17). Función pura.
-export function renderTablaRegistroPagos(filas, { v1 = null, v4 = null, v6 = null } = {}) {
+// Paso 17). Con el resultado de V7, las filas de las operaciones de
+// la copia duplicada de un complemento quedan marcadas junto al
+// número de operación (Fase 2, Paso 18): la primera copia no se
+// marca. Función pura.
+export function renderTablaRegistroPagos(filas, { v1 = null, v4 = null, v6 = null, v7 = null } = {}) {
   const lista = Array.isArray(filas) ? filas : [];
   const encabezados = ["Fecha de pago", "Forma de pago", "Moneda", "Monto", "Número de operación", "Banco", "Cuenta ordenante", "Cuenta beneficiaria"];
   const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
@@ -1215,6 +1218,9 @@ export function renderTablaRegistroPagos(filas, { v1 = null, v4 = null, v6 = nul
   );
   const fallosV6 = new Map(
     (v6 && Array.isArray(v6.fallos) ? v6.fallos : []).map((fallo) => [fallo.operacionId, fallo]),
+  );
+  const fallosV7 = new Map(
+    (v7 && Array.isArray(v7.fallos) ? v7.fallos : []).map((fallo) => [fallo.complementoId, fallo]),
   );
   const cuerpo = lista.map((fila) => {
     const nombre = nombreFormaPago(fila.formaPago);
@@ -1256,12 +1262,20 @@ export function renderTablaRegistroPagos(filas, { v1 = null, v4 = null, v6 = nul
     // documentos": la operación se puede elegir igual (el salto usa
     // su id interno, no el número visible).
     const operacion = fila.numOperacion == null || fila.numOperacion === "" ? "Ver documentos" : String(fila.numOperacion);
+    // Fase 2, Paso 18 — La operación pertenece a la copia duplicada
+    // de un complemento: su fila se marca junto al número de
+    // operación. La primera copia del UUID no se marca: se conserva.
+    const falloV7 = fallosV7.get(fila.complementoId) || null;
+    const operacionCelda = falloV7
+      ? `<button type="button" class="th-pagos-salto" data-th-pagos-salto="${fila.id}" title="Ver sus documentos en Detalle">${escapeHtml(operacion)}</button> <small class="th-pagos-validacion">V7: UUID duplicado</small>`
+      : `<button type="button" class="th-pagos-salto" data-th-pagos-salto="${fila.id}" title="Ver sus documentos en Detalle">${escapeHtml(operacion)}</button>`;
     // Una fila puede llevar a la vez la marca de V1 (junto al
-    // monto), la de V4 (junto a la forma de pago) y la de V6 (junto
-    // a la fecha de pago): el error manda sobre el aviso en la
-    // clase de la fila.
-    const clase = (falloV1 || falloV4 || falloV6) ? "is-error" : (avisoV4 ? "is-aviso" : "");
-    return `<tr${clase ? ` class="${clase}"` : ""}><td>${fechaPago}</td><td>${forma}</td><td>${escapeHtml(fila.moneda ?? "—")}</td><td>${monto}</td><td><button type="button" class="th-pagos-salto" data-th-pagos-salto="${fila.id}" title="Ver sus documentos en Detalle">${escapeHtml(operacion)}</button></td><td>${escapeHtml(banco)}</td><td>${escapeHtml(ordenante)}</td><td>${escapeHtml(beneficiaria)}</td></tr>`;
+    // monto), la de V4 (junto a la forma de pago), la de V6 (junto
+    // a la fecha de pago) y la de V7 (junto al número de
+    // operación): el error manda sobre el aviso en la clase de la
+    // fila.
+    const clase = (falloV1 || falloV4 || falloV6 || falloV7) ? "is-error" : (avisoV4 ? "is-aviso" : "");
+    return `<tr${clase ? ` class="${clase}"` : ""}><td>${fechaPago}</td><td>${forma}</td><td>${escapeHtml(fila.moneda ?? "—")}</td><td>${monto}</td><td>${operacionCelda}</td><td>${escapeHtml(banco)}</td><td>${escapeHtml(ordenante)}</td><td>${escapeHtml(beneficiaria)}</td></tr>`;
   }).join("");
   return `<table class="th-pagos-registro" data-th-pagos-registro>${head}<tbody>${cuerpo}</tbody></table>`;
 }
@@ -1477,6 +1491,39 @@ export function renderValidacionV6Pagos(resultado) {
     return `<li>${escapeHtml(operacion)}: pago el ${escapeHtml(String(fallo.fechaPago))}; su comprobante es del ${escapeHtml(String(fallo.fechaComprobante))}</li>`;
   }).join("");
   return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v6><p>V6 — Fechas coherentes: ${resultado.conError} de ${resultado.operaciones} operaciones no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
+}
+
+// Fase 2, Paso 18 — V7: UUID de complemento no duplicado en la
+// sesión. El resultado de validarV7 se presenta con el formato de
+// computeValidations (spec §9): si aplica o no aplica, cuántos
+// complementos cuadran y cuáles son duplicados. Con error, el
+// bloque nombra el UUID duplicado con su archivo y dice que la
+// segunda copia queda excluida de los conteos (con cuántas
+// operaciones y documentos trae), no solo un conteo; sin error,
+// dice cuántos cuadran. La unicidad es por sesión: el mismo UUID
+// en dos sesiones distintas no se marca (V7 juzga solo la carga de
+// una sesión). El panel completo de V1–V8 con salto a la primera
+// fila afectada es el Paso 20: aquí solo se presenta V7, junto a
+// la tabla que juzga (Registro, donde viven las operaciones de
+// cada complemento). Función pura.
+export function renderValidacionV7Pagos(resultado) {
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v7>V7 — UUID de complemento no duplicado: no aplica, no hay complementos para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  if (resultado.conError === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v7>V7 — UUID de complemento no duplicado: ${resultado.correctas} de ${resultado.complementos} complementos cuadran.${sinDatos}</p>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const uuid = fallo.uuid == null || fallo.uuid === "" ? "sin UUID" : String(fallo.uuid);
+    const archivo = fallo.archivo == null || fallo.archivo === "" ? "" : ` (${String(fallo.archivo)})`;
+    const operaciones = `${fallo.operaciones} ${fallo.operaciones === 1 ? "operación" : "operaciones"}`;
+    const documentos = `${fallo.documentos} ${fallo.documentos === 1 ? "documento" : "documentos"}`;
+    return `<li>UUID ${escapeHtml(uuid)}${escapeHtml(archivo)}: segunda copia excluida de los conteos (${escapeHtml(operaciones)} y ${escapeHtml(documentos)} no se suman)</li>`;
+  }).join("");
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v7><p>V7 — UUID de complemento no duplicado: ${resultado.conError} de ${resultado.complementos} complementos no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
 }
 
 // Fase 2, Paso 10 — Salto de Registro a Detalle. Al seleccionar una
@@ -1710,11 +1757,19 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // nombra la operación con su pago fechado después de su
     // comprobante y su fila queda marcada junto a la fecha de pago.
     // Como V1, V4 y V5, juzga la carga completa.
+    // Fase 2, Paso 18 — V7 se calcula sobre el mismo modelo y se
+    // presenta junto a V1, V4, V5 y V6 antes de la tabla: su bloque
+    // nombra el UUID duplicado con su archivo y dice que la segunda
+    // copia queda excluida de los conteos, y las filas de las
+    // operaciones de la copia duplicada quedan marcadas junto al
+    // número de operación. Como V1, V4, V5 y V6, juzga la carga
+    // completa.
     const v1 = validarV1(carga.modelo);
     const v4 = validarV4(carga.modelo);
     const v5 = validarV5(carga.modelo);
     const v6 = validarV6(carga.modelo);
-    contenido = renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderValidacionV5Pagos(v5) + renderValidacionV6Pagos(v6) + renderTablaRegistroPagos(filas, { v1, v4, v6 });
+    const v7 = validarV7(carga.modelo);
+    contenido = renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderValidacionV5Pagos(v5) + renderValidacionV6Pagos(v6) + renderValidacionV7Pagos(v7) + renderTablaRegistroPagos(filas, { v1, v4, v6, v7 });
   }
   return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
 }

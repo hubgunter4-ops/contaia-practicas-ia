@@ -280,6 +280,25 @@ interna y Supabase se conectan en los pasos siguientes.
   al 14 de enero con comprobantes del 15); la V6 del plan además no
   tiene contraparte en el spec §9 (la V6 del spec es "UUIDs
   presentes y únicos"). El panel completo de V1–V8 es el Paso 20.
+- **Fase 2, Paso 18 — V7: UUID de complemento no duplicado en la
+  sesión.** Séptima validación, en `core/validations.js`
+  (`validarV7`, función pura sobre el modelo): el mismo UUID de
+  complemento no puede aparecer dos veces en la misma sesión; se
+  conserva la primera copia y cada copia posterior es un fallo con
+  su UUID, su archivo y cuántas operaciones y documentos trae.
+  Registro muestra el bloque de V7 y las filas de las operaciones
+  de la copia duplicada quedan marcadas junto al número de
+  operación; la primera copia no se marca. La segunda copia queda
+  excluida de los conteos (las correctas son solo las primeras
+  copias) y el bloque lo dice; el reporte de parseo sigue contando
+  el archivo como leído, porque el archivo sí se leyó. Un
+  complemento sin UUID no se puede juzgar: se cuenta aparte como
+  sin datos para revisar (el fixture sale limpio: 15 juzgados, 0
+  errores, 0 sin datos). La unicidad es por sesión: el mismo UUID
+  en dos sesiones distintas no se marca. La V7 del plan es parte de
+  la V6 del spec §9 ("UUIDs presentes y únicos"); el formato UUID
+  de uuidPago e IdDocumento que el spec también pide no se juzga en
+  este paso. El panel completo de V1–V8 es el Paso 20.
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
