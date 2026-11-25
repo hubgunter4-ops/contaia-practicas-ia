@@ -6,7 +6,7 @@ Aplicación educativa en español para aprender IA aplicada a la contaduría en 
 
 Nora aparece como un único panel accesible desde **Curso completo**, **Laboratorio práctico** y **Base de estudio**. El hilo se conserva mientras la pestaña está abierta, se actualiza el contexto cuando se cambia de módulo o práctica y se descarta al recargar. Sus estados animados distinguen disponibilidad, pensamiento, explicación y celebración; se respeta `prefers-reduced-motion`. La voz es opcional y se activa solo con una acción explícita.
 
-Las respuestas se generan en un backend Node de Vercel que enruta **OpenAI y Anthropic a través de Vercel AI Gateway** y transmite SSE; **no existe una respuesta local preprogramada como sustituto**. Nora selecciona una de las dos rutas y el servidor mantiene sus claves separadas:
+Las respuestas se generan en un backend Node de Vercel que enruta **OpenAI y Anthropic a través de Vercel AI Gateway** y transmite SSE. Además existe un **modo local sin modelo** (ver `LOCAL_TUTOR.md`): si no hay claves de AI Gateway configuradas, o si la persona lo elige en el selector de modo, Nora responde en el navegador con reglas y una base de conocimiento redactada, sin llamadas de red. Nora selecciona una de las dos rutas y el servidor mantiene sus claves separadas:
 
 - `AI_PROVIDER_DEFAULT`: `openai` o `anthropic`.
 - `AI_GATEWAY_OPENAI_API_KEY` y `AI_GATEWAY_OPENAI_MODEL`, por ejemplo `openai/<modelo-del-catálogo>`.
@@ -30,6 +30,10 @@ Las respuestas se transmiten por fragmentos SSE y el cliente puede cancelar una 
 
 Referencias operativas: [Chat Completions en Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions), [streaming SSE](https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions/streaming), [claves API](https://vercel.com/docs/ai-gateway/authentication-and-byok/api-keys) y [presupuestos](https://vercel.com/docs/ai-gateway/observability-and-spend/budgets).
 
+### Modo local de Nora (sin modelo)
+
+Si no hay proveedor remoto configurado, Nora arranca automáticamente en **Modo local · sin modelo**: responde en el navegador con detección de intención por palabras clave, una base de conocimiento de México y calculadoras de ISR RESICO, IVA e ISR de sueldos. No hace llamadas de red ni envía datos a ningún proveedor. Cuando sí hay claves, el modo local sigue disponible en el selector **Modo** del panel de Nora. Detalles, cómo añadir temas y límites: ver `LOCAL_TUTOR.md`.
+
 ## Qué datos procesa el tutor
 
 Al proveedor configurado se envían la pregunta que escribes, hasta ocho intervenciones recientes del chat mantenido en memoria y el contexto canónico del módulo/práctica actual. En ejercicios, el servidor **omite la solución modelo hasta la etapa curricular de comparación**. El navegador no envía las respuestas escritas o selecciones del ejercicio, el progreso, las notas privadas, la base IndexedDB ni el portafolio. El historial no se guarda en localStorage ni en el backend. El proveedor procesa el contenido de las preguntas; por eso no escribas datos reales, personales o confidenciales.
@@ -46,17 +50,9 @@ Cada sesión guiada de tres horas aparece en el mismo orden:
 4. **Revisión y reflexión — 40 min**.
 5. **Cierre y evidencia — 10 min**.
 
-Se separa una **hora de práctica independiente**. Cada módulo abre con su agenda, pregunta de control, producto esperado y práctica ficticia vinculada. El diagnóstico inicial, el glosario, los materiales y las actividades externas quedan como apoyos secundarios para no competir con la ruta central.
+Se separa una **hora de práctica independiente**. Cada módulo abre con su agenda, pregunta de control, producto esperado y práctica ficticia vinculada. El glosario, los materiales y las actividades externas quedan como apoyos secundarios para no competir con la ruta central.
 
-Consulta el [plan integral de 40 horas](docs/curso/plan-trabajo-curso-ia-contaduria.md), el [paquete didáctico del Módulo 2](docs/curso/modulo-02/README.md), el [índice de materiales por módulo](docs/curso/README.md) y la [serie de mini clases en video](docs/curso/videos/README.md). El flujo NotebookLM→Synthesia para los videos es manual; ContaIA no llama sus APIs ni comparte automáticamente notas o actividad del estudiante.
-
-## Videos explicativos por módulo y práctica
-
-Cada sesión del curso y cada práctica tiene una tarjeta de video. Mientras no haya un enlace aprobado, muestra **Video en preparación** y permite copiar un briefing curricular en español para pegarlo en [NotebookLM](https://notebook.google/). Carga únicamente las fuentes educativas aprobadas del módulo; NotebookLM puede preparar un [Video Overview](https://support.google.com/gemininotebook/answer/16454555?hl=es) o un guion estructurado. Revisa citas, afirmaciones, duración y ejemplos ficticios antes de pasar el guion a [Synthesia](https://app.synthesia.io/) para crear la versión narrada/avatar y [obtener su embed oficial](https://help.synthesia.io/en/articles/9189559-how-do-i-share-my-synthesia-video).
-
-Después de revisar y publicar el video en Synthesia, copia el `src` del iframe oficial —con formato `https://share.synthesia.io/embeds/videos/<id>?language=es`— al catálogo `COURSE_VIDEO_LIBRARY` de `src/course-videos.js`. Usa la clave del módulo (`modulo-01`…`modulo-10`) o de la práctica (`prompt`, `clasificacion`, `conciliacion`, etc.): `"modulo-01": { approved: true, embedUrl: "https://share.synthesia.io/embeds/videos/<id>?language=es", title: "Explicación del módulo 1", duration: "3–5 min" }`. Conserva `approved: true` solo después de la revisión docente. La web rechaza dominios, rutas y parámetros distintos; nunca pegues un bloque HTML arbitrario.
-
-Al reproducir un embed, el navegador carga el player desde Synthesia; los enlaces públicos también pueden ser vistos fuera del curso. La protección con contraseña o SSO depende del plan de Synthesia. No cargues datos reales, personales, fiscales, laborales ni confidenciales en NotebookLM o Synthesia. El catálogo está vacío inicialmente: no se generan ni publican videos automáticamente. Consulta el [plan de integración NotebookLM y Synthesia](docs/superpowers/plans/2026-10-08-videos-notebooklm-synthesia.md).
+Consulta el [plan curricular de 40 horas](docs/curso/plan-trabajo-curso-ia-contaduria.md), el [paquete didáctico del Módulo 2](docs/curso/modulo-02/README.md) y el [índice de materiales](docs/curso/README.md). El curso no incluye videos explicativos grabados ni reproductor curricular; Nora conserva su modalidad de conversación y video en vivo opcional mediante Anam.
 
 ## Progreso, base de estudio y privacidad local
 
@@ -100,3 +96,7 @@ tests/            Pruebas unitarias y E2E
 server.js         Servidor Node local con las mismas rutas API
 vercel.json       Configuración de build y Functions
 ```
+
+## Centro de herramientas
+
+El Analizador CFDI está disponible para procesar archivos localmente. Pólizas sugeridas, Conciliación bancaria y DIOT son revisión local: su flujo funciona en el navegador, sin guardar ni contabilizar ni presentar nada. Nómina y Monitor fiscal siguen en preparación; el registro de conexión solo guarda metadatos pendientes. La [API de herramientas](docs/tools-api.md) describe perfiles, conexiones, alertas y vencimientos.

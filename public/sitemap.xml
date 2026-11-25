@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://contaia.site/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://contaia.site/registro</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://contaia.site/descripcion/curso</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://contaia.site/descripcion/monitor</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://contaia.site/descripcion/nomina</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://contaia.site/descripcion/papeles-trabajo</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://contaia.site/descripcion/diot</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://contaia.site/descripcion/polizas</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://contaia.site/descripcion/libro-diario</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://contaia.site/descripcion/conciliacion</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://contaia.site/descripcion/cfdi</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://contaia.site/descripcion/tablas-pagos</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://contaia.site/descripcion/tablas-hibrido</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://contaia.site/descripcion/asistente</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://contaia.site/descripcion/anam</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://contaia.site/privacidad</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://contaia.site/terminos</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://contaia.site/cookies</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://contaia.site/contacto</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://contaia.site/ayuda</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://contaia.site/recuperar-contrasena</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+</urlset>

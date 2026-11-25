@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /confirmar-correo
+
+Sitemap: https://contaia.site/sitemap.xml

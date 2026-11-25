@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,6 +15,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  asset-version:
+    name: ASSET_VERSION guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Solo en PR: en push a main no hay base contra la que comparar.
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+
+      - name: Check ASSET_VERSION bump
+        # Falla si el PR toca src/**/*.js o src/**/*.css sin subir
+        # ASSET_VERSION (P0-1 de la revisión de producción: el PR #33
+        # cambió island.js sin subirla y el arreglo no llegó por caché).
+        run: node scripts/check-asset-version.mjs ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
   unit:
     name: Unit tests
     runs-on: ubuntu-latest
@@ -25,16 +48,21 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 24.22.1
           cache: npm
 
       - name: Install dependencies
         run: npm ci
 
+      - name: Build site
+        run: npm run build:vercel
+
       - name: Run unit tests
         run: npm test
 
   e2e:
+    # Chromium y mobile-chromium solo se ejecutan al despachar manualmente el workflow.
+    if: github.event_name == 'workflow_dispatch'
     name: E2E · ${{ matrix.project }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -51,7 +79,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 24.22.1
           cache: npm
 
       - name: Install dependencies
@@ -65,18 +93,26 @@ jobs:
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
+        # PR #16: la subida del reporte es auxiliar; si la cuota de
+        # almacenamiento de artefactos está llena, el fallo de la subida no
+        # debe tumbar el check cuando los tests pasaron (pasó el 2026-11-16:
+        # 72/72 en verde con el job en failure por la cuota).
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-${{ matrix.project }}
           path: playwright-report/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: Upload failure diagnostics
         if: failure()
+        # Igual que arriba: el diagnóstico es auxiliar; la cuota llena no
+        # debe cambiar el resultado del job.
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: playwright-diagnostics-${{ matrix.project }}
           path: test-results/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3

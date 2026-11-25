@@ -1,0 +1,160 @@
+import { createCleanupScope } from "../app/cleanup-scope.js";
+import {
+  bindTablasHibridoWorkspace,
+  renderTablasHibridoWorkspace,
+  tablasHibridoState,
+} from "./workspace.js";
+import {
+  loadTablasHibridoSession,
+  pickTablasHibridoState,
+  saveTablasHibridoSession,
+} from "./session-persistence.js";
+import {
+  TEMPLATES,
+  rowsFromCfdiAnalysis,
+  rowsFromJournalDrafts,
+  rowsFromLedgerEntries,
+  rowsFromReconciliationResults,
+} from "./table.js";
+
+function getStorage(session) {
+  try {
+    return session?.storage || globalThis.sessionStorage || null;
+  } catch {
+    return null;
+  }
+}
+
+function buildSourceRows(capabilities = {}) {
+  const accountLabel = typeof capabilities.getAccountLabel === "function"
+    ? capabilities.getAccountLabel
+    : (id) => id;
+  const analysis = typeof capabilities.getAnalysis === "function" ? capabilities.getAnalysis() : null;
+  const drafts = typeof capabilities.getJournalDrafts === "function" ? capabilities.getJournalDrafts() : [];
+  const entries = typeof capabilities.getLedgerEntries === "function" ? capabilities.getLedgerEntries() : [];
+  const results = typeof capabilities.getReconciliationResults === "function" ? capabilities.getReconciliationResults() : [];
+  return {
+    cfdi: rowsFromCfdiAnalysis(analysis || {}),
+    conciliacion: rowsFromReconciliationResults(results),
+    polizas: rowsFromJournalDrafts(drafts, { accountLabel }),
+    libro: rowsFromLedgerEntries(entries, { accountLabel }),
+  };
+}
+
+function buildContext(capabilities = {}, session = {}) {
+  const profiles = typeof capabilities.getFiscalProfiles === "function"
+    ? capabilities.getFiscalProfiles()
+    : [];
+  const selectedProfileId = typeof capabilities.getSelectedProfileId === "function"
+    ? capabilities.getSelectedProfileId()
+    : "";
+  return {
+    sourceRows: buildSourceRows(capabilities),
+    profiles: Array.isArray(profiles) ? profiles : [],
+    selectedProfileId: selectedProfileId || "",
+    hasSession: Boolean(session?.hasSession),
+  };
+}
+
+export async function mountIsland({ host, islandId = "hibrido", session = {}, signal, capabilities = {} } = {}) {
+  if (!host) {
+    const destroy = async () => [];
+    return { islandId, update() {}, destroy, unmount: destroy };
+  }
+  const cleanupScope = createCleanupScope();
+  let destroyed = false;
+  const storage = getStorage(session);
+  // El contexto (perfiles + selección global) se construye antes de
+  // restaurar el borrador: la selección global del perfil fiscal manda
+  // sobre el clientId guardado. Si el usuario cambió de perfil en
+  // Herramientas, al volver a esta isla debe verse ese perfil, no el
+  // cliente viejo del borrador. Sin selección global se conserva el del
+  // borrador solo si sigue existiendo en los perfiles.
+  const initialCtx = buildContext(capabilities, session);
+  const restored = loadTablasHibridoSession(storage);
+  if (restored) {
+    const picked = pickTablasHibridoState(restored);
+    tablasHibridoState.template = picked.template;
+    tablasHibridoState.columns = picked.columns.length ? picked.columns : [...TEMPLATES[picked.template]];
+    tablasHibridoState.period = picked.period;
+    tablasHibridoState.clientId = initialCtx.selectedProfileId
+      || (initialCtx.profiles.some((profile) => profile.id === picked.clientId) ? picked.clientId : "");
+  } else if (initialCtx.selectedProfileId) {
+    tablasHibridoState.clientId = initialCtx.selectedProfileId;
+  }
+
+  let saveTimer = null;
+  // Guarda el borrador pendiente de forma síncrona. Es el mismo guardado
+  // que hace el timer del debounce, extraído para poder llamarlo también
+  // desde destroy(): si solo se limpiara el timer, una edición hecha menos
+  // de 600 ms antes de navegar se perdería en silencio (P1-5).
+  // Sin timer pendiente no escribe nada.
+  const flushSave = () => {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    const saved = saveTablasHibridoSession(storage, {
+      template: tablasHibridoState.template,
+      columns: tablasHibridoState.columns,
+      period: tablasHibridoState.period,
+      clientId: tablasHibridoState.clientId,
+    });
+    if (saved) {
+      tablasHibridoState.savedAt = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+    }
+  };
+  const scheduleSave = () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 600);
+  };
+
+  let ctx = buildContext(capabilities, session);
+  const render = () => {
+    if (destroyed || signal?.aborted) return;
+    ctx = buildContext(capabilities, session);
+    host.innerHTML = renderTablasHibridoWorkspace(ctx);
+  };
+
+  const onUpdate = () => {
+    render();
+    scheduleSave();
+  };
+
+  render();
+  bindTablasHibridoWorkspace(host, {
+    onUpdate,
+    onAssistantSend: capabilities.onAssistantSend,
+    onAssistantCancel: capabilities.onAssistantCancel,
+    onAddFiscalProfile: capabilities.onAddFiscalProfile,
+    onSelectFiscalProfile: capabilities.onSelectFiscalProfile,
+    cleanupScope,
+    getContext: () => ctx,
+  });
+
+  // El IslandManager exige destroy(): sin él rechaza el montaje con
+  // "La isla hibrido debe devolver destroy()". La limpieza vive en
+  // cleanupScope.run(), que ejecuta el cleanup registrado por
+  // bindTablasHibridoWorkspace; CleanupScope no tiene dispose().
+  const destroy = async (reason = "navigation") => {
+    if (destroyed) return [];
+    destroyed = true;
+    // Flush antes de limpiar: si hay un guardado pendiente (edición de
+    // hace menos de 600 ms), se guarda el estado vigente de forma
+    // síncrona. Sin timer pendiente no se escribe nada. El segundo
+    // destroy() sale por la guarda de arriba, así que nunca guarda dos
+    // veces.
+    flushSave();
+    const errors = await cleanupScope.run(reason);
+    host.innerHTML = "";
+    return errors;
+  };
+
+  return {
+    islandId,
+    update() {
+      render();
+    },
+    destroy,
+    unmount: destroy,
+  };
+}

@@ -3,6 +3,60 @@
   "framework": null,
   "buildCommand": "npm run build:vercel",
   "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' https://cdn.vercel-insights.com https://challenges.cloudflare.com https://js.hcaptcha.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self'; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://js.hcaptcha.com https://*.hcaptcha.com https://*.anam.ai wss://*.anam.ai; frame-src https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com https://drive.google.com; media-src 'self' https://drive.usercontent.google.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), fullscreen=(self)"
+        }
+      ]
+    }
+  ],
+  "redirects": [
+    { "source": "/descripcion/asistente-ia", "destination": "/descripcion/asistente", "permanent": true },
+    { "source": "/descripcion/papeles", "destination": "/descripcion/papeles-trabajo", "permanent": true }
+  ],
+  "rewrites": [
+    { "source": "/registro", "destination": "/" },
+    { "source": "/confirmar-correo", "destination": "/" },
+    { "source": "/recuperar-contrasena", "destination": "/" },
+    { "source": "/descripcion/cfdi", "destination": "/" },
+    { "source": "/descripcion/asistente", "destination": "/" },
+    { "source": "/descripcion/anam", "destination": "/" },
+    { "source": "/descripcion/curso", "destination": "/" },
+    { "source": "/descripcion/conciliacion", "destination": "/" },
+    { "source": "/descripcion/polizas", "destination": "/" },
+    { "source": "/descripcion/libro-diario", "destination": "/" },
+    { "source": "/descripcion/diot", "destination": "/" },
+    { "source": "/descripcion/papeles-trabajo", "destination": "/" },
+    { "source": "/descripcion/nomina", "destination": "/" },
+    { "source": "/descripcion/monitor", "destination": "/" },
+    { "source": "/descripcion/tablas-pagos", "destination": "/" },
+    { "source": "/descripcion/tablas-hibrido", "destination": "/" },
+    { "source": "/privacidad", "destination": "/" },
+    { "source": "/terminos", "destination": "/" },
+    { "source": "/cookies", "destination": "/" },
+    { "source": "/contacto", "destination": "/" },
+    { "source": "/ayuda", "destination": "/" }
+  ],
   "functions": {
     "api/tutor/stream.js": {
       "maxDuration": 30
@@ -11,6 +65,22 @@
       "maxDuration": 15
     },
     "api/cfdi/config.js": {
+      "maxDuration": 5
+    },
+    "api/cfdi/planner.js": {
+      "maxDuration": 20
+    },
+    "api/cfdi/validar.js": {
+      "maxDuration": 20
+    },
+    "api/health/index.js": {
+      "maxDuration": 5,
+      "includeFiles": "ASSET_VERSION"
+    },
+    "api/auth/index.js": {
+      "maxDuration": 10
+    },
+    "api/usage/index.js": {
       "maxDuration": 5
     }
   }

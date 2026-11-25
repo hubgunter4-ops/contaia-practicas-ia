@@ -21,6 +21,14 @@ El material está diseñado para estudiantes y profesionales con conocimientos c
 | [Plantillas de prompts](plantillas-prompts.md) | Modelos reutilizables para conciliación, clasificación y reportes; todos requieren adaptar datos y verificar resultados. |
 | [Evaluación y clave](evaluacion-y-clave.md) | Diagnóstico, clave, análisis del caso, rúbrica, observación y ticket de salida. |
 
+## 🎬 Videos guiados
+
+Videos con Nora, tutora del Asistente IA CFDI (1280×720, con subtítulos en español):
+
+- [Apertura — 1 min](https://drive.google.com/file/d/1sbdoyym9ooP08193GURRh1-b1q4d6DNL/view?usp=drivesdk)
+- [Instrucciones — 1 min](https://drive.google.com/file/d/1knBpL-BppVujFeBxcXbiHfHTejUO8tuK/view?usp=drivesdk)
+- [Cierre — 30 s](https://drive.google.com/file/d/1N3qaPIpXBMgAehRULk9IWCsfOYU91d4v/view?usp=drivesdk)
+
 ## Ubicación y continuidad
 
 Este es el segundo módulo del [plan de trabajo del curso](../plan-trabajo-curso-ia-contaduria.md). Se apoya en el Módulo 1 —[Fundamentos de IA y criterio profesional](../modulo-01/README.md)— y desarrolla de forma sistemática la práctica 1, **“Redacta un prompt contable útil”**, del [Laboratorio ContaIA](https://8328-i143dgisqzurgn5srq8gm-85c68042.us3.manus.computer/).

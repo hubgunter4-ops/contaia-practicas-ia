@@ -10,6 +10,14 @@ _Paquete didáctico base · 4 horas totales · pendiente de adaptación a la mat
 | [Cuaderno del participante](cuaderno-participante.md) | Lectura breve, vocabulario, caso sintético, hojas de trabajo y actividad independiente de 60 minutos. |
 | [Evaluación y clave](evaluacion-y-clave.md) | Diagnóstico y salida, respuestas, clasificación de tareas y rúbrica común de cuatro dimensiones. |
 
+## 🎬 Videos guiados
+
+Videos con Nora, tutora del Asistente IA CFDI (1280×720, con subtítulos en español):
+
+- [Apertura — 1 min](https://drive.google.com/file/d/1HtA5vXS0raHfB5iXBJaOveSd3VKTiygH/view?usp=drivesdk)
+- [Instrucciones — 1 min](https://drive.google.com/file/d/1PexoO011HQbgI3L4puCqJdNA4inahcQx/view?usp=drivesdk)
+- [Cierre — 30 s](https://drive.google.com/file/d/1PGy1eoiOOJdagzICVCcMA4JApCiTA2Vo/view?usp=drivesdk)
+
 ## 🧭 Ubicación en el curso
 
 Este es el primer módulo del [plan de trabajo del curso](../plan-trabajo-curso-ia-contaduria.md). Se estima una sesión guiada de 3 horas y una hora de trabajo independiente. Su práctica relacionada es la actividad 1, “Redacta un prompt contable útil”, utilizada aquí solo como diagnóstico y demostración introductoria; el desarrollo sistemático de prompts corresponde al Módulo 2.

@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { handleTutorConfig, handleTutorStream, validateTutorInput } from "../src/tutor/server.js";
+import { handleCfdiPlanner, handleTutorConfig, handleTutorStream, validateTutorInput } from "../src/tutor/server.js";
+import { createAiAdmissionService } from "../src/cfdi/ai/ai-admission.js";
 import { exercises } from "../src/exercises.js";
 import { courseModules } from "../src/course.js";
+import { AI_MODEL_APPROVALS_JSON } from "./ai-model-approval-fixture.js";
 
 class MockResponse extends EventEmitter {
   constructor() {
@@ -27,8 +29,8 @@ class MockResponse extends EventEmitter {
   get body() { return this.chunks.join(""); }
 }
 
-function request(body, { method = "POST", origin, ip = "127.0.0.2" } = {}) {
-  return { method, body, headers: { ...(origin ? { origin } : {}) }, socket: { remoteAddress: ip } };
+function request(body, { method = "POST", origin, ip = "127.0.0.2", headers = {} } = {}) {
+  return { method, body, headers: { ...(origin ? { origin } : {}), ...headers }, socket: { remoteAddress: ip } };
 }
 
 const gatewayEnv = {
@@ -37,7 +39,18 @@ const gatewayEnv = {
   AI_GATEWAY_OPENAI_MODEL: "openai/gpt-test",
   AI_GATEWAY_ANTHROPIC_API_KEY: "gateway-anthropic-secret-test",
   AI_GATEWAY_ANTHROPIC_MODEL: "anthropic/claude-test",
+  AI_MODEL_APPROVALS_JSON,
 };
+const aiAccountId = "0b907fb8-9f2f-4e50-8f8a-e8a54a1591c2";
+const resolveAiAccount = async () => ({ accountId: aiAccountId });
+const aiKey = (suffix) => `ai_${suffix}-12345678`;
+function aiOptions({ plan = "free", status = "active", fetchImpl } = {}) {
+  return {
+    admissionService: createAiAdmissionService({ entitlementResolver: () => ({ plan, status, contractVersion: 1, source: "test" }) }),
+    resolveAccount: resolveAiAccount,
+    ...(fetchImpl ? { fetchImpl } : {}),
+  };
+}
 
 const chunkedReply = () => {
   const source = [
@@ -70,6 +83,167 @@ test("GET config publica solo proveedores/modelos de Gateway, sin claves", async
   assert.equal(response.body.includes("gateway-openai-secret"), false);
   assert.equal(response.body.includes("gateway-anthropic-secret"), false);
   assert.equal(response.headers["cache-control"], "no-store");
+});
+
+test("el planner CFDI usa el modelo configurado, envía solo texto no sensible y devuelve JSON cerrado", async () => {
+  let plannerRequest;
+  const response = new MockResponse();
+  const plan = { intent: "cfdi.summary", toolId: "cfdi.summary", arguments: { scope: "all" }, missing: [], requiresExplicitUserAction: false, humanReviewRequired: true };
+  await handleCfdiPlanner(request({ message: "¿Qué consulta local me ayuda a revisar el estado general?" }, { ip: "127.0.6.1", headers: { Authorization: "Bearer session-test", "Idempotency-Key": aiKey("planner-model") } }), response, {
+    env: gatewayEnv,
+    ...aiOptions(),
+    fetchImpl: async (_url, options) => {
+      plannerRequest = options;
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(plan) } }] }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(JSON.parse(response.body), { ...plan, toolVersion: "1" });
+  const body = JSON.parse(plannerRequest.body);
+  assert.equal(body.model, gatewayEnv.AI_GATEWAY_OPENAI_MODEL);
+  assert.equal(body.stream, false);
+  assert.equal(body.response_format.type, "json_schema");
+  assert.equal(body.response_format.json_schema.strict, true);
+  assert.equal(body.messages.some(({ content }) => content.includes("analysisRef")), false);
+  assert.equal(JSON.stringify(body).includes("gateway-openai-secret-test"), false);
+  assert.equal(plannerRequest.headers.Authorization, `Bearer ${gatewayEnv.AI_GATEWAY_OPENAI_API_KEY}`);
+});
+
+test("el planner bloquea un modelo no aprobado antes de llamar al Gateway", async () => {
+  const candidateMatrix = JSON.parse(AI_MODEL_APPROVALS_JSON);
+  candidateMatrix.entries[0].status = "candidate";
+  let called = false;
+  const response = new MockResponse();
+  await handleCfdiPlanner(request({ message: "Necesito una consulta local" }, {
+    ip: "127.0.6.2",
+    headers: { Authorization: "Bearer session-test", "Idempotency-Key": aiKey("model-unapproved") },
+  }), response, {
+    env: { ...gatewayEnv, AI_MODEL_APPROVALS_JSON: JSON.stringify(candidateMatrix) },
+    ...aiOptions(),
+    fetchImpl: async () => { called = true; return new Response("should not run"); },
+  });
+  assert.equal(response.statusCode, 503);
+  assert.equal(called, false);
+  assert.match(response.body, /aprobado|modelo/i);
+  assert.equal(response.body.includes("openai/gpt-test"), false);
+});
+
+test("el planner requiere Bearer e ignora cualquier plan declarado por el cliente antes de Gateway", async () => {
+  for (const [body, expected] of [
+    [{ message: "Necesito una consulta local" }, 401],
+    [{ message: "Necesito una consulta local", plan: "premium" }, 400],
+  ]) {
+    let called = false;
+    const response = new MockResponse();
+    await handleCfdiPlanner(request(body, { ip: "127.0.6.40" }), response, {
+      env: gatewayEnv,
+      fetchImpl: async () => { called = true; return new Response("should not run"); },
+    });
+    assert.equal(response.statusCode, expected);
+    assert.equal(called, false);
+    assert.equal(response.body.includes("premium"), false);
+  }
+});
+
+test("el planner valida el Bearer con Supabase Auth.getUser antes de admitir la cuota", async () => {
+  const accountId = "0b907fb8-9f2f-4e50-8f8a-e8a54a1591c2";
+  let observedToken = "";
+  let plannerCalls = 0;
+  const response = new MockResponse();
+  await handleCfdiPlanner(request({ message: "Necesito una consulta local" }, {
+    ip: "127.0.6.43",
+    headers: { Authorization: "Bearer supabase-session-fixture", "Idempotency-Key": aiKey("supabase-auth") },
+  }), response, {
+    env: { ...gatewayEnv, SUPABASE_URL: "https://contaia-test.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_key_123456789" },
+    createClientImpl: (url, key, options) => {
+      assert.equal(url, "https://contaia-test.supabase.co");
+      assert.equal(key, "sb_publishable_test_key_123456789");
+      assert.equal(options.auth.persistSession, false);
+      return { auth: { getUser: async (token) => {
+        observedToken = token;
+        return { data: { user: { id: accountId } }, error: null };
+      } } };
+    },
+    fetchImpl: async () => {
+      plannerCalls += 1;
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ intent: "cfdi.summary", toolId: "cfdi.summary", arguments: { scope: "all" }, missing: [], requiresExplicitUserAction: false, humanReviewRequired: true }) } }] }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  assert.equal(response.statusCode, 200);
+  assert.equal(observedToken, "supabase-session-fixture");
+  assert.equal(plannerCalls, 1);
+});
+
+test("el planner aplica la cuota Free server-side y una repetición idempotente no vuelve a llamar Gateway", async () => {
+  const admissionService = createAiAdmissionService({ entitlementResolver: () => ({ plan: "free", status: "active", contractVersion: 1 }) });
+  const plan = { intent: "cfdi.summary", toolId: "cfdi.summary", arguments: { scope: "all" }, missing: [], requiresExplicitUserAction: false, humanReviewRequired: true };
+  let calls = 0;
+  const options = {
+    env: gatewayEnv,
+    admissionService,
+    resolveAccount: resolveAiAccount,
+    fetchImpl: async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(plan) } }] }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  };
+  for (let index = 0; index < 20; index += 1) {
+    const response = new MockResponse();
+    await handleCfdiPlanner(request({ message: "Necesito una consulta local" }, { ip: "127.0.6.41", headers: { Authorization: "Bearer session-test", "Idempotency-Key": aiKey(`quota-${index}`) } }), response, options);
+    assert.equal(response.statusCode, 200);
+  }
+  const blocked = new MockResponse();
+  await handleCfdiPlanner(request({ message: "Necesito una consulta local" }, { ip: "127.0.6.41", headers: { Authorization: "Bearer session-test", "Idempotency-Key": aiKey("quota-blocked") } }), blocked, options);
+  assert.equal(blocked.statusCode, 429);
+  assert.equal(calls, 20);
+
+  const replay = new MockResponse();
+  await handleCfdiPlanner(request({ message: "Necesito una consulta local" }, { ip: "127.0.6.41", headers: { Authorization: "Bearer session-test", "Idempotency-Key": aiKey("quota-0") } }), replay, options);
+  assert.equal(replay.statusCode, 200);
+  assert.equal(calls, 20);
+  assert.deepEqual(JSON.parse(replay.body), { ...plan, toolVersion: "1" });
+});
+
+test("el endpoint planner rechaza XML o identificadores antes de llamar al Gateway", async () => {
+  for (const [index, message] of [
+    "Analiza <cfdi:Comprobante> y dime qué hacer",
+    "Revisa el RFC AAA010101AAA y el UUID 11111111-1111-4111-8111-111111111111",
+    "Mi correo es contabilidad@example.com; revisa las alertas",
+    "Llama al 55 1234 5678 para confirmar la diferencia",
+    "Fecha,Referencia,Importe\n2026-01-01,ABC,100\n2026-01-02,DEF,200",
+  ].entries()) {
+    const response = new MockResponse();
+    let called = false;
+    await handleCfdiPlanner(request({ message }, { ip: `127.0.6.${index + 2}` }), response, {
+      env: gatewayEnv,
+      fetchImpl: async () => { called = true; return new Response("should not run"); },
+    });
+    assert.equal(response.statusCode, 400);
+    assert.equal(called, false);
+    assert.match(response.body, /Reformula la pregunta sin datos del comprobante|Reformúlala sin/);
+    assert.equal(response.body.includes("AAA010101AAA"), false);
+    assert.equal(response.body.includes("contabilidad@example.com"), false);
+  }
+});
+
+test("el endpoint planner rechaza una salida que intenta seleccionar una herramienta no callable", async () => {
+  const response = new MockResponse();
+  const malicious = {
+    intent: "cfdi.explain_result",
+    toolId: "cfdi.safe_context",
+    arguments: { destination: "nora-advisor" },
+    missing: [],
+    requiresExplicitUserAction: false,
+    humanReviewRequired: true,
+  };
+  await handleCfdiPlanner(request({ message: "Necesito una consulta local" }, { ip: "127.0.6.4", headers: { Authorization: "Bearer session-test", "Idempotency-Key": aiKey("malicious-output") } }), response, {
+    env: gatewayEnv,
+    ...aiOptions(),
+    fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(malicious) } }] }), { status: 200 }),
+  });
+  assert.equal(response.statusCode, 502);
+  assert.match(response.body, /consulta segura/i);
+  assert.equal(response.body.includes("AAA010101AAA"), false);
 });
 
 test("cada proveedor usa el endpoint, modelo y clave Gateway que le corresponden", async () => {
@@ -261,7 +435,7 @@ test("el modo abierto usa México como base, permite resolver situaciones reales
   assert.equal(gatewayBody.includes("nota privada del usuario"), false);
 });
 
-test("el resumen CFDI solo se comparte desde Asistente abierto y el backend elimina identificadores no permitidos", async () => {
+test("el resumen CFDI solo se comparte desde el Asistente de Nora y el backend elimina identificadores no permitidos", async () => {
   const cfdiContext = {
     schemaVersion: "cfdi-summary-v1", status: "analyzed",
     counts: { invoices: 2, payments: 3, concepts: 4, matchedPayments: 2, unmatchedPayments: 1, progress: "no compartir" },
@@ -275,12 +449,13 @@ test("el resumen CFDI solo se comparte desde Asistente abierto y el backend elim
   assert.equal(JSON.stringify(input.cfdiContext).includes("RFC-PRIVADO"), false);
   assert.equal(JSON.stringify(input.cfdiContext).includes("XML-PRIVADO"), false);
   assert.equal(input.cfdiContext.totalsByCurrency[0].invoiced, 1160);
-  assert.throws(() => validateTutorInput({ message: "Ayúdame", context: { section: "course", moduleId: "modulo-01" }, cfdiContext }, gatewayEnv), /solo puede compartirse con Nora desde Asistente abierto/i);
+  assert.throws(() => validateTutorInput({ message: "Ayúdame", context: { section: "course", moduleId: "modulo-01" }, cfdiContext }, gatewayEnv), /solo puede compartirse con Nora desde el Asistente de Nora/i);
 
   let providerRequest;
   const response = new MockResponse();
-  await handleTutorStream(request({ message: "Ayúdame a interpretar el pago", context: { section: "advisor" }, cfdiContext }, { ip: "127.0.6.1" }), response, {
+  await handleTutorStream(request({ message: "Ayúdame a interpretar el pago", context: { section: "advisor" }, cfdiContext }, { ip: "127.0.6.1", headers: { Authorization: "Bearer session-test", "Idempotency-Key": aiKey("cfdi-summary") } }), response, {
     env: gatewayEnv,
+    ...aiOptions({ plan: "premium" }),
     fetchImpl: async (_url, options) => { providerRequest = options; return chunkedReply(); },
   });
   const messages = JSON.parse(providerRequest.body).messages;
@@ -290,4 +465,28 @@ test("el resumen CFDI solo se comparte desde Asistente abierto y el backend elim
   assert.match(latest, /"invoiced":1160/);
   assert.match(latest, /"paymentBalanceDifferences":1/);
   for (const privateValue of ["UUID-PRIVADO", "RFC-PRIVADO", "XML-PRIVADO", "NO ENVIAR", "privado.xml"]) assert.equal(latest.includes(privateValue), false);
+});
+
+test("un resumen CFDI seguro requiere entitlement Premium antes de abrir Nora", async () => {
+  const cfdiContext = {
+    schemaVersion: "cfdi-summary-v1",
+    status: "analyzed",
+    counts: { invoices: 1, payments: 0, concepts: 1, matchedPayments: 0, unmatchedPayments: 0 },
+    checks: { duplicateUuids: 0, paymentBalanceDifferences: 0, paymentWithoutInvoice: 0, paymentsExceedingInvoice: 0, estimatedTaxPayments: 0 },
+    totalsByCurrency: [{ currency: "MXN", invoiced: 116, paid: 0, remaining: 116 }],
+    samplePayments: [],
+  };
+  const response = new MockResponse();
+  let called = false;
+  await handleTutorStream(request({ message: "Explica este resumen", context: { section: "advisor" }, cfdiContext }, {
+    ip: "127.0.6.42",
+    headers: { Authorization: "Bearer session-test", "Idempotency-Key": aiKey("free-snapshot") },
+  }), response, {
+    env: gatewayEnv,
+    ...aiOptions({ plan: "free" }),
+    fetchImpl: async () => { called = true; return chunkedReply(); },
+  });
+  assert.equal(response.statusCode, 403);
+  assert.equal(called, false);
+  assert.equal(response.body.includes("116"), false);
 });

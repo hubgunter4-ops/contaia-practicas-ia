@@ -1,0 +1,87 @@
+/* ContaIA · Confianza fiscal — tokens canónicos (Bloque 5).
+   Una sola paleta para landing, Herramientas, curso y Nora.
+   Se importa desde src/styles.css y se enlaza en public/index.html
+   antes de las demás hojas, para que todas las vistas la compartan. */
+:root {
+  color-scheme: light;
+
+  /* Paleta · Confianza fiscal */
+  --color-petrol: #123B43;
+  --color-petrol-deep: #0D2E35;
+  --color-petrol-soft: #1B4B55;
+  --color-jade: #16866F;
+  --color-jade-ink: #126A57;
+  --color-jade-soft: #EAF5F0;
+  --color-ivory: #F5F4EC;
+  --color-sand: #E4E6D8;
+  --color-sand-soft: #F2F4EE;
+  --color-coral: #E98268;
+  --color-coral-ink: #883F30;
+  --color-coral-soft: #FBEDE8;
+  --color-amber: #D9B84C;
+  --color-amber-ink: #695516;
+  --color-amber-soft: #FBF6DF;
+  --color-amber-pale: #F0E3B0;
+
+  /* Texto y líneas (petróleo sobre marfil/arena: contraste legible) */
+  --color-ink: #123B43;
+  --color-muted: #587075;
+  --color-text-secondary: #355A5B;
+  --color-line: #D8DED5;
+  --color-surface: #FFFFFF;
+
+  /* Tipografía · una sola familia: la que ya carga el proyecto
+     (Alegreya Sans + DM Mono); no se añaden fuentes externas nuevas.
+     --font-serif es una pila serif del sistema, solo para los titulares
+     grandes de la landing oscura (Bloque 8, estilo Resend). */
+  --font-sans: "Alegreya Sans", "Segoe UI", Arial, sans-serif;
+  --font-serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --font-mono: "DM Mono", "SFMono-Regular", Consolas, monospace;
+
+  /* Espaciados */
+  --space-xs: 6px;
+  --space-sm: 10px;
+  --space-md: 14px;
+  --space-lg: 20px;
+  --space-xl: 28px;
+
+  /* Radios */
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* Sombras */
+  --shadow-card: 0 6px 18px rgba(18, 59, 67, .06);
+  --shadow-card-hover: 0 12px 26px rgba(18, 59, 67, .09);
+  --shadow-header: 0 10px 26px rgba(18, 59, 67, .06);
+
+  /* Badges de estado de herramienta */
+  --badge-ready-bg: #EAF5F0;
+  --badge-ready-border: #B7D9CE;
+  --badge-ready-text: #126A57;
+  --badge-review-bg: #FBF6DF;
+  --badge-review-border: #E7D79B;
+  --badge-review-text: #695516;
+  --badge-demo-bg: #FBEDE8;
+  --badge-demo-border: #EDC0B3;
+  --badge-demo-text: #883F30;
+  --badge-preparation-bg: #F2F4EE;
+  --badge-preparation-border: #D8DED5;
+  --badge-preparation-text: #587075;
+
+  /* Alias fiscales · compatibilidad con las reglas .app-shell--fiscal
+     existentes en styles.css, tools.css y platform-theme.css. */
+  --fiscal-petroleum: var(--color-petrol);
+  --fiscal-jade: var(--color-jade);
+  --fiscal-jade-ink: var(--color-jade-ink);
+  --fiscal-ivory: var(--color-ivory);
+  --fiscal-sand: var(--color-sand);
+  --fiscal-coral: var(--color-coral);
+  --fiscal-validation: var(--color-amber);
+  --fiscal-text-secondary: var(--color-text-secondary);
+  --fiscal-muted: var(--color-muted);
+  --fiscal-line: var(--color-line);
+  --fiscal-primary: var(--color-jade);
+  --fiscal-primary-strong: var(--color-jade-ink);
+}

@@ -1,0 +1,641 @@
+// Creador de tablas híbrido — núcleo puro (sin DOM, sin red).
+// Puerto del Space v3 (~/workspace/space-versions/creador-de-tablas-hibrido/v3/tree/index.html)
+// adaptado a datos reales: cada plantilla toma sus filas de una fuente real de
+// ContaIA (análisis CFDI, Conciliación, Pólizas, Libro diario) y el gating de
+// botones se calcula sobre los campos realmente presentes en esa fuente.
+// Sin datos de una fuente → filas vacías; nunca se inventan datos.
+
+export const RFC_RE = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
+
+export function r2(n) {
+  return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+}
+
+function numOrNull(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function minorToNumber(minor, scale = 2) {
+  const text = String(minor ?? "");
+  if (!/^-?\d+$/.test(text)) return null;
+  const factor = 10 ** (Number.isInteger(scale) ? scale : 2);
+  return Number(text) / factor;
+}
+
+function parseDecimalText(text) {
+  const value = String(text ?? "").trim();
+  if (!/^-?\d+(\.\d+)?$/.test(value)) return null;
+  return Number(value);
+}
+
+// ---------- Campos (FIELDS del Space, adaptados a filas canónicas) ----------
+// Fila canónica: {cliente, mes, fecha, emisor, receptor, uuid, concepto,
+// cuenta, formaPago, subtotal, iva, total, banco, debe, haber, saldoCorrido,
+// origin}. Todo nullable salvo donde aplica; `origin` etiqueta la fuente
+// ("cfdi" | "conciliacion" | "polizas" | "libro").
+
+export const FIELDS = Object.freeze({
+  fecha: Object.freeze({ label: "Fecha", kind: "date", get: (r) => r.fecha }),
+  emisor: Object.freeze({ label: "RFC emisor", kind: "rfc", get: (r) => r.emisor }),
+  receptor: Object.freeze({ label: "RFC receptor", kind: "rfc", get: (r) => r.receptor }),
+  uuid: Object.freeze({ label: "UUID", kind: "uuid", get: (r) => r.uuid }),
+  concepto: Object.freeze({ label: "Concepto", kind: "text", get: (r) => r.concepto }),
+  cuenta: Object.freeze({ label: "Cuenta", kind: "text", get: (r) => r.cuenta }),
+  formaPago: Object.freeze({ label: "Forma de pago", kind: "text", get: (r) => r.formaPago }),
+  subtotal: Object.freeze({ label: "Subtotal", kind: "money", sum: true, get: (r) => r.subtotal }),
+  iva: Object.freeze({ label: "IVA", kind: "money", sum: true, get: (r) => r.iva }),
+  total: Object.freeze({ label: "Total", kind: "money", sum: true, get: (r) => r.total }),
+  banco: Object.freeze({ label: "Banco", kind: "money", sum: true, get: (r) => r.banco }),
+  diferencia: Object.freeze({
+    label: "Diferencia", kind: "money", sum: true,
+    get: (r) => (r.banco != null && r.total != null ? r2(r.banco - r.total) : null),
+  }),
+  debe: Object.freeze({
+    label: "Debe", kind: "money", sum: true,
+    get: (r) => r.debe ?? r.total,
+  }),
+  haber: Object.freeze({
+    label: "Haber", kind: "money", sum: true,
+    get: (r) => r.haber ?? (r.subtotal != null && r.iva != null ? r2(r.subtotal + r.iva) : null),
+  }),
+  saldo: Object.freeze({
+    label: "Saldo", kind: "money", saldo: true,
+    get: (r) => r.saldoCorrido ?? r.total,
+  }),
+  var_rfc: Object.freeze({ label: "RFC cliente", kind: "rfc", variable: "{{RFC}}", get: (_r, c) => c?.rfc || "" }),
+  var_cliente: Object.freeze({ label: "Cliente", kind: "text", variable: "{{CLIENTE}}", get: (_r, c) => c?.name || "" }),
+  var_regimen: Object.freeze({ label: "Régimen", kind: "text", variable: "{{REGIMEN}}", get: (_r, c) => c?.regimen || "" }),
+  var_periodo: Object.freeze({ label: "Periodo", kind: "text", variable: "{{PERIODO}}", get: (_r, _c, p) => p || "" }),
+});
+
+export function cellValue(key, row, ctx, clientCtx = {}, periodLabel = "") {
+  const field = FIELDS[key];
+  if (!field) return "";
+  if (field.saldo) {
+    if (row.saldoCorrido != null) return row.saldoCorrido;
+    const base = row.total ?? 0;
+    const next = r2((ctx.saldo ?? 0) + base);
+    ctx.saldo = next;
+    return next;
+  }
+  return field.get(row, clientCtx, periodLabel);
+}
+
+// ---------- Plantillas (TEMPLATES/TPL_NAMES/TPL_REQUIRES del Space) ----------
+
+export const TEMPLATES = Object.freeze({
+  cfdi: Object.freeze(["fecha", "emisor", "receptor", "uuid", "subtotal", "iva", "total"]),
+  conciliacion: Object.freeze(["fecha", "concepto", "banco", "total", "diferencia"]),
+  polizas: Object.freeze(["fecha", "cuenta", "concepto", "debe", "haber", "uuid"]),
+  libro: Object.freeze(["fecha", "concepto", "cuenta", "debe", "haber", "saldo"]),
+  vacia: Object.freeze([]),
+});
+
+export const TPL_NAMES = Object.freeze({
+  cfdi: "CFDI",
+  conciliacion: "Conciliación",
+  polizas: "Pólizas",
+  libro: "Libro diario",
+  vacia: "En blanco",
+});
+
+export const TPL_SUBTITLES = Object.freeze({
+  cfdi: "Ingresos y egresos",
+  conciliacion: "Banco vs CFDI",
+  polizas: "Debe = Haber",
+  libro: "Con saldo corrido",
+  vacia: "Arma desde la selección",
+});
+
+// Campos requeridos para mostrar el botón de plantilla. Adaptación respecto
+// al Space: en el Space debe/haber/saldo se derivaban de columnas CFDI
+// subidas, así que Pólizas exigía subtotal/iva/total/uuid y Libro exigía
+// total. Aquí cada plantilla lee su propia fuente (journal/ledger traen
+// debe/haber directos), así que los requisitos son los campos que esa fuente
+// aporta de verdad.
+export const TPL_REQUIRES = Object.freeze({
+  cfdi: Object.freeze(["fecha", "emisor", "receptor", "uuid", "subtotal", "iva", "total"]),
+  conciliacion: Object.freeze(["fecha", "concepto", "banco", "total"]),
+  polizas: Object.freeze(["fecha", "cuenta", "concepto", "debe", "haber"]),
+  libro: Object.freeze(["fecha", "concepto", "cuenta", "debe", "haber"]),
+  // Fase 1, Paso 12 — Pagos se registra por el mecanismo común. Los
+  // campos están en el vocabulario canónico de la fila (el que comparten
+  // TPL_REQUIRES, uploadedFields y matchesUploaded): fecha y formaPago y
+  // monto del pago, emisor y receptor y uuid del complemento. Es lo que
+  // una fuente Pagos aporta, expresado como las demás fuentes.
+  // Correspondencia con el spec §6 (vocabulario del modelo): fechaPago
+  // es fecha, monto es total, uuidPago es uuid (el modelo congelado en
+  // el Paso 10 usa `uuid`; el renombrado a nombres del spec sigue
+  // pendiente de Manuel). Los campos de documento (idDocumento,
+  // numParcialidad, impSaldoAnt, impPagado, impSaldoInsoluto) son del
+  // modelo, no de la fila canónica: la fuente los aporta en sus tablas
+  // y la Fase 2 los expone en Detalle. Pagos NO está en TEMPLATES: no
+  // es plantilla del selector todavía (eso es la Fase 6).
+  pagos: Object.freeze(["fecha", "emisor", "receptor", "uuid", "formaPago", "total"]),
+  vacia: Object.freeze([]),
+});
+
+// Ejemplos del Space con la misma adaptación (Pólizas ya no depende de
+// subtotal/iva/total porque el diario trae debe/haber directos).
+export const EXAMPLE_REQUIRES = Object.freeze({
+  pagos: Object.freeze(["fecha", "receptor", "formaPago", "total"]),
+  iva: Object.freeze(["subtotal", "iva", "total"]),
+  polizas: Object.freeze(["cuenta", "debe", "haber"]),
+  concilia: Object.freeze(["banco", "total"]),
+});
+
+export const EXAMPLES = Object.freeze([
+  Object.freeze({ id: "pagos", label: "Pagos de noviembre con RFC y monto" }),
+  Object.freeze({ id: "iva", label: "Desglose de IVA por cliente" }),
+  Object.freeze({ id: "polizas", label: "Pólizas del mes con Debe y Haber" }),
+  Object.freeze({ id: "concilia", label: "Conciliar banco contra CFDI" }),
+]);
+
+// Campos que puede mostrar la hoja de origen, en orden canónico. En el Space
+// la hoja era fija (SHEET_COLS CFDI); aquí es dinámica porque cada fuente
+// trae campos distintos (un diario no tiene UUID ni banco).
+export const SHEET_FIELD_ORDER = Object.freeze([
+  "fecha", "emisor", "receptor", "uuid", "concepto", "cuenta", "formaPago",
+  "subtotal", "iva", "total", "banco", "diferencia", "debe", "haber", "saldo",
+]);
+
+const UPLOADED_RAW_KEYS = Object.freeze([
+  "fecha", "emisor", "receptor", "uuid", "concepto", "cuenta", "formaPago",
+  "subtotal", "iva", "total", "banco", "debe", "haber", "saldoCorrido",
+]);
+
+// Campos presentes en las filas (o derivables). En el Space UPLOADED_FIELDS
+// era estático desde SHEET_COLS; aquí es dinámico desde las filas activas,
+// porque las filas ya no vienen de una hoja fija sino de fuentes reales.
+export function uploadedFields(rows = []) {
+  const list = Array.isArray(rows) ? rows : [];
+  const present = (key) => list.some((row) => row?.[key] != null && row[key] !== "");
+  const uploaded = {};
+  for (const key of UPLOADED_RAW_KEYS) {
+    if (present(key)) uploaded[key] = true;
+  }
+  if (uploaded.banco && uploaded.total) uploaded.diferencia = true;
+  if (uploaded.total || uploaded.debe) uploaded.debe = true;
+  if ((uploaded.subtotal && uploaded.iva) || uploaded.haber) uploaded.haber = true;
+  if (uploaded.total || uploaded.saldoCorrido) uploaded.saldo = true;
+  return uploaded;
+}
+
+export function matchesUploaded(keys = [], uploaded = {}) {
+  return keys.every((key) => Boolean(uploaded[key]) || Boolean(FIELDS[key]?.variable));
+}
+
+export function sheetCols(rows = []) {
+  const uploaded = uploadedFields(rows);
+  return SHEET_FIELD_ORDER.filter((key) => uploaded[key]);
+}
+
+// ---------- Correlación: filas desde fuentes reales (sin UI nueva) ----------
+
+export function rowsFromCfdiAnalysis(analysis = {}) {
+  const facturas = Array.isArray(analysis?.facturas) ? analysis.facturas : [];
+  const conceptos = Array.isArray(analysis?.conceptos) ? analysis.conceptos : [];
+  const conceptoByUuid = new Map();
+  for (const concepto of conceptos) {
+    if (concepto?.uuid && !conceptoByUuid.has(concepto.uuid)) {
+      conceptoByUuid.set(concepto.uuid, concepto.descripcion || "");
+    }
+  }
+  return facturas.map((factura) => {
+    const fecha = String(factura?.fecha || "").slice(0, 10);
+    const ivaParts = [factura?.iva16, factura?.iva8, factura?.iva0]
+      .filter((value) => value != null && value !== "");
+    const iva = ivaParts.length
+      ? r2(ivaParts.reduce((acc, value) => acc + Number(value), 0))
+      : null;
+    return {
+      cliente: "",
+      mes: /^\d{4}-\d{2}/.test(fecha) ? fecha.slice(0, 7) : "",
+      fecha,
+      emisor: factura?.rfcEmisor || "",
+      receptor: factura?.rfcReceptor || "",
+      uuid: factura?.uuid || "",
+      concepto: conceptoByUuid.get(factura?.uuid) || "",
+      cuenta: "",
+      formaPago: factura?.formaPagoCode || factura?.metodoPago || "",
+      subtotal: numOrNull(factura?.subtotal),
+      iva,
+      total: numOrNull(factura?.total),
+      banco: null,
+      debe: null,
+      haber: null,
+      saldoCorrido: null,
+      origin: "cfdi",
+    };
+  });
+}
+
+export function rowsFromJournalDrafts(drafts = [], { accountLabel = (id) => id } = {}) {
+  const rows = [];
+  for (const draft of Array.isArray(drafts) ? drafts : []) {
+    const created = String(draft?.createdAt || "").slice(0, 10);
+    const period = String(draft?.period || "").slice(0, 10);
+    const fecha = /^\d{4}-\d{2}-\d{2}/.test(created) ? created : period;
+    const mes = /^\d{4}-\d{2}/.test(fecha)
+      ? fecha.slice(0, 7)
+      : (/^\d{4}-\d{2}/.test(period) ? period.slice(0, 7) : "");
+    for (const line of Array.isArray(draft?.lines) ? draft.lines : []) {
+      const amount = minorToNumber(line?.amount?.minor, line?.amount?.scale);
+      const side = line?.side;
+      rows.push({
+        cliente: "",
+        mes,
+        fecha,
+        emisor: "",
+        receptor: "",
+        uuid: "",
+        concepto: String(line?.concept || ""),
+        cuenta: accountLabel(line?.accountId || ""),
+        formaPago: "",
+        subtotal: null,
+        iva: null,
+        total: null,
+        banco: null,
+        debe: side === "debit" ? amount : null,
+        haber: side === "credit" ? amount : null,
+        saldoCorrido: null,
+        origin: "polizas",
+      });
+    }
+  }
+  return rows;
+}
+
+export function rowsFromLedgerEntries(entries = [], { accountLabel = (id) => id } = {}) {
+  const rows = [];
+  let saldo = 0;
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const fecha = String(entry?.date || "").slice(0, 10);
+    const period = String(entry?.period || "").slice(0, 10);
+    const mes = /^\d{4}-\d{2}/.test(fecha)
+      ? fecha.slice(0, 7)
+      : (/^\d{4}-\d{2}/.test(period) ? period.slice(0, 7) : "");
+    for (const line of Array.isArray(entry?.lines) ? entry.lines : []) {
+      const amount = parseDecimalText(line?.amountText);
+      const debe = line?.side === "debit" ? amount : null;
+      const haber = line?.side === "credit" ? amount : null;
+      saldo = r2(saldo + (debe || 0) - (haber || 0));
+      rows.push({
+        cliente: "",
+        mes,
+        fecha,
+        emisor: "",
+        receptor: "",
+        uuid: "",
+        concepto: String(line?.concept || entry?.concept || ""),
+        cuenta: accountLabel(line?.accountId || ""),
+        formaPago: "",
+        subtotal: null,
+        iva: null,
+        total: null,
+        banco: null,
+        debe,
+        haber,
+        saldoCorrido: saldo,
+        origin: "libro",
+      });
+    }
+  }
+  return rows;
+}
+
+export function rowsFromReconciliationResults(results = []) {
+  return (Array.isArray(results) ? results : []).map((row) => {
+    const movement = row || {};
+    const fecha = String(movement.dateIso || "").slice(0, 10);
+    const candidates = Array.isArray(movement.candidates) ? movement.candidates : [];
+    const best = candidates[0];
+    const bancoCents = movement.signedAmountCents ?? movement.amountCents;
+    return {
+      cliente: "",
+      mes: /^\d{4}-\d{2}/.test(fecha) ? fecha.slice(0, 7) : "",
+      fecha,
+      emisor: "",
+      receptor: "",
+      uuid: "",
+      concepto: String(movement.description || ""),
+      cuenta: "",
+      formaPago: "",
+      subtotal: null,
+      iva: null,
+      total: best?.amountCents != null ? Number(best.amountCents) / 100 : null,
+      banco: bancoCents != null ? Number(bancoCents) / 100 : null,
+      debe: null,
+      haber: null,
+      saldoCorrido: null,
+      origin: "conciliacion",
+    };
+  });
+}
+
+// ---------- Periodo ----------
+
+const MONTH_NAMES = Object.freeze([
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+]);
+
+export function monthLabel(mes) {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(mes || ""));
+  if (!match) return "";
+  const month = MONTH_NAMES[Number(match[2]) - 1];
+  return month ? `${month} ${match[1]}` : "";
+}
+
+export function periodOptions(rows = []) {
+  const years = new Set();
+  const months = new Set();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (/^\d{4}-\d{2}$/.test(row?.mes || "")) {
+      months.add(row.mes);
+      years.add(row.mes.slice(0, 4));
+    }
+  }
+  const year = [...years].sort().pop() || new Date().getFullYear().toString();
+  const options = [{ value: "all", label: `Ejercicio ${year}` }];
+  for (const mes of [...months].sort().reverse()) {
+    options.push({ value: mes, label: monthLabel(mes) });
+  }
+  return options;
+}
+
+export function periodLabelFor(rows = [], periodValue = "all") {
+  const options = periodOptions(rows);
+  const found = options.find((option) => option.value === periodValue);
+  return found ? found.label : options[0].label;
+}
+
+export function filterRowsByPeriod(rows = [], periodValue = "all") {
+  const list = Array.isArray(rows) ? rows : [];
+  if (periodValue === "all") return list;
+  return list.filter((row) => row?.mes === periodValue);
+}
+
+// ---------- Totales y validaciones (puerto del Space con guardas null) ----------
+
+export function computeTotals(rows = [], cols = [], clientCtx = {}, periodLabel = "") {
+  const list = Array.isArray(rows) ? rows : [];
+  const ctx = {};
+  const totals = {};
+  for (const key of cols) {
+    if (FIELDS[key]?.sum) {
+      totals[key] = r2(list.reduce((acc, row) => acc + (cellValue(key, row, ctx, clientCtx, periodLabel) || 0), 0));
+    }
+  }
+  const debe = FIELDS.debe ? r2(list.reduce((acc, row) => acc + (FIELDS.debe.get(row) || 0), 0)) : 0;
+  const haber = FIELDS.haber ? r2(list.reduce((acc, row) => acc + (FIELDS.haber.get(row) || 0), 0)) : 0;
+  return { ...totals, _descuadre: r2(debe - haber) };
+}
+
+export function computeValidations(rows = [], cols = [], clientCtx = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const has = (key) => cols.includes(key);
+  const validations = [];
+
+  if (has("emisor") || has("receptor") || has("var_rfc")) {
+    const ok = list.length > 0 && list.every((row) =>
+      RFC_RE.test(row.emisor || "") && RFC_RE.test(row.receptor || "") && RFC_RE.test(clientCtx?.rfc || ""));
+    validations.push({
+      ok,
+      na: list.length === 0,
+      title: "RFC con formato válido",
+      detail: ok
+        ? "Emisor, receptor y RFC del cliente cumplen el formato."
+        : "Revisa RFC de emisor, receptor y cliente.",
+    });
+  }
+
+  if (has("iva")) {
+    const bad = list.filter((row) =>
+      row.subtotal != null && row.iva != null && Math.abs(row.iva - r2(row.subtotal * 0.16)) > 0.51);
+    validations.push({
+      ok: bad.length === 0,
+      na: list.length === 0,
+      title: "IVA = 16% del subtotal",
+      detail: bad.length
+        ? `${bad.length} fila(s) con IVA distinto del 16%.`
+        : "IVA calculado al 16% en todas las filas.",
+    });
+  }
+
+  if (has("subtotal") && has("iva") && has("total")) {
+    const bad = list.filter((row) =>
+      row.subtotal != null && row.iva != null && row.total != null
+      && Math.abs(r2(row.subtotal + row.iva) - row.total) > 0.51);
+    validations.push({
+      ok: bad.length === 0,
+      na: list.length === 0,
+      title: "Subtotal + IVA = Total",
+      detail: bad.length
+        ? `${bad.length} fila(s) no cuadran subtotal + IVA.`
+        : "Subtotal más IVA igual al total.",
+    });
+  }
+
+  if (has("debe") || has("haber")) {
+    const debe = list.reduce((acc, row) => acc + (FIELDS.debe.get(row) || 0), 0);
+    const haber = list.reduce((acc, row) => acc + (FIELDS.haber.get(row) || 0), 0);
+    const ok = Math.abs(debe - haber) <= 0.005;
+    validations.push({
+      ok,
+      na: list.length === 0,
+      title: "Debe = Haber",
+      detail: ok
+        ? `Debe y Haber cuadran en ${money(debe)}.`
+        : `Descuadre de ${money(Math.abs(debe - haber))} entre Debe y Haber.`,
+    });
+  }
+
+  if (has("uuid")) {
+    const seen = new Set();
+    let dupes = 0;
+    for (const row of list) {
+      const uuid = row.uuid || "";
+      if (!uuid) continue;
+      if (seen.has(uuid)) dupes += 1;
+      seen.add(uuid);
+    }
+    validations.push({
+      ok: dupes === 0,
+      na: list.length === 0,
+      title: "UUID sin duplicados",
+      detail: dupes
+        ? `${dupes} UUID repetido(s).`
+        : "Sin UUID duplicados en la tabla.",
+    });
+  }
+
+  if (has("diferencia")) {
+    const bad = list.filter((row) =>
+      row.banco != null && row.total != null && Math.abs(row.banco - row.total) > 0.005);
+    validations.push({
+      ok: bad.length === 0,
+      na: list.length === 0,
+      title: "Conciliación sin diferencias",
+      detail: bad.length
+        ? `${bad.length} fila(s) con diferencia banco vs CFDI.`
+        : "Banco y CFDI coinciden en todas las filas.",
+    });
+  }
+
+  return validations;
+}
+
+export function money(n) {
+  const value = Number(n) || 0;
+  return value.toLocaleString("es-MX", {
+    style: "currency",
+    currency: "MXN",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+export function fmtCell(value) {
+  if (value == null || value === "") return "—";
+  if (typeof value === "number") return money(value);
+  return String(value);
+}
+
+// ---------- Nora: propuesta por palabras clave (puerto del Space) ----------
+
+export function noraPropose(text = "", periodLabel = "") {
+  const t = String(text || "").toLowerCase();
+  const period = periodLabel || "el periodo";
+  if (t.includes("poliza") || t.includes("póliza")) {
+    return {
+      tpl: "polizas",
+      cols: [...TEMPLATES.polizas],
+      why: [`Detecté «póliza» en tu mensaje: propongo la plantilla de Pólizas con Debe y Haber.`, `El periodo queda como «${period}».`],
+    };
+  }
+  if (t.includes("concil") || t.includes("banco")) {
+    return {
+      tpl: "conciliacion",
+      cols: [...TEMPLATES.conciliacion],
+      why: [`Detecté conciliación/banco: propongo comparar Banco contra CFDI con su Diferencia.`, `El periodo queda como «${period}».`],
+    };
+  }
+  if (t.includes("libro")) {
+    return {
+      tpl: "libro",
+      cols: [...TEMPLATES.libro],
+      why: [`Detecté «libro»: propongo Libro diario con saldo corrido.`, `El periodo queda como «${period}».`],
+    };
+  }
+  const cols = ["fecha"];
+  if (t.includes("pago") || t.includes("rfc")) cols.push("receptor");
+  if (t.includes("pago")) cols.push("formaPago");
+  if (t.includes("iva") || t.includes("desglose")) cols.push("subtotal", "iva");
+  if (t.includes("rfc")) cols.push("emisor");
+  if (t.includes("uuid") || t.includes("folio")) cols.push("uuid");
+  if (t.includes("concepto")) cols.push("concepto");
+  cols.push("total");
+  const unique = [...new Set(cols)];
+  const why = [
+    `Armé columnas a partir de tu mensaje: ${unique.map((key) => FIELDS[key].label).join(", ")}.`,
+    `El periodo queda como «${period}» y el cliente activo se usa para el título y el RFC.`,
+  ];
+  if (t.includes("pago") || t.includes("iva") || t.includes("rfc")) {
+    why.push("Plantilla de apoyo: CFDI (conserva la estructura para revisión).");
+  }
+  return { tpl: "cfdi", cols: unique, why };
+}
+
+// ---------- Nora: propuesta vía asistente real (JSON revisable) ----------
+
+export function buildNoraProposalPrompt({ text = "", availableFields = [], rowCount = 0, periodLabel = "" } = {}) {
+  const fields = availableFields.map((key) => `${key} (${FIELDS[key]?.label || key})`).join(", ");
+  return [
+    "Eres Nora, asistente fiscal de ContaIA. El usuario quiere armar una tabla a partir de su mensaje.",
+    `Mensaje del usuario: «${String(text || "").trim()}»`,
+    `Filas disponibles en la fuente activa: ${rowCount}. Periodo: ${periodLabel || "Ejercicio"}.`,
+    `Claves de campo disponibles: ${fields || "ninguna"}.`,
+    "Responde SOLO con un objeto JSON con esta forma exacta:",
+    '{"tpl": "<cfdi|conciliacion|polizas|libro|vacia>", "cols": ["<clave>", ...], "why": ["<motivo breve>"]}',
+    "Reglas: usa únicamente claves de la lista de campos disponibles; cols debe incluir fecha cuando haya datos; no inventes importes ni RFC; sin texto fuera del JSON.",
+  ].join("\n");
+}
+
+export function parseNoraProposal(text = "") {
+  const raw = String(text || "");
+  const candidates = [];
+  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw);
+  if (fence) candidates.push(fence[1]);
+  const brace = /\{[\s\S]*\}/.exec(raw);
+  if (brace) candidates.push(brace[0]);
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate);
+      if (!parsed || typeof parsed !== "object") continue;
+      const tpl = String(parsed.tpl || "");
+      if (!Object.hasOwn(TEMPLATES, tpl)) continue;
+      const cols = [...new Set((Array.isArray(parsed.cols) ? parsed.cols : [])
+        .map((key) => String(key || ""))
+        .filter((key) => Object.hasOwn(FIELDS, key)))];
+      if (!cols.length) continue;
+      const why = (Array.isArray(parsed.why) ? parsed.why : [])
+        .map((line) => String(line || "").trim())
+        .filter(Boolean);
+      return { tpl, cols, why };
+    } catch {
+      // Se intenta el siguiente candidato; nunca lanza.
+    }
+  }
+  return null;
+}
+
+// ---------- Exportación (AOA + CSV; XLSX en excel.js) ----------
+
+export const INTERNAL_TITLE_TEMPLATE = "Tabla de {{CLIENTE}} · RFC {{RFC}} · {{PERIODO}}";
+
+export function resolveTitle(template, clientCtx = {}, periodLabel = "") {
+  return INTERNAL_TITLE_TEMPLATE
+    .replaceAll("{{CLIENTE}}", clientCtx?.name || "Cliente")
+    .replaceAll("{{RFC}}", clientCtx?.rfc || "sin RFC")
+    .replaceAll("{{PERIODO}}", periodLabel || "");
+}
+
+export function buildTableAoa(rows = [], cols = [], clientCtx = {}, periodLabel = "") {
+  const list = Array.isArray(rows) ? rows : [];
+  const ctx = {};
+  const aoa = [[resolveTitle("x", clientCtx, periodLabel)]];
+  aoa.push(cols.map((key) => FIELDS[key].label));
+  for (const row of list) {
+    aoa.push(cols.map((key) => cellValue(key, row, ctx, clientCtx, periodLabel)));
+  }
+  const totals = computeTotals(list, cols, clientCtx, periodLabel);
+  const totalsRow = cols.map((key, index) => {
+    if (index === 0) return "TOTALES";
+    return FIELDS[key]?.sum ? totals[key] : "";
+  });
+  aoa.push(totalsRow);
+  return { aoa, totals };
+}
+
+export function buildTableCsv(aoa = []) {
+  const lines = aoa.map((row) => row.map((cell) => {
+    const text = cell == null ? "" : String(cell);
+    return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  }).join(","));
+  return "﻿" + lines.join("\n");
+}
+
+export function fileBase(template = "cfdi", clientCtx = {}, periodLabel = "") {
+  const rfc = clientCtx?.rfc || "sin-rfc";
+  const period = String(periodLabel || "ejercicio").replace(/\s+/g, "-");
+  return `tabla-${template}-${rfc}-${period}`;
+}
+
+export const __test = {
+  numOrNull,
+  minorToNumber,
+  parseDecimalText,
+};

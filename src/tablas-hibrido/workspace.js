@@ -1,0 +1,2502 @@
+import { toolById } from "../tools/catalog.js";
+import { renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
+import { downloadLocalArtifact } from "../diot/exporter.js";
+import {
+  EXAMPLES,
+  EXAMPLE_REQUIRES,
+  FIELDS,
+  TEMPLATES,
+  TPL_NAMES,
+  TPL_REQUIRES,
+  TPL_SUBTITLES,
+  buildNoraProposalPrompt,
+  buildTableAoa,
+  buildTableCsv,
+  cellValue,
+  computeTotals,
+  computeValidations,
+  fileBase,
+  filterRowsByPeriod,
+  fmtCell,
+  matchesUploaded,
+  money,
+  noraPropose,
+  parseNoraProposal,
+  periodLabelFor,
+  periodOptions,
+  resolveTitle,
+  sheetCols,
+  uploadedFields,
+} from "./table.js";
+import { buildTablasHibridoWorkbookDownload, buildTablasHibridoWorkbookSpec } from "./excel.js";
+import { extractXmlEntries } from "./pagos/core/zip.js";
+import { parsePagosLote } from "./pagos/core/parser.js";
+import { buildPagosModel } from "./pagos/core/model.js";
+import { computeValidationsPagos, primeraFilaAfectadaPagos } from "./pagos/core/validations.js";
+import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
+import { nombreFormaPago } from "./pagos/core/formas-pago.js";
+
+export const tablasHibridoState = {
+  template: "cfdi",
+  columns: [...TEMPLATES.cfdi],
+  period: "all",
+  clientId: "",
+  sel: null,
+  noraUsed: false,
+  noraText: "",
+  pendingProposal: null,
+  parsedAssistantCount: 0,
+  notice: "",
+  error: "",
+  exportBusy: false,
+  savedAt: "",
+  // Fase 2, Paso 5 — Sesiones de Pagos del RFC activo (las crea el
+  // selector de sesión; hasta entonces la lista está vacía, la sesión
+  // activa es null y el botón de subida nace deshabilitado con el
+  // motivo) y estado de la carga en curso. La forma de la sesión es
+  // { id, nombre, tipo, rfc }: id local único dentro del RFC, nombre
+  // dado por el usuario, tipo "sesion" o "clasificacion" y rfc del
+  // RFC al que pertenece; es la forma que la Fase 3 persistirá en
+  // pagos_sesiones. pagosSesionError guarda el último error al crear
+  // una sesión, para mostrarlo junto al formulario.
+  pagosSesion: null,
+  pagosSesiones: {},
+  pagosSesionError: "",
+  // Fase 2, Paso 6 — Pestaña activa de Pagos ("detalle" o
+  // "registro"; Resumen y Catálogo llegan en las Fases 4 y 5 y nunca
+  // son la activa en esta fase).
+  pagosPestana: "detalle",
+  // Fase 2, Paso 8 — Filtro rápido de Detalle por estado ("todas",
+  // "liquidadas" o "con saldo"). Filtra por el estado ya derivado
+  // del modelo (Fase 1, Paso 9), sin recalcular nada en la vista.
+  pagosFiltroDetalle: "todas",
+  // Fase 2, Paso 10 — Salto de Registro a Detalle: el id interno de
+  // la operación cuyos documentos muestra Detalle (null cuando no
+  // hay salto activo). Es un enlace del modelo (operacionId), nunca
+  // un folio de texto: dos facturas pueden compartir folio en series
+  // distintas y el salto sigue siendo exacto. Apunta a los ids del
+  // modelo cargado, así que se limpia cuando el modelo se reemplaza
+  // (nueva carga, cambio de RFC o de sesión); el filtro por estado
+  // (Paso 8) no apunta a ids y por eso sí persiste.
+  pagosOperacionDetalle: null,
+  // Fase 2, Paso 20 — Configuración de validaciones de la sesión:
+  // qué reglas V1–V8 se juzgan en esta sesión. Nace como copia de
+  // los valores por defecto de defaults.js (todas activas); la
+  // resolución por jerarquía (Sección 0, Paso 5) podrá cambiarla
+  // después sin tocar el panel. Una regla desactivada no se juzga:
+  // el panel y su bloque la muestran como "desactivada en esta
+  // sesión" y nunca desaparece.
+  pagosValidacionesActivas: { ...PAGOS_DEFAULTS.validacionesActivas },
+  // Fase 2, Paso 11 — Restablecer con confirmación y retorno: la
+  // confirmación pendiente (true mientras el aviso de confirmación
+  // está en pantalla) y la copia recuperable del estado descartado
+  // (la carga y la vista asociada: pestaña, filtro y salto). La
+  // copia vive solo en cliente, en memoria, dentro de la misma
+  // sesión de trabajo: se consume al recuperarla y se limpia al
+  // cargar un ZIP nuevo o al cambiar de RFC o de sesión, para que
+  // nunca se recupere la carga de otra sesión. En esta fase no hay
+  // un borrador persistente de Pagos (llega en la Fase 3,
+  // pagos_borradores): el estado descartado es la carga en el estado
+  // de la página (spec §14).
+  pagosRestablecerPendiente: false,
+  pagosRestablecerCopia: null,
+  pagosCarga: { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" },
+  assistant: {
+    open: false,
+    pending: false,
+    error: "",
+    draft: "",
+    requestId: 0,
+    abortController: null,
+    messages: [],
+  },
+};
+
+export function resetTablasHibridoWorkspace() {
+  tablasHibridoState.template = "cfdi";
+  tablasHibridoState.columns = [...TEMPLATES.cfdi];
+  tablasHibridoState.period = "all";
+  tablasHibridoState.clientId = "";
+  tablasHibridoState.sel = null;
+  tablasHibridoState.noraUsed = false;
+  tablasHibridoState.noraText = "";
+  tablasHibridoState.pendingProposal = null;
+  tablasHibridoState.parsedAssistantCount = 0;
+  tablasHibridoState.notice = "";
+  tablasHibridoState.error = "";
+  tablasHibridoState.exportBusy = false;
+  tablasHibridoState.savedAt = "";
+  tablasHibridoState.pagosSesion = null;
+  tablasHibridoState.pagosSesiones = {};
+  tablasHibridoState.pagosSesionError = "";
+  tablasHibridoState.pagosPestana = "detalle";
+  tablasHibridoState.pagosFiltroDetalle = "todas";
+  tablasHibridoState.pagosOperacionDetalle = null;
+  tablasHibridoState.pagosValidacionesActivas = { ...PAGOS_DEFAULTS.validacionesActivas };
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  tablasHibridoState.pagosRestablecerCopia = null;
+  tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  tablasHibridoState.assistant = {
+    open: false,
+    pending: false,
+    error: "",
+    draft: "",
+    requestId: 0,
+    abortController: null,
+    messages: [],
+  };
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function columnLetter(index) {
+  let n = index + 1;
+  let name = "";
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    name = String.fromCharCode(65 + rem) + name;
+    n = Math.floor((n - 1) / 26);
+  }
+  return name;
+}
+
+export function deriveTablasHibrido(ctx = {}) {
+  const sourceRows = ctx.sourceRows || { cfdi: [], conciliacion: [], polizas: [], libro: [] };
+  const profiles = Array.isArray(ctx.profiles) ? ctx.profiles : [];
+  const clientId = tablasHibridoState.clientId || ctx.selectedProfileId || profiles[0]?.id || "";
+  const profile = profiles.find((item) => item.id === clientId) || null;
+  const clientCtx = profile
+    ? { name: profile.name || "", rfc: profile.rfc || "", regimen: profile.regimen || "" }
+    : { name: "", rfc: "", regimen: "" };
+  const template = tablasHibridoState.template;
+  const activeRows = template === "vacia" ? [] : (sourceRows[template] || []);
+  const uploaded = uploadedFields(activeRows);
+  const uploadedByTemplate = {};
+  for (const tpl of Object.keys(TEMPLATES)) {
+    uploadedByTemplate[tpl] = uploadedFields(sourceRows[tpl] || []);
+  }
+  // Fase 1, Paso 12 — Pagos se registra por el mecanismo común, con el
+  // mismo patrón que las demás fuentes: uploadedFields sobre su fila de
+  // sourceRows, al completar una carga. No está en TEMPLATES, así que el
+  // toolbar no cambia (no es plantilla del selector todavía: eso es la
+  // Fase 6). Sin carga de Pagos, sourceRows.pagos no existe y queda {}.
+  uploadedByTemplate.pagos = uploadedFields(sourceRows.pagos || []);
+  const filteredRows = filterRowsByPeriod(activeRows, tablasHibridoState.period);
+  const periodLabel = periodLabelFor(activeRows, tablasHibridoState.period);
+  const periodOpts = periodOptions(activeRows);
+  return {
+    sourceRows,
+    profiles,
+    clientId,
+    profile,
+    clientCtx,
+    // Fase 2, Paso 3 — El usuario dueño lo aporta el contexto interno
+    // de ContaIA (en servidor, Fase 3); en cliente no hay login ni
+    // identidad de usuario, así que sin ctx.usuario el nivel queda
+    // pendiente en el breadcrumb y nunca se inventa.
+    usuario: typeof ctx.usuario === "string" ? ctx.usuario : "",
+    template,
+    activeRows,
+    uploaded,
+    uploadedByTemplate,
+    filteredRows,
+    periodLabel,
+    periodOpts,
+  };
+}
+
+// Validez de una propuesta de Nora: se valida contra la fuente de la
+// plantilla DESTINO, no contra la fuente de la plantilla activa. Antes se
+// usaba derived.uploaded (solo la plantilla activa), así que pedir Pólizas,
+// Conciliación o Libro estando en CFDI fallaba siempre aunque existieran
+// los datos de destino (P0-2).
+// Una columna propuesta es aceptable si está presente en la fuente destino
+// o si es una columna declarada por la propia plantilla: las plantillas se
+// aplican con sus columnas aunque la fuente no traiga datos para alguna
+// (por ejemplo, UUID en Pólizas; los borradores nunca traen UUID y la tabla
+// lo muestra vacío, igual que al aplicar la plantilla desde el toolbar).
+// Las columnas que no están ni en la fuente destino ni en la plantilla
+// siguen siendo inválidas, y sin datos de destino la propuesta es inválida
+// porque TPL_REQUIRES[proposal.tpl] no se cumple.
+export function isNoraProposalValid(proposal, derived = {}) {
+  if (!proposal || !Object.hasOwn(TEMPLATES, proposal.tpl)) return false;
+  const target = derived?.uploadedByTemplate?.[proposal.tpl] || {};
+  if (!matchesUploaded(TPL_REQUIRES[proposal.tpl], target)) return false;
+  const templateCols = new Set(TEMPLATES[proposal.tpl]);
+  return (proposal.cols || []).every(
+    (key) => templateCols.has(key) || Boolean(target[key]),
+  );
+}
+
+function detectKind(value) {
+  if (value == null || value === "") return "text";
+  if (typeof value === "number") return "money";
+  const text = String(value);
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return "date";
+  if (/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(text)) return "rfc";
+  if (/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(text)) return "uuid";
+  return "text";
+}
+
+const KIND_LABELS = Object.freeze({
+  date: "Fecha detectada",
+  rfc: "RFC detectado",
+  uuid: "UUID detectado",
+  money: "Monto detectado",
+  text: "Texto detectado",
+});
+
+function syncPendingProposal(derived) {
+  const messages = tablasHibridoState.assistant.messages || [];
+  if (messages.length === tablasHibridoState.parsedAssistantCount) return;
+  tablasHibridoState.parsedAssistantCount = messages.length;
+  const last = messages[messages.length - 1];
+  if (!last || last.role !== "assistant") return;
+  const proposal = parseNoraProposal(last.text || "");
+  if (!proposal) return;
+  const valid = isNoraProposalValid(proposal, derived);
+  tablasHibridoState.pendingProposal = { ...proposal, valid };
+}
+
+function renderToolbar(derived) {
+  const { profiles, clientId, profile, periodOpts, uploadedByTemplate } = derived;
+  const clientOptions = profiles.length
+    ? profiles.map((item) => `<option value="${escapeHtml(item.id)}"${item.id === clientId ? " selected" : ""}>${escapeHtml(item.name || item.rfc || "Perfil")}</option>`).join("")
+    : `<option value="">Sin perfil fiscal</option>`;
+  const clientMeta = profile
+    ? `RFC ${escapeHtml(profile.rfc || "—")} · Régimen ${escapeHtml(profile.regimen || "—")}`
+    : "Sin perfil fiscal: la tabla sigue disponible; el título y el RFC del cliente quedan vacíos.";
+  const periodOptionsHtml = periodOpts.map((option) =>
+    `<option value="${escapeHtml(option.value)}"${option.value === tablasHibridoState.period ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("");
+  const templateButtons = Object.keys(TEMPLATES).map((tpl) => {
+    const visible = tpl === "vacia" || matchesUploaded(TPL_REQUIRES[tpl], uploadedByTemplate[tpl] || {});
+    if (!visible) return "";
+    const active = tablasHibridoState.template === tpl ? " is-active" : "";
+    return `<button type="button" class="th-tpl${active}" data-th-tpl="${escapeHtml(tpl)}"><strong>${escapeHtml(TPL_NAMES[tpl])}</strong><small>${escapeHtml(TPL_SUBTITLES[tpl])}</small></button>`;
+  }).join("");
+  return `
+    <div class="th-toolbar">
+      <label class="th-field">Cliente activo
+        <select data-th-client>${clientOptions}</select>
+      </label>
+      <button type="button" class="th-btn th-btn-small" data-th-add-profile>＋ Añadir perfil</button>
+      <span class="th-client-meta">${clientMeta}</span>
+      <label class="th-field">Periodo
+        <select data-th-period>${periodOptionsHtml}</select>
+      </label>
+      <div class="th-templates" role="group" aria-label="Plantillas">${templateButtons}</div>
+    </div>`;
+}
+
+function renderSheet(derived) {
+  const { activeRows } = derived;
+  const cols = sheetCols(activeRows);
+  const sel = tablasHibridoState.sel;
+  const ctx = {};
+  const headerCells = cols.map((key, index) =>
+    `<th data-th-col="${index}">${escapeHtml(FIELDS[key].label)}</th>`).join("");
+  const bodyRows = activeRows.map((row, r) => {
+    const cells = cols.map((key, c) => {
+      let cls = "";
+      if (sel) {
+        const r1 = Math.min(sel.r1, sel.r2);
+        const r2 = Math.max(sel.r1, sel.r2);
+        const c1 = Math.min(sel.c1, sel.c2);
+        const c2 = Math.max(sel.c1, sel.c2);
+        if (r >= r1 && r <= r2 && c >= c1 && c <= c2) cls = " is-selected";
+        if (r === r1 || r === r2 || c === c1 || c === c2) {
+          if (r >= r1 && r <= r2 && c >= c1 && c <= c2) cls += " is-edge";
+        }
+      }
+      const value = cellValue(key, row, ctx, derived.clientCtx, derived.periodLabel);
+      return `<td class="${cls.trim()}" data-r="${r}" data-c="${c}">${escapeHtml(fmtCell(value))}</td>`;
+    }).join("");
+    return `<tr>${cells}</tr>`;
+  }).join("");
+  const empty = activeRows.length === 0
+    ? `<p class="th-empty">Sin datos de esta fuente: la tabla queda editable y vacía.</p>`
+    : "";
+  return `
+    <div class="th-panel">
+      <div class="th-panel-head"><h2>Hoja de origen</h2><span class="th-badge">clic o arrastra para seleccionar</span></div>
+      ${empty}
+      <div class="th-grid-scroll" data-th-sheet-scroll>
+        <table class="th-sheet" data-th-sheet>
+          <thead><tr>${headerCells}</tr></thead>
+          <tbody>${bodyRows}</tbody>
+        </table>
+      </div>
+      <div class="th-selbar" data-th-selbar>${renderSelbar(derived)}</div>
+    </div>`;
+}
+
+function renderSelbar(derived) {
+  const sel = tablasHibridoState.sel;
+  if (!sel) return `<span class="th-selbar-empty">Sin selección</span>`;
+  const cols = sheetCols(derived.activeRows);
+  const r1 = Math.min(sel.r1, sel.r2);
+  const r2 = Math.max(sel.r1, sel.r2);
+  const c1 = Math.min(sel.c1, sel.c2);
+  const c2 = Math.max(sel.c1, sel.c2);
+  const range = `${columnLetter(c1)}${r1 + 1}:${columnLetter(c2)}${r2 + 1}`;
+  const kinds = new Set();
+  const ctx = {};
+  for (let r = r1; r <= r2; r += 1) {
+    for (let c = c1; c <= c2; c += 1) {
+      const key = cols[c];
+      if (!key) continue;
+      kinds.add(detectKind(cellValue(key, derived.activeRows[r], ctx, derived.clientCtx, derived.periodLabel)));
+    }
+  }
+  const chips = [...kinds].map((kind) => `<span class="th-chip">${KIND_LABELS[kind]}</span>`).join("");
+  return `
+    <span class="th-range">${range} · ${c2 - c1 + 1} col × ${r2 - r1 + 1} filas</span>
+    ${chips}
+    <span class="th-selbar-actions">
+      <button type="button" class="th-btn th-btn-small" data-th-sel-to-cols>Convertir selección en columnas</button>
+      <button type="button" class="th-btn th-btn-small th-btn-ghost" data-th-sel-clear>Limpiar</button>
+    </span>`;
+}
+
+function renderNoraPanel(derived) {
+  const { uploaded } = derived;
+  const proposal = tablasHibridoState.pendingProposal;
+  let proposalHtml = "";
+  if (proposal) {
+    if (proposal.valid) {
+      const colsLabel = proposal.cols.map((key) => FIELDS[key].label).join(", ");
+      const whyItems = (proposal.why || []).map((line) => `<li>${escapeHtml(line)}</li>`).join("");
+      proposalHtml = `
+        <div class="th-proposal">
+          <p><strong>Propuesta de Nora</strong></p>
+          <p>Plantilla: ${escapeHtml(TPL_NAMES[proposal.tpl] || proposal.tpl)} · ${proposal.cols.length} columnas: ${escapeHtml(colsLabel)}</p>
+          ${whyItems ? `<ul>${whyItems}</ul>` : ""}
+          <div class="th-proposal-actions">
+            <button type="button" class="th-btn" data-th-nora-apply>Aplicar propuesta</button>
+            <button type="button" class="th-btn th-btn-ghost" data-th-nora-dismiss>Descartar</button>
+          </div>
+        </div>`;
+    } else {
+      proposalHtml = `
+        <div class="th-proposal">
+          <p>La propuesta no coincide con los campos de la fuente de esa plantilla; ajusta tu mensaje o selecciona columnas en la hoja.</p>
+          <div class="th-proposal-actions">
+            <button type="button" class="th-btn th-btn-ghost" data-th-nora-dismiss>Descartar</button>
+          </div>
+        </div>`;
+    }
+  }
+  const examples = EXAMPLES.map((example) => {
+    const visible = matchesUploaded(EXAMPLE_REQUIRES[example.id], uploaded);
+    if (!visible) return "";
+    return `<button type="button" class="th-example" data-th-example="${escapeHtml(example.id)}">${escapeHtml(example.label)}</button>`;
+  }).join("");
+  return `
+    <div class="th-panel">
+      <div class="th-panel-head"><h2>Pídesela a Nora</h2></div>
+      <form class="th-nora-form" data-th-nora-form>
+        <input type="text" data-th-nora-input placeholder="Ej.: arma una tabla de pagos de noviembre con RFC, fecha y monto" value="${escapeHtml(tablasHibridoState.noraText)}" autocomplete="off">
+        <button type="submit" class="th-btn" data-th-nora-go>Proponer tabla</button>
+      </form>
+      <div class="th-examples">${examples}</div>
+      ${proposalHtml}
+    </div>`;
+}
+
+function renderLivePanel(derived) {
+  const { filteredRows, clientCtx, periodLabel } = derived;
+  const cols = tablasHibridoState.columns;
+  const ctx = {};
+  const totals = computeTotals(filteredRows, cols, clientCtx, periodLabel);
+  const validations = computeValidations(filteredRows, cols, clientCtx);
+  const title = resolveTitle(derived.template, clientCtx, periodLabel);
+  const meta = `${clientCtx.name || "Cliente"} · RFC ${clientCtx.rfc || "sin RFC"} · ${TPL_NAMES[derived.template] || derived.template} · ${filteredRows.length} fila(s) · ${periodLabel}`;
+
+  const colsBar = cols.length
+    ? cols.map((key) =>
+      `<span class="th-col-chip">${escapeHtml(FIELDS[key].label)}<button type="button" data-th-del-col="${escapeHtml(key)}" aria-label="Quitar columna ${escapeHtml(FIELDS[key].label)}">×</button></span>`).join("")
+    : `<span class="th-col-empty">Sin columnas: convierte una selección de la hoja o aplica la propuesta de Nora.</span>`;
+
+  const headCells = cols.map((key) => `<th>${escapeHtml(FIELDS[key].label)}</th>`).join("");
+  const bodyRows = filteredRows.map((row) => {
+    const cells = cols.map((key) => {
+      const value = cellValue(key, row, ctx, clientCtx, periodLabel);
+      return `<td>${escapeHtml(fmtCell(value))}</td>`;
+    }).join("");
+    return `<tr>${cells}</tr>`;
+  }).join("");
+  const totalsRow = cols.map((key, index) => {
+    if (index === 0) return `<td>TOTALES</td>`;
+    return FIELDS[key]?.sum ? `<td>${escapeHtml(fmtCell(totals[key]))}</td>` : `<td></td>`;
+  }).join("");
+
+  const validationsHtml = validations.map((item) => {
+    const mark = item.na ? "—" : (item.ok ? "✓" : "✕");
+    const cls = item.na ? " is-na" : (item.ok ? " is-ok" : " is-bad");
+    return `<li class="th-validation${cls}"><span>${mark}</span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.detail)}</p></div></li>`;
+  }).join("");
+
+  const passed = validations.filter((item) => !item.na && item.ok).length;
+  const applicable = validations.filter((item) => !item.na).length;
+  const steps = [
+    { label: "Cliente y RFC", state: clientCtx.rfc ? "done" : "partial" },
+    { label: "Plantilla o propuesta", state: (derived.template || tablasHibridoState.noraUsed) ? "done" : "todo" },
+    { label: `Columnas (${cols.length})`, state: cols.length ? "done" : "todo" },
+    { label: `Filas (${filteredRows.length})`, state: filteredRows.length ? "done" : "todo" },
+    { label: `Validaciones ${passed}/${applicable}`, state: applicable === 0 ? "partial" : (passed === applicable ? "done" : "todo") },
+    { label: "Lista para exportar", state: (cols.length && filteredRows.length) ? "done" : "todo" },
+  ];
+  const score = steps.reduce((acc, step) => acc + (step.state === "done" ? 1 : step.state === "partial" ? 0.5 : 0), 0);
+  const pct = Math.round((score / steps.length) * 100);
+  const stepsHtml = steps.map((step) =>
+    `<li class="th-step is-${step.state}">${escapeHtml(step.label)}</li>`).join("");
+  const liveLabel = pct === 100 ? "tabla completa" : "actualizándose";
+
+  const totalsBits = [];
+  for (const key of ["subtotal", "iva", "total", "debe", "haber"]) {
+    if (cols.includes(key)) totalsBits.push(`${FIELDS[key].label}: ${money(totals[key] || 0)}`);
+  }
+  if (cols.includes("debe") || cols.includes("haber")) {
+    totalsBits.push(`Descuadre Debe−Haber: ${money(totals._descuadre || 0)}`);
+  }
+  if (cols.includes("diferencia")) {
+    totalsBits.push(`Diferencia total: ${money(totals.diferencia || 0)}`);
+  }
+
+  const showExport = cols.length > 0 && filteredRows.length > 0;
+  const exportHtml = showExport
+    ? `<div class="th-export">
+        <button type="button" class="th-btn th-btn-coral" data-th-export-xlsx${tablasHibridoState.exportBusy ? " disabled" : ""}>Exportar a Excel (.xlsx)</button>
+        <button type="button" class="th-btn th-btn-ghost" data-th-export-csv${tablasHibridoState.exportBusy ? " disabled" : ""}>Descargar CSV</button>
+      </div>
+      <p class="th-note">El .xlsx lleva fórmulas vivas de totales (SUMA), no valores pegados.</p>`
+    : "";
+
+  return `
+    <div class="th-panel">
+      <div class="th-panel-head"><h2>Armado en vivo</h2><span class="th-live"><i></i> ${liveLabel}</span></div>
+      <div class="th-progress"><div class="th-progress-bar" style="width:${pct}%"></div></div>
+      <ol class="th-steps">${stepsHtml}</ol>
+      <div class="th-cols" data-th-cols>${colsBar}</div>
+      <div class="th-preview-title">${escapeHtml(title)}</div>
+      <div class="th-preview-meta">${escapeHtml(meta)}</div>
+      <div class="th-preview-scroll">
+        <table class="th-preview">
+          <thead><tr>${headCells}</tr></thead>
+          <tbody>${bodyRows}</tbody>
+          <tfoot><tr>${totalsRow}</tr></tfoot>
+        </table>
+      </div>
+      ${totalsBits.length ? `<div class="th-totals">${totalsBits.map((bit) => `<span>${escapeHtml(bit)}</span>`).join("")}</div>` : ""}
+      <ul class="th-validations">${validationsHtml}</ul>
+      ${exportHtml}
+    </div>`;
+}
+
+// Fase 2, Paso 1 — Botón único de subida con sus tres estados.
+//
+// El área de Pagos muestra un solo botón, "Subir ZIP de Pagos":
+//   sin sesión activa → deshabilitado, con el motivo "Elige o crea una
+//     sesión primero" (cargar sin sesión dejaría datos "en el aire",
+//     sin clasificación a la que pertenezcan);
+//   con sesión y sin carga en curso → habilitado;
+//   procesando → deshabilitado, con progreso por archivo.
+// La sesión la crea el selector del Paso 5; hasta entonces el botón
+// nace deshabilitado con el motivo. Función pura: sin DOM ni estado.
+export function estadoBotonSubidaPagos({ sesionActiva = null, procesando = false, procesados = 0, total = 0 } = {}) {
+  if (procesando) {
+    return {
+      habilitado: false,
+      motivo: total > 0 ? `Procesando archivo ${procesados} de ${total}…` : "Procesando…",
+      etiqueta: "Procesando…",
+    };
+  }
+  if (!sesionActiva) {
+    return {
+      habilitado: false,
+      motivo: "Elige o crea una sesión primero",
+      etiqueta: "Subir ZIP de Pagos",
+    };
+  }
+  return { habilitado: true, motivo: "", etiqueta: "Subir ZIP de Pagos" };
+}
+
+// Fase 2, Paso 1 — La subida entrega el archivo a zip.js y el
+// resultado al motor, en cliente por ahora (la ingesta en servidor es
+// la Fase 3 y la subida cambiará de destino sin cambiar de interfaz).
+// Extrae los XML, los parsea uno por uno (progreso por archivo, con
+// cesión entre archivos para que la vista repinte) y construye el
+// modelo. Los errores por entrada del ZIP y del parseo se juntan en
+// una sola lista, en el orden del ZIP: son el reporte de lo que entró
+// y lo que no, que el panel del Paso 2 mostrará. Un ZIP corrupto es
+// el único fallo total y se propaga como PagosZipError.
+export async function procesarZipPagos(input, { onProgress } = {}) {
+  const { files, errors: erroresZip } = await extractXmlEntries(input);
+  const total = files.length;
+  const resultados = [];
+  const erroresParseo = [];
+  for (let i = 0; i < files.length; i += 1) {
+    const lote = parsePagosLote([files[i]]);
+    resultados.push(...lote.resultados);
+    erroresParseo.push(...lote.errores);
+    onProgress?.({ procesados: i + 1, total });
+    await Promise.resolve();
+  }
+  const modelo = buildPagosModel({ resultados, errores: [...erroresZip, ...erroresParseo] });
+  return { modelo, resultados, errores: modelo.errores, total };
+}
+
+// Fase 2, Paso 1 — Orquesta la carga desde el botón: guarda el
+// progreso en el estado para que el render lo muestre, y al terminar
+// deja el modelo en `pagosCarga.modelo` para las vistas de los pasos
+// siguientes. Sin sesión activa o con una carga en curso, no hace
+// nada y devuelve null (el botón ya está deshabilitado en esos casos;
+// esto es la guarda, no la interfaz). Un fallo total del ZIP deja el
+// estado en "error" con el mensaje, sin tocar el modelo anterior.
+export async function cargarZipPagos(file, { onUpdate } = {}) {
+  if (!tablasHibridoState.pagosSesion) return null;
+  if (tablasHibridoState.pagosCarga.estado === "procesando") return null;
+  if (!file) return null;
+  // Fase 2, Paso 4 — La carga pertenece a la sesión que la inició:
+  // si el RFC cambia en mitad de la carga, la sesión se limpia y la
+  // carga ya no tiene a dónde volver: su progreso y su resultado se
+  // descartan, para que nunca aparezcan filas del RFC anterior bajo
+  // el RFC nuevo.
+  const sesionDeLaCarga = tablasHibridoState.pagosSesion;
+  tablasHibridoState.pagosCarga = { estado: "procesando", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  // Fase 2, Paso 10 — La carga nueva reemplaza el modelo: el salto
+  // de Registro a Detalle apuntaba a los ids del modelo anterior,
+  // así que se limpia antes de procesar (también si la carga falla:
+  // el modelo anterior ya no está).
+  tablasHibridoState.pagosOperacionDetalle = null;
+  // Fase 2, Paso 11 — La carga nueva también invalida el
+  // Restablecer pendiente y la copia recuperable: la confirmación
+  // era sobre la carga anterior y la copia es de otro modelo, así
+  // que recuperar después reemplazaría la carga nueva por la vieja.
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  tablasHibridoState.pagosRestablecerCopia = null;
+  onUpdate?.();
+  try {
+    const { modelo, errores, total } = await procesarZipPagos(file, {
+      onProgress: ({ procesados, total: totalProgreso }) => {
+        if (tablasHibridoState.pagosSesion !== sesionDeLaCarga) return;
+        tablasHibridoState.pagosCarga = { ...tablasHibridoState.pagosCarga, procesados, total: totalProgreso };
+        onUpdate?.();
+      },
+    });
+    if (tablasHibridoState.pagosSesion !== sesionDeLaCarga) return null;
+    tablasHibridoState.pagosCarga = { estado: "lista", procesados: total, total, modelo, errores, error: "" };
+    onUpdate?.();
+    return modelo;
+  } catch (error) {
+    if (tablasHibridoState.pagosSesion !== sesionDeLaCarga) return null;
+    tablasHibridoState.pagosCarga = {
+      estado: "error",
+      procesados: 0,
+      total: 0,
+      modelo: null,
+      errores: [],
+      error: error instanceof Error ? error.message : "No se pudo procesar el ZIP.",
+    };
+    onUpdate?.();
+    return null;
+  }
+}
+
+// Fase 2, Paso 2 — Reporte de parseo tras cada carga. El panel se
+// alimenta del reporte del motor, no de conteos recalculados en la
+// vista: `pagosCarga` ya guarda el modelo, los errores por archivo y
+// el total de XML extraídos que dejó `procesarZipPagos`. Función pura:
+// sin DOM ni estado. Cada archivo del ZIP está contabilizado
+// exactamente una vez: entró (un complemento), erró (un error por
+// archivo) o no aplica (un CFDI sin complemento de pagos); `cuadra`
+// lo comprueba. No muestra validaciones: solo lo que entró y lo que
+// no, y por qué (eso es de los pasos de validaciones, no de este).
+export function reporteParseoPagos({ modelo = null, errores = [], total = 0 } = {}) {
+  const complementos = modelo?.complementos ?? [];
+  const operaciones = modelo?.operaciones ?? [];
+  const documentos = modelo?.documentos ?? [];
+  const noAplica = modelo?.noAplica ?? [];
+  const conError = errores.map(({ name, code, message }) => ({ name, code, message }));
+  const contabilizados = complementos.length + conError.length + noAplica.length;
+  return {
+    archivosLeidos: total,
+    complementos: complementos.length,
+    operaciones: operaciones.length,
+    documentos: documentos.length,
+    conError,
+    noAplica: noAplica.map(({ name, motivo }) => ({ name, motivo })),
+    contabilizados,
+    cuadra: contabilizados === total,
+  };
+}
+
+// Motivo legible de un archivo "no aplica": el parser solo distingue
+// estos dos motivos (Paso 4 de la Fase 1); cualquier otro se muestra
+// tal cual viene del motor, nunca se inventa.
+function motivoNoAplica(motivo) {
+  if (motivo === "sin-complemento") return "sin complemento de pagos";
+  if (motivo === "no-cfdi") return "no es un CFDI 4.0";
+  return motivo;
+}
+
+// Fase 2, Paso 2 — Panel fijo del reporte de parseo. Recibe el
+// reporte ya construido por `reporteParseoPagos` y solo lo dibuja:
+// archivos leídos, complementos creados, operaciones, documentos,
+// archivos con error (nombre y motivo) y archivos "no aplica".
+// Función pura: sin estado.
+export function renderReporteParseoPagos(reporte) {
+  const erroresHtml = reporte.conError.length === 0
+    ? `<p>Archivos con error: ninguno.</p>`
+    : `<p>Archivos con error (${reporte.conError.length}):</p>
+      <ul>${reporte.conError.map(({ name, message }) => `<li>${escapeHtml(name)} — ${escapeHtml(message)}</li>`).join("")}</ul>`;
+  const noAplicaHtml = reporte.noAplica.length === 0
+    ? `<p>Archivos sin complemento de pagos: ninguno.</p>`
+    : `<p>Archivos sin complemento de pagos (${reporte.noAplica.length}):</p>
+      <ul>${reporte.noAplica.map(({ name, motivo }) => `<li>${escapeHtml(name)} — ${escapeHtml(motivoNoAplica(motivo))}</li>`).join("")}</ul>`;
+  return `
+    <div class="th-panel th-pagos-reporte" data-th-pagos-reporte>
+      <div class="th-panel-head"><h2>Reporte de parseo</h2></div>
+      <ul>
+        <li>Archivos leídos: ${reporte.archivosLeidos}</li>
+        <li>Complementos creados: ${reporte.complementos}</li>
+        <li>Operaciones: ${reporte.operaciones}</li>
+        <li>Documentos: ${reporte.documentos}</li>
+      </ul>
+      ${erroresHtml}
+      ${noAplicaHtml}
+    </div>`;
+}
+
+// Fase 2, Paso 3 — Nombre visible de la sesión activa. La forma de
+// la sesión la define el selector del Paso 5; aquí solo se lee su
+// nombre sin inventarlo: un objeto con nombre, un texto, o una sesión
+// sin nombre (existe, pero no tiene cómo llamarse: el nivel está
+// presente y se muestra como "Sesión activa"). Función pura.
+export function nombreSesionPagos(sesion) {
+  if (!sesion) return null;
+  if (typeof sesion === "string") return sesion.trim() || null;
+  if (typeof sesion === "object") {
+    const nombre = sesion.nombre || sesion.name || sesion.id;
+    if (typeof nombre === "string" && nombre.trim()) return nombre.trim();
+    return "Sesión activa";
+  }
+  return null;
+}
+
+// Valor visible de un nivel del breadcrumb: un texto no vacío, o
+// null cuando falta (nunca se inventa un nivel).
+function valorNivelBreadcrumb(valor) {
+  if (typeof valor !== "string") return null;
+  const texto = valor.trim();
+  return texto || null;
+}
+
+// Fase 2, Paso 3 — Breadcrumb permanente Usuario > RFC > Sesión.
+// Recibe los tres valores visibles (texto o null) y devuelve los
+// niveles en orden, si la jerarquía está completa, qué niveles
+// faltan y el motivo: el del primer nivel que falta. Ese motivo es
+// el que las pestañas (Paso 6) mostrarán cuando queden vacías. Un
+// nivel que falta se muestra como pendiente, nunca inventado.
+// Función pura: sin DOM ni estado.
+export function breadcrumbPagos({ usuario = null, rfc = null, sesion = null } = {}) {
+  const niveles = [
+    { clave: "usuario", etiqueta: "Usuario", valor: valorNivelBreadcrumb(usuario) },
+    { clave: "rfc", etiqueta: "RFC", valor: valorNivelBreadcrumb(rfc) },
+    { clave: "sesion", etiqueta: "Sesión", valor: valorNivelBreadcrumb(sesion) },
+  ];
+  const motivos = {
+    usuario: "Falta identificar al usuario",
+    rfc: "Falta elegir el RFC o cliente",
+    sesion: "Falta elegir o crear una sesión",
+  };
+  const faltantes = niveles.filter((nivel) => !nivel.valor);
+  return {
+    niveles,
+    completo: faltantes.length === 0,
+    faltantes: faltantes.map((nivel) => nivel.clave),
+    motivo: faltantes.length ? motivos[faltantes[0].clave] : "",
+  };
+}
+
+// Fase 2, Paso 3 — Dibuja el breadcrumb permanente: los tres niveles
+// en orden, unidos por "›"; el nivel que falta se muestra como
+// pendiente y, mientras falte alguno, se muestra el motivo. Función
+// pura: sin estado.
+export function renderBreadcrumbPagos(breadcrumb) {
+  const nivelesHtml = breadcrumb.niveles.map((nivel) => {
+    const contenido = nivel.valor
+      ? `${escapeHtml(nivel.etiqueta)}: ${escapeHtml(nivel.valor)}`
+      : `${escapeHtml(nivel.etiqueta)}: pendiente`;
+    const clase = nivel.valor ? "" : " is-pendiente";
+    return `<span class="th-pagos-ruta-nivel${clase}">${contenido}</span>`;
+  }).join(`<span class="th-pagos-ruta-sep" aria-hidden="true"> › </span>`);
+  const motivoHtml = breadcrumb.completo
+    ? ""
+    : `<p class="th-pagos-ruta-motivo">${escapeHtml(breadcrumb.motivo)}</p>`;
+  return `
+    <nav class="th-pagos-ruta" data-th-pagos-breadcrumb aria-label="Jerarquía de Pagos">
+      ${nivelesHtml}
+      ${motivoHtml}
+    </nav>`;
+}
+
+// Fase 2, Paso 4 — Selector de RFC que cambia la empresa entera.
+//
+// Cambiar de RFC limpia el estado de Pagos del RFC anterior antes de
+// que se cargue nada del nuevo, en el orden del plan: sesión activa,
+// tablas (la carga: modelo y reporte), resumen y borrador. En esta
+// fase Pagos no tiene vista de Resumen (llega en la Fase 4) ni
+// borrador persistente (llega en la Fase 3, pagos_borradores), así
+// que de esos dos no hay nada que limpiar: cuando lleguen, se
+// limpian aquí mismo, en este orden. El borrador general del Creador
+// (sessionStorage) solo guarda plantilla/columnas/periodo/clientId y
+// la isla lo actualiza con el RFC nuevo al repintar, así que no se
+// toca. Si el RFC no cambia, no se limpia nada: elegir el mismo RFC
+// no vacía la sesión ni la carga. Es el único camino para cambiar el
+// RFC activo: lo usan el selector de Pagos y el del toolbar.
+export function cambiarRfcPagos(nuevoClientId) {
+  const id = typeof nuevoClientId === "string" ? nuevoClientId : "";
+  if (id === tablasHibridoState.clientId) return false;
+  // 1. Sesión activa del RFC anterior.
+  tablasHibridoState.pagosSesion = null;
+  // Fase 2, Paso 5 — El error de creación de sesión pertenece al RFC
+  // anterior, así que también se limpia al cambiar de RFC.
+  tablasHibridoState.pagosSesionError = "";
+  // 2. Tablas del RFC anterior: la carga y su reporte.
+  tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  // Fase 2, Paso 10 — El salto de Registro a Detalle apuntaba a los
+  // ids del modelo del RFC anterior: se limpia con las tablas.
+  tablasHibridoState.pagosOperacionDetalle = null;
+  // Fase 2, Paso 11 — La copia recuperable y la confirmación
+  // pendiente pertenecen a la sesión del RFC anterior: el alcance
+  // del Restablecer es exactamente una sesión, así que también se
+  // limpian al cambiar de RFC.
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  tablasHibridoState.pagosRestablecerCopia = null;
+  // 3. Resumen: no existe todavía en Pagos (Fase 4).
+  // 4. Borrador de Pagos: no existe todavía (Fase 3).
+  tablasHibridoState.clientId = id;
+  return true;
+}
+
+// Fase 2, Paso 5 — Selector de sesión o clasificación, con
+// creación. Forma de la sesión de Pagos (la define este paso; la lee
+// el Paso 3 con nombreSesionPagos y la persistirá la Fase 3 en
+// pagos_sesiones):
+//   { id, nombre, tipo, rfc }
+// - id: clave local única dentro del RFC ("sesion-1", "sesion-2"...);
+//   en la Fase 3 el servidor le asigna su id definitivo.
+// - nombre: nombre dado por el usuario, sin espacios de más
+//   ("Cobranza enero"); único por usuario y RFC.
+// - tipo: "sesion" o "clasificacion" (la creación desde la interfaz
+//   pide solo un nombre y crea tipo "sesion").
+// - rfc: el clientId del RFC al que pertenece la sesión.
+// Las sesiones viven solo en cliente, en memoria, en
+// `pagosSesiones` (una lista por RFC); la persistencia es la Fase 3.
+// Sin sesión activa no se sube, no se ve ni se guarda borrador: el
+// botón de subida sigue deshabilitado con su motivo y las pestañas
+// (Paso 6) quedan vacías con el motivo del breadcrumb.
+
+// Nombre de sesión limpio: sin espacios de más; "" cuando no es un
+// texto con contenido. Función pura.
+export function normalizarNombreSesion(nombre) {
+  return typeof nombre === "string" ? nombre.trim() : "";
+}
+
+// Sesiones del RFC activo, en orden de creación; una copia, para que
+// nadie reordene la lista del estado desde fuera.
+export function listarSesionesPagos() {
+  const lista = tablasHibridoState.pagosSesiones[tablasHibridoState.clientId];
+  return Array.isArray(lista) ? [...lista] : [];
+}
+
+// Crea una sesión nueva pidiendo solo un nombre y la deja vacía y
+// activa, sin heredar datos, borrador ni configuración de otra (la
+// carga de la sesión anterior se limpia; la configuración del RFC
+// resuelta por capas no es de la sesión, así que no se toca).
+// Devuelve { ok: true, sesion } o { ok: false, error }: el error
+// queda también en `pagosSesionError` para mostrarlo junto al
+// formulario. Sin RFC no se puede crear ninguna (una sesión sin RFC
+// colgaría sin clasificación a la que pertenecer); el nombre es único
+// por RFC sin distinguir mayúsculas ni espacios de más.
+export function crearSesionPagos(nombre, { tipo } = {}) {
+  const nombreLimpio = normalizarNombreSesion(nombre);
+  if (!tablasHibridoState.clientId) {
+    tablasHibridoState.pagosSesionError = "Elige un RFC o cliente primero para crear una sesión.";
+    return { ok: false, error: tablasHibridoState.pagosSesionError };
+  }
+  if (!nombreLimpio) {
+    tablasHibridoState.pagosSesionError = "Escribe un nombre para la sesión.";
+    return { ok: false, error: tablasHibridoState.pagosSesionError };
+  }
+  const sesiones = listarSesionesPagos();
+  const duplicada = sesiones.some(
+    (sesion) => normalizarNombreSesion(sesion.nombre).toLowerCase() === nombreLimpio.toLowerCase(),
+  );
+  if (duplicada) {
+    tablasHibridoState.pagosSesionError = "Ya existe una sesión con ese nombre para este RFC.";
+    return { ok: false, error: tablasHibridoState.pagosSesionError };
+  }
+  const sesion = {
+    id: `sesion-${sesiones.length + 1}`,
+    nombre: nombreLimpio,
+    tipo: tipo === "clasificacion" ? "clasificacion" : "sesion",
+    rfc: tablasHibridoState.clientId,
+  };
+  tablasHibridoState.pagosSesiones[tablasHibridoState.clientId] = [...sesiones, sesion];
+  tablasHibridoState.pagosSesion = sesion;
+  tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  // Fase 2, Paso 10 — El salto de Registro a Detalle apuntaba a los
+  // ids del modelo de la sesión anterior: se limpia con la carga.
+  tablasHibridoState.pagosOperacionDetalle = null;
+  // Fase 2, Paso 11 — La copia recuperable y la confirmación
+  // pendiente pertenecen a la sesión anterior: la sesión nueva nace
+  // vacía, sin copia que recuperar.
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  tablasHibridoState.pagosRestablecerCopia = null;
+  tablasHibridoState.pagosSesionError = "";
+  return { ok: true, sesion };
+}
+
+// Cambia la sesión activa por una de la lista del RFC activo.
+// Cambiar de sesión limpia la carga de la sesión anterior: dos
+// sesiones del mismo RFC no comparten ni una fila. La carga no se
+// guarda por sesión en esta fase (la persistencia por sesión es la
+// Fase 3): al volver a una sesión anterior, su carga ya no está y hay
+// que volver a subir el ZIP. Devuelve true si cambió, false si la
+// sesión ya era la activa o no existe en este RFC.
+export function cambiarSesionPagos(id) {
+  if (typeof id !== "string" || !id) return false;
+  const activa = tablasHibridoState.pagosSesion;
+  if (activa && activa.id === id) return false;
+  const sesion = listarSesionesPagos().find((item) => item.id === id);
+  if (!sesion) return false;
+  tablasHibridoState.pagosSesion = sesion;
+  tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  // Fase 2, Paso 10 — El salto de Registro a Detalle apuntaba a los
+  // ids del modelo de la sesión anterior: se limpia con la carga.
+  tablasHibridoState.pagosOperacionDetalle = null;
+  // Fase 2, Paso 11 — La copia recuperable y la confirmación
+  // pendiente pertenecen a la sesión anterior: dos sesiones del
+  // mismo RFC no comparten ni una fila, tampoco una copia.
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  tablasHibridoState.pagosRestablecerCopia = null;
+  tablasHibridoState.pagosSesionError = "";
+  return true;
+}
+
+// Fase 2, Paso 6 — Pestañas Detalle y Registro (Resumen y Catálogo
+// llegan después). Las cuatro pestañas se ven siempre (spec §8: las
+// cuatro replican las hojas del Excel, en el mismo orden: Resumen,
+// Detalle, Registro, Catálogo); Detalle y Registro están activas en
+// esta fase, y Resumen y Catálogo visibles pero deshabilitadas con su
+// motivo (Arreglo B de la Fase 0: nunca ocultas en silencio). La
+// pestaña activa vive en `pagosPestana`. Las tablas de Detalle y
+// Registro se construyen en los Pasos 7 y 9, así que en este paso el
+// contenido de la pestaña activa es solo su estado vacío: con la
+// jerarquía incompleta queda vacía con el motivo del breadcrumb (ya
+// calculado, sin recalcularlo), sin carga queda vacía con su motivo,
+// y con carga dice cuándo llega su tabla. Nunca se inventan filas.
+
+// Las cuatro pestañas de Pagos, en el orden del spec §8. `llega`
+// vacío significa activa en esta fase; con texto, la pestaña está
+// deshabilitada y explica cuándo llega.
+const PESTANAS_PAGOS = [
+  { clave: "resumen", etiqueta: "Resumen", llega: "Llega en la Fase 4" },
+  { clave: "detalle", etiqueta: "Detalle", llega: "" },
+  { clave: "registro", etiqueta: "Registro", llega: "" },
+  { clave: "catalogo", etiqueta: "Catálogo", llega: "Llega en la Fase 5" },
+];
+
+// Cambia la pestaña activa de Pagos. Solo Detalle y Registro pueden
+// ser la activa: Resumen y Catálogo (y cualquier otro valor) devuelven
+// false sin cambiar nada. Devuelve true solo cuando cambia.
+export function cambiarPestanaPagos(pestana) {
+  if (pestana !== "detalle" && pestana !== "registro") return false;
+  if (tablasHibridoState.pagosPestana === pestana) return false;
+  tablasHibridoState.pagosPestana = pestana;
+  return true;
+}
+
+// Dibuja la barra de pestañas: las cuatro se ven, en el orden del
+// spec; la activa lleva `is-activa` y `aria-selected="true"`, y las
+// que llegan después van deshabilitadas con su motivo visible.
+// Función pura: sin estado.
+export function renderPestanasPagos(pestanaActiva = "detalle") {
+  const activa = pestanaActiva === "registro" ? "registro" : "detalle";
+  const botones = PESTANAS_PAGOS.map((pestana) => {
+    if (pestana.llega) {
+      return `<button type="button" class="th-pagos-pestana" role="tab" data-th-pagos-pestana="${pestana.clave}" disabled title="${escapeHtml(pestana.llega)}" aria-selected="false">${escapeHtml(pestana.etiqueta)} <small class="th-pagos-pestana-motivo">${escapeHtml(pestana.llega)}</small></button>`;
+    }
+    const esActiva = pestana.clave === activa;
+    return `<button type="button" class="th-pagos-pestana${esActiva ? " is-activa" : ""}" role="tab" data-th-pagos-pestana="${pestana.clave}" aria-selected="${esActiva}">${escapeHtml(pestana.etiqueta)}</button>`;
+  }).join("");
+  return `<div class="th-pagos-pestanas" role="tablist" data-th-pagos-pestanas aria-label="Vistas de Pagos">${botones}</div>`;
+}
+
+// Fase 2, Paso 7 — Columnas y orden de Detalle. Una fila por
+// documento del modelo, con: factura (IdDocumento, Serie-Folio),
+// complemento que la paga (su UUID), parcialidad, saldo anterior,
+// importe pagado, saldo insoluto (el del XML, nunca recalculado: el
+// recalculado es la validación V2, no una columna que sustituya al
+// dato) y estado derivado (liquidado / con saldo). Orden por
+// defecto: por complemento y parcialidad (la parcialidad sin valor
+// va al final, porque no se puede ordenar por ella). La moneda del
+// documento (monedaDR) vive en el modelo pero no es columna en este
+// paso: el plan no la pide y la V8 la comprobará después; si Manuel
+// la quiere visible, va en un paso posterior. Las filas llevan
+// además los enlaces internos del modelo (id, operacionId,
+// complementoId) para que los pasos siguientes puedan marcar la fila
+// exacta (validaciones) o saltar a ella (Paso 10); no son columnas.
+// Función pura: sin estado.
+export function filasDetallePagos(modelo) {
+  if (
+    !modelo
+    || !Array.isArray(modelo.documentos)
+    || !Array.isArray(modelo.operaciones)
+    || !Array.isArray(modelo.complementos)
+  ) return [];
+  const filas = modelo.documentos.map((documento) => {
+    const operacion = modelo.operaciones[documento.operacionId] || null;
+    const complementoId = operacion && typeof operacion.complementoId === "number"
+      ? operacion.complementoId
+      : -1;
+    const complemento = complementoId >= 0 ? modelo.complementos[complementoId] || null : null;
+    return {
+      id: documento.id,
+      operacionId: documento.operacionId,
+      complementoId,
+      idDocumento: documento.idDocumento ?? null,
+      serie: documento.serie ?? null,
+      folio: documento.folio ?? null,
+      complementoUuid: complemento ? complemento.uuid ?? null : null,
+      numParcialidad: documento.numParcialidad ?? null,
+      impSaldoAnt: documento.impSaldoAnt ?? null,
+      impPagado: documento.impPagado ?? null,
+      impSaldoInsoluto: documento.impSaldoInsoluto ?? null,
+      estado: documento.estado ?? null,
+    };
+  });
+  // Orden por defecto del plan: por complemento y parcialidad.
+  // Array.prototype.sort es estable: dos documentos del mismo
+  // complemento con la misma parcialidad mantienen el orden del
+  // modelo (el del XML).
+  filas.sort((a, b) => {
+    if (a.complementoId !== b.complementoId) return a.complementoId - b.complementoId;
+    if (a.numParcialidad == null && b.numParcialidad == null) return 0;
+    if (a.numParcialidad == null) return 1;
+    if (b.numParcialidad == null) return -1;
+    return a.numParcialidad - b.numParcialidad;
+  });
+  return filas;
+}
+
+// Dibuja la tabla de Detalle: una fila por documento, con las siete
+// columnas del plan en su orden. Los importes usan el formato de
+// moneda del Creador y los valores que faltan se muestran como "—";
+// el insoluto es el del XML, nunca el recalculado. Con el resultado
+// de V2 (segundo parámetro, opcional), la fila de un documento
+// incoherente queda marcada con su diferencia exacta (Fase 2,
+// Paso 13). Con el resultado de V3, la fila de un documento con
+// error de secuencia queda marcada junto a su parcialidad, y la de
+// uno con aviso queda marcada como aviso, no como error (Fase 2,
+// Paso 14). Con el resultado de V8, la fila de un documento con
+// moneda distinta queda marcada como aviso junto a su factura
+// (Fase 2, Paso 19): Detalle no tiene columna de moneda — el plan
+// fija siete columnas —, así que la marca vive en la celda de la
+// factura, con las dos monedas. Función pura.
+export function renderTablaDetallePagos(filas, { v2 = null, v3 = null, v8 = null } = {}) {
+  const lista = Array.isArray(filas) ? filas : [];
+  const encabezados = ["Factura", "Complemento", "Parcialidad", "Saldo anterior", "Importe pagado", "Saldo insoluto", "Estado"];
+  const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
+  const fallosV2 = new Map(
+    (v2 && Array.isArray(v2.fallos) ? v2.fallos : []).map((fallo) => [fallo.documentoId, fallo]),
+  );
+  const fallosV3 = new Map(
+    (v3 && Array.isArray(v3.fallos) ? v3.fallos : []).map((fallo) => [fallo.documentoId, fallo]),
+  );
+  const avisosV3 = new Map(
+    (v3 && Array.isArray(v3.avisos) ? v3.avisos : []).map((aviso) => [aviso.documentoId, aviso]),
+  );
+  const avisosV8 = new Map(
+    (v8 && Array.isArray(v8.avisos) ? v8.avisos : []).map((aviso) => [aviso.documentoId, aviso]),
+  );
+  const cuerpo = lista.map((fila) => {
+    const serieFolio = [fila.serie, fila.folio].filter((parte) => parte != null && parte !== "").join("-");
+    const facturaBase = fila.idDocumento == null
+      ? (serieFolio || "—")
+      : (serieFolio ? `${fila.idDocumento} (${serieFolio})` : fila.idDocumento);
+    // Fase 2, Paso 19 — El documento con moneda distinta en V8 se
+    // marca en su fila como aviso junto a la factura, con las dos
+    // monedas: Detalle no tiene columna de moneda, así que la marca
+    // vive aquí y no añade ninguna columna. La regla señala la fila
+    // exacta, no solo un conteo.
+    const avisoV8 = avisosV8.get(fila.id) || null;
+    const marcaV8 = avisoV8
+      ? (avisoV8.motivo === "moneda-distinta-pago"
+        ? `V8: aviso — moneda ${avisoV8.monedaDocumento} distinta de la del pago (${avisoV8.monedaPago})`
+        : `V8: aviso — moneda ${avisoV8.monedaDocumento} distinta de la de otros documentos del pago`)
+      : "";
+    const factura = marcaV8
+      ? `${escapeHtml(facturaBase)} <small class="th-pagos-validacion">${escapeHtml(marcaV8)}</small>`
+      : escapeHtml(facturaBase);
+    const parcialidadBase = fila.numParcialidad == null ? "—" : String(fila.numParcialidad);
+    // Fase 2, Paso 14 — El documento con error de secuencia en V3
+    // se marca en su fila junto a la parcialidad, y el que solo
+    // tiene un aviso (la secuencia empieza después de la 1) queda
+    // marcado como aviso, no como error: la parcialidad que falta
+    // puede estar en otra sesión. La regla señala la fila exacta,
+    // no solo un conteo.
+    const falloV3 = fallosV3.get(fila.id) || null;
+    const avisoV3 = avisosV3.get(fila.id) || null;
+    const marcaV3 = falloV3
+      ? (falloV3.motivo === "repetida"
+        ? `V3: parcialidad ${falloV3.numParcialidad} repetida`
+        : falloV3.motivo === "salto"
+          ? `V3: salto — falta la parcialidad ${falloV3.numParcialidadEsperada}`
+          : `V3: el saldo anterior ${fmtCell(falloV3.saldoAnt)} no continúa el insoluto de la parcialidad ${falloV3.numParcialidad - 1} (${fmtCell(falloV3.insolutoAnterior)}); diferencia ${fmtCell(falloV3.diferencia)}`)
+      : (avisoV3
+        ? `V3: aviso — empieza en la parcialidad ${avisoV3.numParcialidad}; la 1 puede estar en otra sesión`
+        : "");
+    const parcialidad = marcaV3
+      ? `${escapeHtml(parcialidadBase)} <small class="th-pagos-validacion">${escapeHtml(marcaV3)}</small>`
+      : escapeHtml(parcialidadBase);
+    // Fase 2, Paso 13 — El documento incoherente en V2 se marca en
+    // su fila con la diferencia exacta, junto al insoluto: la regla
+    // señala la fila exacta, no solo un conteo. La celda sigue
+    // mostrando el insoluto del XML, nunca el recalculado: V2 marca,
+    // no corrige.
+    const falloV2 = fallosV2.get(fila.id) || null;
+    const insoluto = falloV2
+      ? `${escapeHtml(fmtCell(fila.impSaldoInsoluto))} <small class="th-pagos-validacion">V2: anterior menos pagado es ${escapeHtml(fmtCell(falloV2.insolutoEsperado))}; diferencia ${escapeHtml(fmtCell(falloV2.diferencia))}</small>`
+      : escapeHtml(fmtCell(fila.impSaldoInsoluto));
+    const claseFila = (falloV2 || falloV3) ? ` class="is-error"` : ((avisoV3 || avisoV8) ? ` class="is-aviso"` : "");
+    return `<tr${claseFila}><td>${factura}</td><td>${escapeHtml(fila.complementoUuid ?? "—")}</td><td>${parcialidad}</td><td>${escapeHtml(fmtCell(fila.impSaldoAnt))}</td><td>${escapeHtml(fmtCell(fila.impPagado))}</td><td>${insoluto}</td><td>${escapeHtml(fila.estado ?? "—")}</td></tr>`;
+  }).join("");
+  return `<table class="th-pagos-detalle" data-th-pagos-detalle>${head}<tbody>${cuerpo}</tbody></table>`;
+}
+
+// Fase 2, Paso 8 — Filtro rápido por estado sobre Detalle. Los
+// dos filtros del plan ("liquidadas" y "con saldo") filtran por el
+// estado ya derivado del modelo (Fase 1, Paso 9: "liquidado" /
+// "con saldo"), sin recalcular nada en la vista; "todas" quita el
+// filtro. No se añaden más filtros en esta fase. Un documento sin
+// estado derivado (insoluto ausente en el XML, estado null) no es
+// ni liquidado ni con saldo: solo aparece en "todas", nunca se
+// inventa su estado para meterlo en un filtro.
+
+// Los filtros de Detalle, en su orden. `clave` es el valor del
+// filtro; `etiqueta` es lo que se ve en el botón.
+const FILTROS_DETALLE_PAGOS = [
+  { clave: "todas", etiqueta: "Todas" },
+  { clave: "liquidadas", etiqueta: "Liquidadas" },
+  { clave: "con saldo", etiqueta: "Con saldo" },
+];
+
+// Cambia el filtro rápido de Detalle. Solo acepta "todas",
+// "liquidadas" y "con saldo"; cualquier otro valor devuelve false
+// sin cambiar nada. Si el filtro ya es el activo, también devuelve
+// false. Devuelve true solo cuando cambia.
+export function cambiarFiltroDetallePagos(filtro) {
+  if (filtro !== "todas" && filtro !== "liquidadas" && filtro !== "con saldo") return false;
+  if (tablasHibridoState.pagosFiltroDetalle === filtro) return false;
+  tablasHibridoState.pagosFiltroDetalle = filtro;
+  return true;
+}
+
+// Filtra las filas de Detalle por el estado ya derivado del modelo.
+// "liquidadas" deja solo las de estado "liquidado" y "con saldo"
+// solo las de estado "con saldo"; "todas" (y cualquier otro valor)
+// devuelve todas las filas, en el mismo orden. No recalcula el
+// estado: lo lee de la fila, que lo trae del modelo. Función pura:
+// sin estado.
+export function filtrarFilasDetallePagos(filas, filtro = "todas") {
+  const lista = Array.isArray(filas) ? filas : [];
+  if (filtro === "liquidadas") return lista.filter((fila) => fila?.estado === "liquidado");
+  if (filtro === "con saldo") return lista.filter((fila) => fila?.estado === "con saldo");
+  return [...lista];
+}
+
+// Cuenta las filas de Detalle por estado, para que los botones del
+// filtro muestren su conteo: los dos filtros suman el total de
+// filas y ninguno deja filas del otro estado. Los conteos se leen
+// del estado derivado del modelo, nunca se recalculan, y cuadran
+// con el reporte de parseo (el total es el número de documentos).
+// Una fila sin estado derivado (null) cuenta solo en "todas".
+// Función pura: sin estado.
+export function conteosFiltroDetallePagos(filas) {
+  const lista = Array.isArray(filas) ? filas : [];
+  let liquidadas = 0;
+  let conSaldo = 0;
+  for (const fila of lista) {
+    if (fila?.estado === "liquidado") liquidadas += 1;
+    else if (fila?.estado === "con saldo") conSaldo += 1;
+  }
+  return { todas: lista.length, liquidadas, conSaldo };
+}
+
+// Dibuja la barra del filtro rápido de Detalle: los tres botones en
+// su orden, cada uno con su conteo entre paréntesis, y el activo con
+// `is-activa` y `aria-pressed="true"`. Un valor inválido dibuja
+// "todas" como activa. Función pura: sin estado.
+export function renderFiltroDetallePagos(filas, filtroActivo = "todas") {
+  const conteos = conteosFiltroDetallePagos(filas);
+  const activo = FILTROS_DETALLE_PAGOS.some((filtro) => filtro.clave === filtroActivo) ? filtroActivo : "todas";
+  const botones = FILTROS_DETALLE_PAGOS.map((filtro) => {
+    const esActivo = filtro.clave === activo;
+    const conteo = filtro.clave === "liquidadas" ? conteos.liquidadas : filtro.clave === "con saldo" ? conteos.conSaldo : conteos.todas;
+    return `<button type="button" class="th-pagos-filtro-detalle${esActivo ? " is-activa" : ""}" data-th-pagos-filtro-detalle="${filtro.clave}" aria-pressed="${esActivo}">${escapeHtml(filtro.etiqueta)} (${conteo})</button>`;
+  }).join("");
+  return `<div class="th-pagos-filtros-detalle" data-th-pagos-filtros-detalle aria-label="Filtrar Detalle por estado">${botones}</div>`;
+}
+
+// Fase 2, Paso 9 — Columnas y orden de Registro. Una fila por
+// operación del modelo, con: fecha de pago, forma de pago (clave SAT
+// y nombre del catálogo c_FormaPago), moneda, monto, número de
+// operación y datos bancarios (banco, cuenta ordenante y
+// beneficiaria), vacíos sin error cuando el XML no los trae. No se
+// agrupa ni se totaliza en esta vista: los totales son del Resumen
+// (Fase 4). Orden por defecto: por fechaPago descendente (spec §9
+// Vista 3); la operación sin fecha va al final, porque no se puede
+// ordenar por ella. Las filas llevan además los enlaces internos del
+// modelo (id, complementoId, documentos) para que el Paso 10 salte
+// de Registro a Detalle; no son columnas.
+//
+// El nombre de la forma de pago viene del catálogo SAT c_FormaPago
+// (lista oficial: 01 Efectivo, 02 Cheque nominativo, 03
+// Transferencia electrónica de fondos, etc.). Una clave que no está
+// en el catálogo se muestra sola, sin nombre inventado: la V4 (Paso
+// 15) es la que juzga si la clave es válida, y reutiliza ese mapa
+// desde core/formas-pago.js. Las cuentas se muestran enmascaradas
+// en pantalla (últimos 4 dígitos, spec §9 Vista 3): completas solo
+// en el Excel si el usuario lo pide (eso es la Fase 4, no este paso).
+// El UUID del comprobante, el emisor y el receptor no son columnas
+// en este paso: el plan no los lista (el UUID del complemento se ve
+// en Detalle y los RFC en el breadcrumb); si Manuel los quiere en
+// Registro, van en un paso posterior.
+//
+// Fase 2, Paso 15 — El catálogo SAT c_FormaPago vive en
+// core/formas-pago.js (antes, el mapa NOMBRES_FORMA_PAGO y
+// nombreFormaPago vivían aquí): la V4 lo reutiliza desde el módulo
+// sin ciclo con workspace.js. Se reexporta para que la vista y sus
+// tests sigan usándolo desde aquí, sin cambiar de sitio.
+export { nombreFormaPago };
+
+// Enmascara una cuenta bancaria para pantalla: solo los últimos 4
+// dígitos se ven (spec §9 Vista 3). Una cuenta de 4 dígitos o menos
+// se muestra tal cual (sus últimos 4 son la cuenta entera); sin
+// cuenta devuelve null (la vista muestra "—"). Función pura.
+export function enmascararCuenta(cuenta) {
+  if (cuenta == null || cuenta === "") return null;
+  const texto = String(cuenta);
+  if (texto.length <= 4) return texto;
+  return `••••${texto.slice(-4)}`;
+}
+
+// Fase 2, Paso 9 — Columnas y orden de Registro. Una fila por
+// operación del modelo, en el orden del plan (por fechaPago
+// descendente; la operación sin fecha va al final). Cada fila trae
+// los ocho valores de las columnas más los enlaces internos del
+// modelo (id, complementoId, documentos) para que el Paso 10 salte
+// de Registro a Detalle; no son columnas. Sin modelo devuelve [].
+// Función pura: sin estado.
+export function filasRegistroPagos(modelo) {
+  if (
+    !modelo
+    || !Array.isArray(modelo.operaciones)
+    || !Array.isArray(modelo.complementos)
+  ) return [];
+  const filas = modelo.operaciones.map((operacion) => ({
+    id: operacion.id,
+    complementoId: operacion.complementoId,
+    documentos: Array.isArray(operacion.documentos) ? [...operacion.documentos] : [],
+    fechaPago: operacion.fechaPago ?? null,
+    formaPago: operacion.formaPago ?? null,
+    moneda: operacion.moneda ?? null,
+    monto: operacion.monto ?? null,
+    numOperacion: operacion.numOperacion ?? null,
+    nomBancoOrdExt: operacion.nomBancoOrdExt ?? null,
+    ctaOrdenante: operacion.ctaOrdenante ?? null,
+    ctaBeneficiario: operacion.ctaBeneficiario ?? null,
+  }));
+  // Orden por defecto del spec §9 Vista 3: por fechaPago
+  // descendente. Array.prototype.sort es estable: dos operaciones
+  // con la misma fecha mantienen el orden del modelo (el del XML).
+  filas.sort((a, b) => {
+    if (a.fechaPago == null && b.fechaPago == null) return 0;
+    if (a.fechaPago == null) return 1;
+    if (b.fechaPago == null) return -1;
+    if (a.fechaPago === b.fechaPago) return 0;
+    return a.fechaPago < b.fechaPago ? 1 : -1;
+  });
+  return filas;
+}
+
+// Dibuja la tabla de Registro: una fila por operación, con las ocho
+// columnas del plan en su orden. El monto usa el formato de moneda
+// del Creador; la forma de pago muestra su clave y su nombre del
+// catálogo c_FormaPago; las cuentas van enmascaradas (últimos 4
+// dígitos) y los valores que faltan se muestran como "—". No hay
+// fila de totales: totalizar aquí duplicaría el Resumen (Fase 4).
+// Con el resultado de V1 (segundo parámetro, opcional), la fila de
+// una operación que no cuadra queda marcada con su diferencia
+// exacta (Fase 2, Paso 12). Con el resultado de V4, la fila con
+// forma de pago fuera del catálogo queda marcada junto a la forma
+// de pago, y la "99" (por definir) como aviso (Fase 2, Paso 15).
+// Con el resultado de V6, la fila con su pago fechado después de su
+// comprobante queda marcada junto a la fecha de pago (Fase 2,
+// Paso 17). Con el resultado de V7, las filas de las operaciones de
+// la copia duplicada de un complemento quedan marcadas junto al
+// número de operación (Fase 2, Paso 18): la primera copia no se
+// marca. Función pura.
+export function renderTablaRegistroPagos(filas, { v1 = null, v4 = null, v6 = null, v7 = null } = {}) {
+  const lista = Array.isArray(filas) ? filas : [];
+  const encabezados = ["Fecha de pago", "Forma de pago", "Moneda", "Monto", "Número de operación", "Banco", "Cuenta ordenante", "Cuenta beneficiaria"];
+  const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
+  const fallosV1 = new Map(
+    (v1 && Array.isArray(v1.fallos) ? v1.fallos : []).map((fallo) => [fallo.operacionId, fallo]),
+  );
+  const fallosV4 = new Map(
+    (v4 && Array.isArray(v4.fallos) ? v4.fallos : []).map((fallo) => [fallo.operacionId, fallo]),
+  );
+  const avisosV4 = new Map(
+    (v4 && Array.isArray(v4.avisos) ? v4.avisos : []).map((aviso) => [aviso.operacionId, aviso]),
+  );
+  const fallosV6 = new Map(
+    (v6 && Array.isArray(v6.fallos) ? v6.fallos : []).map((fallo) => [fallo.operacionId, fallo]),
+  );
+  const fallosV7 = new Map(
+    (v7 && Array.isArray(v7.fallos) ? v7.fallos : []).map((fallo) => [fallo.complementoId, fallo]),
+  );
+  const cuerpo = lista.map((fila) => {
+    const nombre = nombreFormaPago(fila.formaPago);
+    const formaTexto = fila.formaPago == null
+      ? "—"
+      : (nombre ? `${fila.formaPago} — ${nombre}` : String(fila.formaPago));
+    // Fase 2, Paso 15 — La operación con forma de pago fuera del
+    // catálogo se marca junto a la forma de pago con su clave; la
+    // "99" (por definir) se marca como aviso, no como error. La
+    // celda sigue mostrando el nombre junto a la clave solo cuando
+    // la clave existe (Paso 9).
+    const falloV4 = fallosV4.get(fila.id) || null;
+    const avisoV4 = avisosV4.get(fila.id) || null;
+    const forma = falloV4
+      ? `${escapeHtml(formaTexto)} <small class="th-pagos-validacion">V4: clave ${escapeHtml(String(falloV4.formaPago))} fuera del catálogo</small>`
+      : (avisoV4
+        ? `${escapeHtml(formaTexto)} <small class="th-pagos-validacion">V4: por definir, se revisa</small>`
+        : escapeHtml(formaTexto));
+    // Fase 2, Paso 17 — La operación con su pago fechado después de
+    // su comprobante se marca junto a la fecha de pago: un
+    // comprobante no puede emitirse antes del pago que documenta.
+    const falloV6 = fallosV6.get(fila.id) || null;
+    const fechaPago = falloV6
+      ? `${escapeHtml(fila.fechaPago ?? "—")} <small class="th-pagos-validacion">V6: pago posterior a su comprobante (${escapeHtml(String(falloV6.fechaComprobante))})</small>`
+      : escapeHtml(fila.fechaPago ?? "—");
+    const banco = fila.nomBancoOrdExt ?? "—";
+    const ordenante = enmascararCuenta(fila.ctaOrdenante) ?? "—";
+    const beneficiaria = enmascararCuenta(fila.ctaBeneficiario) ?? "—";
+    // Fase 2, Paso 12 — La operación que no cuadra en V1 se marca
+    // en su fila con la diferencia exacta, junto al monto: la regla
+    // señala la fila exacta, no solo un conteo.
+    const falloV1 = fallosV1.get(fila.id) || null;
+    const monto = falloV1
+      ? `${escapeHtml(fmtCell(fila.monto))} <small class="th-pagos-validacion">V1: documentos suman ${escapeHtml(fmtCell(falloV1.sumaDocumentos))}; diferencia ${escapeHtml(fmtCell(falloV1.diferencia))}</small>`
+      : escapeHtml(fmtCell(fila.monto));
+    // Fase 2, Paso 10 — El número de operación es el botón del salto
+    // a Detalle: al elegir una operación, Detalle se filtra a sus
+    // documentos. Sin número de operación, el botón dice "Ver
+    // documentos": la operación se puede elegir igual (el salto usa
+    // su id interno, no el número visible).
+    const operacion = fila.numOperacion == null || fila.numOperacion === "" ? "Ver documentos" : String(fila.numOperacion);
+    // Fase 2, Paso 18 — La operación pertenece a la copia duplicada
+    // de un complemento: su fila se marca junto al número de
+    // operación. La primera copia del UUID no se marca: se conserva.
+    const falloV7 = fallosV7.get(fila.complementoId) || null;
+    const operacionCelda = falloV7
+      ? `<button type="button" class="th-pagos-salto" data-th-pagos-salto="${fila.id}" title="Ver sus documentos en Detalle">${escapeHtml(operacion)}</button> <small class="th-pagos-validacion">V7: UUID duplicado</small>`
+      : `<button type="button" class="th-pagos-salto" data-th-pagos-salto="${fila.id}" title="Ver sus documentos en Detalle">${escapeHtml(operacion)}</button>`;
+    // Una fila puede llevar a la vez la marca de V1 (junto al
+    // monto), la de V4 (junto a la forma de pago), la de V6 (junto
+    // a la fecha de pago) y la de V7 (junto al número de
+    // operación): el error manda sobre el aviso en la clase de la
+    // fila.
+    const clase = (falloV1 || falloV4 || falloV6 || falloV7) ? "is-error" : (avisoV4 ? "is-aviso" : "");
+    return `<tr${clase ? ` class="${clase}"` : ""}><td>${fechaPago}</td><td>${forma}</td><td>${escapeHtml(fila.moneda ?? "—")}</td><td>${monto}</td><td>${operacionCelda}</td><td>${escapeHtml(banco)}</td><td>${escapeHtml(ordenante)}</td><td>${escapeHtml(beneficiaria)}</td></tr>`;
+  }).join("");
+  return `<table class="th-pagos-registro" data-th-pagos-registro>${head}<tbody>${cuerpo}</tbody></table>`;
+}
+
+// Fase 2, Paso 12 — V1: la suma de documentos iguala el monto del
+// pago. El resultado de validarV1 se presenta con el formato de
+// computeValidations (spec §9): si aplica o no aplica, cuántas
+// operaciones cuadran y cuáles no. Con error, el bloque nombra la
+// operación infractora con su diferencia exacta, no solo un conteo;
+// sin error, dice cuántas cuadran. El panel completo de V1–V8 con
+// salto a la primera fila afectada es el Paso 20: aquí solo se
+// presenta V1, junto a la tabla que juzga (Registro). Función pura.
+export function renderValidacionV1Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v1>V1 — Monto del pago cuadra: desactivada en esta sesión.</p>`;
+  }
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v1>V1 — Monto del pago cuadra: no aplica, no hay operaciones para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  if (resultado.conError === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v1>V1 — Monto del pago cuadra: ${resultado.correctas} de ${resultado.operaciones} operaciones cuadran.${sinDatos}</p>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const operacion = fallo.numOperacion == null || fallo.numOperacion === ""
+      ? "sin número de operación"
+      : String(fallo.numOperacion);
+    return `<li>${escapeHtml(operacion)}: documentos suman ${escapeHtml(fmtCell(fallo.sumaDocumentos))}; monto ${escapeHtml(fmtCell(fallo.monto))}; diferencia ${escapeHtml(fmtCell(fallo.diferencia))}</li>`;
+  }).join("");
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v1><p>V1 — Monto del pago cuadra: ${resultado.conError} de ${resultado.operaciones} operaciones no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
+}
+
+// Fase 2, Paso 13 — V2: saldo insoluto coherente (anterior menos
+// pagado). El resultado de validarV2 se presenta con el formato de
+// computeValidations (spec §9): si aplica o no aplica, cuántos
+// documentos cuadran y cuáles no. Con error, el bloque nombra el
+// documento incoherente con su diferencia exacta, no solo un conteo;
+// sin error, dice cuántos cuadran. El panel completo de V1–V8 con
+// salto a la primera fila afectada es el Paso 20: aquí solo se
+// presenta V2, junto a la tabla que juzga (Detalle). Función pura.
+export function renderValidacionV2Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v2>V2 — Saldo insoluto coherente: desactivada en esta sesión.</p>`;
+  }
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v2>V2 — Saldo insoluto coherente: no aplica, no hay documentos para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  if (resultado.conError === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v2>V2 — Saldo insoluto coherente: ${resultado.correctas} de ${resultado.documentos} documentos cuadran.${sinDatos}</p>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const serieFolio = [fallo.serie, fallo.folio].filter((parte) => parte != null && parte !== "").join("-");
+    const factura = fallo.idDocumento == null
+      ? (serieFolio || "sin factura")
+      : (serieFolio ? `${fallo.idDocumento} (${serieFolio})` : fallo.idDocumento);
+    return `<li>${escapeHtml(factura)}: insoluto ${escapeHtml(fmtCell(fallo.impSaldoInsoluto))}; anterior menos pagado ${escapeHtml(fmtCell(fallo.insolutoEsperado))}; diferencia ${escapeHtml(fmtCell(fallo.diferencia))}</li>`;
+  }).join("");
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v2><p>V2 — Saldo insoluto coherente: ${resultado.conError} de ${resultado.documentos} documentos no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
+}
+
+// Fase 2, Paso 14 — V3: parcialidades secuenciales sin saltos. El
+// resultado de validarV3 se presenta con el formato de
+// computeValidations (spec §9): si aplica o no aplica, cuántos
+// documentos cuadran, cuáles no y cuántos avisos. Con error, el
+// bloque nombra el documento con su motivo exacto, no solo un
+// conteo; con solo avisos, el bloque los nombra sin marcarse como
+// error: empezar después de la 1 es un aviso, no un error. El panel
+// completo de V1–V8 con salto a la primera fila afectada es el
+// Paso 20: aquí solo se presenta V3, junto a la tabla que juzga
+// (Detalle). Función pura.
+export function renderValidacionV3Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v3>V3 — Parcialidades secuenciales: desactivada en esta sesión.</p>`;
+  }
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v3>V3 — Parcialidades secuenciales: no aplica, no hay documentos para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  const avisos = Array.isArray(resultado.avisos) ? resultado.avisos : [];
+  const listaAvisos = avisos.map((aviso) => {
+    const serieFolio = [aviso.serie, aviso.folio].filter((parte) => parte != null && parte !== "").join("-");
+    const factura = aviso.idDocumento == null
+      ? (serieFolio || "sin factura")
+      : (serieFolio ? `${aviso.idDocumento} (${serieFolio})` : aviso.idDocumento);
+    return `<li>${escapeHtml(factura)}: empieza en la parcialidad ${escapeHtml(String(aviso.numParcialidad))}; la 1 puede estar en otra sesión.</li>`;
+  }).join("");
+  if (resultado.conError === 0 && avisos.length === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v3>V3 — Parcialidades secuenciales: ${resultado.correctas} de ${resultado.documentos} documentos cuadran.${sinDatos}</p>`;
+  }
+  if (resultado.conError === 0) {
+    const etiquetaAviso = avisos.length === 1 ? "1 aviso" : `${avisos.length} avisos`;
+    return `<div class="th-pagos-validacion" data-th-pagos-validacion-v3><p>V3 — Parcialidades secuenciales: ${resultado.correctas} de ${resultado.documentos} documentos cuadran. ${etiquetaAviso}: la secuencia empieza después de la 1; la parcialidad que falta puede estar en otra sesión.${sinDatos}</p><ul>${listaAvisos}</ul></div>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const serieFolio = [fallo.serie, fallo.folio].filter((parte) => parte != null && parte !== "").join("-");
+    const factura = fallo.idDocumento == null
+      ? (serieFolio || "sin factura")
+      : (serieFolio ? `${fallo.idDocumento} (${serieFolio})` : fallo.idDocumento);
+    if (fallo.motivo === "repetida") {
+      return `<li>${escapeHtml(factura)}: parcialidad ${escapeHtml(String(fallo.numParcialidad))} repetida</li>`;
+    }
+    if (fallo.motivo === "salto") {
+      return `<li>${escapeHtml(factura)}: parcialidad ${escapeHtml(String(fallo.numParcialidad))}; falta la parcialidad ${escapeHtml(String(fallo.numParcialidadEsperada))}</li>`;
+    }
+    return `<li>${escapeHtml(factura)}: saldo anterior ${escapeHtml(fmtCell(fallo.saldoAnt))}; el insoluto de la parcialidad ${fallo.numParcialidad - 1} es ${escapeHtml(fmtCell(fallo.insolutoAnterior))}; diferencia ${escapeHtml(fmtCell(fallo.diferencia))}</li>`;
+  }).join("");
+  const bloqueAvisos = avisos.length > 0
+    ? `<p>Además, ${avisos.length === 1 ? "1 aviso" : `${avisos.length} avisos`}: la secuencia empieza después de la 1; la parcialidad que falta puede estar en otra sesión.</p><ul>${listaAvisos}</ul>`
+    : "";
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v3><p>V3 — Parcialidades secuenciales: ${resultado.conError} de ${resultado.documentos} documentos no cuadran.${sinDatos}</p><ul>${fallos}</ul>${bloqueAvisos}</div>`;
+}
+
+// Fase 2, Paso 15 — V4: forma de pago dentro del catálogo SAT
+// c_FormaPago. El resultado de validarV4 se presenta con el formato
+// de computeValidations (spec §9): si aplica o no aplica, cuántas
+// operaciones cuadran, cuáles no y cuántos avisos. Con error, el
+// bloque nombra la operación con su clave fuera del catálogo, no
+// solo un conteo; con solo avisos, el bloque los nombra sin
+// marcarse como error: la "99" (por definir) es válida pero debe
+// revisarse antes de que el Resumen la agrupe. El panel completo
+// de V1–V8 con salto a la primera fila afectada es el Paso 20:
+// aquí solo se presenta V4, junto a la tabla que juzga (Registro).
+// Función pura.
+export function renderValidacionV4Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v4>V4 — Forma de pago válida: desactivada en esta sesión.</p>`;
+  }
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v4>V4 — Forma de pago válida: no aplica, no hay operaciones para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  const avisos = Array.isArray(resultado.avisos) ? resultado.avisos : [];
+  const listaAvisos = avisos.map((aviso) => {
+    const operacion = aviso.numOperacion == null || aviso.numOperacion === ""
+      ? "sin número de operación"
+      : String(aviso.numOperacion);
+    return `<li>${escapeHtml(operacion)}: forma de pago 99 — Por definir; se revisa antes de agruparla en el Resumen.</li>`;
+  }).join("");
+  if (resultado.conError === 0 && avisos.length === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v4>V4 — Forma de pago válida: ${resultado.correctas} de ${resultado.operaciones} operaciones cuadran.${sinDatos}</p>`;
+  }
+  if (resultado.conError === 0) {
+    const etiquetaAviso = avisos.length === 1 ? "1 aviso" : `${avisos.length} avisos`;
+    return `<div class="th-pagos-validacion" data-th-pagos-validacion-v4><p>V4 — Forma de pago válida: ${resultado.correctas} de ${resultado.operaciones} operaciones cuadran. ${etiquetaAviso}: forma de pago por definir; se revisa antes de agruparla en el Resumen.${sinDatos}</p><ul>${listaAvisos}</ul></div>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const operacion = fallo.numOperacion == null || fallo.numOperacion === ""
+      ? "sin número de operación"
+      : String(fallo.numOperacion);
+    return `<li>${escapeHtml(operacion)}: forma de pago ${escapeHtml(String(fallo.formaPago))} fuera del catálogo</li>`;
+  }).join("");
+  const bloqueAvisos = avisos.length > 0
+    ? `<p>Además, ${avisos.length === 1 ? "1 aviso" : `${avisos.length} avisos`}: forma de pago por definir.</p><ul>${listaAvisos}</ul>`
+    : "";
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v4><p>V4 — Forma de pago válida: ${resultado.conError} de ${resultado.operaciones} operaciones no cuadran.${sinDatos}</p><ul>${fallos}</ul>${bloqueAvisos}</div>`;
+}
+
+// Fase 2, Paso 16 — V5: el total del complemento iguala la suma de
+// sus pagos. El resultado de validarV5 se presenta con el formato
+// de computeValidations (spec §9): si aplica o no aplica, cuántos
+// complementos cuadran y cuáles no. Con error, el bloque nombra el
+// complemento infractor con su total, la suma de sus pagos y su
+// diferencia exacta, no solo un conteo; sin error, dice cuántos
+// cuadran. El descuadre se señala en el complemento, no en las
+// operaciones: V5 no marca ninguna fila de Registro, porque el
+// error es del total del complemento y no de un pago concreto. El
+// panel completo de V1–V8 con salto a la primera fila afectada es
+// el Paso 20: aquí solo se presenta V5, junto a la tabla que juzga
+// (Registro, donde viven los pagos de cada complemento). Función
+// pura.
+export function renderValidacionV5Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v5>V5 — Totales del complemento: desactivada en esta sesión.</p>`;
+  }
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v5>V5 — Totales del complemento: no aplica, no hay complementos para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  if (resultado.conError === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v5>V5 — Totales del complemento: ${resultado.correctas} de ${resultado.complementos} complementos cuadran.${sinDatos}</p>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const complemento = fallo.uuid == null || fallo.uuid === ""
+      ? (fallo.archivo == null || fallo.archivo === "" ? "sin UUID" : String(fallo.archivo))
+      : String(fallo.uuid);
+    return `<li>Complemento ${escapeHtml(complemento)}: pagos suman ${escapeHtml(fmtCell(fallo.sumaPagos))}; total ${escapeHtml(fmtCell(fallo.total))}; diferencia ${escapeHtml(fmtCell(fallo.diferencia))}</li>`;
+  }).join("");
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v5><p>V5 — Totales del complemento: ${resultado.conError} de ${resultado.complementos} complementos no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
+}
+
+// Fase 2, Paso 17 — V6: fechas coherentes (el pago no precede a la
+// factura). El resultado de validarV6 se presenta con el formato
+// de computeValidations (spec §9): si aplica o no aplica, cuántas
+// operaciones cuadran y cuáles no. Con error, el bloque nombra la
+// operación con su pago fechado después de su comprobante, no solo
+// un conteo; sin error, dice cuántas cuadran. La fecha de emisión
+// de la factura que paga la operación no está en los datos cargados
+// y no se juzga en esta fase (ver la cabecera de validations.js):
+// V6 juzga el par que sí está en los datos, FechaPago contra Fecha
+// de su complemento. El panel completo de V1–V8 con salto a la
+// primera fila afectada es el Paso 20: aquí solo se presenta V6,
+// junto a la tabla que juzga (Registro). Función pura.
+export function renderValidacionV6Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v6>V6 — Fechas coherentes: desactivada en esta sesión.</p>`;
+  }
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v6>V6 — Fechas coherentes: no aplica, no hay operaciones para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  if (resultado.conError === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v6>V6 — Fechas coherentes: ${resultado.correctas} de ${resultado.operaciones} operaciones cuadran.${sinDatos}</p>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const operacion = fallo.numOperacion == null || fallo.numOperacion === ""
+      ? "sin número de operación"
+      : String(fallo.numOperacion);
+    return `<li>${escapeHtml(operacion)}: pago el ${escapeHtml(String(fallo.fechaPago))}; su comprobante es del ${escapeHtml(String(fallo.fechaComprobante))}</li>`;
+  }).join("");
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v6><p>V6 — Fechas coherentes: ${resultado.conError} de ${resultado.operaciones} operaciones no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
+}
+
+// Fase 2, Paso 18 — V7: UUID de complemento no duplicado en la
+// sesión. El resultado de validarV7 se presenta con el formato de
+// computeValidations (spec §9): si aplica o no aplica, cuántos
+// complementos cuadran y cuáles son duplicados. Con error, el
+// bloque nombra el UUID duplicado con su archivo y dice que la
+// segunda copia queda excluida de los conteos (con cuántas
+// operaciones y documentos trae), no solo un conteo; sin error,
+// dice cuántos cuadran. La unicidad es por sesión: el mismo UUID
+// en dos sesiones distintas no se marca (V7 juzga solo la carga de
+// una sesión). El panel completo de V1–V8 con salto a la primera
+// fila afectada es el Paso 20: aquí solo se presenta V7, junto a
+// la tabla que juzga (Registro, donde viven las operaciones de
+// cada complemento). Función pura.
+export function renderValidacionV7Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v7>V7 — UUID de complemento no duplicado: desactivada en esta sesión.</p>`;
+  }
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v7>V7 — UUID de complemento no duplicado: no aplica, no hay complementos para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  if (resultado.conError === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v7>V7 — UUID de complemento no duplicado: ${resultado.correctas} de ${resultado.complementos} complementos cuadran.${sinDatos}</p>`;
+  }
+  const fallos = resultado.fallos.map((fallo) => {
+    const uuid = fallo.uuid == null || fallo.uuid === "" ? "sin UUID" : String(fallo.uuid);
+    const archivo = fallo.archivo == null || fallo.archivo === "" ? "" : ` (${String(fallo.archivo)})`;
+    const operaciones = `${fallo.operaciones} ${fallo.operaciones === 1 ? "operación" : "operaciones"}`;
+    const documentos = `${fallo.documentos} ${fallo.documentos === 1 ? "documento" : "documentos"}`;
+    return `<li>UUID ${escapeHtml(uuid)}${escapeHtml(archivo)}: segunda copia excluida de los conteos (${escapeHtml(operaciones)} y ${escapeHtml(documentos)} no se suman)</li>`;
+  }).join("");
+  return `<div class="th-pagos-validacion is-error" data-th-pagos-validacion-v7><p>V7 — UUID de complemento no duplicado: ${resultado.conError} de ${resultado.complementos} complementos no cuadran.${sinDatos}</p><ul>${fallos}</ul></div>`;
+}
+
+// Fase 2, Paso 19 — V8: monedas coherentes entre pago y
+// documentos. El resultado de validarV8 se presenta con el formato
+// de computeValidations (spec §9): si aplica o no aplica, cuántos
+// documentos cuadran y cuántos avisos. V8 no tiene errores, solo
+// avisos: un documento en otra moneda que su pago puede ser
+// legítimo con tipo de cambio, así que el bloque los nombra sin
+// marcarse como error; tampoco convierte importes. El panel
+// completo de V1–V8 con salto a la primera fila afectada es el
+// Paso 20: aquí solo se presenta V8, junto a la tabla que juzga
+// (Detalle). Función pura.
+export function renderValidacionV8Pagos(resultado) {
+  if (resultado?.desactivada) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v8>V8 — Monedas coherentes: desactivada en esta sesión.</p>`;
+  }
+  if (!resultado || !resultado.aplica) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v8>V8 — Monedas coherentes: no aplica, no hay documentos para revisar.</p>`;
+  }
+  const sinDatos = resultado.noVerificables > 0
+    ? ` ${resultado.noVerificables} sin datos para revisar.`
+    : "";
+  const avisos = Array.isArray(resultado.avisos) ? resultado.avisos : [];
+  if (avisos.length === 0) {
+    return `<p class="th-pagos-motivo" data-th-pagos-validacion-v8>V8 — Monedas coherentes: ${resultado.correctas} de ${resultado.documentos} documentos cuadran.${sinDatos}</p>`;
+  }
+  const etiquetaAviso = avisos.length === 1 ? "1 aviso" : `${avisos.length} avisos`;
+  const listaAvisos = avisos.map((aviso) => {
+    const serieFolio = [aviso.serie, aviso.folio].filter((parte) => parte != null && parte !== "").join("-");
+    const factura = aviso.idDocumento == null
+      ? (serieFolio || "sin factura")
+      : (serieFolio ? `${aviso.idDocumento} (${serieFolio})` : aviso.idDocumento);
+    const detalle = aviso.motivo === "moneda-distinta-pago"
+      ? `moneda ${escapeHtml(String(aviso.monedaDocumento))} distinta de la del pago (${escapeHtml(String(aviso.monedaPago))}); puede ser legítima con tipo de cambio, se revisa`
+      : `moneda ${escapeHtml(String(aviso.monedaDocumento))} distinta de la de otros documentos del mismo pago`;
+    return `<li>${escapeHtml(factura)}: ${detalle}</li>`;
+  }).join("");
+  return `<div class="th-pagos-validacion" data-th-pagos-validacion-v8><p>V8 — Monedas coherentes: ${resultado.correctas} de ${resultado.documentos} documentos cuadran. ${etiquetaAviso}: monedas distintas que deben verse antes de sumar.${sinDatos}</p><ul>${listaAvisos}</ul></div>`;
+}
+
+// Fase 2, Paso 10 — Salto de Registro a Detalle. Al seleccionar una
+// operación en Registro, Detalle se filtra a los documentos de esa
+// operación, y el breadcrumb interno muestra "viendo documentos de
+// esta operación" con un botón para quitar el filtro. El filtro usa
+// los enlaces del modelo (fila.operacionId), no folios de texto: dos
+// facturas pueden compartir folio en series distintas y el salto
+// sigue siendo exacto. No se crea ninguna vista nueva: es un filtro
+// sobre la Detalle existente (Paso 7) que se compone con el filtro
+// rápido por estado (Paso 8): con un salto activo, la barra del
+// filtro cuenta solo los documentos de esa operación. El salto es
+// también navegación: al elegir la operación, la pestaña activa
+// cambia a Detalle.
+
+// Fase 2, Paso 20 — Panel de validaciones con la presentación
+// común (spec §9): las ocho reglas en un solo sitio, en el orden
+// numerado, cada una con si aplica o no aplica, cuántas filas
+// afecta y, cuando hay fila afectada, el salto a la primera
+// (botón data-th-pagos-salto-validacion). Una regla desactivada
+// por la configuración de la sesión se muestra como "desactivada
+// en esta sesión" y nunca desaparece; una que no aplica dice que
+// no aplica. El panel no juzga nada por su cuenta: recibe el
+// resultado de computeValidationsPagos y el modelo (para resolver
+// la primera fila afectada de V5 y V7). Función pura: sin estado.
+
+// Las ocho reglas del panel, en el orden numerado del plan, con su
+// título (el mismo de su bloque junto a la tabla) y la clave de
+// conteo de su resultado ("cuántas filas afecta").
+const REGLAS_PANEL_PAGOS = [
+  { regla: "V1", titulo: "Monto del pago cuadra", filas: "operaciones" },
+  { regla: "V2", titulo: "Saldo insoluto coherente", filas: "documentos" },
+  { regla: "V3", titulo: "Parcialidades secuenciales", filas: "documentos" },
+  { regla: "V4", titulo: "Forma de pago válida", filas: "operaciones" },
+  { regla: "V5", titulo: "Totales del complemento", filas: "complementos" },
+  { regla: "V6", titulo: "Fechas coherentes", filas: "operaciones" },
+  { regla: "V7", titulo: "UUID de complemento no duplicado", filas: "complementos" },
+  { regla: "V8", titulo: "Monedas coherentes", filas: "documentos" },
+];
+
+export function renderPanelValidacionesPagos(validaciones, modelo = null) {
+  const reglas = Array.isArray(validaciones?.reglas) ? validaciones.reglas : [];
+  const lineas = REGLAS_PANEL_PAGOS.map((meta) => {
+    const resultado = reglas.find((item) => item?.regla === meta.regla) || null;
+    if (!resultado || resultado.desactivada) {
+      return `<li data-th-pagos-panel-regla="${meta.regla}">${meta.regla} — ${meta.titulo}: desactivada en esta sesión.</li>`;
+    }
+    if (!resultado.aplica) {
+      return `<li data-th-pagos-panel-regla="${meta.regla}">${meta.regla} — ${meta.titulo}: no aplica, no hay ${meta.filas} para revisar.</li>`;
+    }
+    const total = resultado[meta.filas] || 0;
+    const sinDatos = resultado.noVerificables > 0
+      ? ` ${resultado.noVerificables} sin datos para revisar.`
+      : "";
+    const conAviso = resultado.conAviso || 0;
+    const salto = primeraFilaAfectadaPagos(resultado, modelo);
+    const boton = salto
+      ? ` <button type="button" class="th-btn" data-th-pagos-salto-validacion="${meta.regla}">Ir a la primera fila</button>`
+      : "";
+    if (resultado.conError > 0) {
+      const avisos = conAviso > 0
+        ? ` ${conAviso} aviso${conAviso === 1 ? "" : "s"} además.`
+        : "";
+      return `<li class="is-error" data-th-pagos-panel-regla="${meta.regla}">${meta.regla} — ${meta.titulo}: ${resultado.conError} de ${total} ${meta.filas} no cuadran.${avisos}${sinDatos}${boton}</li>`;
+    }
+    if (conAviso > 0) {
+      return `<li data-th-pagos-panel-regla="${meta.regla}">${meta.regla} — ${meta.titulo}: ${resultado.correctas} de ${total} ${meta.filas} cuadran. ${conAviso} aviso${conAviso === 1 ? "" : "s"}.${sinDatos}${boton}</li>`;
+    }
+    return `<li data-th-pagos-panel-regla="${meta.regla}">${meta.regla} — ${meta.titulo}: ${resultado.correctas} de ${total} ${meta.filas} cuadran.${sinDatos}</li>`;
+  }).join("");
+  return `<section class="th-pagos-panel-validaciones" data-th-pagos-panel-validaciones><h3>Validaciones</h3><ul>${lineas}</ul></section>`;
+}
+
+// Salta del panel de validaciones a la primera fila afectada por
+// una regla: V2, V3 y V8 filtran Detalle a la operación del
+// documento (reutiliza saltarADetallePagos, con su breadcrumb
+// interno); V1, V4, V5, V6 y V7 activan Registro, donde la fila
+// afectada queda marcada. Devuelve true solo cuando algo cambia:
+// sin modelo, sin regla conocida, con la regla desactivada o sin
+// fila afectada no cambia nada y no se repinta. Si ya se está en
+// Registro y la regla es de Registro, tampoco hay cambio: la fila
+// ya está a la vista y marcada.
+export function saltarAValidacionPagos(regla) {
+  const modelo = tablasHibridoState.pagosCarga?.modelo;
+  if (!modelo) return false;
+  const validaciones = computeValidationsPagos(modelo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas });
+  const resultado = validaciones.reglas.find((item) => item.regla === regla) || null;
+  const salto = primeraFilaAfectadaPagos(resultado, modelo);
+  if (!salto) return false;
+  if (salto.pestana === "detalle") return saltarADetallePagos(salto.operacionId);
+  return cambiarPestanaPagos("registro");
+}
+
+// Salta de Registro a Detalle: guarda la operación elegida y cambia
+// la pestaña activa a Detalle. Devuelve true solo cuando algo cambia
+// (otra operación, o la pestaña no era Detalle); la misma operación
+// con Detalle ya activa no cambia nada. Un id no entero no es una
+// operación del modelo y no cambia nada.
+export function saltarADetallePagos(operacionId) {
+  if (!Number.isInteger(operacionId)) return false;
+  if (tablasHibridoState.pagosOperacionDetalle === operacionId && tablasHibridoState.pagosPestana === "detalle") return false;
+  tablasHibridoState.pagosOperacionDetalle = operacionId;
+  tablasHibridoState.pagosPestana = "detalle";
+  return true;
+}
+
+// Quita el salto: Detalle vuelve a mostrar todos sus documentos. La
+// pestaña no cambia (se sigue en Detalle). Devuelve true solo cuando
+// había un salto activo.
+export function quitarSaltoPagos() {
+  if (tablasHibridoState.pagosOperacionDetalle == null) return false;
+  tablasHibridoState.pagosOperacionDetalle = null;
+  return true;
+}
+
+// Filtra las filas de Detalle a los documentos de una operación, por
+// el enlace interno del modelo (fila.operacionId), nunca por folio de
+// texto. Sin operación (null) devuelve todas las filas, en el mismo
+// orden; una operación sin documentos (o que no existe en el modelo)
+// devuelve la lista vacía, sin inventar filas. Función pura: sin
+// estado.
+export function filtrarFilasDetallePorOperacion(filas, operacionId) {
+  const lista = Array.isArray(filas) ? filas : [];
+  if (operacionId == null) return [...lista];
+  return lista.filter((fila) => fila?.operacionId === operacionId);
+}
+
+// Dibuja el breadcrumb interno del salto: la frase del plan y el
+// botón para quitar el filtro. Sin salto activo no dibuja nada. La
+// frase es la del plan, sin el número de operación: el salto usa el
+// id interno del modelo y el número visible puede no existir (una
+// operación en efectivo no trae NumOperacion). Función pura: sin
+// estado.
+export function renderSaltoPagos(operacionId) {
+  if (operacionId == null) return "";
+  return `<p class="th-pagos-salto" data-th-pagos-salto-activo>viendo documentos de esta operación <button type="button" class="th-btn" data-th-pagos-quitar-salto>Quitar filtro</button></p>`;
+}
+
+// Fase 2, Paso 11 — Botón Restablecer con confirmación y retorno.
+//
+// El botón Restablecer de Pagos descarta la carga y el borrador de
+// la sesión activa (solo de esa sesión) y deja la sesión vacía y
+// lista para otra carga. Descartar nunca es un clic sin retorno: el
+// botón primero pide confirmación explicando qué se descarta, y
+// antes de descartar guarda una copia recuperable del estado
+// descartado dentro de la misma sesión, recuperable desde el propio
+// aviso durante la sesión de trabajo. En esta fase no hay un
+// borrador persistente de Pagos (llega en la Fase 3,
+// pagos_borradores) y el lote vive en el estado de la página (spec
+// §14): el estado descartado es la carga (pagosCarga) y la vista
+// asociada (pestaña, filtro y salto). La copia se consume al
+// recuperarla y se limpia al cargar un ZIP nuevo o al cambiar de RFC
+// o de sesión: el alcance es exactamente una sesión. No se toca
+// ninguna otra sesión ni el catálogo de RFC, y el resto del Creador
+// (plantilla, columnas, periodo, RFC activo, sesiones creadas) no se
+// toca: el Restablecer es solo de Pagos.
+
+// Estado del botón Restablecer: habilitado solo cuando hay algo que
+// descartar (una carga completa o un error de carga); sin carga, o
+// con una carga en curso, deshabilitado con su motivo, como el botón
+// de subida del Paso 1. Mientras la confirmación está en pantalla
+// el botón queda deshabilitado sin motivo: el aviso ya explica qué
+// pasa. Función pura: sin DOM ni estado.
+export function estadoBotonRestablecerPagos({ carga = null, pendiente = false } = {}) {
+  if (pendiente) return { habilitado: false, motivo: "" };
+  const estado = carga?.estado || "vacia";
+  if (estado === "procesando") return { habilitado: false, motivo: "Hay una carga en curso." };
+  if (estado === "vacia") return { habilitado: false, motivo: "Sin carga en esta sesión." };
+  return { habilitado: true, motivo: "" };
+}
+
+// Pide la confirmación: muestra el aviso y todavía no borra nada.
+// Devuelve true solo cuando algo cambia (hay algo que descartar y
+// no había ya una confirmación en pantalla).
+export function pedirRestablecerPagos() {
+  if (tablasHibridoState.pagosRestablecerPendiente) return false;
+  const boton = estadoBotonRestablecerPagos({ carga: tablasHibridoState.pagosCarga });
+  if (!boton.habilitado) return false;
+  tablasHibridoState.pagosRestablecerPendiente = true;
+  return true;
+}
+
+// Cancela la confirmación: vuelve sin borrar nada. Devuelve true
+// solo cuando había una confirmación en pantalla.
+export function cancelarRestablecerPagos() {
+  if (!tablasHibridoState.pagosRestablecerPendiente) return false;
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  return true;
+}
+
+// Confirma el restablecimiento: guarda primero la copia
+// recuperable del estado descartado y luego deja la sesión vacía
+// (carga vacía, pestaña en Detalle, filtro en "todas", sin salto) y
+// lista para otra carga. La sesión activa, el RFC y las sesiones
+// creadas no se tocan. Devuelve false sin borrar nada cuando no
+// había confirmación en pantalla: sin confirmación no se borra nada.
+export function confirmarRestablecerPagos() {
+  if (!tablasHibridoState.pagosRestablecerPendiente) return false;
+  // La copia comparte la referencia del modelo: el modelo nunca se
+  // muta en su sitio, cada carga lo reemplaza entero (Paso 1), así
+  // que la copia sigue siendo el estado descartado exacto; solo la
+  // lista de errores se copia, porque es la única parte que se
+  // construye por acumulación.
+  tablasHibridoState.pagosRestablecerCopia = {
+    carga: { ...tablasHibridoState.pagosCarga, errores: [...(tablasHibridoState.pagosCarga.errores || [])] },
+    pestana: tablasHibridoState.pagosPestana,
+    filtro: tablasHibridoState.pagosFiltroDetalle,
+    operacion: tablasHibridoState.pagosOperacionDetalle,
+  };
+  tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  tablasHibridoState.pagosPestana = "detalle";
+  tablasHibridoState.pagosFiltroDetalle = "todas";
+  tablasHibridoState.pagosOperacionDetalle = null;
+  tablasHibridoState.pagosRestablecerPendiente = false;
+  return true;
+}
+
+// Recupera la copia guardada al confirmar: la carga y la vista
+// vuelven tal como estaban antes de descartar. La copia se consume
+// al recuperarla: el aviso desaparece y no se puede recuperar dos
+// veces lo mismo. Devuelve false cuando no hay copia que recuperar.
+export function recuperarCopiaPagos() {
+  const copia = tablasHibridoState.pagosRestablecerCopia;
+  if (!copia) return false;
+  tablasHibridoState.pagosCarga = { ...copia.carga, errores: [...(copia.carga.errores || [])] };
+  tablasHibridoState.pagosPestana = copia.pestana;
+  tablasHibridoState.pagosFiltroDetalle = copia.filtro;
+  tablasHibridoState.pagosOperacionDetalle = copia.operacion;
+  tablasHibridoState.pagosRestablecerCopia = null;
+  return true;
+}
+
+// Dibuja el botón Restablecer y, según el estado, el aviso de
+// confirmación o el aviso con la copia recuperable. El botón se ve
+// siempre, deshabilitado con su motivo cuando no hay nada que
+// descartar (nunca oculto en silencio). La confirmación explica que
+// se descarta la carga y el borrador de la sesión activa (solo de
+// esa sesión) y que antes de descartar se guarda una copia
+// recuperable; el aviso de la copia ofrece recuperarla durante la
+// sesión de trabajo. Función pura: sin estado.
+export function renderRestablecerPagos({ carga = null, pendiente = false, copia = null } = {}) {
+  const boton = estadoBotonRestablecerPagos({ carga, pendiente });
+  let html = `<button type="button" class="th-btn" data-th-pagos-restablecer${boton.habilitado ? "" : " disabled"}>Restablecer</button>`;
+  if (boton.motivo) {
+    html += `<p class="th-pagos-motivo">${escapeHtml(boton.motivo)}</p>`;
+  }
+  if (pendiente) {
+    html += `<div class="th-pagos-confirmar" data-th-pagos-restablecer-confirmacion><p>¿Restablecer la sesión? Se descarta la carga y el borrador de la sesión activa (solo de esta sesión). Antes de descartar se guarda una copia recuperable.</p><button type="button" class="th-btn th-btn-coral" data-th-pagos-restablecer-confirmar>Confirmar restablecimiento</button> <button type="button" class="th-btn" data-th-pagos-restablecer-cancelar>Cancelar</button></div>`;
+  }
+  if (copia) {
+    html += `<p class="th-pagos-aviso" data-th-pagos-restablecer-aviso>Sesión restablecida. La carga descartada está guardada en esta sesión. <button type="button" class="th-btn" data-th-pagos-recuperar>Recuperar la carga descartada</button></p>`;
+  }
+  return html;
+}
+
+// Contenido de la pestaña activa. `breadcrumb` es el del Paso 3, ya
+// calculado por quien renderiza: cuando falta un nivel, la pestaña
+// queda vacía con su motivo, sin recalcularlo. Sin carga, queda vacía
+// con su motivo; con carga, Detalle muestra su tabla (Paso 7) con la
+// barra del filtro rápido (Paso 8) y, cuando hay un salto activo
+// (Paso 10, `operacion` es el id interno de la operación elegida),
+// solo los documentos de esa operación con su breadcrumb interno;
+// Registro muestra la suya (Paso 9), sin inventar filas.
+// Función pura: sin estado.
+export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null } = {}) {
+  const activa = pestana === "registro" ? "registro" : "detalle";
+  const ruta = breadcrumb || breadcrumbPagos({});
+  let contenido = "";
+  if (!ruta.completo) {
+    contenido = `<p class="th-pagos-motivo">${escapeHtml(ruta.motivo)}</p>`;
+  } else if (!carga || carga.estado !== "lista" || !carga.modelo) {
+    contenido = `<p class="th-pagos-motivo">Sin carga todavía: sube un ZIP de Pagos en esta sesión para ver ${activa === "registro" ? "las operaciones de pago" : "los documentos relacionados"}.</p>`;
+  } else if (activa === "detalle") {
+    const filas = filtrarFilasDetallePorOperacion(filasDetallePagos(carga.modelo), operacion);
+    // Fase 2, Paso 20 — Las validaciones se calculan por
+    // computeValidationsPagos, una sola vez por repintado y con la
+    // configuración de la sesión: el contenido de la pestaña y el
+    // panel comparten los mismos resultados, así que una regla
+    // desactivada se muestra aquí como "desactivada en esta
+    // sesión" y su fila no queda marcada (sus fallos están vacíos).
+    // Sin `validaciones` (llamada directa, como en los tests) se
+    // calculan aquí mismo.
+    // Fase 2, Paso 13 — V2 se calcula sobre el modelo cargado y se
+    // presenta junto a la tabla que juzga: el bloque nombra el
+    // documento incoherente con su diferencia exacta y su fila queda
+    // marcada. El bloque juzga la carga completa, no el subconjunto
+    // que deja el filtro o el salto: con un filtro activo, la tabla
+    // muestra solo sus filas, pero el bloque sigue diciendo cuántos
+    // documentos de la carga cuadran. El panel completo de V1–V8 es
+    // el Paso 20.
+    // Fase 2, Paso 14 — V3 se calcula igual, sobre el mismo modelo,
+    // y se presenta junto a V2 antes de la tabla: su bloque nombra
+    // el documento con error de secuencia y el aviso cuando la
+    // secuencia empieza después de la 1, y sus filas quedan
+    // marcadas (error o aviso). Como V2, juzga la carga completa.
+    // Fase 2, Paso 19 — V8 se calcula igual, sobre el mismo modelo,
+    // y se presenta junto a V2 y V3 antes de la tabla: su bloque
+    // nombra el documento con moneda distinta y sus filas quedan
+    // marcadas como aviso junto a la factura. Como V2 y V3, juzga
+    // la carga completa: V8 no tiene errores, solo avisos.
+    const lista = validaciones ?? computeValidationsPagos(carga.modelo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas });
+    const v2 = lista.reglas[1];
+    const v3 = lista.reglas[2];
+    const v8 = lista.reglas[7];
+    contenido = renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderValidacionV3Pagos(v3) + renderValidacionV8Pagos(v8) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro), { v2, v3, v8 });
+  } else {
+    const filas = filasRegistroPagos(carga.modelo);
+    // Fase 2, Paso 20 — Igual que en Detalle: las validaciones se
+    // calculan por computeValidationsPagos y se comparten con el
+    // panel; una regla desactivada se muestra como "desactivada en
+    // esta sesión" y no marca filas.
+    // Fase 2, Paso 12 — V1 se calcula sobre el modelo cargado y se
+    // presenta junto a la tabla que juzga: el bloque nombra la
+    // operación infractora con su diferencia exacta y su fila queda
+    // marcada. El panel completo de V1–V8 es el Paso 20.
+    // Fase 2, Paso 15 — V4 se calcula sobre el mismo modelo y se
+    // presenta junto a V1 antes de la tabla: su bloque nombra la
+    // operación con clave fuera del catálogo y la "99" como aviso,
+    // y sus filas quedan marcadas. Como V1, juzga la carga
+    // completa.
+    // Fase 2, Paso 16 — V5 se calcula sobre el mismo modelo y se
+    // presenta junto a V1 y V4 antes de la tabla: su bloque nombra
+    // el complemento que no cuadra con su diferencia exacta. No
+    // marca ninguna fila: el descuadre es del complemento, no de
+    // las operaciones. Como V1 y V4, juzga la carga completa.
+    // Fase 2, Paso 17 — V6 se calcula sobre el mismo modelo y se
+    // presenta junto a V1, V4 y V5 antes de la tabla: su bloque
+    // nombra la operación con su pago fechado después de su
+    // comprobante y su fila queda marcada junto a la fecha de pago.
+    // Como V1, V4 y V5, juzga la carga completa.
+    // Fase 2, Paso 18 — V7 se calcula sobre el mismo modelo y se
+    // presenta junto a V1, V4, V5 y V6 antes de la tabla: su bloque
+    // nombra el UUID duplicado con su archivo y dice que la segunda
+    // copia queda excluida de los conteos, y las filas de las
+    // operaciones de la copia duplicada quedan marcadas junto al
+    // número de operación. Como V1, V4, V5 y V6, juzga la carga
+    // completa.
+    const lista = validaciones ?? computeValidationsPagos(carga.modelo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas });
+    const v1 = lista.reglas[0];
+    const v4 = lista.reglas[3];
+    const v5 = lista.reglas[4];
+    const v6 = lista.reglas[5];
+    const v7 = lista.reglas[6];
+    contenido = renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderValidacionV5Pagos(v5) + renderValidacionV6Pagos(v6) + renderValidacionV7Pagos(v7) + renderTablaRegistroPagos(filas, { v1, v4, v6, v7 });
+  }
+  return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
+}
+
+function renderPagosUpload(derived = {}) {
+  const carga = tablasHibridoState.pagosCarga;
+  // Fase 2, Paso 3 — Breadcrumb permanente en la cabecera del área
+  // de Pagos: usuario (lo aporta el contexto interno; sin él queda
+  // pendiente), RFC o cliente seleccionado (del perfil fiscal activo)
+  // y sesión activa (la crea el selector del Paso 5; hasta entonces
+  // pendiente). Nunca se inventa un nivel.
+  const breadcrumb = breadcrumbPagos({
+    usuario: derived.usuario || null,
+    rfc: derived.clientCtx?.rfc || derived.clientCtx?.name || null,
+    sesion: nombreSesionPagos(tablasHibridoState.pagosSesion),
+  });
+  const boton = estadoBotonSubidaPagos({
+    sesionActiva: tablasHibridoState.pagosSesion,
+    procesando: carga.estado === "procesando",
+    procesados: carga.procesados,
+    total: carga.total,
+  });
+  // Fase 2, Paso 4 — Selector de RFC del área de Pagos: lista los
+  // RFC del usuario de los datos en cliente (los perfiles fiscales;
+  // en la Fase 3 vendrá de GET /api/pagos/empresas) con la misma
+  // etiqueta que el selector del toolbar, y cambia la empresa entera
+  // porque comparte el mismo clientId: toolbar, breadcrumb y panel en
+  // vivo siguen al RFC elegido. Sin perfiles, queda deshabilitado.
+  const perfiles = Array.isArray(derived.profiles) ? derived.profiles : [];
+  const rfcOptions = perfiles.length
+    ? perfiles.map((item) => `<option value="${escapeHtml(item.id)}"${item.id === derived.clientId ? " selected" : ""}>${escapeHtml(item.name || item.rfc || "Perfil")}</option>`).join("")
+    : `<option value="">Sin perfil fiscal</option>`;
+  const selectorRfcHtml = `
+      <label class="th-field">RFC
+        <select data-th-pagos-rfc${perfiles.length ? "" : " disabled"}>${rfcOptions}</select>
+      </label>`;
+  // Fase 2, Paso 5 — Selector de sesión o clasificación, con
+  // creación: lista las sesiones del RFC activo y marca la activa;
+  // crear una nueva pide solo un nombre y la deja vacía y activa.
+  // Sin RFC no se puede crear ninguna; sin sesiones, el selector
+  // queda deshabilitado. El error de creación se muestra junto al
+  // formulario, nunca en silencio.
+  const sesiones = listarSesionesPagos();
+  const sesionActivaId = tablasHibridoState.pagosSesion?.id || "";
+  const sesionOptions = sesiones.length
+    ? sesiones.map((sesion) => `<option value="${escapeHtml(sesion.id)}"${sesion.id === sesionActivaId ? " selected" : ""}>${escapeHtml(sesion.nombre)}</option>`).join("")
+    : `<option value="">Sin sesiones todavía</option>`;
+  const sinRfc = !tablasHibridoState.clientId;
+  const selectorSesionHtml = `
+      <label class="th-field">Sesión
+        <select data-th-pagos-sesion${sesiones.length ? "" : " disabled"}>${sesionOptions}</select>
+      </label>
+      <div class="th-pagos-sesion-nueva">
+        <input type="text" data-th-pagos-sesion-nombre placeholder="Nombre de la sesión, por ejemplo Cobranza enero"${sinRfc ? " disabled" : ""}>
+        <button type="button" class="th-btn" data-th-pagos-sesion-crear${sinRfc ? " disabled" : ""}>Crear sesión</button>
+      </div>
+      ${sinRfc ? `<p class="th-pagos-motivo">Elige un RFC primero para crear sesiones.</p>` : ""}
+      ${tablasHibridoState.pagosSesionError ? `<p class="th-pagos-motivo is-error">${escapeHtml(tablasHibridoState.pagosSesionError)}</p>` : ""}`;
+  let estadoHtml = "";
+  if (boton.motivo) {
+    estadoHtml = `<p class="th-pagos-motivo">${escapeHtml(boton.motivo)}</p>`;
+  } else if (carga.estado === "lista") {
+    estadoHtml = `<p class="th-pagos-motivo">Carga completa: ${carga.total} archivo(s) procesados.</p>`;
+  } else if (carga.estado === "error") {
+    estadoHtml = `<p class="th-pagos-motivo is-error">${escapeHtml(carga.error)}</p>`;
+  }
+  // Fase 2, Paso 11 — Botón Restablecer con confirmación y retorno,
+  // tras el botón de subida: pide confirmación antes de descartar
+  // la carga de la sesión activa y, tras confirmar, muestra el aviso
+  // con la copia recuperable. Sin carga, el botón queda
+  // deshabilitado con su motivo.
+  const restablecerHtml = renderRestablecerPagos({
+    carga,
+    pendiente: tablasHibridoState.pagosRestablecerPendiente,
+    copia: tablasHibridoState.pagosRestablecerCopia,
+  });
+  // Fase 2, Paso 2 — Tras una carga completa, el panel fijo del
+  // reporte de parseo, alimentado por el reporte del motor. Sin carga
+  // no hay panel: no hay nada que reportar.
+  const reporteHtml = carga.estado === "lista" && carga.modelo
+    ? renderReporteParseoPagos(reporteParseoPagos(carga))
+    : "";
+  // Fase 2, Paso 20 — Panel de validaciones con la presentación
+  // común: V1–V8 en un solo sitio, con su salto a la primera fila
+  // afectada. Se calcula una sola vez por repintado y se comparte
+  // con el contenido de la pestaña, para que el panel y los bloques
+  // junto a las tablas digan lo mismo. Solo con carga lista y
+  // modelo: sin carga no hay nada que validar.
+  const validaciones = carga.estado === "lista" && carga.modelo
+    ? computeValidationsPagos(carga.modelo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas })
+    : null;
+  const panelHtml = validaciones ? renderPanelValidacionesPagos(validaciones, carga.modelo) : "";
+  // Fase 2, Paso 6 — Las cuatro pestañas de Pagos y el contenido de
+  // la activa: con la jerarquía incompleta quedan vacías con el
+  // motivo del breadcrumb (ya calculado arriba, no se recalcula); sin
+  // carga, vacías con su motivo; con carga, Detalle muestra su tabla
+  // (Paso 7) con la barra del filtro rápido (Paso 8) y Registro
+  // muestra la suya (Paso 9). El salto de Registro a Detalle (Paso
+  // 10) se pasa como `operacion`: Detalle muestra solo los
+  // documentos de esa operación, con su breadcrumb interno.
+  const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
+  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones });
+  return `
+    <div class="th-panel th-pagos-subida">
+      <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
+      ${renderBreadcrumbPagos(breadcrumb)}
+      ${selectorRfcHtml}
+      ${selectorSesionHtml}
+      <button type="button" class="th-btn th-btn-coral" data-th-pagos-subir${boton.habilitado ? "" : " disabled"}>${escapeHtml(boton.etiqueta)}</button>
+      <input type="file" accept=".zip,application/zip" data-th-pagos-archivo hidden>
+      ${restablecerHtml}
+      ${estadoHtml}
+      ${reporteHtml}
+      ${panelHtml}
+      ${pestanasHtml}
+      ${contenidoHtml}
+    </div>`;
+}
+
+export function renderTablasHibridoWorkspace(ctx = {}) {
+  const tool = toolById("tablas-hibrido");
+  const derived = deriveTablasHibrido(ctx);
+  syncPendingProposal(derived);
+  const notice = tablasHibridoState.notice
+    ? `<p class="th-issue is-notice">${escapeHtml(tablasHibridoState.notice)}</p>`
+    : "";
+  const error = tablasHibridoState.error
+    ? `<p class="th-issue is-error">${escapeHtml(tablasHibridoState.error)}</p>`
+    : "";
+  return `
+    <section class="tablas-hibrido" data-tablas-hibrido>
+      ${renderToolHeader(tool, {
+        hasSession: Boolean(ctx.hasSession),
+        backHref: "#herramientas",
+        saveLabel: tablasHibridoState.savedAt ? `Guardado ${escapeHtml(tablasHibridoState.savedAt)}` : "Guardado automático",
+      })}
+      ${renderToolGuidance(tool)}
+      ${notice}
+      ${error}
+      ${renderToolbar(derived)}
+      ${renderPagosUpload(derived)}
+      <div class="th-layout">
+        <div class="th-stack">${renderSheet(derived)}</div>
+        <div class="th-stack">${renderNoraPanel(derived)}${renderLivePanel(derived)}</div>
+      </div>
+      <p class="th-footer">Prototipo del Creador de tablas de ContaIA · Los datos de la hoja son de demostración y se reemplazan con los CFDI reales de cada cliente.</p>
+    </section>`;
+}
+
+export function bindTablasHibridoWorkspace(host, {
+  onUpdate,
+  onAssistantSend,
+  onAssistantCancel,
+  onAddFiscalProfile,
+  onSelectFiscalProfile,
+  cleanupScope,
+  getContext = () => ({}),
+} = {}) {
+  if (!host || typeof host.querySelector !== "function") return () => {};
+  const disposers = [];
+  const add = (target, type, handler, options) => {
+    if (!target || typeof target.addEventListener !== "function") return;
+    target.addEventListener(type, handler, options);
+    disposers.push(() => target.removeEventListener(type, handler, options));
+  };
+  let dragging = false;
+
+  const propose = (text) => {
+    const derived = deriveTablasHibrido(getContext());
+    const value = String(text || "").trim();
+    if (!value) return;
+    tablasHibridoState.noraText = value;
+    if (typeof onAssistantSend === "function") {
+      const prompt = buildNoraProposalPrompt({
+        text: value,
+        availableFields: Object.keys(derived.uploaded),
+        rowCount: derived.activeRows.length,
+        periodLabel: derived.periodLabel,
+      });
+      onAssistantSend(prompt);
+    } else {
+      const proposal = noraPropose(value, derived.periodLabel);
+      const valid = isNoraProposalValid(proposal, derived);
+      tablasHibridoState.pendingProposal = { ...proposal, valid };
+    }
+    onUpdate?.();
+  };
+
+  add(host, "click", (event) => {
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    if (!target) return;
+    // Añadir perfil: abre el formulario fiscal de Herramientas (la isla
+    // no crea perfiles por sí misma; la creación y el guardado viven en
+    // src/tools/workspace.js y se persisten en el servidor).
+    if (target.closest("[data-th-add-profile]")) {
+      if (typeof onAddFiscalProfile === "function") onAddFiscalProfile();
+      return;
+    }
+    const tplButton = target.closest("[data-th-tpl]");
+    if (tplButton) {
+      const tpl = tplButton.getAttribute("data-th-tpl");
+      if (tpl && Object.hasOwn(TEMPLATES, tpl)) {
+        tablasHibridoState.template = tpl;
+        tablasHibridoState.columns = [...TEMPLATES[tpl]];
+        tablasHibridoState.sel = null;
+        tablasHibridoState.noraUsed = false;
+        tablasHibridoState.pendingProposal = null;
+        onUpdate?.();
+      }
+      return;
+    }
+    const delCol = target.closest("[data-th-del-col]");
+    if (delCol) {
+      const key = delCol.getAttribute("data-th-del-col");
+      tablasHibridoState.columns = tablasHibridoState.columns.filter((col) => col !== key);
+      onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 1 — El botón único de subida abre el selector de
+    // archivo; si está deshabilitado (sin sesión o procesando) se
+    // ignora el clic. La carga la orquesta cargarZipPagos.
+    const subirPagos = target.closest("[data-th-pagos-subir]");
+    if (subirPagos) {
+      if (subirPagos.disabled) return;
+      const input = host.querySelector("[data-th-pagos-archivo]");
+      input?.click();
+      return;
+    }
+    // Fase 2, Paso 5 — Crear una sesión nueva pide solo un nombre y
+    // la deja vacía y activa; si el botón está deshabilitado (sin
+    // RFC) se ignora el clic.
+    const crearSesion = target.closest("[data-th-pagos-sesion-crear]");
+    if (crearSesion) {
+      if (crearSesion.disabled) return;
+      const input = host.querySelector("[data-th-pagos-sesion-nombre]");
+      crearSesionPagos(input?.value || "");
+      onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 6 — Las pestañas Detalle y Registro cambian la
+    // pestaña activa; Resumen y Catálogo están deshabilitadas
+    // (llegan en las Fases 4 y 5) y el clic se ignora.
+    const pestanaPagos = target.closest("[data-th-pagos-pestana]");
+    if (pestanaPagos) {
+      if (pestanaPagos.disabled) return;
+      cambiarPestanaPagos(pestanaPagos.getAttribute("data-th-pagos-pestana"));
+      onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 8 — El filtro rápido de Detalle cambia el filtro
+    // activo y repinta la tabla con solo las filas de ese estado; si
+    // el filtro ya es el activo (o el valor es inválido), no hay
+    // cambio y no se repinta.
+    const filtroDetalle = target.closest("[data-th-pagos-filtro-detalle]");
+    if (filtroDetalle) {
+      if (cambiarFiltroDetallePagos(filtroDetalle.getAttribute("data-th-pagos-filtro-detalle"))) onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 10 — Salto de Registro a Detalle: al elegir una
+    // operación en Registro, Detalle se filtra a sus documentos y la
+    // pestaña cambia a Detalle; el botón "Quitar filtro" del
+    // breadcrumb interno quita el salto y Detalle vuelve a mostrar
+    // todos sus documentos. Si no hay cambio (misma operación con
+    // Detalle ya activa, quitar sin salto activo, o un id inválido),
+    // no se repinta.
+    const saltoPagos = target.closest("[data-th-pagos-salto]");
+    if (saltoPagos) {
+      const id = Number(saltoPagos.getAttribute("data-th-pagos-salto"));
+      if (saltarADetallePagos(id)) onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 20 — Salto del panel de validaciones a la primera
+    // fila afectada: Detalle se filtra a la operación del documento
+    // (V2, V3, V8) y Registro se activa (V1, V4, V5, V6, V7). Sin
+    // fila afectada (regla limpia, sin aplica o desactivada) no hay
+    // cambio y no se repinta.
+    const saltoValidacion = target.closest("[data-th-pagos-salto-validacion]");
+    if (saltoValidacion) {
+      if (saltarAValidacionPagos(saltoValidacion.getAttribute("data-th-pagos-salto-validacion"))) onUpdate?.();
+      return;
+    }
+    const quitarSalto = target.closest("[data-th-pagos-quitar-salto]");
+    if (quitarSalto) {
+      if (quitarSaltoPagos()) onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 11 — Restablecer con confirmación y retorno: el
+    // botón pide la confirmación y todavía no borra nada; confirmar
+    // descarta la carga de la sesión activa y guarda la copia
+    // recuperable; cancelar vuelve sin borrar; recuperar restaura la
+    // copia. Si no hay cambio (botón deshabilitado, confirmar o
+    // cancelar sin confirmación en pantalla, recuperar sin copia),
+    // no se repinta.
+    const restablecerPagos = target.closest("[data-th-pagos-restablecer]");
+    if (restablecerPagos) {
+      if (restablecerPagos.disabled) return;
+      if (pedirRestablecerPagos()) onUpdate?.();
+      return;
+    }
+    const confirmarRestablecer = target.closest("[data-th-pagos-restablecer-confirmar]");
+    if (confirmarRestablecer) {
+      if (confirmarRestablecerPagos()) onUpdate?.();
+      return;
+    }
+    const cancelarRestablecer = target.closest("[data-th-pagos-restablecer-cancelar]");
+    if (cancelarRestablecer) {
+      if (cancelarRestablecerPagos()) onUpdate?.();
+      return;
+    }
+    const recuperarPagos = target.closest("[data-th-pagos-recuperar]");
+    if (recuperarPagos) {
+      if (recuperarCopiaPagos()) onUpdate?.();
+      return;
+    }
+    const selToCols = target.closest("[data-th-sel-to-cols]");
+    if (selToCols) {
+      const derived = deriveTablasHibrido(getContext());
+      const cols = sheetCols(derived.activeRows);
+      const sel = tablasHibridoState.sel;
+      if (sel && cols.length) {
+        const c1 = Math.min(sel.c1, sel.c2);
+        const c2 = Math.max(sel.c1, sel.c2);
+        tablasHibridoState.columns = [...new Set(cols.slice(c1, c2 + 1))];
+        tablasHibridoState.sel = null;
+        tablasHibridoState.noraUsed = false;
+        onUpdate?.();
+      }
+      return;
+    }
+    if (target.closest("[data-th-sel-clear]")) {
+      tablasHibridoState.sel = null;
+      onUpdate?.();
+      return;
+    }
+    const example = target.closest("[data-th-example]");
+    if (example) {
+      const exampleId = example.getAttribute("data-th-example");
+      const found = EXAMPLES.find((item) => item.id === exampleId);
+      if (found) propose(found.label);
+      return;
+    }
+    if (target.closest("[data-th-nora-apply]")) {
+      const proposal = tablasHibridoState.pendingProposal;
+      if (proposal?.valid) {
+        tablasHibridoState.template = proposal.tpl;
+        tablasHibridoState.columns = [...proposal.cols];
+        tablasHibridoState.noraUsed = true;
+        tablasHibridoState.pendingProposal = null;
+        onUpdate?.();
+      }
+      return;
+    }
+    if (target.closest("[data-th-nora-dismiss]")) {
+      tablasHibridoState.pendingProposal = null;
+      onUpdate?.();
+      return;
+    }
+    if (target.closest("[data-th-export-xlsx]")) {
+      void exportXlsx();
+      return;
+    }
+    if (target.closest("[data-th-export-csv]")) {
+      exportCsv();
+    }
+  });
+
+  add(host, "submit", (event) => {
+    const form = event.target instanceof Element ? event.target.closest("[data-th-nora-form]") : null;
+    if (!form) return;
+    event.preventDefault();
+    const input = host.querySelector("[data-th-nora-input]");
+    propose(input?.value || "");
+  });
+
+  add(host, "input", (event) => {
+    const input = event.target instanceof Element ? event.target.closest("[data-th-nora-input]") : null;
+    if (input) tablasHibridoState.noraText = input.value;
+  });
+
+  add(host, "change", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    if (target.matches("[data-th-pagos-archivo]")) {
+      const file = target.files?.[0] || null;
+      target.value = "";
+      void cargarZipPagos(file, { onUpdate });
+      return;
+    }
+    // Fase 2, Paso 4 — Cambiar de RFC limpia la sesión y la carga
+    // del RFC anterior antes de repintar con el nuevo (cambiarRfcPagos),
+    // para que nunca convivan en pantalla datos de dos RFC.
+    if (target.matches("[data-th-pagos-rfc]")) {
+      const rfcCambiado = cambiarRfcPagos(target.value);
+      if (rfcCambiado && typeof onSelectFiscalProfile === "function") onSelectFiscalProfile(tablasHibridoState.clientId);
+      onUpdate?.();
+      return;
+    }
+    // Fase 2, Paso 5 — Cambiar de sesión limpia la carga de la
+    // sesión anterior (cambiarSesionPagos): dos sesiones del mismo
+    // RFC no comparten ni una fila.
+    if (target.matches("[data-th-pagos-sesion]")) {
+      cambiarSesionPagos(target.value);
+      onUpdate?.();
+      return;
+    }
+    if (target.matches("[data-th-client]")) {
+      // Fase 2, Paso 4 + perfil fiscal (main): cambiar de RFC por el
+      // camino único (cambiarRfcPagos limpia la sesión y la carga del
+      // RFC anterior y cambia clientId) y propagar la elección como
+      // selección global del perfil fiscal, para que quede guardada
+      // en la nube y la sigan las demás herramientas.
+      const rfcCambiado = cambiarRfcPagos(target.value);
+      if (rfcCambiado && typeof onSelectFiscalProfile === "function") onSelectFiscalProfile(tablasHibridoState.clientId);
+      onUpdate?.();
+      return;
+    }
+    if (target.matches("[data-th-period]")) {
+      tablasHibridoState.period = target.value || "all";
+      onUpdate?.();
+      return;
+    }
+  });
+
+  add(host, "pointerdown", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const headerCell = target.closest("[data-th-col]");
+    if (headerCell) {
+      const derived = deriveTablasHibrido(getContext());
+      const col = Number(headerCell.getAttribute("data-th-col"));
+      const rows = derived.activeRows.length;
+      if (Number.isInteger(col) && rows > 0) {
+        tablasHibridoState.sel = { r1: 0, c1: col, r2: rows - 1, c2: col };
+        onUpdate?.();
+      }
+      return;
+    }
+    const cell = target.closest("[data-r][data-c]");
+    if (!cell) return;
+    const r = Number(cell.getAttribute("data-r"));
+    const c = Number(cell.getAttribute("data-c"));
+    if (!Number.isInteger(r) || !Number.isInteger(c)) return;
+    dragging = true;
+    tablasHibridoState.sel = { r1: r, c1: c, r2: r, c2: c };
+    onUpdate?.();
+  });
+
+  add(host, "pointerover", (event) => {
+    if (!dragging) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const cell = target?.closest("[data-r][data-c]");
+    if (!cell) return;
+    const r = Number(cell.getAttribute("data-r"));
+    const c = Number(cell.getAttribute("data-c"));
+    if (!Number.isInteger(r) || !Number.isInteger(c)) return;
+    const sel = tablasHibridoState.sel;
+    if (!sel) return;
+    if (sel.r2 === r && sel.c2 === c) return;
+    tablasHibridoState.sel = { r1: sel.r1, c1: sel.c1, r2: r, c2: c };
+    onUpdate?.();
+  });
+
+  add(host, "pointerup", () => {
+    dragging = false;
+  });
+
+  async function exportXlsx() {
+    if (tablasHibridoState.exportBusy) return;
+    const derived = deriveTablasHibrido(getContext());
+    if (!tablasHibridoState.columns.length || !derived.filteredRows.length) return;
+    tablasHibridoState.exportBusy = true;
+    tablasHibridoState.error = "";
+    onUpdate?.();
+    try {
+      const { aoa } = buildTableAoa(derived.filteredRows, tablasHibridoState.columns, derived.clientCtx, derived.periodLabel);
+      const spec = buildTablasHibridoWorkbookSpec({
+        aoa,
+        cols: tablasHibridoState.columns,
+        template: tablasHibridoState.template,
+        title: resolveTitle(tablasHibridoState.template, derived.clientCtx, derived.periodLabel),
+      });
+      spec.fileName = `${fileBase(tablasHibridoState.template, derived.clientCtx, derived.periodLabel)}.xlsx`;
+      const xlsx = await import("/vendor/reconciliation-xlsx.js");
+      const { bytes, fileName } = buildTablasHibridoWorkbookDownload(xlsx, spec);
+      downloadLocalArtifact({
+        content: bytes,
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        filename: fileName,
+      });
+      tablasHibridoState.notice = "Excel descargado con fórmulas vivas de totales (SUMA).";
+    } catch (error) {
+      tablasHibridoState.error = error instanceof Error ? error.message : "No se pudo generar el Excel.";
+    } finally {
+      tablasHibridoState.exportBusy = false;
+      onUpdate?.();
+    }
+  }
+
+  function exportCsv() {
+    const derived = deriveTablasHibrido(getContext());
+    if (!tablasHibridoState.columns.length || !derived.filteredRows.length) return;
+    const { aoa } = buildTableAoa(derived.filteredRows, tablasHibridoState.columns, derived.clientCtx, derived.periodLabel);
+    const csv = buildTableCsv(aoa);
+    downloadLocalArtifact({
+      content: csv,
+      type: "text/csv;charset=utf-8",
+      filename: `${fileBase(tablasHibridoState.template, derived.clientCtx, derived.periodLabel)}.csv`,
+    });
+    tablasHibridoState.notice = "CSV descargado.";
+    onUpdate?.();
+  }
+
+  const cleanup = () => {
+    dragging = false;
+    for (const dispose of disposers.splice(0)) dispose();
+  };
+  cleanupScope?.add?.(cleanup);
+  return cleanup;
+}

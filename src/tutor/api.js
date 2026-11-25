@@ -1,3 +1,47 @@
+import { answerLocalTutor, LOCAL_PROVIDER, resetLocalTutor } from "./local-tutor.js";
+
+export { LOCAL_PROVIDER, resetLocalTutor };
+export const LOCAL_PROVIDER_ID = LOCAL_PROVIDER.id;
+
+// Proveedor de AI Gateway con el modelo gratuito (Bloque 20). El modelo
+// está fijado en código, no se elige por variable ni por el usuario.
+export const GATEWAY_PROVIDER_ID = "gateway";
+export const GATEWAY_FREE_MODEL = "moonshotai/kimi-k2";
+// D-04: la etiqueta visible nunca nombra el proveedor ni el modelo; eso
+// vive en la configuración del servidor y en "Detalles técnicos y
+// privacidad". Nora responde con reglas fiscales y, si hace falta, con IA.
+export const GATEWAY_MODE_LABEL = "Nora responde con reglas fiscales y, si hace falta, con IA";
+
+// Etiqueta del modo que respondió de verdad. Vacía para otros proveedores,
+// cuya etiqueta vive en la configuración del servidor.
+export function tutorModeLabel(mode) {
+  if (mode === LOCAL_PROVIDER.id) return "Nora responde con reglas fiscales";
+  if (mode === GATEWAY_PROVIDER_ID) return GATEWAY_MODE_LABEL;
+  return "";
+}
+
+// Insignia del panel: refleja el modo real que respondió, nunca el
+// proveedor seleccionado. Vacía cuando el modo no tiene insignia propia.
+export function tutorModeBadgeHTML(mode) {
+  if (mode === LOCAL_PROVIDER.id) return `<span class="tutor-local-badge" data-testid="nora-local-badge">Nora responde con reglas fiscales</span>`;
+  if (mode === GATEWAY_PROVIDER_ID) return `<span class="tutor-gateway-badge" data-testid="nora-gateway-badge">Nora responde con reglas fiscales y, si hace falta, con IA</span>`;
+  return "";
+}
+
+// Añade el modo local a la lista de proveedores del servidor. El modo
+// local siempre está disponible (no necesita claves) y es el valor por
+// defecto cuando no hay ningún proveedor remoto configurado.
+export function withLocalProvider(config = {}) {
+  const remote = Array.isArray(config.providers)
+    ? config.providers.filter((provider) => provider?.id !== LOCAL_PROVIDER.id)
+    : [];
+  const providers = [...remote, LOCAL_PROVIDER];
+  const defaultProvider = remote.some(({ id }) => id === config.defaultProvider)
+    ? config.defaultProvider
+    : (remote[0]?.id ?? LOCAL_PROVIDER.id);
+  return { providers, defaultProvider };
+}
+
 function apiBase(defaultValue = globalThis.CONTAIA_TUTOR_API_BASE ?? "") {
   return String(defaultValue).trim().replace(/\/+$/, "");
 }
@@ -20,10 +64,50 @@ export async function loadTutorConfig({ fetchImpl = fetch, apiBaseUrl } = {}) {
   return { providers, defaultProvider: providers.some(({ id }) => id === payload.defaultProvider) ? payload.defaultProvider : providers[0]?.id ?? "" };
 }
 
-export async function requestTutorReply({ message, context, history = [], provider = "", documentText = "", cfdiContext, onToken = () => {}, fetchImpl = fetch, apiBaseUrl, signal } = {}) {
+export async function requestLocalTutorReply({ message, context, onToken = () => {} } = {}) {
+  const result = answerLocalTutor(message, { context });
+  onToken(result.text);
+  return result.text;
+}
+
+export async function requestTutorReply({ message, context, history = [], provider = "", documentText = "", cfdiContext, accessToken = "", idempotencyKey = "", onToken = () => {}, onMode = () => {}, fetchImpl = fetch, apiBaseUrl, signal } = {}) {
+  // Modo local: se responde en el navegador, sin red ni modelo.
+  if (provider === LOCAL_PROVIDER.id) {
+    const text = await requestLocalTutorReply({ message, context, onToken });
+    onMode(LOCAL_PROVIDER.id);
+    return text;
+  }
+  // Bloque 20: si el gateway falla antes de entregar ningún fragmento
+  // (403, sin clave, sin red, límite), responde el tutor local por reglas
+  // y se avisa con onMode("local", { fallback: true }). Si ya llegó algún
+  // fragmento remoto, no se mezcla: el error se propaga como antes. La
+  // cancelación del usuario nunca dispara el fallback. Solo el proveedor
+  // de gateway usa este fallback; openai/anthropic mantienen el error.
+  const useGatewayFallback = provider === GATEWAY_PROVIDER_ID;
+  let streamed = false;
+  const trackingOnToken = (token) => {
+    if (typeof token === "string" && token) streamed = true;
+    onToken(token);
+  };
+  try {
+    const reply = await requestRemoteTutorReply({ message, context, history, provider, documentText, cfdiContext, accessToken, idempotencyKey, onToken: trackingOnToken, fetchImpl, apiBaseUrl, signal });
+    onMode(provider);
+    return reply;
+  } catch (error) {
+    if (!useGatewayFallback || error?.name === "AbortError" || streamed) throw error;
+    const localText = await requestLocalTutorReply({ message, context, onToken });
+    onMode(LOCAL_PROVIDER.id, { fallback: true, error: error?.message || "" });
+    return localText;
+  }
+}
+
+async function requestRemoteTutorReply({ message, context, history = [], provider = "", documentText = "", cfdiContext, accessToken = "", idempotencyKey = "", onToken = () => {}, fetchImpl = fetch, apiBaseUrl, signal } = {}) {
+  const headers = { "Content-Type": "application/json", Accept: "text/event-stream, application/json" };
+  if (typeof accessToken === "string" && accessToken.trim()) headers.Authorization = `Bearer ${accessToken.trim()}`;
+  if (typeof idempotencyKey === "string" && idempotencyKey.trim()) headers["Idempotency-Key"] = idempotencyKey.trim();
   const response = await fetchImpl(`${apiBase(apiBaseUrl)}/api/tutor/stream`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream, application/json" },
+    headers,
     cache: "no-store",
     signal,
     body: JSON.stringify({ message, context, history, provider, ...(documentText ? { documentText } : {}), ...(cfdiContext ? { cfdiContext } : {}) }),

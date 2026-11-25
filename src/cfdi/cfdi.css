@@ -24,11 +24,11 @@
 }
 .cfdi-hero > div { position: relative; z-index: 1; max-width: 790px; }
 .cfdi-page .cfdi-eyebrow, .cfdi-page .cfdi-section-title > div > span, .cfdi-upload-heading > div > span,
-.cfdi-page .cfdi-nora-handoff > div > span, .cfdi-origin-request span {
+.cfdi-origin-request span {
   display: block;
   margin: 0 0 8px;
   color: #edbd51;
-  font: 9px/1.4 "DM Mono", Consolas, monospace;
+  font: 11px/1.4 "DM Mono", Consolas, monospace;
   letter-spacing: .13em;
 }
 .cfdi-page .cfdi-hero h1 { margin: 0; color: #f5f7fa; font-size: clamp(30px, 4vw, 49px); font-weight: 650; letter-spacing: -.045em; line-height: 1.02; }
@@ -36,8 +36,8 @@
 .cfdi-page .cfdi-hero p:last-child { max-width: 730px; margin: 12px 0 0; color: #abb7c7; font-size: 13px; line-height: 1.55; }
 .cfdi-local-badge { flex: none; display: grid; grid-template-columns: 10px auto; align-items: center; gap: 4px 9px; padding: 12px 14px; border: 1px solid #345142; border-radius: 8px; background: rgba(16, 34, 36, .8); }
 .cfdi-local-pulse { width: 8px; height: 8px; border-radius: 50%; background: #54c690; box-shadow: 0 0 0 4px rgba(84, 198, 144, .12); }
-.cfdi-local-badge b { color: #a5e3c1; font: 9px "DM Mono", Consolas, monospace; letter-spacing: .05em; }
-.cfdi-local-badge small { grid-column: 2; color: #8ca99a; font-size: 10px; }
+.cfdi-local-badge b { color: #a5e3c1; font: 11px "DM Mono", Consolas, monospace; letter-spacing: .05em; }
+.cfdi-local-badge small { grid-column: 2; color: #a9c2b2; font-size: 12px; }
 .cfdi-page .cfdi-origin-request { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding: 12px 14px; border: 1px solid #536347; border-radius: 9px; background: #18251f; }
 .cfdi-origin-request span { color: #d1b269; }
 .cfdi-origin-request p { margin: 0; color: #e2e8e0; font-size: 12px; }
@@ -52,117 +52,184 @@
 }
 .cfdi-page .cfdi-upload-card { padding: 17px; }
 .cfdi-upload-heading, .cfdi-section-title, .cfdi-history-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.cfdi-upload-heading h2, .cfdi-section-title h2 { margin: 0; color: #e8edf4; font-size: 16px; font-weight: 620; letter-spacing: -.015em; }
-.cfdi-format-pill { padding: 5px 8px; border: 1px solid #3a4654; border-radius: 999px; color: #bdc7d3; font: 8px "DM Mono", Consolas, monospace; }
+.cfdi-upload-heading h2, .cfdi-section-title h2 { margin: 0; color: #e8edf4; font-size: 18px; font-weight: 620; letter-spacing: -.015em; }
+.cfdi-format-pill { padding: 5px 8px; border: 1px solid #3a4654; border-radius: 999px; color: #bdc7d3; font: 10px "DM Mono", Consolas, monospace; }
 .cfdi-dropzone { position: relative; display: grid; justify-items: center; gap: 7px; margin: 16px 0 8px; padding: 19px 14px; border: 1px dashed #526479; border-radius: 8px; background: #0d1724; text-align: center; cursor: pointer; transition: border-color .16s ease, background-color .16s ease; }
 .cfdi-dropzone:hover, .cfdi-dropzone.is-dragging, .cfdi-dropzone:focus-within { border-color: #efc04f; background: #121d2b; }
 .cfdi-dropzone input[type="file"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .cfdi-upload-icon { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid #5b4b2f; border-radius: 7px; background: #2a251a; color: #f4c45a; font-size: 19px; }
 .cfdi-dropzone b { color: #e4eaf1; font-size: 12px; }
-.cfdi-dropzone small { color: #8997a8; font-size: 9px; line-height: 1.4; }
-.cfdi-file-count, .cfdi-page .cfdi-progress { margin: 7px 0 0; color: #9eabb9; font-size: 10px; }
+.cfdi-dropzone small { color: #aeb9c6; font-size: 12px; line-height: 1.4; }
+.cfdi-file-count, .cfdi-page .cfdi-progress { margin: 7px 0 0; color: #bdc7d3; font-size: 12px; }
 .cfdi-page .cfdi-progress { padding: 8px 10px; border: 1px solid #38475a; border-radius: 6px; background: #152234; }
 .cfdi-page .cfdi-progress.is-ready { border-color: #345b4a; background: #11261f; color: #a4ddbc; }
-.cfdi-page .cfdi-privacy-note { margin: 13px 0 0; padding: 10px 11px; border-left: 2px solid #b98d3c; background: #1a2025; color: #a9b2bd; font-size: 9px; line-height: 1.5; }
+.cfdi-page .cfdi-privacy-note { margin: 13px 0 0; padding: 10px 11px; border-left: 2px solid #b98d3c; background: #1a2025; color: #c4ccd6; font-size: 12px; line-height: 1.5; }
 .cfdi-privacy-note b { color: #e8c877; }
+/* D-04: lo técnico vive tras este enlace, no a la vista. */
+.cfdi-tech-details { margin: 10px 0 0; font-size: 12px; line-height: 1.5; }
+.cfdi-tech-details summary { color: #e8c877; font-weight: 700; cursor: pointer; }
+.cfdi-tech-details summary:hover { text-decoration: underline; }
+.cfdi-tech-details ul { margin: 8px 0 0; padding-left: 18px; color: #c4ccd6; }
+.cfdi-tech-details li + li { margin-top: 4px; }
+.cfdi-zip-note { margin: 12px 0 0; padding: 9px 11px; border: 1px solid #38475a; border-radius: 6px; background: #152234; color: #c4ccd6; font-size: 12px; line-height: 1.5; }
+.cfdi-storage-note { margin: 0 0 12px; color: #a3b1c2; font-size: 12px; }
 .cfdi-page .cfdi-storage-column { position: sticky; top: 14px; }
 .cfdi-page .cfdi-storage { padding: 15px; }
 .cfdi-page .cfdi-section-title { margin: 0 0 12px; align-items: end; }
-.cfdi-page .cfdi-section-title > div > span { margin-bottom: 4px; color: #8797ab; font-size: 8px; }
-.cfdi-lock { padding: 4px 6px; border: 1px solid #3b4a5c; border-radius: 4px; color: #afbed0; font: 8px "DM Mono", Consolas, monospace; }
-.cfdi-db-status { margin: 0 0 12px; padding: 8px 9px; border: 1px solid #3c4651; border-radius: 6px; font-size: 9px; line-height: 1.45; }
+.cfdi-page .cfdi-section-title > div > span { margin-bottom: 4px; color: #a3b1c2; font-size: 11px; }
+.cfdi-lock { padding: 4px 6px; border: 1px solid #3b4a5c; border-radius: 4px; color: #afbed0; font: 10px "DM Mono", Consolas, monospace; }
+.cfdi-db-status { margin: 0 0 12px; padding: 8px 9px; border: 1px solid #3c4651; border-radius: 6px; font-size: 12px; line-height: 1.45; }
 .cfdi-db-status.is-ready { border-color: #315844; background: #11251f; color: #a6ddbd; }
 .cfdi-db-status.is-offline { background: #182333; color: #b4c0cd; }
 .cfdi-auth-form, .cfdi-save-form { display: grid; gap: 8px; padding: 11px 0; border-top: 1px solid #263446; }
-.cfdi-auth-form > label, .cfdi-save-form > label:not(.cfdi-consent) { color: #c4ccd6; font-size: 10px; font-weight: 600; }
+.cfdi-auth-form > label, .cfdi-save-form > label:not(.cfdi-consent) { color: #c4ccd6; font-size: 12px; font-weight: 600; }
 .cfdi-auth-form > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
-.cfdi-page input[type="email"], .cfdi-save-form > input { width: 100%; min-width: 0; height: 36px; padding: 0 9px; border: 1px solid #3a485a; border-radius: 5px; background: #0d1724; color: #e8edf4; font: inherit; font-size: 10px; }
+.cfdi-page input[type="email"], .cfdi-save-form > input { width: 100%; min-width: 0; height: 36px; padding: 0 9px; border: 1px solid #3a485a; border-radius: 5px; background: #0d1724; color: #e8edf4; font: inherit; font-size: 12px; }
 .cfdi-auth-form button, .cfdi-save-form > button, .cfdi-history-head button, .cfdi-history-list button, .cfdi-auth-row button {
-  min-height: 34px; padding: 7px 9px; border: 1px solid #4a5563; border-radius: 5px; background: #1a2839; color: #dbe3ec; font-size: 9px; font-weight: 620; cursor: pointer;
+  min-height: 34px; padding: 7px 9px; border: 1px solid #4a5563; border-radius: 5px; background: #1a2839; color: #dbe3ec; font-size: 12px; font-weight: 620; cursor: pointer;
 }
 .cfdi-auth-form button:hover:not(:disabled), .cfdi-save-form > button:hover:not(:disabled), .cfdi-history-list button:hover, .cfdi-history-head button:hover:not(:disabled) { border-color: #e3b54c; color: #f0cb70; }
 .cfdi-page button:disabled { opacity: .5; cursor: not-allowed; }
-.cfdi-auth-form > small { color: #8391a1; font-size: 8px; line-height: 1.45; }
-.cfdi-page .cfdi-consent { display: grid; grid-template-columns: 16px 1fr; gap: 8px; align-items: start; color: #aab6c4; font-size: 9px; line-height: 1.45; cursor: pointer; }
+.cfdi-auth-form > small { color: #a2afbf; font-size: 11px; line-height: 1.45; }
+.cfdi-page .cfdi-consent { display: grid; grid-template-columns: 16px 1fr; gap: 8px; align-items: start; color: #c2cad6; font-size: 12px; line-height: 1.45; cursor: pointer; }
 .cfdi-consent input { margin: 1px 0 0; accent-color: #d9ad46; }
-.cfdi-auth-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0 10px; border-top: 1px solid #263446; color: #a8e0c0; font-size: 9px; }
-.cfdi-page .cfdi-history-head { padding-top: 11px; border-top: 1px solid #263446; color: #dbe3ed; font-size: 10px; }
+.cfdi-auth-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0 10px; border-top: 1px solid #263446; color: #a8e0c0; font-size: 12px; }
+.cfdi-page .cfdi-history-head { padding-top: 11px; border-top: 1px solid #263446; color: #dbe3ed; font-size: 12px; }
 .cfdi-history-list { display: grid; gap: 7px; margin-top: 9px; }
 .cfdi-history-list article { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 5px; padding: 8px; border: 1px solid #2a394c; border-radius: 6px; background: #0d1724; }
 .cfdi-history-list article > div { min-width: 0; display: grid; gap: 4px; }
-.cfdi-history-list article b { overflow: hidden; color: #d8e1eb; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-.cfdi-history-list article small, .cfdi-history-empty { color: #8593a4; font-size: 8px; line-height: 1.4; }
-.cfdi-history-list button { min-height: 28px; padding: 5px 6px; font-size: 8px; }
+.cfdi-history-list article b { overflow: hidden; color: #d8e1eb; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.cfdi-history-list article small, .cfdi-history-empty { color: #a3b0c0; font-size: 11px; line-height: 1.4; }
+.cfdi-history-list button { min-height: 28px; padding: 5px 6px; font-size: 11px; }
 .cfdi-history-list button[data-cfdi-delete] { color: #dcaaa5; }
-.cfdi-page .cfdi-success-text, .cfdi-page .cfdi-error { margin: 5px 0; font-size: 9px; line-height: 1.45; }
+.cfdi-page .cfdi-success-text, .cfdi-page .cfdi-error { margin: 5px 0; font-size: 12px; line-height: 1.45; }
 .cfdi-page .cfdi-success-text { color: #a2ddb9; }
 .cfdi-page .cfdi-error { color: #ffb9b1; }
 .cfdi-history-empty { margin: 9px 0; padding: 10px; border: 1px dashed #344255; border-radius: 6px; }
 .cfdi-page .cfdi-empty-large { min-height: 240px; }
 .cfdi-page .cfdi-empty-state { display: grid; align-content: center; justify-items: start; gap: 6px; padding: 15px; border: 1px dashed #37485c; border-radius: 8px; background: #0d1724; }
-.cfdi-page .cfdi-empty-state b { color: #e0e7ef; font-size: 11px; }
-.cfdi-page .cfdi-empty-state p { max-width: 660px; margin: 0; color: #9eacbd; font-size: 9px; line-height: 1.5; }
-.cfdi-empty-state > span { padding: 6px 8px; border: 1px solid #655332; border-radius: 5px; color: #f0c45e; font: 8px "DM Mono", Consolas, monospace; }
+.cfdi-page .cfdi-empty-state b { color: #e0e7ef; font-size: 13px; }
+.cfdi-page .cfdi-empty-state p { max-width: 660px; margin: 0; color: #bcc7d4; font-size: 12px; line-height: 1.5; }
+.cfdi-empty-state > span { padding: 6px 8px; border: 1px solid #655332; border-radius: 5px; color: #f0c45e; font: 10px "DM Mono", Consolas, monospace; }
 .cfdi-page .cfdi-success { border-color: #315844; background: #12241f; }
 .cfdi-page .cfdi-workspace-main { display: grid; gap: 13px; }
 .cfdi-page .cfdi-preflight, .cfdi-page .cfdi-results { padding: 14px; }
 .cfdi-page .cfdi-results { display: grid; gap: 13px; }
+.cfdi-page .cfdi-results > * { min-width: 0; }
 .cfdi-page .cfdi-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .cfdi-metrics article { min-width: 0; display: grid; gap: 5px; padding: 12px; border: 1px solid #2a3b4f; border-radius: 7px; background: #152235; }
-.cfdi-metrics article > span { color: #98a6b7; font-size: 8px; }
+.cfdi-metrics article > span { color: #b9c4d0; font-size: 11px; }
 .cfdi-metrics article > b { color: #e9eef4; font: 18px "DM Mono", Consolas, monospace; }
-.cfdi-metrics article > small { color: #8594a6; font-size: 8px; line-height: 1.35; }
+.cfdi-metrics article > small { color: #aab7c5; font-size: 11px; line-height: 1.35; }
 .cfdi-metrics article.has-alert { border-color: #665331; background: #272419; }
 .cfdi-metrics article.has-alert > b { color: #f0c25a; }
 .cfdi-metrics article.is-ok { border-color: #315844; background: #14251e; }
 .cfdi-metrics article.is-ok > b { color: #9de0b9; }
+.cfdi-tax-cta { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px; border: 1px solid #456447; border-radius: 8px; background: linear-gradient(110deg, #19271d, #111d24); }
+.cfdi-tax-cta > div { min-width: 0; }
+.cfdi-tax-cta > div > span { display: block; margin-bottom: 4px; color: #b2d96d; font: 11px "DM Mono", Consolas, monospace; letter-spacing: .1em; }
+.cfdi-tax-cta > div > b { display: block; color: #e8f0e4; font-size: 14px; }
+.cfdi-tax-cta > div > p { max-width: 700px; margin: 5px 0 0; color: #c9d6c9; font-size: 12px; line-height: 1.45; }
+.cfdi-tax-cta > button, .cfdi-tax-close { flex: none; min-height: 36px; padding: 8px 11px; border: 1px solid #b2d96d; border-radius: 5px; background: #b2d96d; color: #20372d; font-size: 12px; font-weight: 700; cursor: pointer; }
+.cfdi-tax-report { display: grid; gap: 11px; padding: 13px; border: 1px solid #456447; border-radius: 8px; background: #111e22; }
+.cfdi-tax-report .cfdi-section-title { margin-bottom: 0; }
+.cfdi-tax-report .cfdi-section-title h2 { color: #e8f0e4; }
+.cfdi-tax-report .cfdi-section-title > div > span { color: #b2d96d; }
+.cfdi-tax-close { min-height: 29px; padding: 5px 8px; border-color: #52665a; background: transparent; color: #b9c8ba; font-size: 11px; }
+.cfdi-tax-explanation, .cfdi-tax-form small, .cfdi-tax-status { margin: 0; color: #c9d6c9; font-size: 12px; line-height: 1.45; }
+.cfdi-tax-form { display: grid; gap: 6px; padding: 10px; border: 1px solid #2f4b3d; border-radius: 7px; background: #14251e; }
+.cfdi-tax-form label { color: #dce9dc; font-size: 12px; font-weight: 650; }
+.cfdi-tax-form > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
+.cfdi-tax-form input { min-width: 0; min-height: 34px; padding: 7px 9px; border: 1px solid #52665a; border-radius: 5px; background: #0d1724; color: #e8f0e4; font: 12px "DM Mono", Consolas, monospace; text-transform: uppercase; }
+.cfdi-tax-form button { min-height: 34px; padding: 7px 10px; border: 1px solid #b2d96d; border-radius: 5px; background: #b2d96d; color: #20372d; font-size: 12px; font-weight: 700; cursor: pointer; }
+.cfdi-tax-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cfdi-tax-side { min-width: 0; display: grid; gap: 8px; padding: 10px; border: 1px solid #2d4650; border-radius: 7px; background: #0d1724; }
+.cfdi-tax-side .cfdi-section-title { align-items: end; }
+.cfdi-tax-side .cfdi-section-title h3 { margin: 0; color: #e8edf4; font-size: 15px; }
+.cfdi-tax-side .cfdi-section-title small { max-width: 150px; color: #b3c0b6; font-size: 11px; text-align: right; }
+.cfdi-tax-currencies { display: grid; gap: 8px; }
+.cfdi-tax-currency { display: grid; gap: 8px; padding: 9px; border: 1px solid #2a3b4f; border-radius: 6px; background: #152235; }
+.cfdi-tax-currency-head { display: flex; justify-content: space-between; gap: 8px; }
+.cfdi-tax-currency-head b { color: #efc45d; font: 11px "DM Mono", Consolas, monospace; }
+.cfdi-tax-currency-head small { color: #b6c2cf; font-size: 11px; }
+.cfdi-tax-rate-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.cfdi-tax-rate-grid > div { display: grid; gap: 3px; padding: 7px; border: 1px solid #30445a; border-radius: 5px; }
+.cfdi-tax-rate-grid span { color: #bfcbd8; font-size: 11px; }
+.cfdi-tax-rate-grid strong { color: #e9eef4; font: 12px "DM Mono", Consolas, monospace; }
+.cfdi-tax-rate-grid small { color: #aab7c5; font-size: 10px; line-height: 1.3; }
+.cfdi-ieps-breakdown { border-top: 1px solid #30445a; padding-top: 7px; }
+.cfdi-ieps-breakdown summary { color: #c8e78b; font-size: 11px; cursor: pointer; }
+.cfdi-ieps-breakdown ul { display: grid; gap: 4px; margin: 7px 0 0; padding: 0; list-style: none; }
+.cfdi-ieps-breakdown li { display: flex; justify-content: space-between; gap: 8px; color: #bfcbd8; font-size: 11px; }
+.cfdi-ieps-breakdown li strong { color: #e0e8f1; font: 11px "DM Mono", Consolas, monospace; }
+.cfdi-tax-empty { padding: 10px; border: 1px dashed #52665a; border-radius: 6px; background: #14251e; }
+.cfdi-tax-empty b { color: #e1efdf; font-size: 12px; }
+.cfdi-tax-empty p { margin: 4px 0 0; color: #c9d6c9; font-size: 12px; line-height: 1.45; }
+.cfdi-workbook-export { display: grid; gap: 11px; padding: 13px; border: 1px solid #3a5a62; border-radius: 8px; background: linear-gradient(110deg, #12232c, #142b29); }
+.cfdi-workbook-export .cfdi-section-title { margin-bottom: 0; }
+.cfdi-workbook-export .cfdi-section-title > div > span { color: #91d7c1; }
+.cfdi-workbook-export .cfdi-section-title h2 { color: #e3f2ec; }
+.cfdi-workbook-export .cfdi-section-title p { margin: 5px 0 0; color: #c8d6d1; font-size: 12px; line-height: 1.45; }
+.cfdi-workbook-badge { flex: none; padding: 5px 8px; border: 1px solid #477267; border-radius: 999px; color: #a6e3cf; font: 10px "DM Mono", Consolas, monospace; }
+.cfdi-workbook-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cfdi-workbook-grid > div { display: grid; gap: 4px; min-width: 0; padding: 9px; border: 1px solid #2f5055; border-radius: 6px; background: rgba(13, 23, 36, .62); }
+.cfdi-workbook-grid b { color: #d4eee5; font-size: 12px; }
+.cfdi-workbook-grid span { color: #bccdc7; font-size: 11px; line-height: 1.4; }
+.cfdi-workbook-actions { display: flex; align-items: center; gap: 10px; }
+.cfdi-workbook-actions .button { flex: none; min-height: 36px; }
+.cfdi-workbook-actions small { color: #bccdc7; font-size: 11px; line-height: 1.45; }
+.cfdi-workbook-message { margin: 0; padding: 8px 10px; border-radius: 6px; font-size: 12px; line-height: 1.4; }
+.cfdi-workbook-message.is-success { border: 1px solid #3c745d; background: #142f29; color: #a6e3c6; }
+.cfdi-workbook-message.is-error { border: 1px solid #76504a; background: #302126; color: #f0c5be; }
+.cfdi-source-handoff { display: grid; gap: 10px; padding: 13px; border: 1px solid #42646b; border-radius: 8px; background: linear-gradient(110deg, #142832, #172b2d); }
+.cfdi-source-handoff .cfdi-section-title { margin-bottom: 0; }
+.cfdi-source-handoff .cfdi-section-title > div > span { color: #8fd7c3; }
+.cfdi-source-handoff .cfdi-section-title h2 { color: #e1f0eb; }
+.cfdi-source-handoff > p { max-width: 780px; margin: 0; color: #ccd9d4; font-size: 12px; line-height: 1.5; }
+.cfdi-source-handoff > small { color: #b0c4be; font-size: 11px; line-height: 1.45; }
+.cfdi-source-handoff .cfdi-workbook-actions { flex-wrap: wrap; }
+.cfdi-source-handoff .cfdi-workbook-actions .button-primary { border-color: #7dd1ba; background: #7dd1ba; color: #102a29; }
+.cfdi-source-handoff .cfdi-workbook-actions .button-quiet { border-color: #4f7874; background: transparent; color: #b8ddd4; }
 .cfdi-page .cfdi-total-block, .cfdi-page .cfdi-alert-list { display: grid; gap: 9px; }
-.cfdi-page .cfdi-total-block .cfdi-section-title small { color: #8c99a8; font-size: 8px; }
+.cfdi-page .cfdi-total-block .cfdi-section-title small { color: #b0bdcb; font-size: 11px; }
 .cfdi-currency-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
 .cfdi-currency-grid article { display: grid; gap: 7px; padding: 11px; border: 1px solid #293a4d; border-radius: 7px; background: #0e1927; }
-.cfdi-currency-grid article > b { color: #efc45d; font: 9px "DM Mono", Consolas, monospace; }
-.cfdi-currency-grid article > div { display: flex; justify-content: space-between; gap: 8px; color: #8d9cad; font-size: 8px; }
-.cfdi-currency-grid article strong { color: #dce4ed; font: 9px "DM Mono", Consolas, monospace; white-space: nowrap; }
+.cfdi-currency-grid article > b { color: #efc45d; font: 11px "DM Mono", Consolas, monospace; }
+.cfdi-currency-grid article > div { display: flex; justify-content: space-between; gap: 8px; color: #b6c2cf; font-size: 11px; }
+.cfdi-currency-grid article strong { color: #dce4ed; font: 11px "DM Mono", Consolas, monospace; white-space: nowrap; }
 .cfdi-page .cfdi-alert { display: flex; align-items: start; gap: 10px; padding: 10px; border: 1px solid #5a4930; border-radius: 7px; background: #262218; }
 .cfdi-alert > i { flex: none; width: 19px; height: 19px; display: grid; place-items: center; border-radius: 50%; background: #d9a93d; color: #221b0e; font-style: normal; font-weight: 700; }
-.cfdi-alert > div b { color: #edcb7b; font-size: 9px; }
-.cfdi-alert > div p { margin: 4px 0 0; color: #a9a48f; font-size: 8px; }
+.cfdi-alert > div b { color: #edcb7b; font-size: 12px; }
+.cfdi-alert > div p { margin: 4px 0 0; color: #d0c9b6; font-size: 11px; }
 .cfdi-page .cfdi-result-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid #2b3b4d; }
-.cfdi-result-tabs button { flex: none; min-height: 34px; padding: 7px 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #91a0b1; font-size: 9px; cursor: pointer; }
+.cfdi-result-tabs button { flex: none; min-height: 34px; padding: 7px 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #b3c0cf; font-size: 12px; cursor: pointer; }
 .cfdi-result-tabs button:hover, .cfdi-result-tabs button.is-active { border-bottom-color: #e3b64e; color: #f0c75f; }
 .cfdi-tab-panel { min-width: 0; }
 .cfdi-overview-grid { display: grid; grid-template-columns: 1fr; gap: 11px; }
 .cfdi-page .cfdi-table-wrap { max-width: 100%; overflow: auto; border: 1px solid #26374a; border-radius: 7px; background: #0d1724; }
-.cfdi-page .cfdi-table { width: 100%; min-width: 690px; border-collapse: collapse; color: #cad4df; font-size: 9px; }
-.cfdi-page .cfdi-table th { padding: 9px 8px; border-bottom: 1px solid #314156; background: #142235; color: #91a2b5; font: 8px "DM Mono", Consolas, monospace; letter-spacing: .04em; white-space: nowrap; }
+.cfdi-page .cfdi-table { width: 100%; min-width: 690px; border-collapse: collapse; color: #cad4df; font-size: 12px; }
+.cfdi-page .cfdi-table th { padding: 9px 8px; border-bottom: 1px solid #314156; background: #142235; color: #b5c3d3; font: 11px "DM Mono", Consolas, monospace; letter-spacing: .04em; white-space: nowrap; }
 .cfdi-page .cfdi-table td { padding: 8px; border-bottom: 1px solid #1f2d3e; color: #c4cfdb; vertical-align: top; }
 .cfdi-page .cfdi-table tr:last-child td { border-bottom: 0; }
-.cfdi-page .cfdi-table td b { color: #e0e8f1; font: 8px "DM Mono", Consolas, monospace; }
-.cfdi-page .cfdi-table td small { display: block; margin-top: 3px; color: #8190a2; font-size: 8px; }
+.cfdi-page .cfdi-table td b { color: #e0e8f1; font: 11px "DM Mono", Consolas, monospace; }
+.cfdi-page .cfdi-table td small { display: block; margin-top: 3px; color: #a9b6c4; font-size: 11px; }
 .cfdi-page .cfdi-table td.numeric, .cfdi-page .cfdi-table th.numeric { text-align: right; white-space: nowrap; font-family: "DM Mono", Consolas, monospace; }
-.cfdi-status-tag { display: inline-block; padding: 4px 6px; border: 1px solid #3a4652; border-radius: 999px; color: #b7c4d1; font-size: 8px; white-space: nowrap; }
+.cfdi-status-tag { display: inline-block; padding: 4px 6px; border: 1px solid #3a4652; border-radius: 999px; color: #b7c4d1; font-size: 11px; white-space: nowrap; }
 .cfdi-status-tag.is-linked { border-color: #315844; background: #14251e; color: #a5dbb9; }
 .cfdi-status-tag.is-review { border-color: #645332; background: #282318; color: #edc970; }
-.cfdi-page .cfdi-nora-handoff { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px; border: 1px solid #715b31; border-radius: 8px; background: linear-gradient(110deg, #241f17, #1b2024); }
-.cfdi-nora-handoff > div { min-width: 0; }
-.cfdi-nora-handoff > div > span { color: #e0b950; font-size: 8px; }
-.cfdi-nora-handoff > div > b { display: block; color: #f1e2c1; font-size: 11px; }
-.cfdi-nora-handoff > div > p { max-width: 670px; margin: 5px 0 0; color: #a9a18f; font-size: 8px; line-height: 1.45; }
-.cfdi-nora-handoff > button { flex: none; min-height: 38px; padding: 8px 11px; border: 1px solid #e3b84e; border-radius: 5px; background: #dcb148; color: #211a0c; font-size: 9px; font-weight: 700; cursor: pointer; }
-.cfdi-nora-handoff > button:hover { background: #edc55e; }
-.cfdi-reset { justify-self: start; border: 0; padding: 3px 0; background: transparent; color: #98a6b4; font-size: 8px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.cfdi-reset { justify-self: start; border: 0; padding: 3px 0; background: transparent; color: #b3c0cf; font-size: 11px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .cfdi-page .cfdi-parse-error { display: flex; align-items: start; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 10px; border: 1px solid #6b3e43; border-radius: 7px; background: #291a20; }
-.cfdi-parse-error b { color: #f3c4c0; font-size: 10px; }
-.cfdi-parse-error p { margin: 4px 0 0; color: #c8a8a7; font-size: 9px; }
-.cfdi-parse-error button { flex: none; padding: 7px 9px; border: 1px solid #85535a; border-radius: 5px; background: #3a2329; color: #f0d6d2; font-size: 8px; cursor: pointer; }
-.cfdi-page .cfdi-disclaimer { margin: 14px 0 0; padding: 11px 13px; border: 1px solid #ded5c5; border-radius: 7px; background: #f8f4eb; color: #4c4942; }
-.cfdi-disclaimer b { display: block; margin-bottom: 4px; color: #715b35; font: 8px "DM Mono", Consolas, monospace; letter-spacing: .07em; text-transform: uppercase; }
-.cfdi-disclaimer p { margin: 0; font-size: 9px; line-height: 1.45; }
+.cfdi-parse-error b { color: #f3c4c0; font-size: 12px; }
+.cfdi-parse-error p { margin: 4px 0 0; color: #c8a8a7; font-size: 12px; }
+.cfdi-parse-error button { flex: none; padding: 7px 9px; border: 1px solid #85535a; border-radius: 5px; background: #3a2329; color: #f0d6d2; font-size: 11px; cursor: pointer; }
+.cfdi-page .cfdi-disclaimer { min-width: 0; max-width: 100%; margin: 14px 0 0; padding: 11px 13px; overflow-wrap: break-word; border: 1px solid #ded5c5; border-radius: 7px; background: #f8f4eb; color: #4c4942; }
+.cfdi-disclaimer b { display: block; margin-bottom: 4px; color: #715b35; font: 10px "DM Mono", Consolas, monospace; letter-spacing: .07em; text-transform: uppercase; }
+.cfdi-disclaimer p { max-width: 80ch; margin: 0; overflow-wrap: break-word; font-size: 12px; line-height: 1.55; }
 .cfdi-page button:focus-visible, .cfdi-page input:focus-visible { outline: 3px solid #f1c354; outline-offset: 2px; }
 .open-cfdi-context { margin: 9px 0; padding: 9px 10px; border: 1px solid #d8c28e; background: #f7f0df; }
-.open-cfdi-context > span { display: block; margin-bottom: 3px; color: #8a6a30; font: 8px "DM Mono", Consolas, monospace; letter-spacing: .06em; }
-.open-cfdi-context p { display: inline; margin: 0; color: #6e614a; font-size: 9px; }
-.open-cfdi-context button { margin-left: 8px; border: 0; background: transparent; color: #7a2e3a; font-size: 9px; font-weight: 650; text-decoration: underline; cursor: pointer; }
+.open-cfdi-context > span { display: block; margin-bottom: 3px; color: #8a6a30; font: 10px "DM Mono", Consolas, monospace; letter-spacing: .06em; }
+.open-cfdi-context p { display: inline; margin: 0; color: #6e614a; font-size: 12px; }
+.open-cfdi-context button { margin-left: 8px; border: 0; background: transparent; color: #7a2e3a; font-size: 12px; font-weight: 650; text-decoration: underline; cursor: pointer; }
 @media (max-width: 1000px) {
   .content.cfdi-page { padding-inline: 14px; }
   .cfdi-page .cfdi-workspace { grid-template-columns: minmax(0, 1fr) 300px; gap: 10px; }
@@ -174,9 +241,14 @@
   .cfdi-page .cfdi-hero h1 { font-size: clamp(29px, 8vw, 39px); }
   .cfdi-page .cfdi-workspace { grid-template-columns: minmax(0, 1fr); }
   .cfdi-page .cfdi-storage-column { position: static; }
-  .cfdi-page .cfdi-nora-handoff { align-items: flex-start; flex-direction: column; }
   .cfdi-page .cfdi-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cfdi-page .cfdi-results, .cfdi-page .cfdi-upload-card { padding: 11px; }
+  .cfdi-tax-cta { align-items: stretch; flex-direction: column; }
+  .cfdi-tax-cta > button, .cfdi-tax-form button { width: 100%; }
+  .cfdi-tax-sides { grid-template-columns: minmax(0, 1fr); }
+  .cfdi-workbook-grid { grid-template-columns: minmax(0, 1fr); }
+  .cfdi-workbook-actions { align-items: stretch; flex-direction: column; }
+  .cfdi-workbook-actions .button { width: 100%; }
 }
 @media (max-width: 420px) {
   .cfdi-page .cfdi-metrics { gap: 6px; }
@@ -184,7 +256,459 @@
   .cfdi-metrics article > b { font-size: 15px; }
   .cfdi-page .cfdi-auth-form > div { grid-template-columns: minmax(0, 1fr); }
   .cfdi-page .cfdi-parse-error { flex-direction: column; }
+  .cfdi-tax-form > div { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   .cfdi-dropzone { transition: none; }
+}
+
+.cfdi-processing { margin-top: 10px; padding: 11px 12px; border: 1px solid #38475a; border-radius: 7px; background: #152234; }
+.cfdi-processing-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 11px; }
+.cfdi-processing-head span { color: #a3b1c2; font: 10px "DM Mono", Consolas, monospace; letter-spacing: .1em; }
+.cfdi-processing-head b { color: #f0c865; font-size: 12px; font-weight: 650; }
+.cfdi-processing ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 0; padding: 0; list-style: none; }
+.cfdi-processing li { min-width: 0; display: flex; align-items: center; gap: 6px; color: #93a2b1; font-size: 12px; line-height: 1.25; }
+.cfdi-processing li > span { flex: none; display: grid; width: 21px; height: 21px; place-items: center; border: 1px solid #46586c; border-radius: 50%; color: #8493a4; font: 10px "DM Mono", Consolas, monospace; }
+.cfdi-processing li b { font-weight: 500; }
+.cfdi-processing li.is-active { color: #f2d27d; }
+.cfdi-processing li.is-active > span { border-color: #d8a940; background: #3a2d18; color: #f2c35d; box-shadow: 0 0 0 3px rgba(216,169,64,.1); }
+.cfdi-processing li.is-complete { color: #a7ddbd; }
+.cfdi-processing li.is-complete > span { border-color: #43805f; background: #173626; color: #8dd2a8; }
+@media (max-width: 420px) { .cfdi-processing ol { grid-template-columns: 1fr; gap: 6px; } .cfdi-processing li { min-height: 25px; } }
+@media (prefers-reduced-motion: reduce) { .cfdi-processing li > span { box-shadow: none; } }
+
+.cfdi-hero-visual { position: relative; z-index: 1; display: grid; width: min(245px, 28vw); flex: none; justify-items: center; gap: 10px; }
+.cfdi-visual-icon { position: relative; display: grid; width: 164px; height: 164px; place-items: center; border: 1px solid #38516a; border-radius: 18px; background: linear-gradient(145deg, #15283a, #203c52); box-shadow: 0 12px 24px rgba(0,0,0,.24); }
+.cfdi-visual-icon span { display: grid; width: 84px; height: 100px; place-items: center; border: 1px solid #54718b; border-radius: 8px; color: #dce8f2; font: 700 17px var(--mono); letter-spacing: .08em; }
+.cfdi-visual-icon i { position: absolute; right: 25px; bottom: 25px; display: grid; width: 35px; height: 35px; place-items: center; border: 3px solid #15283a; border-radius: 50%; background: #9ce8c7; color: #16352d; font: 700 18px var(--sans); font-style: normal; }
+.cfdi-hero-visual p { margin: 0; color: #a2b0bf; font-size: 12px; text-align: center; }
+@media (max-width: 1000px) { .cfdi-hero-visual { width: min(210px, 25vw); } }
+@media (max-width: 760px) { .cfdi-hero-visual { width: min(100%, 360px); align-self: stretch; } }
+
+
+/* AuditPro · acentos bosque y lima; el ámbar permanece reservado a alertas */
+.cfdi-page .cfdi-hero { background: radial-gradient(ellipse at 78% 12%, rgba(178,217,109,.12), transparent 38%), linear-gradient(124deg, #0b1422 0%, #101b2a 56%, #152337 100%); }
+.cfdi-page .cfdi-eyebrow, .cfdi-page .cfdi-section-title > div > span, .cfdi-upload-heading > div > span { color: #b2d96d; }
+.cfdi-page .cfdi-hero h1 em { color: #b2d96d; }
+.cfdi-dropzone:hover, .cfdi-dropzone.is-dragging, .cfdi-dropzone:focus-within { border-color: #b2d96d; background: #122019; }
+.cfdi-upload-icon { border-color: #45653f; background: #1b2e20; color: #b2d96d; transition: transform 180ms cubic-bezier(.2,.8,.2,1), box-shadow 180ms ease; }
+.cfdi-dropzone:hover .cfdi-upload-icon, .cfdi-dropzone.is-dragging .cfdi-upload-icon { animation: cfdi-upload-icon-pop 460ms cubic-bezier(.2,.8,.2,1) both; box-shadow: 0 0 0 5px rgba(178,217,109,.1); }
+.cfdi-result-tabs button:hover, .cfdi-result-tabs button.is-active { border-bottom-color: #b2d96d; color: #c8e78b; }
+.cfdi-page button:not(:disabled) { transition: transform 180ms cubic-bezier(.2,.8,.2,1), border-color 180ms ease, color 180ms ease, background-color 180ms ease, box-shadow 180ms ease; }
+.cfdi-page button:focus-visible, .cfdi-page input:focus-visible { outline-color: #b2d96d; }
+.cfdi-consent input { accent-color: #b2d96d; }
+.cfdi-visual-icon { border-color: #41624a; background: linear-gradient(145deg, #152d24, #203c32); }
+.cfdi-visual-icon i { background: #b2d96d; color: #20372d; }
+.open-cfdi-context { border-color: #c6d9ae; background: #edf5e5; }
+.open-cfdi-context > span { color: #587841; }
+.open-cfdi-context p { color: #4c6247; }
+.open-cfdi-context button { color: #1d684f; }
+@keyframes cfdi-upload-icon-pop { 0%,100% { transform: translateY(0) scale(1); } 42% { transform: translateY(-3px) scale(1.12); } 72% { transform: translateY(1px) scale(.97); } }
+@media (prefers-reduced-motion: reduce) {
+  .cfdi-dropzone:hover .cfdi-upload-icon, .cfdi-dropzone.is-dragging .cfdi-upload-icon { animation: none !important; }
+  .cfdi-page button:not(:disabled), .cfdi-upload-icon { transition: none !important; }
+}
+
+
+/* Revisión previa de lotes del importador local. */
+.cfdi-batch-review { margin: 12px 0 2px; padding: 12px; border: 1px solid #35485b; border-radius: 8px; background: #0d1724; }
+.cfdi-batch-review-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.cfdi-batch-review-head > div { min-width: 0; }
+.cfdi-batch-review-head > div > span { display: block; margin-bottom: 4px; color: #b2d96d; font: 10px "DM Mono", Consolas, monospace; letter-spacing: .09em; }
+.cfdi-batch-review-head h3 { margin: 0; color: #e8edf4; font-size: 14px; }
+.cfdi-batch-review-head p { margin: 4px 0 0; color: #b0bdcb; font-size: 12px; }
+.cfdi-batch-review-head button, .cfdi-batch-file-remove { flex: none; min-height: 28px; padding: 5px 8px; border: 1px solid #405166; border-radius: 5px; background: #152234; color: #bdc8d5; font-size: 11px; cursor: pointer; }
+.cfdi-batch-files { display: grid; gap: 0; margin: 9px 0 0; padding: 0; list-style: none; }
+.cfdi-batch-file { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #243448; }
+.cfdi-batch-file > div { min-width: 0; display: grid; gap: 3px; }
+.cfdi-batch-file-name { overflow: hidden; color: #dbe4ed; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.cfdi-batch-file small { color: #a9b6c4; font-size: 11px; }
+.cfdi-batch-file-status { color: #a7d9b8; font-size: 11px; }
+.cfdi-batch-file-status.is-invalid { color: #f0c56a; }
+.cfdi-batch-file.is-invalid .cfdi-batch-file-name { color: #e9c98e; }
+.cfdi-batch-message { margin: 8px 0 0; padding: 7px 8px; border: 1px solid #665331; border-radius: 5px; background: #272419; color: #f0c56a; font-size: 12px; line-height: 1.4; }
+.cfdi-batch-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 9px; padding-top: 9px; border-top: 1px solid #243448; }
+.cfdi-batch-actions p { margin: 0; color: #aab7c5; font-size: 11px; line-height: 1.4; }
+.cfdi-batch-analyze { flex: none; min-height: 34px; padding: 7px 11px; border: 1px solid #577540; border-radius: 5px; background: #22341f; color: #c8e78b; font-size: 12px; font-weight: 650; cursor: pointer; }
+.cfdi-batch-analyze:hover:not(:disabled) { border-color: #b2d96d; background: #2a4025; }
+@media (max-width: 560px) {
+  .cfdi-batch-file { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }
+  .cfdi-batch-file-status { grid-column: 1; }
+  .cfdi-batch-file-remove { grid-column: 2; grid-row: 1 / span 2; }
+  .cfdi-batch-actions { align-items: stretch; flex-direction: column; }
+  .cfdi-batch-analyze { width: 100%; }
+}
+
+
+/* Confianza fiscal · shell común claro para el analizador local CFDI */
+.app-shell--fiscal .content.cfdi-page { color-scheme: light; color: var(--fiscal-petroleum); font-family: var(--sans); }
+.app-shell--fiscal .cfdi-page .cfdi-hero { min-height: 0; align-items: end; border-color: var(--fiscal-line); border-radius: 11px; background: linear-gradient(110deg,#fff 0%,#f1f5ef 100%); box-shadow: 0 10px 26px rgba(18,59,67,.06); }
+.app-shell--fiscal .cfdi-page .tool-shell-copy { max-width: 760px; }
+.app-shell--fiscal .cfdi-page .tool-shell-eyebrow { color: var(--fiscal-jade); }
+.app-shell--fiscal .cfdi-page .cfdi-hero h1 { color: var(--fiscal-petroleum); font-family: var(--sans); font-size: clamp(29px,3.5vw,43px); }
+.app-shell--fiscal .cfdi-page .tool-shell-description { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .tool-shell-status { white-space: normal; }
+.app-shell--fiscal .cfdi-page .tool-shell-action { min-width: 180px; }
+.app-shell--fiscal .cfdi-page .cfdi-workspace { gap: 12px; }
+.app-shell--fiscal .cfdi-page .cfdi-upload-card, .app-shell--fiscal .cfdi-page .cfdi-storage, .app-shell--fiscal .cfdi-page .cfdi-results, .app-shell--fiscal .cfdi-page .cfdi-preflight { border-color: var(--fiscal-line); border-radius: 9px; background: #fff; box-shadow: 0 7px 20px rgba(18,59,67,.04); color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-upload-card, .app-shell--fiscal .cfdi-page .cfdi-storage { padding: 15px; }
+.app-shell--fiscal .cfdi-page .cfdi-upload-heading h2, .app-shell--fiscal .cfdi-page .cfdi-section-title h2 { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-upload-heading > div > span, .app-shell--fiscal .cfdi-page .cfdi-section-title > div > span, .app-shell--fiscal .cfdi-page .cfdi-history-head > span { color: var(--fiscal-jade); }
+.app-shell--fiscal .cfdi-page .cfdi-format-pill, .app-shell--fiscal .cfdi-page .cfdi-lock { border-color: var(--fiscal-line); background: #f7f8f4; color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-dropzone { border-color: #9cbab0; border-radius: 8px; background: #f8faf6; }
+.app-shell--fiscal .cfdi-page .cfdi-dropzone:hover, .app-shell--fiscal .cfdi-page .cfdi-dropzone.is-dragging, .app-shell--fiscal .cfdi-page .cfdi-dropzone:focus-within { border-color: var(--fiscal-jade); background: #eef5f1; }
+.app-shell--fiscal .cfdi-page .cfdi-upload-icon { border-color: #b7d9ce; border-radius: 8px; background: #eaf5f0; color: var(--fiscal-jade); }
+.app-shell--fiscal .cfdi-page .cfdi-dropzone b { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-dropzone small, .app-shell--fiscal .cfdi-page .cfdi-file-count { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-progress { border-color: #d6e1db; background: #f4f7f2; color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-progress.is-ready, .app-shell--fiscal .cfdi-page .cfdi-db-status.is-ready { border-color: #b7d9ce; background: #eaf5f0; color: #126a57; }
+.app-shell--fiscal .cfdi-page .cfdi-privacy-note { border-left-color: var(--fiscal-jade); background: #f2f5ef; color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-privacy-note b { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-tech-details summary { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-tech-details ul { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-zip-note { border-color: #d6e1db; background: #f4f7f2; color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-storage-note { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-db-status { border-color: var(--fiscal-line); background: #f6f7f2; color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-db-status.is-offline { border-color: #d6e1db; background: #f4f7f2; color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-auth-form, .app-shell--fiscal .cfdi-page .cfdi-save-form, .app-shell--fiscal .cfdi-page .cfdi-history-head, .app-shell--fiscal .cfdi-page .cfdi-auth-row { border-color: var(--fiscal-line); }
+.app-shell--fiscal .cfdi-page .cfdi-auth-form > label, .app-shell--fiscal .cfdi-page .cfdi-save-form > label:not(.cfdi-consent), .app-shell--fiscal .cfdi-page .cfdi-history-head { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page input[type="email"], .app-shell--fiscal .cfdi-page .cfdi-save-form > input { border-color: var(--fiscal-line); background: #fff; color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-auth-form button, .app-shell--fiscal .cfdi-page .cfdi-save-form > button, .app-shell--fiscal .cfdi-page .cfdi-history-head button, .app-shell--fiscal .cfdi-page .cfdi-history-list button, .app-shell--fiscal .cfdi-page .cfdi-auth-row button { border-color: var(--fiscal-line); background: #f6f7f2; color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-auth-form button:hover:not(:disabled), .app-shell--fiscal .cfdi-page .cfdi-save-form > button:hover:not(:disabled), .app-shell--fiscal .cfdi-page .cfdi-history-list button:hover, .app-shell--fiscal .cfdi-page .cfdi-history-head button:hover:not(:disabled) { border-color: var(--fiscal-jade); background: #eef5f1; color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-auth-form > small, .app-shell--fiscal .cfdi-page .cfdi-consent, .app-shell--fiscal .cfdi-page .cfdi-history-list article small, .app-shell--fiscal .cfdi-page .cfdi-history-empty { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-consent input { accent-color: var(--fiscal-jade); }
+.app-shell--fiscal .cfdi-page .cfdi-auth-row { color: #126a57; }
+.app-shell--fiscal .cfdi-page .cfdi-history-list article { border-color: var(--fiscal-line); background: #f8f9f5; }
+.app-shell--fiscal .cfdi-page .cfdi-history-list article b { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-history-list button[data-cfdi-delete] { color: #883f30; }
+.app-shell--fiscal .cfdi-page .cfdi-success-text { color: #126a57; }
+.app-shell--fiscal .cfdi-page .cfdi-error { color: #883f30; }
+.app-shell--fiscal .cfdi-page .cfdi-history-empty, .app-shell--fiscal .cfdi-page .cfdi-empty-state { border-color: var(--fiscal-line); background: #f8f9f5; }
+.app-shell--fiscal .cfdi-page .cfdi-empty-state b { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-empty-state p { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-empty-state > span { border-color: #b7d9ce; background: #eaf5f0; color: #126a57; }
+.app-shell--fiscal .cfdi-page .cfdi-success { border-color: #b7d9ce; background: #eaf5f0; }
+.app-shell--fiscal .cfdi-page .cfdi-metrics article { border-color: var(--fiscal-line); background: #f8f9f5; }
+.app-shell--fiscal .cfdi-page .cfdi-metrics article > span, .app-shell--fiscal .cfdi-page .cfdi-metrics article > small { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-metrics article > b { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-metrics article.has-alert { border-color: #e7d79b; background: #fbf6df; }
+.app-shell--fiscal .cfdi-page .cfdi-metrics article.has-alert > b { color: #695516; }
+.app-shell--fiscal .cfdi-page .cfdi-metrics article.is-ok { border-color: #b7d9ce; background: #eaf5f0; }
+.app-shell--fiscal .cfdi-page .cfdi-metrics article.is-ok > b { color: #126a57; }
+.app-shell--fiscal .cfdi-page .cfdi-total-block .cfdi-section-title small { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-currency-grid article { border-color: var(--fiscal-line); background: #f8f9f5; }
+.app-shell--fiscal .cfdi-page .cfdi-currency-grid article > b { color: #695516; }
+.app-shell--fiscal .cfdi-page .cfdi-currency-grid article > div { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-currency-grid article strong { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-alert { border-color: #e7d79b; background: #fbf6df; }
+.app-shell--fiscal .cfdi-page .cfdi-alert > i { background: var(--fiscal-validation); color: #4d401a; }
+.app-shell--fiscal .cfdi-page .cfdi-alert > div b { color: #695516; }
+.app-shell--fiscal .cfdi-page .cfdi-alert > div p { color: #6e6240; }
+.app-shell--fiscal .cfdi-page .cfdi-result-tabs { border-bottom-color: var(--fiscal-line); }
+.app-shell--fiscal .cfdi-page .cfdi-result-tabs button { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-result-tabs button:hover, .app-shell--fiscal .cfdi-page .cfdi-result-tabs button.is-active { border-bottom-color: var(--fiscal-jade); color: var(--fiscal-jade); }
+.app-shell--fiscal .cfdi-page .cfdi-table-wrap { border-color: var(--fiscal-line); background: #fff; }
+.app-shell--fiscal .cfdi-page .cfdi-table { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-table th { border-bottom-color: var(--fiscal-line); background: #eef1e9; color: #50696c; }
+.app-shell--fiscal .cfdi-page .cfdi-table td { border-bottom-color: #e8ebe4; color: #3f5a5e; }
+.app-shell--fiscal .cfdi-page .cfdi-table td b { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-table td small { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-status-tag { border-color: var(--fiscal-line); color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-status-tag.is-linked { border-color: #b7d9ce; background: #eaf5f0; color: #126a57; }
+.app-shell--fiscal .cfdi-page .cfdi-status-tag.is-review { border-color: #e7d79b; background: #fbf6df; color: #695516; }
+.app-shell--fiscal .cfdi-page .cfdi-reset { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-parse-error { border-color: #edc0b3; background: #fbede8; }
+.app-shell--fiscal .cfdi-page .cfdi-parse-error b, .app-shell--fiscal .cfdi-page .cfdi-parse-error p { color: #78392e; }
+.app-shell--fiscal .cfdi-page .cfdi-parse-error button { border-color: #dca99c; background: #fff7f3; color: #78392e; }
+.app-shell--fiscal .cfdi-page .cfdi-disclaimer { border-color: var(--fiscal-line); border-radius: 8px; background: #e9eee4; color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-disclaimer b { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page button:focus-visible, .app-shell--fiscal .cfdi-page input:focus-visible { outline-color: var(--fiscal-jade); }
+.app-shell--fiscal .cfdi-page .open-cfdi-context { border-color: #b7d9ce; background: #eaf5f0; }
+.app-shell--fiscal .cfdi-page .open-cfdi-context > span { color: #126a57; }
+.app-shell--fiscal .cfdi-page .open-cfdi-context p { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .open-cfdi-context button { color: var(--fiscal-jade); }
+.app-shell--fiscal .cfdi-page .cfdi-processing { border-color: var(--fiscal-line); background: #f8f9f5; }
+.app-shell--fiscal .cfdi-page .cfdi-processing-head span, .app-shell--fiscal .cfdi-page .cfdi-processing li { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-processing-head b, .app-shell--fiscal .cfdi-page .cfdi-processing li.is-active { color: #695516; }
+.app-shell--fiscal .cfdi-page .cfdi-processing li > span { border-color: var(--fiscal-line); color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-processing li.is-active > span { border-color: var(--fiscal-validation); background: #fbf6df; color: #695516; }
+.app-shell--fiscal .cfdi-page .cfdi-processing li.is-complete { color: #126a57; }
+.app-shell--fiscal .cfdi-page .cfdi-processing li.is-complete > span { border-color: #b7d9ce; background: #eaf5f0; color: #126a57; }
+.app-shell--fiscal .cfdi-page .cfdi-batch-review { border-color: var(--fiscal-line); border-radius: 8px; background: #f8f9f5; }
+.app-shell--fiscal .cfdi-page .cfdi-batch-review-head > div > span { color: var(--fiscal-jade); }
+.app-shell--fiscal .cfdi-page .cfdi-batch-review-head h3 { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-batch-review-head p, .app-shell--fiscal .cfdi-page .cfdi-batch-actions p { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-batch-review-head button, .app-shell--fiscal .cfdi-page .cfdi-batch-file-remove { border-color: var(--fiscal-line); background: #fff; color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-batch-file { border-top-color: var(--fiscal-line); }
+.app-shell--fiscal .cfdi-page .cfdi-batch-file-name { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-batch-file small { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-batch-file-status { color: #126a57; }
+.app-shell--fiscal .cfdi-page .cfdi-batch-file-status.is-invalid, .app-shell--fiscal .cfdi-page .cfdi-batch-file.is-invalid .cfdi-batch-file-name { color: #695516; }
+.app-shell--fiscal .cfdi-page .cfdi-batch-message { border-color: #e7d79b; background: #fbf6df; color: #695516; }
+.app-shell--fiscal .cfdi-page .cfdi-batch-actions { border-top-color: var(--fiscal-line); }
+.app-shell--fiscal .cfdi-page .cfdi-batch-analyze { border-color: var(--fiscal-jade); background: var(--fiscal-jade); color: #fff; }
+.app-shell--fiscal .cfdi-page .cfdi-batch-analyze:hover:not(:disabled) { border-color: #116b59; background: #116b59; }
+
+.app-shell--fiscal .cfdi-page .cfdi-tax-cta { border-color: #b7d9ce; background: linear-gradient(110deg, #edf6ef, #f5f8f2); }
+.app-shell--fiscal .cfdi-page .cfdi-tax-cta > div > span, .app-shell--fiscal .cfdi-page .cfdi-tax-report .cfdi-section-title > div > span { color: var(--fiscal-jade); }
+.app-shell--fiscal .cfdi-page .cfdi-tax-cta > div > b, .app-shell--fiscal .cfdi-page .cfdi-tax-report .cfdi-section-title h2 { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-tax-cta > div > p, .app-shell--fiscal .cfdi-page .cfdi-tax-explanation, .app-shell--fiscal .cfdi-page .cfdi-tax-form small, .app-shell--fiscal .cfdi-page .cfdi-tax-status { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-tax-cta > button, .app-shell--fiscal .cfdi-page .cfdi-tax-form button { border-color: var(--fiscal-jade); background: var(--fiscal-jade); color: #fff; }
+.app-shell--fiscal .cfdi-page .cfdi-tax-report { border-color: #b7d9ce; background: #f5f8f2; }
+.app-shell--fiscal .cfdi-page .cfdi-tax-close { border-color: var(--fiscal-line); background: #fff; color: var(--fiscal-petroleum); }
+
+/* Bloque 25: las tarjetas de exportación y handoff eran las únicas del
+   resultado que conservaban el gradiente oscuro del tema AuditPro; en la
+   foto del usuario su texto de 8-9 px quedaba apagado. En el shell
+   fiscal pasan al tema claro, como el resto del resultado. */
+.app-shell--fiscal .cfdi-page .cfdi-workbook-export { border-color: #b7d9ce; background: linear-gradient(110deg, #edf6ef, #f5f8f2); }
+.app-shell--fiscal .cfdi-page .cfdi-workbook-export .cfdi-section-title > div > span { color: var(--fiscal-jade); }
+.app-shell--fiscal .cfdi-page .cfdi-workbook-export .cfdi-section-title h2 { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-workbook-export .cfdi-section-title p { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-workbook-badge { border-color: #b7d9ce; color: #126a57; }
+.app-shell--fiscal .cfdi-page .cfdi-workbook-grid > div { border-color: var(--fiscal-line); background: #fff; }
+.app-shell--fiscal .cfdi-page .cfdi-workbook-grid b { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-workbook-grid span,
+.app-shell--fiscal .cfdi-page .cfdi-workbook-actions small { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-workbook-message.is-success { border-color: #b7d9ce; background: #eaf5f0; color: #126a57; }
+.app-shell--fiscal .cfdi-page .cfdi-workbook-message.is-error { border-color: #edc0b3; background: #fbede8; color: #78392e; }
+.app-shell--fiscal .cfdi-page .cfdi-source-handoff { border-color: #b7d9ce; background: linear-gradient(110deg, #edf6ef, #f5f8f2); }
+.app-shell--fiscal .cfdi-page .cfdi-source-handoff .cfdi-section-title > div > span { color: var(--fiscal-jade); }
+.app-shell--fiscal .cfdi-page .cfdi-source-handoff .cfdi-section-title h2 { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-source-handoff > p,
+.app-shell--fiscal .cfdi-page .cfdi-source-handoff > small { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-source-handoff .cfdi-workbook-actions .button-primary { border-color: var(--fiscal-jade); background: var(--fiscal-jade); color: #fff; }
+.app-shell--fiscal .cfdi-page .cfdi-source-handoff .cfdi-workbook-actions .button-quiet { border-color: var(--fiscal-line); background: #fff; color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-tax-form { border-color: #cddbd3; background: #eaf5f0; }
+.app-shell--fiscal .cfdi-page .cfdi-tax-form label { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-tax-form input { border-color: var(--fiscal-line); background: #fff; color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-tax-side { border-color: var(--fiscal-line); background: #fff; }
+.app-shell--fiscal .cfdi-page .cfdi-tax-side .cfdi-section-title h3 { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-tax-side .cfdi-section-title small, .app-shell--fiscal .cfdi-page .cfdi-tax-currency-head small { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-tax-currency { border-color: var(--fiscal-line); background: #f8f9f5; }
+.app-shell--fiscal .cfdi-page .cfdi-tax-currency-head b { color: #695516; }
+.app-shell--fiscal .cfdi-page .cfdi-tax-rate-grid > div { border-color: var(--fiscal-line); }
+.app-shell--fiscal .cfdi-page .cfdi-tax-rate-grid span, .app-shell--fiscal .cfdi-page .cfdi-tax-rate-grid small, .app-shell--fiscal .cfdi-page .cfdi-ieps-breakdown li { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-tax-rate-grid strong, .app-shell--fiscal .cfdi-page .cfdi-ieps-breakdown li strong { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-ieps-breakdown { border-top-color: var(--fiscal-line); }
+.app-shell--fiscal .cfdi-page .cfdi-ieps-breakdown summary { color: var(--fiscal-jade); }
+.app-shell--fiscal .cfdi-page .cfdi-tax-empty { border-color: #b7d9ce; background: #eaf5f0; }
+.app-shell--fiscal .cfdi-page .cfdi-tax-empty b { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-tax-empty p { color: var(--fiscal-muted); }
+
+
+/* Fase IA B · consulta local CFDI */
+.cfdi-ai-query {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #456447;
+  border-radius: 8px;
+  background: linear-gradient(110deg, #19271d, #111d24);
+}
+.cfdi-ai-query .cfdi-section-title { margin-bottom: 0; }
+.cfdi-ai-query .cfdi-section-title h2 { color: #e8f0e4; }
+.cfdi-ai-query .cfdi-section-title p { max-width: 720px; margin: 5px 0 0; color: #c9d6c9; font-size: 12px; line-height: 1.5; }
+.cfdi-ai-query .cfdi-section-title > div > span,
+.cfdi-ai-result-head > div > span { color: #b2d96d; font: 11px "DM Mono", Consolas, monospace; letter-spacing: .08em; }
+.cfdi-ai-badge {
+  flex: none;
+  padding: 5px 8px;
+  border: 1px solid #6b8248;
+  border-radius: 999px;
+  color: #e2efc8;
+  font: 10px "DM Mono", Consolas, monospace;
+}
+.cfdi-ai-quick-actions,
+.cfdi-ai-actions,
+.cfdi-ai-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cfdi-ai-query .button { min-height: 38px; padding: 8px 11px; }
+.cfdi-ai-quick-actions .button { border-color: #52665a; background: #14251e; color: #dce9dc; }
+.cfdi-ai-quick-actions .button:hover:not(:disabled) { border-color: #b2d96d; background: #20372d; }
+.cfdi-ai-form { display: grid; gap: 7px; padding: 11px; border: 1px solid #2f4b3d; border-radius: 7px; background: #14251e; }
+.cfdi-ai-form label { color: #dce9dc; font-size: 12px; font-weight: 650; }
+.cfdi-ai-form textarea { width: 100%; min-height: 60px; resize: vertical; padding: 9px 10px; border: 1px solid #52665a; border-radius: 5px; background: #0d1724; color: #e8f0e4; font: 13px/1.5 "Alegreya Sans", system-ui, sans-serif; }
+.cfdi-ai-form textarea::placeholder { color: #9aa99c; }
+.cfdi-ai-form-actions { justify-content: space-between; }
+.cfdi-ai-form-actions small,
+.cfdi-ai-evidence,
+.cfdi-ai-note { color: #aab8aa; font-size: 11px; line-height: 1.5; }
+.cfdi-ai-form-actions small { max-width: 520px; }
+.cfdi-ai-progress { margin: 0; padding: 9px 10px; border-left: 3px solid #d9b84c; background: #242518; color: #f0d97a; font-size: 12px; }
+.cfdi-ai-error { margin: 0; padding: 9px 10px; border-left: 3px solid #e98268; background: #2b1d1a; color: #f6c0b0; font-size: 12px; line-height: 1.5; }
+.cfdi-ai-result { display: grid; gap: 9px; padding: 11px; border: 1px solid #52665a; border-radius: 7px; background: #0f1b20; }
+.cfdi-ai-result-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.cfdi-ai-result-head h3 { margin: 4px 0 0; color: #e8f0e4; font-size: 16px; }
+.cfdi-ai-clear { min-height: 34px; padding: 6px 9px; border: 1px solid #52665a; border-radius: 5px; background: transparent; color: #d2ddd3; font-size: 12px; cursor: pointer; }
+.cfdi-ai-evidence { margin: 0; }
+.cfdi-ai-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin: 0; }
+.cfdi-ai-stat-grid > div { display: grid; gap: 3px; padding: 8px; border: 1px solid #304b40; border-radius: 5px; background: #14251e; }
+.cfdi-ai-stat-grid dt { color: #c9d6c9; font-size: 12px; }
+.cfdi-ai-stat-grid dd { margin: 0; color: #e8f0e4; font: 16px "DM Mono", Consolas, monospace; }
+.cfdi-ai-alert-list,
+.cfdi-ai-warnings { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cfdi-ai-alert-list li,
+.cfdi-ai-warnings li { display: flex; justify-content: space-between; gap: 10px; padding: 8px; border: 1px solid #52665a; border-radius: 5px; color: #e8f0e4; font-size: 12px; }
+.cfdi-ai-alert-list li span { color: #f0d97a; }
+.cfdi-ai-warnings li { display: block; color: #f0d97a; }
+.cfdi-ai-empty,
+.cfdi-ai-next-step { margin: 0; color: #dce9dc; font-size: 13px; line-height: 1.5; }
+.cfdi-ai-next-step { padding: 10px; border-left: 3px solid #b2d96d; background: #19271d; }
+.cfdi-ai-choices { display: grid; gap: 8px; padding: 10px; border: 1px solid #52665a; border-radius: 5px; background: #14251e; }
+.cfdi-ai-choices p { margin: 0; color: #dce9dc; font-size: 12px; line-height: 1.5; }
+.cfdi-ai-choices > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.cfdi-ai-rfc-form { display: grid; gap: 7px; padding: 11px; border: 1px solid #2f4b3d; border-radius: 7px; background: #14251e; }
+.cfdi-ai-rfc-form label { color: #dce9dc; font-size: 12px; font-weight: 650; }
+.cfdi-ai-rfc-form > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.cfdi-ai-rfc-form input { flex: 1 1 200px; min-width: 0; padding: 9px 10px; border: 1px solid #52665a; border-radius: 5px; background: #0d1724; color: #e8f0e4; font: 13px/1.5 "DM Mono", Consolas, monospace; text-transform: uppercase; }
+.cfdi-ai-rfc-form input::placeholder { color: #9aa99c; text-transform: none; }
+.cfdi-ai-rfc-form small { color: #c9d6c9; font-size: 12px; line-height: 1.5; }
+.cfdi-ai-explanation { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cfdi-ai-explanation li { padding: 8px; border: 1px solid #304b40; border-radius: 5px; background: #14251e; color: #e8f0e4; font-size: 12px; line-height: 1.5; }
+
+.app-shell--fiscal .cfdi-page .cfdi-ai-query { border-color: #b7d9ce; background: linear-gradient(110deg, #edf6ef, #f5f8f2); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-query .cfdi-section-title h2,
+.app-shell--fiscal .cfdi-page .cfdi-ai-result-head h3 { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-query .cfdi-section-title p,
+.app-shell--fiscal .cfdi-page .cfdi-ai-form-actions small,
+.app-shell--fiscal .cfdi-page .cfdi-ai-evidence,
+.app-shell--fiscal .cfdi-page .cfdi-ai-note { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-query .cfdi-section-title > div > span,
+.app-shell--fiscal .cfdi-page .cfdi-ai-result-head > div > span { color: var(--fiscal-jade-ink); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-badge { border-color: #9fc8b8; color: var(--fiscal-jade-ink); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-form,
+.app-shell--fiscal .cfdi-page .cfdi-ai-result { border-color: #cddbd3; background: #fff; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-form label { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-form textarea { border-color: var(--fiscal-line); background: #fff; color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-form textarea::placeholder { color: var(--fiscal-text-secondary); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-quick-actions .button { border-color: var(--fiscal-line); background: #fff; color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-quick-actions .button:hover:not(:disabled) { border-color: var(--fiscal-jade); background: #eaf5f0; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-stat-grid > div { border-color: var(--fiscal-line); background: #f8f9f5; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-choices,
+.app-shell--fiscal .cfdi-page .cfdi-ai-rfc-form { border-color: #cddbd3; background: #fff; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-choices p,
+.app-shell--fiscal .cfdi-page .cfdi-ai-rfc-form label { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-rfc-form input { border-color: var(--fiscal-line); background: #fff; color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-rfc-form small { color: var(--fiscal-muted); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-explanation li { border-color: var(--fiscal-line); background: #f8f9f5; color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-stat-grid dt,
+.app-shell--fiscal .cfdi-page .cfdi-ai-evidence { color: var(--fiscal-text-secondary); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-stat-grid dd,
+.app-shell--fiscal .cfdi-page .cfdi-ai-empty,
+.app-shell--fiscal .cfdi-page .cfdi-ai-next-step { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-alert-list li,
+.app-shell--fiscal .cfdi-page .cfdi-ai-warnings li { border-color: var(--fiscal-line); color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-alert-list li span { color: #695516; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-warnings li { color: #695516; background: #fbf6df; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-progress { border-left-color: var(--fiscal-validation); background: #fbf6df; color: #695516; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-error { border-left-color: var(--fiscal-coral); background: #fff0eb; color: #8e3b2c; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-next-step { border-left-color: var(--fiscal-jade); background: #eaf5f0; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-clear { border-color: var(--fiscal-line); color: var(--fiscal-petroleum); }
+
+@media (max-width: 760px) {
+  .cfdi-ai-query { padding: 11px; }
+  .cfdi-ai-query .cfdi-section-title { align-items: start; }
+  .cfdi-ai-badge { display: none; }
+  .cfdi-ai-form-actions { align-items: stretch; flex-direction: column; }
+  .cfdi-ai-form-actions .button { width: 100%; }
+  .cfdi-ai-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cfdi-ai-alert-list li { align-items: start; flex-direction: column; }
+  .cfdi-ai-result-head { align-items: stretch; flex-direction: column; }
+  .cfdi-ai-clear { justify-self: start; }
+}
+
+.cfdi-ai-confirm {
+  display: grid;
+  gap: 9px;
+  padding: 11px;
+  border: 1px solid #d9b84c;
+  border-radius: 7px;
+  background: #242518;
+}
+.cfdi-ai-confirm > div > span { color: #f0d97a; font: 11px "DM Mono", Consolas, monospace; letter-spacing: .08em; }
+.cfdi-ai-confirm h4 { margin: 4px 0 0; color: #fff2c8; font-size: 15px; }
+.cfdi-ai-confirm p,
+.cfdi-ai-confirm li { color: #e5ddbd; font-size: 12px; line-height: 1.5; }
+.cfdi-ai-confirm p { margin: 0; }
+.cfdi-ai-confirm ul { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
+.cfdi-ai-consent { display: flex; align-items: flex-start; gap: 8px; color: #fff2c8; font-size: 12px; line-height: 1.5; }
+.cfdi-ai-consent input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: #d9b84c; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-confirm { border-color: #d9b84c; background: #fbf6df; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-confirm > div > span { color: #695516; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-confirm h4 { color: var(--fiscal-petroleum); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-confirm p,
+.app-shell--fiscal .cfdi-page .cfdi-ai-confirm li,
+.app-shell--fiscal .cfdi-page .cfdi-ai-consent { color: #4f4a2c; }
+.app-shell--fiscal .cfdi-page .cfdi-ai-consent input { accent-color: var(--fiscal-jade); }
+
+
+/* Visibilidad del producto híbrido · Asistente IA CFDI */
+.cfdi-ai-availability {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  margin: 14px 0;
+  padding: 15px 17px;
+  border: 1px solid #cddbd3;
+  border-left: 4px solid var(--fiscal-petroleum);
+  border-radius: 9px;
+  background: linear-gradient(110deg, #f4f8f2, #fff);
+  box-shadow: 0 6px 16px rgba(18, 59, 67, .05);
+}
+.cfdi-ai-availability-copy { min-width: 0; }
+.cfdi-ai-availability-copy > span { color: var(--fiscal-jade-ink); font: 11px var(--mono); letter-spacing: .11em; }
+.cfdi-ai-availability-copy h2 { margin: 5px 0 3px; color: var(--fiscal-petroleum); font-size: clamp(18px, 2.4vw, 23px); letter-spacing: -.025em; }
+.cfdi-ai-availability-copy p { max-width: 720px; margin: 0; color: var(--fiscal-text-secondary); font-size: 12px; line-height: 1.5; }
+.cfdi-ai-availability-action { display: grid; justify-items: end; gap: 8px; flex: none; }
+.cfdi-ai-availability-state { padding: 5px 8px; border: 1px solid #b7d9ce; border-radius: 999px; background: #eaf5f0; color: #126a57; font-size: 11px; font-weight: 750; white-space: nowrap; }
+.cfdi-ai-availability.is-pending { border-left-color: var(--fiscal-validation); }
+.cfdi-ai-availability.is-pending .cfdi-ai-availability-state { border-color: #e7d79b; background: #fbf6df; color: #695516; }
+.cfdi-ai-availability-action small { color: var(--fiscal-text-secondary); font-size: 11px; line-height: 1.35; text-align: right; }
+.app-shell--fiscal .cfdi-ai-query { scroll-margin-top: 20px; }
+.app-shell--fiscal .cfdi-ai-query .cfdi-ai-badge { font-weight: 750; letter-spacing: .05em; }
+@media (max-width: 760px) {
+  .cfdi-ai-availability { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 11px; padding: 13px; }
+  .cfdi-ai-availability-action { justify-items: start; width: 100%; }
+  .cfdi-ai-availability-action .button { width: 100%; }
+  .cfdi-ai-availability-action small { text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cfdi-ai-availability { scroll-behavior: auto; }
+}
+
+/* Bloque 47: validación ante el SAT. Los estados reutilizan la paleta
+   del módulo: jade para Vigente, rojo para Cancelado, neutro para "No
+   encontrado" y ámbar para "sin respuesta". */
+.cfdi-sat-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; margin: 14px 0; padding: 13px 15px; border: 1px solid #cddbd3; border-left: 4px solid var(--fiscal-petroleum); border-radius: 9px; background: linear-gradient(110deg, #f4f8f2, #fff); }
+.cfdi-sat-toolbar > div { min-width: 0; flex: 1 1 320px; }
+.cfdi-sat-toolbar > div > span { color: var(--fiscal-jade-ink); font: 11px var(--mono); letter-spacing: .11em; }
+.cfdi-sat-toolbar > div > b { display: block; margin: 5px 0 3px; color: var(--fiscal-petroleum); font-size: 16px; letter-spacing: -.02em; }
+.cfdi-sat-toolbar > div > p { margin: 0; color: var(--fiscal-text-secondary); font-size: 12px; line-height: 1.5; }
+.cfdi-sat-toolbar > .button { flex: none; margin-top: 2px; }
+.cfdi-sat-progress, .cfdi-sat-notice { flex: 1 1 100%; margin: 2px 0 0; color: var(--fiscal-text-secondary); font-size: 12px; }
+.cfdi-sat-notice.is-error { color: #883f30; font-weight: 650; }
+.cfdi-sat-badge { display: inline-block; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 750; white-space: nowrap; }
+.cfdi-sat-badge.is-vigente { border: 1px solid #b7d9ce; background: #eaf5f0; color: #126a57; }
+.cfdi-sat-badge.is-cancelado { border: 1px solid #f0c2ba; background: #fdecea; color: #883f30; }
+.cfdi-sat-badge.is-unknown { border: 1px solid #d8d3c4; background: #f3f1ea; color: #5c5647; }
+.cfdi-sat-badge.is-error { border: 1px solid #e7d79b; background: #fbf6df; color: #695516; }
+.cfdi-sat-badge.is-pending { border: 1px solid #e7d79b; background: #fbf6df; color: #695516; }
+.cfdi-table td .cfdi-sat-badge + small, .cfdi-table td .cfdi-sat-btn + small { display: block; margin-top: 4px; max-width: 190px; color: var(--fiscal-text-secondary); font-size: 11px; line-height: 1.35; white-space: normal; }
+.cfdi-sat-btn { padding: 6px 10px; border: 1px solid var(--fiscal-petroleum); border-radius: 7px; background: transparent; color: var(--fiscal-petroleum); font: 650 12px var(--sans); cursor: pointer; white-space: nowrap; }
+.cfdi-sat-btn:hover:not(:disabled) { background: #eef5f1; }
+.cfdi-sat-btn:disabled { opacity: .5; cursor: default; }
+.cfdi-sat-btn.is-quiet { margin-top: 6px; padding: 3px 8px; font-size: 11px; }
+.app-shell--fiscal .cfdi-sat-toolbar { background: linear-gradient(110deg, rgba(232, 244, 238, .12), rgba(255, 255, 255, .03)); border-color: rgba(255, 255, 255, .14); }
+.app-shell--fiscal .cfdi-sat-toolbar > div > b { color: #e8f4ee; }
+.app-shell--fiscal .cfdi-sat-badge.is-vigente { background: #a5dbb9; color: #14251e; }
+.app-shell--fiscal .cfdi-sat-badge.is-cancelado { background: #f6a9a0; color: #3d100c; }
+.app-shell--fiscal .cfdi-sat-badge.is-unknown { background: #e6e2d4; color: #33302a; }
+.app-shell--fiscal .cfdi-sat-badge.is-error, .app-shell--fiscal .cfdi-sat-badge.is-pending { background: #edc970; color: #282318; }
+.app-shell--fiscal .cfdi-sat-btn { border-color: #a5dbb9; color: #d9efe1; }
+.app-shell--fiscal .cfdi-sat-btn:hover:not(:disabled) { background: rgba(165, 219, 185, .14); }
+.app-shell--fiscal .cfdi-sat-notice.is-error { color: #ffb9b1; }
+@media (max-width: 760px) {
+  .cfdi-sat-toolbar > .button { width: 100%; }
+  .cfdi-table td .cfdi-sat-badge + small, .cfdi-table td .cfdi-sat-btn + small { max-width: none; }
 }
