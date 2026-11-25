@@ -443,6 +443,16 @@ interna y Supabase se conectan en los pasos siguientes.
   "1,234.56" con parseFloat y daba 1 en silencio, así que el mismo
   importe daba distinto según entrara por ZIP o por CSV). No se
   implementan lectores de CSV ni de .xlsx en este paso.
+- **Sección 0, Función 5, Paso 6 — Edición manual fuera del motor,
+  por escrito.** Decisión: la edición manual de celdas (pendiente
+  P2-1) y los gráficos no forman parte del motor ni de las Fases 1 a
+  5. El motor es de solo lectura sobre el modelo: produce datos,
+  validaciones y fórmulas, y ninguna de sus funciones muta una celda
+  editada por el usuario ni recibe un valor editado por el usuario
+  (verificado por grep en `core/`: cero funciones que reciban valores
+  editados). Cuando la edición manual llegue (después de la Fase 6),
+  se construirá encima del motor, no dentro de él. No se implementa
+  ninguna celda editable ni ningún gráfico en este paso.
 - Pendientes: de la Sección 0 (motor parametrizado) ya están
   ejecutados el Paso 4 (`core/defaults.js`) y el Paso 5
   (`core/resolve-config.js`), y de las 7 funciones de Genspark la
@@ -451,7 +461,9 @@ interna y Supabase se conectan en los pasos siguientes.
   (punto de análisis reservado, `core/analyze.js`), la Función 3
   tiene hecho el Paso 4 (catálogo cerrado de fórmulas permitidas,
   `core/formulas.js`) y la Función 4 tiene hecho el Paso 5
-  (normalizador común de entrada, `core/normalize.js`). Los Pasos 1–3 del motor
+  (normalizador común de entrada, `core/normalize.js`) y la Función 5
+  tiene hecho el Paso 6 (la edición manual queda fuera del motor, por
+  escrito en este README). Los Pasos 1–3 del motor
   (`index.js` con `createPagosEngine`, contrato en `index.js`,
   subcarpetas `core/` y `adapters/`) no se ejecutaron literales: su
   sustancia la cubrió la Fase 1 al construir el módulo real (el
@@ -459,8 +471,9 @@ interna y Supabase se conectan en los pasos siguientes.
   `parsePagosLote` + `buildPagosModel` y sus tests, y `core/` es
   lógica pura), así que no se rellenan con un motor vacío; `adapters/`
   existe desde la Función 1, Paso 1 con `sources/source.js`. Falta el
-  resto de la segunda mitad de la Sección 0, las 7 funciones de
-  Genspark (la edición manual fuera del motor, el alcance puro y el contrato de exportación), y la Fase 3 (Supabase interno).
+  resto de la segunda mitad de la Sección 0: la Función 6 (el alcance
+  puro, Paso 7) y la Función 7 (el contrato de exportación, Paso 8),
+  y la Fase 3 (Supabase interno).
 
 ## Estructura
 
@@ -860,6 +873,38 @@ MXN) y `@ObjetoImpDR` (si es 02, trae nodo `ImpuestosDR`).
 - No calcula totales ni porcentajes (eso es `aggregate.js`, Fase 4).
 - No valida importes ni saldos (eso son las validaciones V1–V8, Fase 2).
 - No toca el DOM, la red, `sessionStorage` ni Supabase.
+
+## La edición manual queda fuera del motor
+
+Decisión de la Sección 0, Función 5, Paso 6 (edición manual como
+Excel, complejidad alta, al final): la edición manual de celdas
+(pendiente P2-1) y los gráficos no forman parte del motor ni de las
+Fases 1 a 5.
+
+El motor es de solo lectura sobre el modelo: produce datos,
+validaciones y fórmulas, y ninguna de sus funciones muta una celda
+editada por el usuario. Ninguna función de `core/` recibe un valor
+editado por el usuario: los grep de verificación ("editado",
+"valorEditado", "celdaEditada") dan cero resultados en `core/` y en
+`adapters/`; las únicas menciones a "editar" son comentarios (editar
+el archivo del catálogo de formas de pago, no crear interfaz para
+editar la configuración, y que la fórmula emitida es visible y
+editable en la celda de Excel). Las `.push()` de `core/` construyen
+listas nuevas de salida, nunca mutan una entrada recibida.
+
+Cuando la edición manual llegue (después de la Fase 6), se
+construirá encima del motor, no dentro de él: el motor seguirá
+produciendo el modelo, las validaciones y las fórmulas, y la capa de
+edición aplicará los cambios del usuario sobre ese modelo, sin que
+el motor tenga que saber qué celda se editó. Lo mismo vale para los
+gráficos: no son del motor ni de las Fases 1 a 5; llegan con la
+edición manual, después de la Fase 6, construidos sobre el modelo.
+
+### Lo que este paso NO hace
+
+- No implementa ninguna celda editable ni ningún gráfico.
+- No cambia ninguna función del motor: la frontera es solo esta
+  decisión escrita, y el grep de verificación la comprueba.
 
 ## Lo que `zip.js` NO hace
 
