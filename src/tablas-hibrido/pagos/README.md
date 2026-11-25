@@ -321,6 +321,25 @@ interna y Supabase se conectan en los pasos siguientes.
   juzgados, 0 errores, 0 avisos). La V8 del plan es la V8 del spec
   §9 ("Moneda consistente"), misma numeración en ambos. El panel
   completo de V1–V8 es el Paso 20.
+- **Fase 2, Paso 20 — Panel de validaciones con la presentación
+  común.** `computeValidationsPagos` (en `core/validations.js`,
+  función pura sobre el modelo) ejecuta V1–V8 en el orden numerado
+  y devuelve sus resultados en el formato común de computeValidations
+  (spec §9): por regla, si aplica o no aplica y cuántas filas
+  afecta. El panel (`renderPanelValidacionesPagos`, en
+  `workspace.js`) presenta las ocho reglas en un solo sitio, antes
+  de las pestañas, y cada regla con error o aviso lleva su botón
+  "Ir a la primera fila": V2, V3 y V8 filtran Detalle a la
+  operación del documento y V1, V4, V5, V6 y V7 activan Registro,
+  donde la fila queda marcada. La configuración de la sesión
+  (`validacionesActivas` de `defaults.js`, en el estado como
+  `pagosValidacionesActivas`) decide qué reglas se juzgan: una
+  desactivada no se ejecuta y se muestra como "desactivada en esta
+  sesión", nunca desaparece, y su bloque junto a la tabla dice lo
+  mismo. Con este paso la **Fase 2 queda cerrada**: el fixture sale
+  sin errores en ninguna regla (V1 9 de 9, V2 10 de 10, V3 9 de 10
+  con 1 aviso, V4 11 de 11, V5 10 de 10, V6 11 de 11, V7 15 de 15,
+  V8 10 de 10).
 - Pendientes: de la Sección 0 (motor parametrizado) ya está ejecutado
   el Paso 4 (`core/defaults.js`); falta `resolve-config.js` (Paso 5).
 
@@ -334,7 +353,7 @@ src/tablas-hibrido/pagos/
     parser.js      — parsear cada XML: complemento, pagos, documentos (Pasos 4–7)
     model.js       — construir las tres tablas y derivar el estado (Pasos 8–10, CERRADO)
     defaults.js    — parámetros del motor: tolerancia única y resto (Sección 0, Paso 4)
-    validations.js — validaciones V1–V8, una función pura por regla (Fase 2, desde el Paso 12)
+    validations.js — validaciones V1–V8, una función pura por regla, más computeValidationsPagos y primeraFilaAfectadaPagos (Fase 2, desde el Paso 12; panel en el Paso 20)
     formas-pago.js — catálogo SAT c_FormaPago versionado en el módulo (Fase 2, Paso 15)
 ```
 
