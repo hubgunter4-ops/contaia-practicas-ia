@@ -2,15 +2,16 @@
 // llegan después).
 //
 // El área de Pagos muestra siempre las cuatro pestañas, en el orden
-// del spec §8 (Resumen, Detalle, Registro, Catálogo): Detalle y
-// Registro están activas en esta fase, y Resumen y Catálogo visibles
-// pero deshabilitadas con su motivo ("Llega en la Fase 4" y "Llega
-// en la Fase 5"), nunca ocultas en silencio. La pestaña activa vive
-// en `pagosPestana`. Con la jerarquía incompleta, la pestaña queda
-// vacía con el motivo del breadcrumb (ya calculado, sin
-// recalcularlo); sin carga, vacía con su motivo; con carga, Detalle
-// muestra su tabla (Fase 2, Paso 7) y Registro muestra la suya
-// (Fase 2, Paso 9). Nunca se inventan filas.
+// del spec §8 (Resumen, Detalle, Registro, Catálogo). Fase 4,
+// Paso 4 activa Resumen: Detalle, Registro y Resumen están activas
+// y solo Catálogo sigue visible pero deshabilitado con su motivo
+// ("Llega en la Fase 5"), nunca oculto en silencio. La pestaña
+// activa vive en `pagosPestana`. Con la jerarquía incompleta, la
+// pestaña queda vacía con el motivo del breadcrumb (ya calculado,
+// sin recalcularlo); sin carga, vacía con su motivo; con carga,
+// Detalle muestra su tabla (Fase 2, Paso 7), Registro muestra la
+// suya (Fase 2, Paso 9) y Resumen muestra su tablero (Fase 4,
+// Paso 4). Nunca se inventan filas.
 //
 // Los datos de prueba se construyen aquí mismo, sin fixtures
 // externos salvo el ZIP del fixture del Paso 11, y los números
@@ -65,18 +66,20 @@ function breadcrumbCompleto() {
   return breadcrumbPagos({ usuario: "manuel", rfc: RFC_A, sesion: "Cobranza enero" });
 }
 
-test("pestanas: la activa nace en Detalle y solo Detalle y Registro pueden ser la activa", () => {
+test("pestanas: la activa nace en Detalle y Detalle, Registro y Resumen pueden ser la activa", () => {
   resetTablasHibridoWorkspace();
   try {
     assert.equal(tablasHibridoState.pagosPestana, "detalle");
     assert.equal(cambiarPestanaPagos("registro"), true);
     assert.equal(tablasHibridoState.pagosPestana, "registro");
     assert.equal(cambiarPestanaPagos("registro"), false, "la misma pestaña no cambia nada");
-    assert.equal(cambiarPestanaPagos("resumen"), false, "Resumen llega en la Fase 4 y nunca es la activa");
+    // Fase 4, Paso 4 — Resumen ya es una pestaña activa.
+    assert.equal(cambiarPestanaPagos("resumen"), true, "Resumen se activa en la Fase 4, Paso 4");
+    assert.equal(tablasHibridoState.pagosPestana, "resumen");
     assert.equal(cambiarPestanaPagos("catalogo"), false, "Catálogo llega en la Fase 5 y nunca es la activa");
     assert.equal(cambiarPestanaPagos("excel"), false);
     assert.equal(cambiarPestanaPagos(null), false);
-    assert.equal(tablasHibridoState.pagosPestana, "registro");
+    assert.equal(tablasHibridoState.pagosPestana, "resumen");
     assert.equal(cambiarPestanaPagos("detalle"), true);
     assert.equal(tablasHibridoState.pagosPestana, "detalle");
     resetTablasHibridoWorkspace();
@@ -97,8 +100,9 @@ test("pestanas: las cuatro se ven, en el orden del spec, con Detalle activa", ()
   }
   assert.ok(html.includes(`data-th-pagos-pestana="detalle" aria-selected="true"`), "Detalle es la activa");
   assert.ok(html.includes(`data-th-pagos-pestana="registro" aria-selected="false"`), "Registro no es la activa");
-  assert.ok(html.includes(`data-th-pagos-pestana="resumen" disabled`), "Resumen está deshabilitada");
-  assert.ok(html.includes("Llega en la Fase 4"), "Resumen explica cuándo llega");
+  // Fase 4, Paso 4 — Resumen ya no está deshabilitada.
+  assert.ok(!html.includes(`data-th-pagos-pestana="resumen" disabled`), "Resumen ya no está deshabilitada");
+  assert.ok(!html.includes("Llega en la Fase 4"), "Resumen ya no explica cuándo llega: ya llegó");
   assert.ok(html.includes(`data-th-pagos-pestana="catalogo" disabled`), "Catálogo está deshabilitado");
   assert.ok(html.includes("Llega en la Fase 5"), "Catálogo explica cuándo llega");
   assert.ok(html.includes(`data-th-pagos-pestanas`), "la barra de pestañas existe");
@@ -108,7 +112,7 @@ test("pestanas: con Registro activa, Detalle deja de ser la activa", () => {
   const html = renderPestanasPagos("registro");
   assert.ok(html.includes(`data-th-pagos-pestana="registro" aria-selected="true"`), "Registro es la activa");
   assert.ok(html.includes(`data-th-pagos-pestana="detalle" aria-selected="false"`), "Detalle no es la activa");
-  assert.ok(html.includes(`data-th-pagos-pestana="resumen" disabled`), "Resumen sigue deshabilitada");
+  assert.ok(!html.includes(`data-th-pagos-pestana="resumen" disabled`), "Resumen ya no está deshabilitada");
   assert.ok(html.includes(`data-th-pagos-pestana="catalogo" disabled`), "Catálogo sigue deshabilitado");
 });
 
@@ -176,8 +180,8 @@ test("pestanas: el render muestra las cuatro pestañas y el contenido vacío con
     for (const clave of ["resumen", "detalle", "registro", "catalogo"]) {
       assert.ok(html.includes(`data-th-pagos-pestana="${clave}"`), `la pestaña ${clave} se ve`);
     }
-    assert.ok(html.includes("Llega en la Fase 4"), "Resumen explica cuándo llega");
     assert.ok(html.includes("Llega en la Fase 5"), "Catálogo explica cuándo llega");
+    assert.ok(!html.includes("Llega en la Fase 4"), "Resumen ya no explica cuándo llega");
     assert.ok(html.includes("Falta identificar al usuario"), "sin jerarquía el contenido muestra el motivo");
     assert.ok(html.includes(`data-th-pagos-pestana="detalle" aria-selected="true"`), "Detalle es la activa por defecto");
   } finally {
@@ -271,6 +275,22 @@ test("pestanas: el clic en Registro cambia la pestaña activa y repinta una vez"
   }
 });
 
+test("pestanas: el clic en Resumen cambia la pestaña activa y repinta una vez", () => {
+  resetTablasHibridoWorkspace();
+  try {
+    const host = hostFalso();
+    let avisos = 0;
+    bindTablasHibridoWorkspace(host, { onUpdate: () => { avisos += 1; } });
+    conElemento(() => {
+      host.listeners.click[0]({ target: objetivoPestana("resumen") });
+    });
+    assert.equal(tablasHibridoState.pagosPestana, "resumen");
+    assert.equal(avisos, 1, "el cambio repinta una vez");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
 test("pestanas: el clic en una pestaña deshabilitada no cambia nada ni repinta", () => {
   resetTablasHibridoWorkspace();
   try {
@@ -278,7 +298,6 @@ test("pestanas: el clic en una pestaña deshabilitada no cambia nada ni repinta"
     let avisos = 0;
     bindTablasHibridoWorkspace(host, { onUpdate: () => { avisos += 1; } });
     conElemento(() => {
-      host.listeners.click[0]({ target: objetivoPestana("resumen", true) });
       host.listeners.click[0]({ target: objetivoPestana("catalogo", true) });
     });
     assert.equal(tablasHibridoState.pagosPestana, "detalle");
