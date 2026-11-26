@@ -26,6 +26,19 @@
 // duplicado (409) sin subir ni insertar nada. El UNIQUE de
 // complementos por sesión queda como segundo cerrojo para la carrera
 // entre dos llamadas simultáneas.
+// Fase 3, Paso 18 — GET y PUT /api/pagos/borrador, el borrador
+// persistente por sesión: PUT guarda el estado de trabajo de la
+// sesión activa (upsert sobre la unicidad usuario, RFC, sesión de
+// pagos_borradores, Paso 8) y GET lo recupera al abrir la sesión.
+// Sin sesión activa no se guarda nada: el PUT se rechaza con el
+// motivo. El cliente todavía no llama a estas rutas (no tiene fetch
+// ni ayudante de token; el cambio de cliente es un paso coherente
+// aparte, como el cambio de fuente del Paso 15): las rutas quedan
+// con la forma exacta que el cliente consumirá, y el borrador
+// general de sessionStorage (que solo guarda
+// plantilla/columnas/periodo/clientId, nunca estado de Pagos) no se
+// toca en este paso. La migración de borradores guardados es la
+// Fase 6, Paso 6, como ordena el plan.
 //
 // Supabase es SOLO backend interno: el navegador nunca habla directo
 // con Supabase; solo estas rutas hablan con Supabase, con la clave de
@@ -75,6 +88,15 @@ const UPLOADS_COLUMNS = "id,file_name,total_xml,total_pagado,sesion_id,rfc,creat
 // del Paso 14.
 const MAX_UPLOAD_BODY_BYTES = 40_000_000;
 
+// Fase 3, Paso 18 — El cuerpo del borrador es el estado de trabajo
+// de la sesión activa, que el cliente guarda tal cual: puede llevar
+// el modelo de la carga (el fixture serializado pesa 8.432 bytes;
+// una sesión con varios ZIP pesa varias veces eso), así que el tope
+// de 32 KB de las demás rutas se quedaría corto. 256 KB deja margen
+// de sobra para el estado de trabajo sin aceptar cuerpos absurdos:
+// el estado es trabajo de la sesión, no un archivo.
+const MAX_BORRADOR_BODY_BYTES = 256_000;
+
 // El patrón SAT del CHECK de la migración
 // (supabase/migrations/20261125120000_pagos.sql, Paso 1):
 // 3 o 4 letras (con Ñ y &), 6 dígitos y 3 alfanuméricos; 12 o 13
@@ -113,6 +135,16 @@ const FILAS_PAGOS_MAX = 1000;
 // hasta la operación que lo originó.
 const LIBRO_DIARIO_COLUMNS = "id,fecha,cuenta,concepto,debe,haber,referencia_tipo,referencia_id,folio";
 
+// Fase 3, Paso 18 — Columnas que leen y escriben las rutas del
+// borrador: las de pagos_borradores (Paso 8), sin usuario_ref (la
+// partición por la que ya se filtró; el cliente no necesita que se
+// la devuelvan, igual que en empresas y sesiones) y sin empresa_id
+// (la tabla no la tiene). `estado` es el jsonb con el estado de
+// trabajo tal cual lo guarda el cliente; `updated_at` lo estampa la
+// ruta en cada guardado, porque la columna no tiene valor por
+// defecto.
+const BORRADOR_COLUMNS = "id,rfc,sesion_id,estado,updated_at,created_at";
+
 const sendJson = (response, status, payload, headers = {}) => {
   response.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -139,6 +171,12 @@ function errorMessage(error, contexto = "empresa") {
     // cerrojo (Paso 17): el duplicado se detecta antes, en la ingesta;
     // el UNIQUE solo salta en la carrera entre dos llamadas simultáneas.
     if (contexto === "upload") return "Este ZIP ya se subió a esta sesión: uno de sus comprobantes ya existe ahí.";
+    // El upsert del borrador (Paso 18) resuelve el conflicto por
+    // diseño, así que un 23505 aquí solo podría salir de una carrera
+    // que el UNIQUE resolviera después del upsert; el mensaje dice
+    // lo que pasó sin hablar de RFC, que no es el duplicado de esta
+    // ruta.
+    if (contexto === "borrador") return "Ya existe un borrador para esta sesión.";
     return contexto === "sesion"
       ? "Ya existe una sesión con ese nombre para este RFC."
       : "Ya existe un RFC con esos datos para este usuario.";
@@ -1255,6 +1293,115 @@ export async function handlePagosLibroDiario(request, response, env = process.en
   }
 }
 
+// Fase 3, Paso 18 — GET y PUT /api/pagos/borrador, el borrador
+// persistente por sesión.
+//
+// PUT guarda el estado de trabajo de la sesión activa y GET lo
+// recupera al abrir la sesión. Una sesión, un borrador: el UNIQUE
+// (usuario_ref, rfc, sesion_id) de pagos_borradores (Paso 8) hace
+// posible el upsert, y la actualización es el `ON CONFLICT` de esta
+// ruta, que el plan ordena explícitamente: un segundo PUT no crea
+// una segunda fila, actualiza la misma y estampa `updated_at` de
+// nuevo (la columna no tiene valor por defecto: la ruta lo escribe
+// en cada guardado, Paso 8).
+//
+// - `estado` es el estado de trabajo tal cual lo guarda el cliente,
+//   sin esquema propio en la ruta: la ruta solo exige que sea un
+//   objeto plano (ni null, ni lista, ni texto, ni número) y lo
+//   guarda íntegro en el jsonb. El cliente es dueño de su forma y
+//   evoluciona con las fases (pestaña, filtro, validaciones
+//   activas, y el modelo de la carga si decide guardarlo: el
+//   fixture serializado pesa 8.432 bytes, por eso el tope del
+//   cuerpo es 256 KB y no los 32 KB de las demás rutas).
+// - GET sin borrador devuelve 200 con `{ data: null }`, no un
+//   error: la sesión existe y simplemente aún no tiene borrador.
+//   GET de una sesión que no es la del usuario, o sin un nivel de
+//   la jerarquía, devuelve error y ningún dato, como las demás rutas.
+// - Sin sesión activa no se guarda nada (plan, NO SE TOCA): el PUT
+//   exige `sesion_id` y que la sesión exista bajo ese usuario y ese
+//   RFC; sin ella se rechaza con el motivo, nunca se inventa una
+//   sesión "por defecto".
+// - El usuario dueño lo fija el servidor desde el token, igual que
+//   en los Pasos 12-17: un `usuario_ref` declarado por el cliente
+//   en el cuerpo se ignora, nunca se estampa.
+
+function validarEstadoBorrador(estado) {
+  if (!estado || typeof estado !== "object" || Array.isArray(estado)) {
+    throw Object.assign(new Error("El borrador debe ser un objeto con el estado de trabajo de la sesión."), { status: 400 });
+  }
+  return estado;
+}
+
+async function leerBorradorPagos(client, { usuarioRef, rfc, sesionId }) {
+  const { data, error } = await client.from("pagos_borradores")
+    .select(BORRADOR_COLUMNS)
+    .eq("usuario_ref", usuarioRef).eq("rfc", rfc).eq("sesion_id", sesionId).maybeSingle();
+  if (error) throw error;
+  return { data: data ?? null };
+}
+
+async function guardarBorradorPagos(client, { usuarioRef, rfc, sesionId, estado }) {
+  const { data, error } = await client.from("pagos_borradores")
+    .upsert(
+      { usuario_ref: usuarioRef, rfc, sesion_id: sesionId, estado, updated_at: new Date().toISOString() },
+      { onConflict: "usuario_ref,rfc,sesion_id" },
+    )
+    .select(BORRADOR_COLUMNS).single();
+  if (error) throw error;
+  if (!data) throw Object.assign(new Error("No se pudo leer el borrador guardado."), { status: 500 });
+  return { status: 200, body: { data } };
+}
+
+export async function handlePagosBorrador(request, response, env = process.env, deps = {}) {
+  // Mismo preámbulo que las demás rutas: cabeceras en todas las
+  // respuestas y límite por IP, ANTES de la autenticación. El
+  // borrador reutiliza el límite compartido pagosEmpresas (60/10 min
+  // por IP): es una lectura o una escritura pequeña, sin ZIP ni
+  // inserciones por lote, así que no necesita el límite propio de la
+  // ingesta (Paso 12).
+  applySecurityHeaders(response);
+  const limit = rateLimiterFor("pagosEmpresas").check(request);
+  if (!limit.allowed) {
+    response.setHeader("Retry-After", String(limit.retryAfterSeconds));
+    return sendJson(response, 429, { error: "Demasiadas peticiones desde esta conexión; espera unos minutos." });
+  }
+  if (!originAllowed(request, env)) return sendJson(response, 403, { error: "Origen no autorizado." });
+  if (request.method === "OPTIONS") {
+    response.writeHead(204, { "Cache-Control": "no-store", "Access-Control-Allow-Methods": "GET, PUT, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept", "X-Content-Type-Options": "nosniff" });
+    return response.end();
+  }
+  if (!["GET", "PUT"].includes(request.method)) return sendJson(response, 405, { error: "Método no permitido." });
+  try {
+    const client = crearClientePagos(env, deps.createClientImpl || createClient);
+    const usuarioRef = await resolverUsuarioPagos(client, request);
+    if (request.method === "GET") {
+      const rfcQuery = leerRfcQuery(request);
+      const sesionIdQuery = leerSesionIdQuery(request);
+      if (rfcQuery === null || rfcQuery === undefined) {
+        throw Object.assign(new Error("El RFC es obligatorio para consultar el borrador."), { status: 400 });
+      }
+      if (sesionIdQuery === null || sesionIdQuery === undefined || !String(sesionIdQuery).trim()) {
+        throw Object.assign(new Error("La sesión es obligatoria para consultar el borrador."), { status: 400 });
+      }
+      const jerarquia = await validarJerarquiaPagos(client, { usuarioRef, rfc: rfcQuery, sesionId: sesionIdQuery });
+      return sendJson(response, 200, await leerBorradorPagos(client, jerarquia));
+    }
+    const body = await readJson(request, MAX_BORRADOR_BODY_BYTES);
+    const input = assertObject(body);
+    const rfc = validarRfcPagos(input.rfc);
+    if (typeof input.sesion_id !== "string" || !input.sesion_id.trim()) {
+      throw Object.assign(new Error("La sesión es obligatoria para guardar el borrador."), { status: 400 });
+    }
+    const jerarquia = await validarJerarquiaPagos(client, { usuarioRef, rfc, sesionId: input.sesion_id });
+    const estado = validarEstadoBorrador(input.estado);
+    const resultado = await guardarBorradorPagos(client, { ...jerarquia, estado });
+    return sendJson(response, resultado.status || 200, resultado.body);
+  } catch (error) {
+    const status = Number.isInteger(error?.status) ? error.status : error?.code === "PGRST116" ? 404 : error?.code?.startsWith("23") ? 409 : 500;
+    return sendJson(response, status, { error: status === 500 || status === 409 ? errorMessage(error, "borrador") : error.message });
+  }
+}
+
 export const __test = {
   validarRfcPagos,
   normalizarRazonSocial,
@@ -1279,6 +1426,9 @@ export const __test = {
   totalesLibroDiario,
   asientosLibroDesdeBase,
   listarLibroDiarioPagos,
+  validarEstadoBorrador,
+  leerBorradorPagos,
+  guardarBorradorPagos,
   leerRfcQuery,
   leerSesionIdQuery,
   errorMessage,
