@@ -6,6 +6,11 @@
 // Decisiones (detalle en BLOCK44.md):
 // - La CSP NO usa 'unsafe-inline' en script-src: el único script inline de
 //   la app (el fragmento de Vercel Analytics) se movió a /analytics.js.
+//   La única excepción es el importmap de public/index.html, que se
+//   permite por hash sha256 (no por 'unsafe-inline'): el hash se calcula
+//   sobre los bytes exactos del mapa y tests/header-mount-repair.test.js
+//   lo verifica en vercel.json y aquí. Si el mapa cambia, el hash cambia
+//   en los dos sitios.
 //   style-src sí permite 'unsafe-inline' porque las plantillas usan
 //   atributos style="..." (barras de progreso, skeletons) y hay un <style>
 //   dentro de <noscript> en public/index.html.
@@ -23,8 +28,9 @@
 const CSP_DIRECTIVES = [
   "default-src 'self'",
   // Scripts propios + Vercel Analytics + los dos proveedores de captcha
-  // (Turnstile y hCaptcha se cargan solo si están configurados).
-  "script-src 'self' https://cdn.vercel-insights.com https://challenges.cloudflare.com https://js.hcaptcha.com",
+  // (Turnstile y hCaptcha se cargan solo si están configurados) + el hash
+  // del importmap de public/index.html (ver el comentario de arriba).
+  "script-src 'self' 'sha256-lckBXfP//fjSltDFLxgh9+E3Gut6cXwcSQzY+spEEt0=' https://cdn.vercel-insights.com https://challenges.cloudflare.com https://js.hcaptcha.com",
   // 'unsafe-inline' por los atributos style="..." de las plantillas y el
   // @import de Google Fonts en src/styles.css.
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
