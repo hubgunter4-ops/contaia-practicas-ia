@@ -52,7 +52,6 @@ test("pagos_sesiones se crea después de empresas, su tabla padre", () => {
     idxEmpresas < idxSesiones,
     "la FK exige que la tabla padre exista antes: empresas primero",
   );
-  assert.doesNotMatch(sql, /create table public\.pagos_uploads/);
   assert.doesNotMatch(sql, /create table public\.pagos_complementos/);
   assert.doesNotMatch(sql, /create table public\.pagos_operaciones/);
   assert.doesNotMatch(sql, /create table public\.pagos_documentos/);

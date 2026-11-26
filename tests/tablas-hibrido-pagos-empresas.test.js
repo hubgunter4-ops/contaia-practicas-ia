@@ -42,15 +42,15 @@ function esRfcValido(rfc) {
   return patronRfc.test(rfc) && (rfc.length === 12 || rfc.length === 13);
 }
 
-// Paso 2 (Fase 3): el archivo crece tabla por tabla; ahora crea empresas
-// y pagos_sesiones. Lo que este test sigue fijando es que no hay otras
-// tablas, ni datos sembrados, ni RLS/permisos (Paso 10).
-test("la migración crea empresas y pagos_sesiones, sin datos ni permisos", () => {
+// Paso 3 (Fase 3): el archivo crece tabla por tabla; ahora crea empresas,
+// pagos_sesiones y pagos_uploads. Lo que este test sigue fijando es que no
+// hay otras tablas, ni datos sembrados, ni RLS/permisos (Paso 10).
+test("la migración crea empresas, pagos_sesiones y pagos_uploads, sin datos ni permisos", () => {
   const creates = sql.match(/create table/gi) ?? [];
-  assert.equal(creates.length, 2, "empresas + pagos_sesiones en este paso");
+  assert.equal(creates.length, 3, "empresas + pagos_sesiones + pagos_uploads en este paso");
   assert.match(sql, /create table public\.empresas \(/);
   assert.match(sql, /create table public\.pagos_sesiones \(/);
-  assert.doesNotMatch(sql, /create table public\.pagos_uploads/);
+  assert.match(sql, /create table public\.pagos_uploads \(/);
   assert.doesNotMatch(sql, /create table public\.pagos_complementos/);
   assert.doesNotMatch(sql, /create table public\.pagos_operaciones/);
   assert.doesNotMatch(sql, /create table public\.pagos_documentos/);
