@@ -42,18 +42,18 @@ function esRfcValido(rfc) {
   return patronRfc.test(rfc) && (rfc.length === 12 || rfc.length === 13);
 }
 
-// Paso 4 (Fase 3): el archivo crece tabla por tabla; ahora crea empresas,
-// pagos_sesiones, pagos_uploads y pagos_complementos. Lo que este test sigue
-// fijando es que no hay otras tablas, ni datos sembrados, ni RLS/permisos
-// (Paso 10).
-test("la migración crea empresas, pagos_sesiones, pagos_uploads y pagos_complementos, sin datos ni permisos", () => {
+// Paso 5 (Fase 3): el archivo crece tabla por tabla; ahora crea empresas,
+// pagos_sesiones, pagos_uploads, pagos_complementos y pagos_operaciones.
+// Lo que este test sigue fijando es que no hay otras tablas, ni datos
+// sembrados, ni RLS/permisos (Paso 10).
+test("la migración crea empresas, pagos_sesiones, pagos_uploads, pagos_complementos y pagos_operaciones, sin datos ni permisos", () => {
   const creates = sql.match(/create table/gi) ?? [];
-  assert.equal(creates.length, 4, "empresas + pagos_sesiones + pagos_uploads + pagos_complementos en este paso");
+  assert.equal(creates.length, 5, "empresas + pagos_sesiones + pagos_uploads + pagos_complementos + pagos_operaciones en este paso");
   assert.match(sql, /create table public\.empresas \(/);
   assert.match(sql, /create table public\.pagos_sesiones \(/);
   assert.match(sql, /create table public\.pagos_uploads \(/);
   assert.match(sql, /create table public\.pagos_complementos \(/);
-  assert.doesNotMatch(sql, /create table public\.pagos_operaciones/);
+  assert.match(sql, /create table public\.pagos_operaciones \(/);
   assert.doesNotMatch(sql, /create table public\.pagos_documentos/);
   assert.doesNotMatch(sql, /create table public\.pagos_borradores/);
   assert.doesNotMatch(sql, /create table public\.libro_diario/);
