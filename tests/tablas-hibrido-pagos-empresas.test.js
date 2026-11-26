@@ -42,14 +42,14 @@ function esRfcValido(rfc) {
   return patronRfc.test(rfc) && (rfc.length === 12 || rfc.length === 13);
 }
 
-// Paso 7 (Fase 3): el archivo crece tabla por tabla; ahora crea empresas,
+// Paso 8 (Fase 3): el archivo crece tabla por tabla; ahora crea empresas,
 // pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones,
-// pagos_documentos y libro_diario.
+// pagos_documentos, libro_diario y pagos_borradores.
 // Lo que este test sigue fijando es que no hay otras tablas, ni datos
 // sembrados, ni RLS/permisos (Paso 10).
-test("la migración crea empresas, pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones, pagos_documentos y libro_diario, sin datos ni permisos", () => {
+test("la migración crea empresas, pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones, pagos_documentos, libro_diario y pagos_borradores, sin datos ni permisos", () => {
   const creates = sql.match(/create table/gi) ?? [];
-  assert.equal(creates.length, 7, "empresas + pagos_sesiones + pagos_uploads + pagos_complementos + pagos_operaciones + pagos_documentos + libro_diario en este paso");
+  assert.equal(creates.length, 8, "empresas + pagos_sesiones + pagos_uploads + pagos_complementos + pagos_operaciones + pagos_documentos + libro_diario + pagos_borradores en este paso");
   assert.match(sql, /create table public\.empresas \(/);
   assert.match(sql, /create table public\.pagos_sesiones \(/);
   assert.match(sql, /create table public\.pagos_uploads \(/);
@@ -57,7 +57,7 @@ test("la migración crea empresas, pagos_sesiones, pagos_uploads, pagos_compleme
   assert.match(sql, /create table public\.pagos_operaciones \(/);
   assert.match(sql, /create table public\.pagos_documentos \(/);
   assert.match(sql, /create table public\.libro_diario \(/);
-  assert.doesNotMatch(sql, /create table public\.pagos_borradores/);
+  assert.match(sql, /create table public\.pagos_borradores \(/);
   assert.doesNotMatch(sql, /insert into/i, "sin datos sembrados");
   assert.doesNotMatch(sql, /enable row level security/i, "RLS es el Paso 10");
   assert.doesNotMatch(sql, /create policy/i, "políticas son el Paso 10");
