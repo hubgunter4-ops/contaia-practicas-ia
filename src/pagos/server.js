@@ -5,7 +5,11 @@
 // Fase 3, Paso 14 — POST /api/pagos/uploads, la ingesta completa:
 // recibe el ZIP, lo guarda en el bucket, lo parsea con el motor de
 // la Fase 1 y escribe uploads, complementos, operaciones, documentos
-// y asientos, en orden y con rollback si algo falla.
+// y asientos, en orden y con rollback si algo falla. Fase 3, Paso 15
+// — GET /api/pagos/detalle y GET /api/pagos/registro: dos rutas de
+// lectura que exigen la jerarquía completa y devuelven, respectivamente,
+// los documentos y las operaciones de esa sesión, con el mismo orden y
+// las mismas columnas que las vistas de la Fase 2 ya muestran.
 //
 // Supabase es SOLO backend interno: el navegador nunca habla directo
 // con Supabase; solo estas rutas hablan con Supabase, con la clave de
@@ -42,6 +46,7 @@ import {
 } from "../tablas-hibrido/pagos/core/zip.js";
 import { parsePagosLote } from "../tablas-hibrido/pagos/core/parser.js";
 import { buildPagosModel } from "../tablas-hibrido/pagos/core/model.js";
+import { PAGOS_DEFAULTS } from "../tablas-hibrido/pagos/core/defaults.js";
 import { redondearADosDecimales } from "../tablas-hibrido/pagos/core/normalize.js";
 
 const MAX_BODY_BYTES = 32_000;
@@ -67,6 +72,22 @@ const RFC = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/;
 const EMPRESAS_COLUMNS = "id,rfc,razon_social,created_at";
 const SESIONES_COLUMNS = "id,rfc,tipo,nombre,descripcion,created_at";
 const DESCRIPCION_MAX = 1000;
+// Fase 3, Paso 15 — Columnas que leen las rutas de Detalle y Registro:
+// solo las que llevan las filas de las vistas de la Fase 2, más los
+// enlaces entre tablas (operacion_id, complemento_id) para resolverlas
+// en servidor. La moneda del documento (moneda_dr) no es columna de
+// Detalle (Fase 2, Paso 7: el plan fija siete columnas), así que no se
+// pide. FILAS_PAGOS_MAX es el tope de lectura por consulta: una sesión
+// puede acumular varios ZIP (hasta 500 XML cada uno, Paso 14), así que
+// el tope de 100 de las rutas de lista se quedaría corto; 1000 deja
+// margen sin aceptar lecturas sin cota. Una sesión con más filas
+// necesitará paginación, en un paso posterior.
+const DETALLE_DOCUMENTOS_COLUMNS = "id,operacion_id,id_documento,serie,folio,num_parcialidad,imp_saldo_ant,imp_pagado,imp_saldo_insoluto";
+const DETALLE_OPERACIONES_COLUMNS = "id,complemento_id";
+const DETALLE_COMPLEMENTOS_COLUMNS = "id,uuid_cfdi";
+const REGISTRO_OPERACIONES_COLUMNS = "id,complemento_id,fecha_pago,forma_pago,moneda_p,monto,num_operacion,banco_ordenante,cuenta_ordenante,cuenta_beneficiario";
+const REGISTRO_DOCUMENTOS_COLUMNS = "id,operacion_id";
+const FILAS_PAGOS_MAX = 1000;
 
 const sendJson = (response, status, payload, headers = {}) => {
   response.writeHead(status, {
@@ -288,6 +309,17 @@ function leerRfcQuery(request) {
   try {
     const url = new URL(request.url ?? "/", "http://localhost");
     return url.searchParams.get("rfc");
+  } catch { return null; }
+}
+
+// Fase 3, Paso 15 — La sesión viaja en la query como `sesion_id`, el
+// mismo nombre que lleva la columna de la base y el cuerpo de la
+// ingesta (Paso 14), no `sesion`: un solo nombre para la sesión en
+// toda la capa /api/pagos/*.
+function leerSesionIdQuery(request) {
+  try {
+    const url = new URL(request.url ?? "/", "http://localhost");
+    return url.searchParams.get("sesion_id");
   } catch { return null; }
 }
 
@@ -777,6 +809,251 @@ export async function handlePagosUploads(request, response, env = process.env, d
   }
 }
 
+// Fase 3, Paso 15 — GET /api/pagos/detalle y GET /api/pagos/registro.
+//
+// Dos rutas de lectura que exigen usuario, RFC y sesión, validan la
+// cadena con el ayudante compartido y devuelven, respectivamente, los
+// documentos y las operaciones de esa sesión, con el mismo orden y las
+// mismas columnas que las vistas de la Fase 2 ya muestran. Las rutas
+// sirven los datos guardados por la ingesta (Paso 14): no re-parsean
+// el ZIP ni recalculan nada.
+//
+// - Detalle: una fila por documento, con los mismos doce campos que
+//   filasDetallePagos (Fase 2, Paso 7): id, operacionId,
+//   complementoId, idDocumento, serie, folio, complementoUuid,
+//   numParcialidad, impSaldoAnt, impPagado, impSaldoInsoluto y estado.
+//   Los enlaces (id, operacionId, complementoId) son los UUID de la
+//   base, no los enteros secuenciales del modelo en cliente: el
+//   modelo los numera por carga y la base los fija al insertar. Las
+//   columnas visibles son las mismas, en el mismo orden.
+// - Registro: una fila por operación, con los mismos once campos que
+//   filasRegistroPagos (Fase 2, Paso 9): id, complementoId,
+//   documentos, fechaPago, formaPago, moneda, monto, numOperacion,
+//   nomBancoOrdExt, ctaOrdenante y ctaBeneficiario. Las cuentas se
+//   sirven tal cual: el enmascarado a los últimos 4 es de la vista al
+//   dibujar (Fase 2, Paso 9), no de la ruta.
+// - El insoluto que se sirve es el de la base (GENERATED ALWAYS AS
+//   imp_saldo_ant - imp_pagado, Paso 6), y el estado se deriva de él
+//   con la misma regla que el modelo en cliente (Fase 1, Paso 9):
+//   liquidado si |insoluto| <= tolerancia, si no con saldo; null sin
+//   insoluto. Para el fixture, el insoluto del XML y el de la base
+//   coinciden (V2 limpia), así que el estado coincide con el del
+//   cliente fila a fila; si difirieran, la V2 del cliente lo marcaría,
+//   no la ruta.
+// - La fecha de pago se sirve como la guarda la base: la columna es
+//   `date` (Paso 5, el plan la escribe así), así que la hora del XML
+//   no sobrevive a la ingesta y la ruta devuelve la fecha ("2026-01-05")
+//   donde el modelo en cliente lleva el instante ("2026-01-05T09:00:00").
+//   Es la única diferencia de forma entre la salida de la ruta y la
+//   fila del cliente, y el test de comparación la fija así. Con ella
+//   va una segunda: entre operaciones del mismo día, el cliente
+//   ordena por la hora y la ruta por el orden de la ingesta, porque la
+//   hora ya no está en la base para desempatar. El fixture lo muestra
+//   con OP-2026-010A (09:00) y OP-2026-010B (10:00) el mismo día.
+// - Sin filtros nuevos en el servidor en este paso: primero paridad
+//   exacta con lo que la Fase 2 ya hacía en cliente. El filtro por
+//   estado de Detalle y el salto Registro→Detalle siguen viviendo en
+//   el cliente, sobre estas filas.
+
+// La misma regla que derivarEstadoDocumento en core/model.js (Fase 1,
+// Paso 9), aplicada al insoluto que guarda la base. No se importa de
+// model.js porque allí es interna; la tolerancia sí es la única, de
+// PAGOS_DEFAULTS, para que ninguna regla acepte con una tolerancia lo
+// que otra rechaza con otra.
+function derivarEstadoDocumentoPagos(impSaldoInsoluto) {
+  if (
+    impSaldoInsoluto === null
+    || impSaldoInsoluto === undefined
+    || Number.isNaN(impSaldoInsoluto)
+  ) {
+    return null;
+  }
+  return Math.abs(impSaldoInsoluto) <= PAGOS_DEFAULTS.tolerancia
+    ? "liquidado"
+    : "con saldo";
+}
+
+// Construye las filas de Detalle desde las filas de la base, con la
+// misma forma y el mismo orden que filasDetallePagos: por complemento
+// (en el orden en que la base los devuelve, que es el orden de la
+// ingesta) y parcialidad; la parcialidad sin valor va al final. Un
+// documento sin operación o sin complemento queda sin enlace (null) y
+// ordena como el -1 del cliente: primero. Función pura.
+function filasDetalleDesdeBase({ documentos = [], operaciones = [], complementos = [] } = {}) {
+  const operacionesPorId = new Map((operaciones || []).map((operacion) => [operacion.id, operacion]));
+  const complementosPorId = new Map((complementos || []).map((complemento) => [complemento.id, complemento]));
+  const indiceComplemento = new Map((complementos || []).map((complemento, indice) => [complemento.id, indice]));
+  const filas = (documentos || []).map((documento) => {
+    const operacion = operacionesPorId.get(documento.operacion_id) || null;
+    const complemento = operacion ? complementosPorId.get(operacion.complemento_id) || null : null;
+    return {
+      id: documento.id ?? null,
+      operacionId: documento.operacion_id ?? null,
+      complementoId: complemento ? complemento.id ?? null : null,
+      idDocumento: documento.id_documento ?? null,
+      serie: documento.serie ?? null,
+      folio: documento.folio ?? null,
+      complementoUuid: complemento ? complemento.uuid_cfdi ?? null : null,
+      numParcialidad: documento.num_parcialidad ?? null,
+      impSaldoAnt: documento.imp_saldo_ant ?? null,
+      impPagado: documento.imp_pagado ?? null,
+      impSaldoInsoluto: documento.imp_saldo_insoluto ?? null,
+      estado: derivarEstadoDocumentoPagos(documento.imp_saldo_insoluto ?? null),
+    };
+  });
+  filas.sort((a, b) => {
+    const ordenA = indiceComplemento.has(a.complementoId) ? indiceComplemento.get(a.complementoId) : -1;
+    const ordenB = indiceComplemento.has(b.complementoId) ? indiceComplemento.get(b.complementoId) : -1;
+    if (ordenA !== ordenB) return ordenA - ordenB;
+    if (a.numParcialidad == null && b.numParcialidad == null) return 0;
+    if (a.numParcialidad == null) return 1;
+    if (b.numParcialidad == null) return -1;
+    return a.numParcialidad - b.numParcialidad;
+  });
+  return filas;
+}
+
+// Construye las filas de Registro desde las filas de la base, con la
+// misma forma y el mismo orden que filasRegistroPagos: por fechaPago
+// descendente; la operación sin fecha va al final. Entre operaciones
+// del mismo día manda el orden en que llegaron (la hora no sobrevive
+// a la columna `date`, así que no hay con qué desempatar por hora
+// como hace el cliente). `documentos` es la lista de UUID de los
+// documentos de la operación, el enlace que el Paso 10 usa para saltar
+// de Registro a Detalle. Función pura.
+function filasRegistroDesdeBase({ operaciones = [], documentos = [] } = {}) {
+  const documentosPorOperacion = new Map();
+  for (const documento of documentos || []) {
+    const lista = documentosPorOperacion.get(documento.operacion_id) || [];
+    lista.push(documento.id);
+    documentosPorOperacion.set(documento.operacion_id, lista);
+  }
+  const filas = (operaciones || []).map((operacion) => ({
+    id: operacion.id ?? null,
+    complementoId: operacion.complemento_id ?? null,
+    documentos: documentosPorOperacion.get(operacion.id) || [],
+    fechaPago: operacion.fecha_pago ?? null,
+    formaPago: operacion.forma_pago ?? null,
+    moneda: operacion.moneda_p ?? null,
+    monto: operacion.monto ?? null,
+    numOperacion: operacion.num_operacion ?? null,
+    nomBancoOrdExt: operacion.banco_ordenante ?? null,
+    ctaOrdenante: operacion.cuenta_ordenante ?? null,
+    ctaBeneficiario: operacion.cuenta_beneficiario ?? null,
+  }));
+  filas.sort((a, b) => {
+    if (a.fechaPago == null && b.fechaPago == null) return 0;
+    if (a.fechaPago == null) return 1;
+    if (b.fechaPago == null) return -1;
+    if (a.fechaPago === b.fechaPago) return 0;
+    return a.fechaPago < b.fechaPago ? 1 : -1;
+  });
+  return filas;
+}
+
+async function listarDetallePagos(client, { usuarioRef, rfc, sesionId }) {
+  const { data: documentos, error: errorDocumentos } = await client.from("pagos_documentos")
+    .select(DETALLE_DOCUMENTOS_COLUMNS)
+    .eq("usuario_ref", usuarioRef).eq("rfc", rfc).eq("sesion_id", sesionId).limit(FILAS_PAGOS_MAX);
+  if (errorDocumentos) throw errorDocumentos;
+  const { data: operaciones, error: errorOperaciones } = await client.from("pagos_operaciones")
+    .select(DETALLE_OPERACIONES_COLUMNS)
+    .eq("usuario_ref", usuarioRef).eq("rfc", rfc).eq("sesion_id", sesionId).limit(FILAS_PAGOS_MAX);
+  if (errorOperaciones) throw errorOperaciones;
+  // Los complementos se piden en orden de creación: la ingesta los
+  // escribe en el orden del modelo en una sola inserción, así que ese
+  // orden es el orden por complemento de la vista de Detalle.
+  const { data: complementos, error: errorComplementos } = await client.from("pagos_complementos")
+    .select(DETALLE_COMPLEMENTOS_COLUMNS)
+    .eq("usuario_ref", usuarioRef).eq("rfc", rfc).eq("sesion_id", sesionId)
+    .order("created_at", { ascending: true }).limit(FILAS_PAGOS_MAX);
+  if (errorComplementos) throw errorComplementos;
+  return { data: filasDetalleDesdeBase({ documentos: documentos || [], operaciones: operaciones || [], complementos: complementos || [] }) };
+}
+
+async function listarRegistroPagos(client, { usuarioRef, rfc, sesionId }) {
+  const { data: operaciones, error: errorOperaciones } = await client.from("pagos_operaciones")
+    .select(REGISTRO_OPERACIONES_COLUMNS)
+    .eq("usuario_ref", usuarioRef).eq("rfc", rfc).eq("sesion_id", sesionId).limit(FILAS_PAGOS_MAX);
+  if (errorOperaciones) throw errorOperaciones;
+  const { data: documentos, error: errorDocumentos } = await client.from("pagos_documentos")
+    .select(REGISTRO_DOCUMENTOS_COLUMNS)
+    .eq("usuario_ref", usuarioRef).eq("rfc", rfc).eq("sesion_id", sesionId).limit(FILAS_PAGOS_MAX);
+  if (errorDocumentos) throw errorDocumentos;
+  return { data: filasRegistroDesdeBase({ operaciones: operaciones || [], documentos: documentos || [] }) };
+}
+
+export async function handlePagosDetalle(request, response, env = process.env, deps = {}) {
+  // Cabeceras en todas las respuestas y límite por IP, ANTES de la
+  // autenticación, como en las demás rutas: las lecturas reutilizan el
+  // límite compartido pagosEmpresas (60/10 min por IP), no el de la
+  // ingesta: son lecturas ligeras, sin ZIP ni inserciones.
+  applySecurityHeaders(response);
+  const limit = rateLimiterFor("pagosEmpresas").check(request);
+  if (!limit.allowed) {
+    response.setHeader("Retry-After", String(limit.retryAfterSeconds));
+    return sendJson(response, 429, { error: "Demasiadas peticiones desde esta conexión; espera unos minutos." });
+  }
+  if (!originAllowed(request, env)) return sendJson(response, 403, { error: "Origen no autorizado." });
+  if (request.method === "OPTIONS") {
+    response.writeHead(204, { "Cache-Control": "no-store", "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept", "X-Content-Type-Options": "nosniff" });
+    return response.end();
+  }
+  if (request.method !== "GET") return sendJson(response, 405, { error: "Método no permitido." });
+  try {
+    const client = crearClientePagos(env, deps.createClientImpl || createClient);
+    const usuarioRef = await resolverUsuarioPagos(client, request);
+    const rfcQuery = leerRfcQuery(request);
+    const sesionIdQuery = leerSesionIdQuery(request);
+    if (rfcQuery === null || rfcQuery === undefined) {
+      throw Object.assign(new Error("El RFC es obligatorio para consultar el detalle."), { status: 400 });
+    }
+    if (sesionIdQuery === null || sesionIdQuery === undefined || !String(sesionIdQuery).trim()) {
+      throw Object.assign(new Error("La sesión es obligatoria para consultar el detalle."), { status: 400 });
+    }
+    const jerarquia = await validarJerarquiaPagos(client, { usuarioRef, rfc: rfcQuery, sesionId: sesionIdQuery });
+    return sendJson(response, 200, await listarDetallePagos(client, jerarquia));
+  } catch (error) {
+    const status = Number.isInteger(error?.status) ? error.status : error?.code === "PGRST116" ? 404 : error?.code?.startsWith("23") ? 409 : 500;
+    return sendJson(response, status, { error: status === 500 || status === 409 ? errorMessage(error) : error.message });
+  }
+}
+
+export async function handlePagosRegistro(request, response, env = process.env, deps = {}) {
+  // Mismo preámbulo que handlePagosDetalle: cabeceras, límite
+  // compartido pagosEmpresas (60/10 min por IP) y origen, antes de la
+  // autenticación.
+  applySecurityHeaders(response);
+  const limit = rateLimiterFor("pagosEmpresas").check(request);
+  if (!limit.allowed) {
+    response.setHeader("Retry-After", String(limit.retryAfterSeconds));
+    return sendJson(response, 429, { error: "Demasiadas peticiones desde esta conexión; espera unos minutos." });
+  }
+  if (!originAllowed(request, env)) return sendJson(response, 403, { error: "Origen no autorizado." });
+  if (request.method === "OPTIONS") {
+    response.writeHead(204, { "Cache-Control": "no-store", "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept", "X-Content-Type-Options": "nosniff" });
+    return response.end();
+  }
+  if (request.method !== "GET") return sendJson(response, 405, { error: "Método no permitido." });
+  try {
+    const client = crearClientePagos(env, deps.createClientImpl || createClient);
+    const usuarioRef = await resolverUsuarioPagos(client, request);
+    const rfcQuery = leerRfcQuery(request);
+    const sesionIdQuery = leerSesionIdQuery(request);
+    if (rfcQuery === null || rfcQuery === undefined) {
+      throw Object.assign(new Error("El RFC es obligatorio para consultar el registro."), { status: 400 });
+    }
+    if (sesionIdQuery === null || sesionIdQuery === undefined || !String(sesionIdQuery).trim()) {
+      throw Object.assign(new Error("La sesión es obligatoria para consultar el registro."), { status: 400 });
+    }
+    const jerarquia = await validarJerarquiaPagos(client, { usuarioRef, rfc: rfcQuery, sesionId: sesionIdQuery });
+    return sendJson(response, 200, await listarRegistroPagos(client, jerarquia));
+  } catch (error) {
+    const status = Number.isInteger(error?.status) ? error.status : error?.code === "PGRST116" ? 404 : error?.code?.startsWith("23") ? 409 : 500;
+    return sendJson(response, status, { error: status === 500 || status === 409 ? errorMessage(error) : error.message });
+  }
+}
+
 export const __test = {
   validarRfcPagos,
   normalizarRazonSocial,
@@ -790,7 +1067,13 @@ export const __test = {
   calcularTotalPagado,
   generarAsientosLibroDiario,
   ingestarZipPagos,
+  derivarEstadoDocumentoPagos,
+  filasDetalleDesdeBase,
+  filasRegistroDesdeBase,
+  listarDetallePagos,
+  listarRegistroPagos,
   leerRfcQuery,
+  leerSesionIdQuery,
   errorMessage,
   getBearerToken,
   getConfigPagos,
