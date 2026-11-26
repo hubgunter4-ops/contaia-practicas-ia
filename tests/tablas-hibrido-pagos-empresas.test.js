@@ -42,9 +42,11 @@ function esRfcValido(rfc) {
   return patronRfc.test(rfc) && (rfc.length === 12 || rfc.length === 13);
 }
 
-// Paso 8 (Fase 3): el archivo crece tabla por tabla; ahora crea empresas,
+// Paso 9 (Fase 3): el archivo crece tabla por tabla; ahora crea empresas,
 // pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones,
-// pagos_documentos, libro_diario y pagos_borradores.
+// pagos_documentos, libro_diario y pagos_borradores, y el Paso 9 añade
+// siete índices compuestos (seis de partición + uno por receptor en
+// complementos): 11 CREATE INDEX en total, sin tablas nuevas.
 // Lo que este test sigue fijando es que no hay otras tablas, ni datos
 // sembrados, ni RLS/permisos (Paso 10).
 test("la migración crea empresas, pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones, pagos_documentos, libro_diario y pagos_borradores, sin datos ni permisos", () => {
