@@ -1,6 +1,6 @@
--- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-6): tablas empresas,
--- pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones
--- y pagos_documentos.
+-- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-7): tablas empresas,
+-- pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones,
+-- pagos_documentos y libro_diario.
 --
 -- La migración es un solo archivo, supabase/migrations/20261125120000_pagos.sql,
 -- que se escribe tabla por tabla (Fase 3, Pasos 1-8) y se prueba en un proyecto
@@ -22,6 +22,23 @@
 -- persistido es generado, nunca capturado, y no puede discrepar de sus
 -- dos operandos; el insoluto que trae el XML vive solo en el modelo de
 -- cliente, para la validación V2.
+-- El Paso 7 añade libro_diario: el asiento derivado de cada pago (una
+-- fila por línea: Debe a Bancos por el monto, Haber a Clientes por el
+-- mismo monto, fecha igual a fecha_pago). Todo asiento de pago nace
+-- referenciado o no nace: referencia_id es FK a pagos_operaciones y
+-- NOT NULL — una FK anulable no rechaza NULL en Postgres, así que sin
+-- el NOT NULL la verificación del propio plan (un asiento sin
+-- referencia debe ser rechazado) no se cumpliría. referencia_tipo
+-- lleva default 'pago', el valor que ordena el plan; sin CHECK que lo
+-- fije, porque el Paso 17 anticipa conceptos que no sean pagos en
+-- fases posteriores. Sin UNIQUE: cada operación genera dos filas
+-- (Debe y Haber) con la misma referencia_id, así que un UNIQUE sobre
+-- referencia_id rompería el modelo; la idempotencia es trabajo del
+-- generador (Paso 17), que comprueba por referencia_id antes de
+-- insertar. Sin CHECK de Debe = Haber: el cuadre es entre las filas
+-- del asiento y por periodo, y se verifica al generar y al cerrar el
+-- lote, no en la tabla. No se genera ningún asiento en este paso:
+-- solo la tabla.
 -- Todo lo demás cuelga de ellas.
 --
 -- Sin Supabase Auth ni login en la app: usuario_ref clasifica, no autentica.
@@ -228,3 +245,69 @@ create table public.pagos_documentos (
 
 create index pagos_documentos_rfc_sesion_id_documento_idx
   on public.pagos_documentos (rfc, sesion_id, id_documento);
+
+-- Paso 7 (Fase 3): tabla libro_diario.
+--
+-- El asiento derivado de cada pago: una fila por línea del asiento
+-- (Debe a Bancos por el monto, Haber a Clientes por el mismo monto,
+-- fecha igual a fecha_pago, concepto con cliente, UUID del documento
+-- y parcialidad, folio secuencial por RFC y periodo). La partición
+-- es usuario + RFC + sesión, como en todas las tablas de pagos; los
+-- dos índices son la consulta por jerarquía y periodo y la consulta
+-- por folio, y los ordena este paso, no el Paso 9: el Paso 9 añade
+-- el índice base de la partición (usuario_ref, rfc, sesion_id), que
+-- es otro índice, más corto.
+--
+-- Todo asiento de pago nace referenciado o no nace: referencia_id
+-- es FK a pagos_operaciones y NOT NULL. Una FK anulable no rechaza
+-- NULL en Postgres, así que la lectura literal del plan (FK sin NOT
+-- NULL) no pasaría su propia verificación inmediata (un asiento sin
+-- referencia a operación debe ser rechazado cuando referencia_tipo
+-- es 'pago'); el NOT NULL es la corrección funcional, no un desvío.
+-- referencia_tipo lleva default 'pago', el valor que ordena el plan,
+-- sin CHECK que lo fije: el Paso 17 ("No se genera ningun asiento de
+-- conceptos que no sean pagos en esta fase") anticipa otros conceptos
+-- en fases posteriores, y un CHECK los bloquearía.
+--
+-- Sin UNIQUE: cada operación genera dos filas (Debe y Haber) con la
+-- misma referencia_id, así que un UNIQUE sobre referencia_id rompería
+-- el modelo; la idempotencia es trabajo del generador (Paso 17), que
+-- comprueba por referencia_id si el asiento de esa operación ya existe
+-- en esa sesión antes de insertar, apoyándose además en la unicidad
+-- de complementos por sesión. Sin CHECK de Debe = Haber: el cuadre
+-- es entre las filas del asiento y por periodo (spec §13: "suma Debe
+-- = suma Haber; un descuadre bloquea el cierre del lote"), y se
+-- verifica al generar y al cerrar, no en la tabla.
+--
+-- NOT NULL solo donde lo ordena el plan y donde lo exige su
+-- verificación: referencia_id (ver arriba); usuario_ref, sesion_id,
+-- rfc, fecha, cuenta, concepto, debe, haber, referencia_tipo y folio
+-- quedan sin NOT NULL, como los escribe el plan; las rutas
+-- /api/pagos/* (Pasos 12-14) y el generador (Paso 17) siempre los
+-- escribirán, y un paso posterior puede endurecerlos si hace falta.
+-- `id` (PK) y `created_at` toman los valores de la casa. La tabla no
+-- lleva empresa_id ni upload_id ni complemento_id: el plan no los
+-- lista aquí (la partición es usuario + RFC + sesión) y la empresa
+-- y el complemento se alcanzan por la operación referenciada.
+-- No se genera ningún asiento en este paso: solo la tabla.
+create table public.libro_diario (
+  id uuid primary key default gen_random_uuid(),
+  usuario_ref text,
+  sesion_id uuid references public.pagos_sesiones(id),
+  rfc text,
+  fecha date,
+  cuenta text,
+  concepto text,
+  debe numeric(18,2),
+  haber numeric(18,2),
+  referencia_tipo text default 'pago',
+  referencia_id uuid not null references public.pagos_operaciones(id),
+  folio text,
+  created_at timestamptz not null default now()
+);
+
+create index libro_diario_usuario_rfc_sesion_fecha_idx
+  on public.libro_diario (usuario_ref, rfc, sesion_id, fecha);
+
+create index libro_diario_rfc_sesion_folio_idx
+  on public.libro_diario (rfc, sesion_id, folio);

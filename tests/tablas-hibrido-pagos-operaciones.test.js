@@ -71,7 +71,6 @@ test("pagos_operaciones se crea después de sus tablas padre, sesión y compleme
     "la FK exige que las tablas padre existan antes: empresas, sesiones, cargas, complementos, operaciones",
   );
   assert.doesNotMatch(sql, /create table public\.pagos_borradores/);
-  assert.doesNotMatch(sql, /create table public\.libro_diario/);
   assert.doesNotMatch(sql, /insert into/i, "sin datos sembrados");
 });
 
