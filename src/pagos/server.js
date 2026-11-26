@@ -10,6 +10,14 @@
 // lectura que exigen la jerarquía completa y devuelven, respectivamente,
 // los documentos y las operaciones de esa sesión, con el mismo orden y
 // las mismas columnas que las vistas de la Fase 2 ya muestran.
+// Fase 3, Paso 16 — GET /api/pagos/libro-diario: ruta de lectura del
+// libro diario por sesión y por periodo (mes "AAAA-MM" o ejercicio
+// "AAAA"). Solo LEE los asientos que generó la ingesta (Paso 14, con
+// la especificación del Paso 17): no se edita ningún asiento desde
+// ninguna ruta, el libro es derivado, no capturable. Devuelve los
+// asientos con sus totales Debe y Haber; si no cuadran, la ruta lo
+// dice como error de integridad (balanceado: false + diferencia), no
+// lo maquilla ni fuerza los totales.
 //
 // Supabase es SOLO backend interno: el navegador nunca habla directo
 // con Supabase; solo estas rutas hablan con Supabase, con la clave de
@@ -88,6 +96,14 @@ const DETALLE_COMPLEMENTOS_COLUMNS = "id,uuid_cfdi";
 const REGISTRO_OPERACIONES_COLUMNS = "id,complemento_id,fecha_pago,forma_pago,moneda_p,monto,num_operacion,banco_ordenante,cuenta_ordenante,cuenta_beneficiario";
 const REGISTRO_DOCUMENTOS_COLUMNS = "id,operacion_id";
 const FILAS_PAGOS_MAX = 1000;
+
+// Fase 3, Paso 16 — Columnas que lee la ruta del libro diario: las
+// de la tabla libro_diario (spec §13), sin usuario_ref, rfc ni
+// sesion_id (son la partición por la que ya se filtró) y sin
+// created_at (no es columna del libro). Los enlaces
+// (referencia_tipo, referencia_id) van para rastrear cada asiento
+// hasta la operación que lo originó.
+const LIBRO_DIARIO_COLUMNS = "id,fecha,cuenta,concepto,debe,haber,referencia_tipo,referencia_id,folio";
 
 const sendJson = (response, status, payload, headers = {}) => {
   response.writeHead(status, {
@@ -1054,6 +1070,144 @@ export async function handlePagosRegistro(request, response, env = process.env, 
   }
 }
 
+function leerPeriodoQuery(request) {
+  try {
+    const url = new URL(request.url ?? "/", "http://localhost");
+    return url.searchParams.get("periodo");
+  } catch { return null; }
+}
+
+// El periodo es un mes ("AAAA-MM") o un ejercicio ("AAAA"): el plan
+// no fija el nombre del parámetro, así que es `periodo` con ese
+// formato. Sin periodo no hay filtro de fecha (toda la sesión).
+// Devuelve el rango [inicio, fin) en fechas ISO, para filtrar con
+// .gte("fecha", inicio).lt("fecha", fin): la columna fecha es `date`
+// (Paso 5), así que el límite superior exclusivo es el primer día del
+// mes o del año siguiente. Un formato inválido es 400, no un rango
+// inventado. La consulta usa el índice
+// libro_diario_usuario_rfc_sesion_fecha_idx (Paso 7): partición más
+// fecha, en ese orden.
+function parsearPeriodoLibro(valor) {
+  if (valor === null || valor === undefined || valor === "") return null;
+  const texto = String(valor).trim();
+  const mes = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(texto);
+  if (mes) {
+    const ano = Number(mes[1]);
+    const mesNum = Number(mes[2]);
+    const siguiente = mesNum === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mesNum + 1).padStart(2, "0")}-01`;
+    return { tipo: "mes", valor: texto, inicio: `${ano}-${String(mesNum).padStart(2, "0")}-01`, fin: siguiente };
+  }
+  const ejercicio = /^(\d{4})$/.exec(texto);
+  if (ejercicio) {
+    const ano = Number(ejercicio[1]);
+    return { tipo: "ejercicio", valor: texto, inicio: `${ano}-01-01`, fin: `${ano + 1}-01-01` };
+  }
+  throw Object.assign(new Error("El periodo no es válido. Usa AAAA-MM para un mes o AAAA para un ejercicio."), { status: 400 });
+}
+
+// Los totales se suman en céntimos enteros, como calcularTotalPagado:
+// sumar los decimales tal cual acumula el error del flotante
+// (0.1 + 0.2 no es 0.3). Un debe o haber null es 0: el asiento existe
+// aunque una de sus columnas no tenga importe. `diferencia` es
+// debe − haber, en pesos con dos decimales.
+function totalesLibroDiario(asientos) {
+  let centavosDebe = 0;
+  let centavosHaber = 0;
+  for (const asiento of asientos || []) {
+    if (typeof asiento?.debe === "number" && Number.isFinite(asiento.debe)) centavosDebe += Math.round(asiento.debe * 100);
+    if (typeof asiento?.haber === "number" && Number.isFinite(asiento.haber)) centavosHaber += Math.round(asiento.haber * 100);
+  }
+  const debe = redondearADosDecimales(centavosDebe / 100);
+  const haber = redondearADosDecimales(centavosHaber / 100);
+  const diferencia = redondearADosDecimales((centavosDebe - centavosHaber) / 100);
+  return { debe, haber, balanceado: centavosDebe === centavosHaber, diferencia };
+}
+
+// Las filas del libro en la forma que las consumirá quien lo lea: las
+// columnas de la base en camelCase, en orden de libro — fecha
+// ascendente, folio ascendente, y dentro de un folio el Debe (Bancos)
+// antes que el Haber (Clientes). El asiento sin fecha va al final: en
+// Postgres, ORDER BY fecha ASC deja los NULL al final, y el orden
+// aquí lo reproduce. La consulta ya ordena por fecha (índice); el
+// mapeador fija el orden completo, como en Detalle y Registro.
+function asientosLibroDesdeBase({ asientos = [] } = {}) {
+  const filas = (asientos || []).map((asiento) => ({
+    id: asiento?.id ?? null,
+    fecha: asiento?.fecha ?? null,
+    cuenta: asiento?.cuenta ?? null,
+    concepto: asiento?.concepto ?? null,
+    debe: typeof asiento?.debe === "number" ? asiento.debe : null,
+    haber: typeof asiento?.haber === "number" ? asiento.haber : null,
+    referenciaTipo: asiento?.referencia_tipo ?? null,
+    referenciaId: asiento?.referencia_id ?? null,
+    folio: asiento?.folio ?? null,
+  }));
+  const porFecha = (fila) => (typeof fila.fecha === "string" && fila.fecha ? fila.fecha : "9999-12-31");
+  filas.sort((a, b) => {
+    if (porFecha(a) !== porFecha(b)) return porFecha(a) < porFecha(b) ? -1 : 1;
+    if ((a.folio ?? "") !== (b.folio ?? "")) return (a.folio ?? "") < (b.folio ?? "") ? -1 : 1;
+    if ((a.cuenta ?? "") !== (b.cuenta ?? "")) return (a.cuenta ?? "") < (b.cuenta ?? "") ? -1 : 1;
+    return 0;
+  });
+  return filas;
+}
+
+async function listarLibroDiarioPagos(client, { usuarioRef, rfc, sesionId, periodo = null }) {
+  let query = client.from("libro_diario")
+    .select(LIBRO_DIARIO_COLUMNS)
+    .eq("usuario_ref", usuarioRef).eq("rfc", rfc).eq("sesion_id", sesionId);
+  if (periodo) query = query.gte("fecha", periodo.inicio).lt("fecha", periodo.fin);
+  const { data: asientos, error } = await query.order("fecha", { ascending: true }).limit(FILAS_PAGOS_MAX);
+  if (error) throw error;
+  const filas = asientosLibroDesdeBase({ asientos: asientos || [] });
+  const totales = totalesLibroDiario(filas);
+  return {
+    data: {
+      asientos: filas,
+      totales: { debe: totales.debe, haber: totales.haber },
+      balanceado: totales.balanceado,
+      integridad: { ok: totales.balanceado, diferencia: totales.diferencia },
+      periodo: periodo ? periodo.valor : null,
+    },
+  };
+}
+
+export async function handlePagosLibroDiario(request, response, env = process.env, deps = {}) {
+  // Mismo preámbulo que handlePagosDetalle: cabeceras, límite
+  // compartido pagosEmpresas (60/10 min por IP) y origen, antes de la
+  // autenticación. Es una lectura ligera, sin ZIP ni inserciones.
+  applySecurityHeaders(response);
+  const limit = rateLimiterFor("pagosEmpresas").check(request);
+  if (!limit.allowed) {
+    response.setHeader("Retry-After", String(limit.retryAfterSeconds));
+    return sendJson(response, 429, { error: "Demasiadas peticiones desde esta conexión; espera unos minutos." });
+  }
+  if (!originAllowed(request, env)) return sendJson(response, 403, { error: "Origen no autorizado." });
+  if (request.method === "OPTIONS") {
+    response.writeHead(204, { "Cache-Control": "no-store", "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept", "X-Content-Type-Options": "nosniff" });
+    return response.end();
+  }
+  if (request.method !== "GET") return sendJson(response, 405, { error: "Método no permitido." });
+  try {
+    const client = crearClientePagos(env, deps.createClientImpl || createClient);
+    const usuarioRef = await resolverUsuarioPagos(client, request);
+    const rfcQuery = leerRfcQuery(request);
+    const sesionIdQuery = leerSesionIdQuery(request);
+    if (rfcQuery === null || rfcQuery === undefined) {
+      throw Object.assign(new Error("El RFC es obligatorio para consultar el libro diario."), { status: 400 });
+    }
+    if (sesionIdQuery === null || sesionIdQuery === undefined || !String(sesionIdQuery).trim()) {
+      throw Object.assign(new Error("La sesión es obligatoria para consultar el libro diario."), { status: 400 });
+    }
+    const periodo = parsearPeriodoLibro(leerPeriodoQuery(request));
+    const jerarquia = await validarJerarquiaPagos(client, { usuarioRef, rfc: rfcQuery, sesionId: sesionIdQuery });
+    return sendJson(response, 200, await listarLibroDiarioPagos(client, { ...jerarquia, periodo }));
+  } catch (error) {
+    const status = Number.isInteger(error?.status) ? error.status : error?.code === "PGRST116" ? 404 : error?.code?.startsWith("23") ? 409 : 500;
+    return sendJson(response, status, { error: status === 500 || status === 409 ? errorMessage(error) : error.message });
+  }
+}
+
 export const __test = {
   validarRfcPagos,
   normalizarRazonSocial,
@@ -1072,6 +1226,11 @@ export const __test = {
   filasRegistroDesdeBase,
   listarDetallePagos,
   listarRegistroPagos,
+  leerPeriodoQuery,
+  parsearPeriodoLibro,
+  totalesLibroDiario,
+  asientosLibroDesdeBase,
+  listarLibroDiarioPagos,
   leerRfcQuery,
   leerSesionIdQuery,
   errorMessage,
