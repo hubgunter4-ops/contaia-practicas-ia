@@ -98,6 +98,12 @@
     "api/pagos/sesiones.js": {
       "maxDuration": 5
     },
+    "api/pagos/detalle.js": {
+      "maxDuration": 5
+    },
+    "api/pagos/registro.js": {
+      "maxDuration": 5
+    },
     "api/pagos/uploads.js": {
       "maxDuration": 20
     }
