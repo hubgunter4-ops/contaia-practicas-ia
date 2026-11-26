@@ -1,11 +1,13 @@
-// Fase 4, Paso 1 — KPIs del Resumen como funciones puras.
+// Fase 4, Paso 1 — KPIs del Resumen como funciones puras; Paso 2 —
+// distribución por forma de pago.
 //
 // `aggregate.js` recibe el modelo y devuelve los KPI: número de
 // complementos, CFDI relacionados, operaciones, documentos, total
-// pagado, documentos liquidados y con saldo. Cada KPI es una
-// función pequeña con su test contra el fixture, y los bordes
-// (modelo vacío, duplicados, monedas, documentos sin estado) con
-// modelos a mano.
+// pagado, documentos liquidados y con saldo, más la distribución
+// por forma de pago (conteo, importe y porcentaje por clave).
+// Cada KPI es una función pequeña con su test contra el fixture,
+// y los bordes (modelo vacío, duplicados, monedas, documentos sin
+// estado) con modelos a mano.
 //
 // Los números del fixture se leen SIEMPRE de la hoja
 // tests/fixtures/pagos-demo.esperado.json: este test no escribe
@@ -26,6 +28,7 @@ import {
   contarDocumentosConSaldo,
   contarDocumentosLiquidados,
   contarOperaciones,
+  distribucionPorFormaPago,
   excluirDuplicados,
   resumenPagos,
   totalPagado,
@@ -81,12 +84,12 @@ function complemento(id, { uuid = `uuid-complemento-${id}`, archivo = `pago-${id
   };
 }
 
-function operacion(id, complementoId, { moneda = "MXN", monto = 100, documentos = [] } = {}) {
+function operacion(id, complementoId, { formaPago = "03", moneda = "MXN", monto = 100, documentos = [] } = {}) {
   return {
     id,
     complementoId,
     fechaPago: "2026-01-05T09:00:00",
-    formaPago: "03",
+    formaPago,
     moneda,
     monto,
     numOperacion: `OP-2026-${String(id).padStart(3, "0")}`,
@@ -97,6 +100,20 @@ function operacion(id, complementoId, { moneda = "MXN", monto = 100, documentos 
     ctaBeneficiario: null,
     documentos: documentos.map((documento) => documento.id),
   };
+}
+
+// La distribución del fixture, leída del esperado: las filas de
+// porFormaPago ordenadas por clave, con la moneda del esperado.
+function distribucionEsperada() {
+  return Object.entries(ESPERADO.porFormaPago)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([formaPago, fila]) => ({
+      formaPago,
+      moneda: ESPERADO.moneda,
+      operaciones: fila.operaciones,
+      importe: fila.importe,
+      porcentaje: fila.porcentaje,
+    }));
 }
 
 function documento(id, operacionId, { idDocumento = `id-documento-${id}`, estado = "liquidado", ant = 0, pagado = 0, insoluto = 0 } = {}) {
@@ -137,6 +154,7 @@ test("aggregate: resumenPagos del fixture da los 7 KPI del esperado, exactos", a
     liquidados: ESPERADO.estados.liquidado,
     conSaldo: ESPERADO.estados.conSaldo,
     duplicadosExcluidos: 0,
+    distribucionPorFormaPago: distribucionEsperada(),
   });
 });
 
@@ -154,6 +172,160 @@ test("aggregate: cada KPI por separado coincide con el esperado del fixture", as
   assert.equal(contarDocumentosConSaldo(modelo), ESPERADO.estados.conSaldo);
 });
 
+// Fase 4, Paso 2 — distribución por forma de pago.
+
+test("aggregate: la distribución del fixture reproduce el esperado al centavo y al punto (plan)", async () => {
+  const modelo = await modeloDelFixture();
+  assert.deepEqual(distribucionPorFormaPago(modelo), distribucionEsperada());
+  // Cada fila por separado: clave, conteo, importe y porcentaje.
+  const porClave = Object.fromEntries(
+    distribucionPorFormaPago(modelo).map((fila) => [fila.formaPago, fila]),
+  );
+  for (const [clave, fila] of Object.entries(ESPERADO.porFormaPago)) {
+    assert.equal(porClave[clave].operaciones, fila.operaciones);
+    assert.equal(porClave[clave].importe, fila.importe);
+    assert.equal(porClave[clave].porcentaje, fila.porcentaje);
+    assert.equal(porClave[clave].moneda, ESPERADO.moneda);
+  }
+  assert.equal(resumenPagos(modelo).distribucionPorFormaPago.length, 3);
+});
+
+test("aggregate: los porcentajes no se ajustan para sumar 100 (plan)", () => {
+  const pagos = [
+    operacion(0, 0, { formaPago: "01", monto: 100 }),
+    operacion(1, 0, { formaPago: "02", monto: 100 }),
+    operacion(2, 0, { formaPago: "03", monto: 100 }),
+  ];
+  const modelo = modeloDe([complemento(0, { operaciones: pagos })], pagos, []);
+  const distribucion = distribucionPorFormaPago(modelo);
+  // Tres tercios exactos: cada uno 33.33, y la suma 99.99 se queda
+  // así: corregirla a 100 sería decorar, no calcular.
+  assert.deepEqual(
+    distribucion.map((fila) => fila.porcentaje),
+    [33.33, 33.33, 33.33],
+  );
+  assert.equal(
+    distribucion.reduce((suma, fila) => suma + fila.porcentaje, 0),
+    99.99,
+  );
+});
+
+test("aggregate: una clave fuera del catálogo agrupa igual: la distribución cuenta lo que hay (V4 juzga)", () => {
+  const pagoDesconocido = operacion(0, 0, { formaPago: "77", monto: 100 });
+  const pagoConocido = operacion(1, 1, { formaPago: "03", monto: 100 });
+  const modelo = modeloDe(
+    [
+      complemento(0, { operaciones: [pagoDesconocido] }),
+      complemento(1, { operaciones: [pagoConocido] }),
+    ],
+    [pagoDesconocido, pagoConocido],
+    [],
+  );
+  assert.deepEqual(distribucionPorFormaPago(modelo), [
+    { formaPago: "03", moneda: "MXN", operaciones: 1, importe: 100, porcentaje: 50 },
+    { formaPago: "77", moneda: "MXN", operaciones: 1, importe: 100, porcentaje: 50 },
+  ]);
+});
+
+test("aggregate: una operación sin forma de pago no tiene fila en la distribución", () => {
+  const pagoSinForma = operacion(0, 0, { formaPago: null, monto: 100 });
+  const pagoConForma = operacion(1, 1, { formaPago: "03", monto: 100 });
+  const modelo = modeloDe(
+    [
+      complemento(0, { operaciones: [pagoSinForma] }),
+      complemento(1, { operaciones: [pagoConForma] }),
+    ],
+    [pagoSinForma, pagoConForma],
+    [],
+  );
+  // Las dos operaciones cuentan y su importe está en el total, pero
+  // solo la que trae clave tiene fila.
+  assert.equal(contarOperaciones(modelo), 2);
+  assert.equal(totalPagado(modelo), 200);
+  assert.deepEqual(distribucionPorFormaPago(modelo), [
+    { formaPago: "03", moneda: "MXN", operaciones: 1, importe: 100, porcentaje: 50 },
+  ]);
+});
+
+test("aggregate: una operación sin importe cuenta en su fila con importe 0 y porcentaje 0", () => {
+  const pagoSinMonto = operacion(0, 0, { formaPago: "01", monto: null });
+  const pagoConMonto = operacion(1, 1, { formaPago: "01", monto: 100 });
+  const modelo = modeloDe(
+    [
+      complemento(0, { operaciones: [pagoSinMonto] }),
+      complemento(1, { operaciones: [pagoConMonto] }),
+    ],
+    [pagoSinMonto, pagoConMonto],
+    [],
+  );
+  assert.deepEqual(distribucionPorFormaPago(modelo), [
+    { formaPago: "01", moneda: "MXN", operaciones: 2, importe: 100, porcentaje: 100 },
+  ]);
+});
+
+test("aggregate: los duplicados V7 no entran en la distribución", async () => {
+  const modelo = await modeloConDuplicado();
+  assert.deepEqual(distribucionPorFormaPago(modelo), distribucionEsperada());
+  assert.deepEqual(
+    resumenPagos(modelo).distribucionPorFormaPago,
+    distribucionEsperada(),
+  );
+});
+
+test("aggregate: con varias monedas, cada fila lleva su porcentaje sobre el total de su moneda (V8)", () => {
+  const pagoMxn01 = operacion(0, 0, { formaPago: "01", moneda: "MXN", monto: 50 });
+  const pagoMxn03 = operacion(1, 1, { formaPago: "03", moneda: "MXN", monto: 100 });
+  const pagoUsd03 = operacion(2, 2, { formaPago: "03", moneda: "USD", monto: 200 });
+  const modelo = modeloDe(
+    [
+      complemento(0, { operaciones: [pagoMxn01] }),
+      complemento(1, { operaciones: [pagoMxn03] }),
+      complemento(2, { operaciones: [pagoUsd03] }),
+    ],
+    [pagoMxn01, pagoMxn03, pagoUsd03],
+    [],
+  );
+  assert.deepEqual(distribucionPorFormaPago(modelo), [
+    { formaPago: "01", moneda: "MXN", operaciones: 1, importe: 50, porcentaje: 33.33 },
+    { formaPago: "03", moneda: "MXN", operaciones: 1, importe: 100, porcentaje: 66.67 },
+    { formaPago: "03", moneda: "USD", operaciones: 1, importe: 200, porcentaje: 100 },
+  ]);
+  // El total único no existe con dos monedas, pero la distribución
+  // sigue siendo completa: cada moneda se reparte entre sus formas.
+  assert.equal(totalPagado(modelo), null);
+});
+
+test("aggregate: un importe sin moneda conocida tiene fila con su importe y porcentaje null", () => {
+  const pagoSinMoneda = operacion(0, 0, { formaPago: "03", moneda: null, monto: 100 });
+  const pagoMxn = operacion(1, 1, { formaPago: "03", moneda: "MXN", monto: 100 });
+  const modelo = modeloDe(
+    [
+      complemento(0, { operaciones: [pagoSinMoneda] }),
+      complemento(1, { operaciones: [pagoMxn] }),
+    ],
+    [pagoSinMoneda, pagoMxn],
+    [],
+  );
+  assert.deepEqual(distribucionPorFormaPago(modelo), [
+    { formaPago: "03", moneda: "MXN", operaciones: 1, importe: 100, porcentaje: 100 },
+    { formaPago: "03", moneda: null, operaciones: 1, importe: 100, porcentaje: null },
+  ]);
+  // La fila sin moneda no mueve el porcentaje de la fila con moneda.
+  assert.equal(totalPagado(modelo), null);
+});
+
+test("aggregate: con el total de la moneda en cero, el porcentaje es null, no un cero inventado", () => {
+  const pagoSinMonto = operacion(0, 0, { formaPago: "03", monto: null });
+  const modelo = modeloDe(
+    [complemento(0, { operaciones: [pagoSinMonto] })],
+    [pagoSinMonto],
+    [],
+  );
+  assert.deepEqual(distribucionPorFormaPago(modelo), [
+    { formaPago: "03", moneda: "MXN", operaciones: 1, importe: 0, porcentaje: null },
+  ]);
+});
+
 test("aggregate: con el modelo vacío, todos los KPI en cero sin errores (plan)", () => {
   const modelo = modeloDe([], [], []);
   assert.deepEqual(resumenPagos(modelo), {
@@ -166,9 +338,11 @@ test("aggregate: con el modelo vacío, todos los KPI en cero sin errores (plan)"
     liquidados: 0,
     conSaldo: 0,
     duplicadosExcluidos: 0,
+    distribucionPorFormaPago: [],
   });
   assert.equal(totalPagado(modelo), 0);
   assert.deepEqual(totalPagadoPorMoneda(modelo), {});
+  assert.deepEqual(distribucionPorFormaPago(modelo), []);
 });
 
 test("aggregate: un complemento sin operaciones cuenta, y sus KPI en cero", () => {
@@ -400,6 +574,7 @@ test("aggregate: no muta el modelo de entrada", async () => {
   contarDocumentos(modelo);
   totalPagado(modelo);
   totalPagadoPorMoneda(modelo);
+  distribucionPorFormaPago(modelo);
   contarDocumentosLiquidados(modelo);
   contarDocumentosConSaldo(modelo);
   excluirDuplicados(modelo);
@@ -411,6 +586,7 @@ test("aggregate: un modelo mal formado es TypeError, no un dato", () => {
     assert.throws(() => resumenPagos(malo), TypeError);
     assert.throws(() => contarComplementos(malo), TypeError);
     assert.throws(() => totalPagado(malo), TypeError);
+    assert.throws(() => distribucionPorFormaPago(malo), TypeError);
     assert.throws(() => excluirDuplicados(malo), TypeError);
   }
 });
