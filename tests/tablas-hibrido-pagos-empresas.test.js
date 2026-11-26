@@ -42,14 +42,16 @@ function esRfcValido(rfc) {
   return patronRfc.test(rfc) && (rfc.length === 12 || rfc.length === 13);
 }
 
-// Paso 9 (Fase 3): el archivo crece tabla por tabla; ahora crea empresas,
+// Paso 10 (Fase 3): el archivo crece tabla por tabla; ahora crea empresas,
 // pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones,
 // pagos_documentos, libro_diario y pagos_borradores, y el Paso 9 añade
 // siete índices compuestos (seis de partición + uno por receptor en
-// complementos): 11 CREATE INDEX en total, sin tablas nuevas.
-// Lo que este test sigue fijando es que no hay otras tablas, ni datos
-// sembrados, ni RLS/permisos (Paso 10).
-test("la migración crea empresas, pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones, pagos_documentos, libro_diario y pagos_borradores, sin datos ni permisos", () => {
+// complementos): 11 CREATE INDEX en total, sin tablas nuevas. El Paso 10
+// añade el bloqueo de acceso directo (RLS en modo denegar + permisos
+// revocados para anon y authenticated), que fija el test de bloqueo.
+// Lo que este test sigue fijando es que no hay otras tablas ni datos
+// sembrados.
+test("la migración crea empresas, pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones, pagos_documentos, libro_diario y pagos_borradores, sin datos sembrados", () => {
   const creates = sql.match(/create table/gi) ?? [];
   assert.equal(creates.length, 8, "empresas + pagos_sesiones + pagos_uploads + pagos_complementos + pagos_operaciones + pagos_documentos + libro_diario + pagos_borradores en este paso");
   assert.match(sql, /create table public\.empresas \(/);
@@ -61,9 +63,6 @@ test("la migración crea empresas, pagos_sesiones, pagos_uploads, pagos_compleme
   assert.match(sql, /create table public\.libro_diario \(/);
   assert.match(sql, /create table public\.pagos_borradores \(/);
   assert.doesNotMatch(sql, /insert into/i, "sin datos sembrados");
-  assert.doesNotMatch(sql, /enable row level security/i, "RLS es el Paso 10");
-  assert.doesNotMatch(sql, /create policy/i, "políticas son el Paso 10");
-  assert.doesNotMatch(sql, /grant |revoke /i, "permisos son el Paso 10");
 });
 
 test("columnas, tipos y valores por defecto de empresas", () => {

@@ -160,9 +160,6 @@ test("el bucket pagos-zip no se crea en el SQL: es configuración de Storage, si
     "ninguna política sobre objetos de Storage en este archivo",
   );
   assert.doesNotMatch(sql, /insert into/i, "sin datos sembrados");
-  assert.doesNotMatch(sql, /enable row level security/i, "RLS es el Paso 10");
-  assert.doesNotMatch(sql, /create policy/i, "políticas son el Paso 10");
-  assert.doesNotMatch(sql, /grant |revoke /i, "permisos son el Paso 10");
 });
 
 test("las ocho tablas siguen intactas tras añadir los índices", () => {
