@@ -24,8 +24,9 @@
 // - La ingesta es atómica por ZIP: con un ZIP corrupto no queda
 //   ninguna fila (falla antes de insertar) y con un fallo a mitad de
 //   las inserciones el rollback borra lo insertado y quita el ZIP del
-//   bucket; re-subir el mismo ZIP se rechaza por el UNIQUE de
-//   complementos por sesión (409) sin duplicar nada.
+//   bucket; re-subir el mismo ZIP se detecta antes de escribir nada
+//   (Paso 17) y se reporta como duplicado (409) sin duplicar nada; el
+//   UNIQUE de complementos por sesión queda como segundo cerrojo.
 // - La jerarquía se exige completa: sin token 401, sin RFC o sin
 //   sesión 400, con una sesión de otro RFC o de otro usuario 400, y
 //   ningún dato en todos los casos; el usuario dueño lo fija el
@@ -54,6 +55,7 @@ const {
   construirReporteParseo,
   calcularTotalPagado,
   generarAsientosLibroDiario,
+  buscarComplementosDuplicados,
   errorMessage,
 } = __test;
 
@@ -493,7 +495,78 @@ test("re-subir el mismo ZIP: 409 con mensaje claro y sin duplicar nada", async (
   assert.equal(tienda.pagos_operaciones.length, 11);
   assert.equal(tienda.pagos_documentos.length, 10);
   assert.equal(tienda.libro_diario.length, 22, "los asientos tampoco se duplicaron");
-  assert.equal(segunda.cliente.storage.archivos.size, 1, "el ZIP del reintento se quitó del bucket");
+  assert.equal(segunda.cliente.storage.archivos.size, 1, "el reintento no dejó un segundo archivo en el bucket");
+});
+
+// La verificación del plan (Paso 17): ejecutar la ingesta del fixture
+// dos veces seguidas contra la misma sesión y contar — mismos
+// complementos, mismas operaciones y mismos asientos que con una sola
+// ejecución, y el segundo intento reportado como duplicado. La
+// diferencia con el Paso 14: el duplicado se detecta ANTES de escribir
+// nada, así que el reintento no sube el ZIP, no inserta y no hay nada
+// que revertir.
+test("reintento de la ingesta (Paso 17): dos ejecuciones seguidas, mismos conteos y segundo intento reportado como duplicado", async () => {
+  const tienda = tiendaInicial();
+  const primera = await llamar({ tienda, body: cuerpoSubida() });
+  assert.equal(primera.response.status, 201);
+  assert.equal(primera.cliente.storage.subidas, 1, "la primera subida sí subió el ZIP");
+  const segunda = await llamar({ tienda, body: cuerpoSubida(), sinReset: true });
+  assert.equal(segunda.response.status, 409);
+  assert.match(segunda.json.error, /ya se subió a esta sesión/);
+  assert.equal(tienda.pagos_uploads.length, 1, "una sola fila de auditoría");
+  assert.equal(tienda.pagos_complementos.length, 15, "mismos complementos que con una sola ejecución");
+  assert.equal(tienda.pagos_operaciones.length, 11, "mismas operaciones que con una sola ejecución");
+  assert.equal(tienda.pagos_documentos.length, 10);
+  assert.equal(tienda.libro_diario.length, 22, "mismos asientos que con una sola ejecución");
+  assert.equal(segunda.cliente.storage.archivos.size, 1, "un solo archivo en el bucket");
+  assert.equal(segunda.cliente.storage.subidas, 1, "el reintento no subió el ZIP al bucket");
+  assert.equal(segunda.cliente.storage.borrados.length, 0, "nada que quitar: el reintento no escribió nada");
+  assert.equal(segunda.cliente.inserts, 0, "el reintento no intentó ningún insert");
+});
+
+// El duplicado se detecta por UUID, no por nombre de archivo ni por
+// el ZIP entero: un ZIP distinto que trae un comprobante ya subido
+// también se rechaza; el mismo comprobante en otra sesión sí entra.
+test("un ZIP con un comprobante ya subido se reporta como duplicado; en otra sesión sí entra", async () => {
+  const tienda = tiendaInicial();
+  const zipFixture = await JSZip.loadAsync(ZIP_FIXTURE);
+  const pago01 = await zipFixture.file("pago-01.xml").async("nodebuffer");
+  const zipPequeno = new JSZip();
+  zipPequeno.file("pago-01.xml", pago01);
+  const bufferPequeno = await zipPequeno.generateAsync({ type: "nodebuffer" });
+  const primera = await llamar({ tienda, body: cuerpoSubida() });
+  assert.equal(primera.response.status, 201);
+  const repetido = await llamar({ tienda, body: cuerpoSubida({ archivo: bufferPequeno.toString("base64") }), sinReset: true });
+  assert.equal(repetido.response.status, 409);
+  assert.match(repetido.json.error, /ya se subió a esta sesión/);
+  assert.equal(tienda.pagos_complementos.length, 15);
+  assert.equal(tienda.libro_diario.length, 22);
+  assert.equal(repetido.cliente.storage.subidas, 1, "el ZIP repetido ni se subió");
+  const otraSesion = await llamar({ tienda, body: cuerpoSubida({ rfc: RFC_2, sesionId: "ses-2", archivo: bufferPequeno.toString("base64") }) });
+  assert.equal(otraSesion.response.status, 201, "el mismo comprobante en otra sesión es otro dato");
+  assert.equal(tienda.pagos_complementos.length, 16);
+  assert.equal(tienda.pagos_operaciones.length, 12);
+  assert.equal(tienda.libro_diario.length, 24, "la otra sesión genera sus propios asientos");
+});
+
+test("buscarComplementosDuplicados encuentra solo los UUID que ya están en esa sesión", async () => {
+  const tienda = tiendaInicial();
+  tienda.pagos_complementos.push(
+    { id: "comp-1", usuario_ref: USUARIO_1, rfc: RFC_1, sesion_id: SESION_1, uuid_cfdi: "uuid-ya-subido", created_at: "2026-11-25T00:00:00.000Z" },
+    { id: "comp-2", usuario_ref: USUARIO_1, rfc: RFC_2, sesion_id: "ses-2", uuid_cfdi: "uuid-otra-sesion", created_at: "2026-11-25T00:00:00.000Z" },
+  );
+  const cliente = new ClienteFalso(tienda, ENV.SUPABASE_URL, CLAVE_FALSA);
+  const encontrados = await buscarComplementosDuplicados(cliente, {
+    usuarioRef: USUARIO_1, rfc: RFC_1, sesionId: SESION_1,
+    uuids: ["uuid-ya-subido", "uuid-otra-sesion", "uuid-nuevo", null, "uuid-ya-subido"],
+  });
+  assert.deepEqual(encontrados.map((fila) => fila.uuid_cfdi), ["uuid-ya-subido"]);
+  assert.deepEqual(await buscarComplementosDuplicados(cliente, {
+    usuarioRef: USUARIO_1, rfc: RFC_1, sesionId: SESION_1, uuids: ["uuid-nuevo"],
+  }), []);
+  assert.deepEqual(await buscarComplementosDuplicados(cliente, {
+    usuarioRef: USUARIO_1, rfc: RFC_1, sesionId: SESION_1, uuids: [],
+  }), []);
 });
 
 test("ZIP corrupto: 400 y ninguna fila ni archivo", async () => {
