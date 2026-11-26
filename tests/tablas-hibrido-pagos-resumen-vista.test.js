@@ -19,6 +19,14 @@
 // las etiquetas del esperado (la "03" del esperado dice
 // "Transferencia electrónica" y el catálogo dice "Transferencia
 // electrónica de fondos": la vista muestra el nombre del catálogo).
+//
+// Fase 4, Paso 5 — Gráfico del Resumen (barras por forma de pago):
+// un solo gráfico cuya medida (importe, conteo o porcentaje) sale
+// de la configuración efectiva de la sesión (`resumenGraficoMedida`,
+// por defecto "importe"). Cambiar el parámetro cambia el gráfico y
+// su título, sin tocar los datos: las barras son las filas de la
+// distribución tal cual, sin recalcular nada. Con varias monedas
+// cada moneda tiene su propio grupo con su propia escala.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -31,7 +39,9 @@ import {
   cambiarSesionPagos,
   cargarZipPagos,
   crearSesionPagos,
+  medidaGraficoResumen,
   renderContenidoPestanaPagos,
+  renderGraficoDistribucionPagos,
   renderPestanasPagos,
   renderResumenPagos,
   renderTablaDistribucionPagos,
@@ -365,4 +375,236 @@ test("resumen: renderPestanasPagos marca Resumen como activa sin deshabilitarla"
   assert.ok(!html.includes(`data-th-pagos-pestana="resumen" disabled`), "Resumen no está deshabilitada");
   assert.ok(!html.includes("Llega en la Fase 4"), "ya no aparece el motivo de llegada de Resumen");
   assert.ok(html.includes(`data-th-pagos-pestana="catalogo" disabled`), "Catálogo sigue deshabilitado");
+});
+
+// Fase 4, Paso 5 — Gráfico del Resumen (barras por forma de pago).
+
+function barra(html, clave) {
+  const inicio = html.indexOf(`data-th-pagos-grafico-barra="${clave}"`);
+  assert.ok(inicio >= 0, `la barra ${clave} existe`);
+  const fin = html.indexOf("</li>", inicio);
+  assert.ok(fin > inicio, `la barra ${clave} se cierra`);
+  return html.slice(inicio, fin);
+}
+
+function anchoEsperado(valor, maximo) {
+  return ((valor / maximo) * 100).toFixed(2);
+}
+
+test("grafico: con el fixture y la medida por defecto, 3 barras y la mayor es la 03 con su importe", async () => {
+  conSesion();
+  try {
+    const modelo = await modeloFixture();
+    const resumen = resumenPagos(modelo);
+    assert.equal(medidaGraficoResumen(null), "importe", "sin config la medida es la de por defecto");
+    const html = renderGraficoDistribucionPagos(resumen);
+    assert.ok(html.includes(`data-th-pagos-grafico`), "con filas, el gráfico se dibuja");
+    assert.ok(html.includes(`data-th-pagos-grafico-medida="importe"`), "la medida por defecto es importe");
+    assert.ok(html.includes("Distribución por forma de pago — Importe"), "el título dice la medida");
+    const nombres = { "01": "Efectivo", "02": "Cheque nominativo", "03": "Transferencia electrónica de fondos" };
+    const importes = ["01", "02", "03"].map((clave) => ESPERADO.porFormaPago[clave].importe);
+    const maxImporte = Math.max(...importes);
+    for (const clave of ["01", "02", "03"]) {
+      const fila = ESPERADO.porFormaPago[clave];
+      const trozo = barra(html, clave);
+      assert.ok(trozo.includes(`${clave} — ${nombres[clave]}`), `la barra ${clave} lleva clave y nombre del catálogo`);
+      assert.ok(trozo.includes(`${ESPERADO.moneda} ${money(fila.importe)}`), `la barra ${clave} muestra su importe del esperado`);
+      assert.ok(trozo.includes(`width:${anchoEsperado(fila.importe, maxImporte)}%`), `la barra ${clave} escala sobre el máximo`);
+    }
+    assert.ok(barra(html, "03").includes("width:100.00%"), "la barra mayor (03) va al 100%");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("grafico: con la medida conteo, las barras muestran operaciones y la mayor es la 03 con 8", async () => {
+  conSesion();
+  try {
+    const modelo = await modeloFixture();
+    const resumen = resumenPagos(modelo);
+    const html = renderGraficoDistribucionPagos(resumen, { resumenGraficoMedida: "conteo" });
+    assert.ok(html.includes(`data-th-pagos-grafico-medida="conteo"`), "la medida es conteo");
+    assert.ok(html.includes("Distribución por forma de pago — Operaciones"), "el título cambia con la medida");
+    assert.ok(!html.includes("Distribución por forma de pago — Importe"), "el título ya no dice Importe");
+    const conteos = ["01", "02", "03"].map((clave) => ESPERADO.porFormaPago[clave].operaciones);
+    const maxConteo = Math.max(...conteos);
+    for (const clave of ["01", "02", "03"]) {
+      const fila = ESPERADO.porFormaPago[clave];
+      const trozo = barra(html, clave);
+      assert.ok(trozo.includes(`>${fila.operaciones}<`), `la barra ${clave} muestra su conteo del esperado`);
+      assert.ok(trozo.includes(`width:${anchoEsperado(fila.operaciones, maxConteo)}%`), `la barra ${clave} escala sobre el máximo`);
+    }
+    assert.ok(barra(html, "03").includes(">8<"), "la barra mayor (03) muestra 8 operaciones");
+    assert.ok(barra(html, "03").includes("width:100.00%"), "la barra mayor (03) va al 100%");
+    assert.ok(!html.includes("$3,920.00"), "con la medida conteo no se muestra ningún importe");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("grafico: con la medida porcentaje, las barras muestran el porcentaje y la mayor es la 03 con 50.89%", async () => {
+  conSesion();
+  try {
+    const modelo = await modeloFixture();
+    const resumen = resumenPagos(modelo);
+    const html = renderGraficoDistribucionPagos(resumen, { resumenGraficoMedida: "porcentaje" });
+    assert.ok(html.includes(`data-th-pagos-grafico-medida="porcentaje"`), "la medida es porcentaje");
+    assert.ok(html.includes("Distribución por forma de pago — Porcentaje"), "el título cambia con la medida");
+    const porcentajes = ["01", "02", "03"].map((clave) => ESPERADO.porFormaPago[clave].porcentaje);
+    const maxPorcentaje = Math.max(...porcentajes);
+    for (const clave of ["01", "02", "03"]) {
+      const fila = ESPERADO.porFormaPago[clave];
+      const trozo = barra(html, clave);
+      assert.ok(trozo.includes(`${fila.porcentaje.toFixed(2)}%`), `la barra ${clave} muestra su porcentaje del esperado`);
+      assert.ok(trozo.includes(`width:${anchoEsperado(fila.porcentaje, maxPorcentaje)}%`), `la barra ${clave} escala sobre el máximo`);
+    }
+    assert.ok(barra(html, "03").includes("50.89%"), "la barra mayor (03) muestra 50.89%");
+    assert.ok(barra(html, "03").includes("width:100.00%"), "la barra mayor (03) va al 100%");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("grafico: una medida inválida o ausente es la medida por defecto, nunca un error", async () => {
+  conSesion();
+  try {
+    const modelo = await modeloFixture();
+    const resumen = resumenPagos(modelo);
+    for (const invalida of [null, undefined, {}, { resumenGraficoMedida: "operaciones" }, { resumenGraficoMedida: null }, { resumenGraficoMedida: 42 }, { resumenGraficoMedida: "IMPORTE" }, "importe", []]) {
+      assert.equal(medidaGraficoResumen(invalida), "importe", `medida inválida ${JSON.stringify(invalida)} → importe`);
+    }
+    assert.equal(medidaGraficoResumen({ resumenGraficoMedida: "conteo" }), "conteo", "la medida válida se respeta");
+    const html = renderGraficoDistribucionPagos(resumen, { resumenGraficoMedida: "operaciones" });
+    assert.ok(html.includes(`data-th-pagos-grafico-medida="importe"`), "con medida inválida el gráfico usa importe");
+    assert.ok(html.includes("Distribución por forma de pago — Importe"), "con medida inválida el título dice Importe");
+    assert.ok(barra(html, "03").includes("width:100.00%"), "con medida inválida el gráfico se dibuja igual");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("grafico: con varias monedas, cada moneda tiene su grupo con su propia escala", async () => {
+  conSesion();
+  try {
+    const modelo = await modeloFixture();
+    const clon = JSON.parse(JSON.stringify(modelo));
+    const primera = clon.operaciones[0];
+    const montoUsd = primera.monto;
+    const formaUsd = primera.formaPago;
+    primera.moneda = "USD";
+    const resumen = resumenPagos(clon);
+    assert.equal(resumen.totalPagado, null, "con dos monedas no hay total único");
+    const html = renderGraficoDistribucionPagos(resumen);
+    assert.ok(html.includes(`data-th-pagos-grafico-moneda="MXN"`), "el grupo MXN existe");
+    assert.ok(html.includes(`data-th-pagos-grafico-moneda="USD"`), "el grupo USD existe aparte");
+    const inicioUsd = html.indexOf(`data-th-pagos-grafico-moneda="USD"`);
+    const grupoUsd = html.slice(inicioUsd);
+    assert.ok(grupoUsd.includes(`data-th-pagos-grafico-barra="${formaUsd}"`), "la barra en USD está en su grupo");
+    assert.ok(grupoUsd.includes(`USD ${money(montoUsd)}`), "la barra en USD muestra su importe en USD");
+    assert.ok(grupoUsd.includes("width:100.00%"), "la única barra en USD es el 100% de su grupo");
+    const inicioMxn = html.indexOf(`data-th-pagos-grafico-moneda="MXN"`);
+    const grupoMxn = html.slice(inicioMxn, inicioUsd);
+    assert.ok(!grupoMxn.includes(`USD ${money(montoUsd)}`), "el grupo MXN no mezcla el importe en USD");
+    assert.ok(grupoMxn.includes("width:100.00%"), "el grupo MXN tiene su propio máximo al 100%");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("grafico: sin filas no hay gráfico, ni en el tablero", () => {
+  const vacio = {
+    complementos: 0,
+    cfdiRelacionados: 0,
+    operaciones: 0,
+    documentos: 0,
+    totalPagado: 0,
+    totalPagadoPorMoneda: {},
+    liquidados: 0,
+    conSaldo: 0,
+    duplicadosExcluidos: 0,
+    distribucionPorFormaPago: [],
+  };
+  assert.equal(renderGraficoDistribucionPagos(vacio), "", "sin filas el gráfico es vacío");
+  assert.equal(renderGraficoDistribucionPagos(null), "", "sin resumen el gráfico es vacío");
+  const html = renderResumenPagos(vacio);
+  assert.ok(html.includes(`data-th-pagos-resumen`), "con el modelo vacío el tablero sí se dibuja (ceros del plan)");
+  assert.ok(!html.includes("th-pagos-grafico"), "sin filas no hay gráfico en el tablero");
+});
+
+test("grafico: el gráfico no recalcula nada, muestra los valores de la distribución tal cual", () => {
+  const resumen = {
+    complementos: 1,
+    cfdiRelacionados: 1,
+    operaciones: 3,
+    documentos: 2,
+    totalPagado: 150,
+    totalPagadoPorMoneda: { MXN: 150 },
+    liquidados: 0,
+    conSaldo: 2,
+    duplicadosExcluidos: 0,
+    distribucionPorFormaPago: [
+      { formaPago: "03", moneda: "MXN", operaciones: 2, importe: 100, porcentaje: 99.99 },
+      { formaPago: "01", moneda: "MXN", operaciones: 1, importe: 50, porcentaje: 1.00 },
+    ],
+  };
+  // Si el gráfico recalculara, la 03 mostraría 66.67% (100 de 150)
+  // y la 01 33.33%: aquí muestran los porcentajes de la fila.
+  const html = renderGraficoDistribucionPagos(resumen, { resumenGraficoMedida: "porcentaje" });
+  assert.ok(barra(html, "03").includes("99.99%"), "la barra muestra el porcentaje de la fila, no uno recalculado");
+  assert.ok(barra(html, "03").includes("width:100.00%"), "la barra mayor es la del porcentaje mayor de la fila");
+  assert.ok(barra(html, "01").includes("1.00%"), "la barra 01 muestra su porcentaje de la fila");
+  assert.ok(!html.includes("66.67%"), "ningún porcentaje recalculado aparece");
+  const htmlImporte = renderGraficoDistribucionPagos(resumen);
+  assert.ok(barra(htmlImporte, "03").includes("MXN $100.00"), "en importe la barra muestra el importe de la fila");
+  assert.ok(barra(htmlImporte, "01").includes("width:50.00%"), "en importe la barra 01 escala sobre la 03");
+});
+
+test("grafico: una clave fuera del catálogo se muestra solo con su clave y la fila sin moneda va en su grupo", () => {
+  const resumen = {
+    complementos: 1,
+    cfdiRelacionados: 1,
+    operaciones: 2,
+    documentos: 2,
+    totalPagado: null,
+    totalPagadoPorMoneda: {},
+    liquidados: 0,
+    conSaldo: 2,
+    duplicadosExcluidos: 0,
+    distribucionPorFormaPago: [
+      { formaPago: "77", moneda: "MXN", operaciones: 1, importe: 100, porcentaje: 100 },
+      { formaPago: "03", moneda: null, operaciones: 1, importe: 100, porcentaje: null },
+    ],
+  };
+  const html = renderGraficoDistribucionPagos(resumen);
+  assert.ok(barra(html, "77").includes(">77<"), "la clave desconocida se muestra tal cual");
+  assert.ok(!html.includes("77 —"), "a la clave desconocida no se le inventa un nombre");
+  assert.ok(html.includes(`data-th-pagos-grafico-moneda="Sin moneda"`), "la fila sin moneda tiene su propio grupo");
+  const trozo = barra(html, "03");
+  assert.ok(trozo.includes("$100.00"), "sin moneda el importe va sin código");
+  const htmlPorcentaje = renderGraficoDistribucionPagos(resumen, { resumenGraficoMedida: "porcentaje" });
+  assert.ok(barra(htmlPorcentaje, "03").includes("—"), "sin porcentaje la barra muestra —");
+  assert.ok(barra(htmlPorcentaje, "03").includes("width:0.00%"), "sin porcentaje la barra va en cero");
+});
+
+test("grafico: el contenido de la pestaña Resumen recibe la medida por config y el render completo muestra el gráfico", async () => {
+  conSesion();
+  try {
+    const modelo = await modeloFixture();
+    const carga = { estado: "lista", modelo };
+    const htmlConteo = renderContenidoPestanaPagos({ pestana: "resumen", breadcrumb: breadcrumbCompleto(), carga, config: { resumenGraficoMedida: "conteo" } });
+    assert.ok(htmlConteo.includes(`data-th-pagos-grafico-medida="conteo"`), "la medida llega al gráfico por config");
+    assert.ok(htmlConteo.includes("Distribución por forma de pago — Operaciones"), "el título cambia con la config");
+    assert.ok(barra(htmlConteo, "03").includes(">8<"), "con conteo la barra mayor muestra 8 operaciones");
+    const htmlDefecto = renderContenidoPestanaPagos({ pestana: "resumen", breadcrumb: breadcrumbCompleto(), carga });
+    assert.ok(htmlDefecto.includes(`data-th-pagos-grafico-medida="importe"`), "sin config la medida es la de por defecto");
+    assert.ok(htmlDefecto.includes("Distribución por forma de pago — Importe"), "sin config el título dice Importe");
+    const cargado = await cargarZipPagos(ZIP_BYTES, { onUpdate: () => {} });
+    assert.ok(cargado, "la carga del fixture queda lista en el estado");
+    cambiarPestanaPagos("resumen");
+    const completo = renderTablasHibridoWorkspace({ profiles: [PERFIL], usuario: "manuel" });
+    assert.ok(completo.includes(`data-th-pagos-grafico`), "el render completo muestra el gráfico con la carga del fixture");
+    assert.ok(completo.includes(`data-th-pagos-grafico-medida="importe"`), "el render completo usa la medida por defecto");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
 });
