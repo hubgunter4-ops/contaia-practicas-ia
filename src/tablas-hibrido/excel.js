@@ -5,7 +5,7 @@
 import { FIELDS, TPL_NAMES } from "./table.js";
 
 const PETROL = "123B43";
-const MONEY_FORMAT = "#,##0.00";
+export const MONEY_FORMAT = "#,##0.00";
 
 function columnName(index) {
   let n = index + 1;
@@ -90,12 +90,23 @@ function decorateSheet(worksheet, sheet) {
   worksheet["!cols"] = sheet.cols || [];
 }
 
+// Fase 4, Paso 6 — Una hoja puede declarar sus columnas de
+// moneda (`moneyCols`, índices de base cero): solo esas columnas
+// llevan el formato de importe. Sin la lista se mantiene el
+// comportamiento anterior (todas las celdas numéricas o con
+// fórmula), para que la exportación de una sola hoja no cambie. La
+// lista existe porque las hojas del libro de Pagos mezclan números
+// que no son importes (la Parcialidad de Detalle, los conteos del
+// Resumen) con importes: sin ella, una parcialidad se vería
+// "1.00".
 function applyMoneyFormats(worksheet, sheet) {
   const rows = sheet.rows || [];
   const colCount = sheet.cols?.length || 0;
+  const moneyCols = Array.isArray(sheet.moneyCols) ? new Set(sheet.moneyCols) : null;
   rows.forEach((row, rowIndex) => {
     const excelRow = rowIndex + 1;
     for (let col = 0; col < colCount; col += 1) {
+      if (moneyCols !== null && !moneyCols.has(col)) continue;
       const cell = worksheet[`${columnName(col)}${excelRow}`];
       if (!cell) continue;
       const value = row[col];
@@ -106,7 +117,34 @@ function applyMoneyFormats(worksheet, sheet) {
   });
 }
 
+// Fase 4, Paso 6 — El libro multi-hoja: la especificación trae
+// sus hojas ya construidas (el libro de Pagos trae cuatro, en
+// orden fijo) y el escritor las acepta tal cual. Una
+// especificación sin hojas, con una hoja sin nombre o con dos
+// hojas del mismo nombre es un error de uso del llamador
+// (TypeError), no un libro vacío o roto que Excel tenga que
+// reparar al abrirlo: la especificación de una sola hoja que
+// construye `buildTablasHibridoWorkbookSpec` sigue pasando igual.
 export function buildTablasHibridoWorkbook(xlsx, spec) {
+  if (!spec || !Array.isArray(spec.sheets) || spec.sheets.length === 0) {
+    throw new TypeError(
+      "buildTablasHibridoWorkbook espera una especificación con al menos una hoja (spec.sheets como lista no vacía).",
+    );
+  }
+  const nombres = new Set();
+  for (const sheet of spec.sheets) {
+    if (!sheet || typeof sheet.name !== "string" || sheet.name === "") {
+      throw new TypeError(
+        "buildTablasHibridoWorkbook espera cada hoja con un nombre no vacío.",
+      );
+    }
+    if (nombres.has(sheet.name)) {
+      throw new TypeError(
+        `buildTablasHibridoWorkbook espera nombres de hoja únicos: "${sheet.name}" está repetido.`,
+      );
+    }
+    nombres.add(sheet.name);
+  }
   const workbook = xlsx.utils.book_new();
   for (const sheet of spec.sheets || []) {
     const worksheet = xlsx.utils.aoa_to_sheet(sheet.rows || []);
