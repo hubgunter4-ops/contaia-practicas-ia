@@ -1,9 +1,11 @@
 // ContaIA · Service worker de la PWA (Aprende y Herramientas).
 //
 // Estrategia:
-// - install: precachea solo la cáscara de la app (HTML, entrada JS/CSS y
-//   logo). Los archivos del curso se cachean al usarse, como assets
-//   estáticos del mismo origen.
+// - install: precachea solo la cáscara de la app (HTML, entrada JS/CSS,
+//   logo y los dos bundles de /vendor que el grafo de arranque necesita
+//   — jszip y fast-xml-parser, resueltos por el importmap; sin ellos el
+//   grafo no evalúa y la app no monta). Los archivos del curso se
+//   cachean al usarse, como assets estáticos del mismo origen.
 // - fetch: cache-first para assets estáticos del mismo origen
 //   (/src/, /brand/, /vendor/, .js/.css/.png/.webp/.svg/.woff2) con
 //   actualización en segundo plano; network-first para la navegación y
@@ -15,18 +17,27 @@
 //   navegador, no en la caché: sin conexión, Nora y Supabase no
 //   funcionan; las herramientas locales (análisis CFDI, cálculos) sí,
 //   porque el código ya está cacheado.
-// - activate: borra las cachés viejas de ContaIA.
+// - activate: borra las cachés viejas de ContaIA y recarga UNA vez las
+//   pestañas abiertas a su misma URL: una pestaña restaurada no vuelve
+//   a navegar sola, así que sin esa recarga seguiría mostrando el HTML
+//   viejo (sin importmap) aunque el SW ya sea el nuevo.
 //
 // La caché se versiona por nombre (CACHE_NAME). Al cambiar la cáscara,
-// subir la versión aquí: la caché vieja se elimina en activate.
+// subir la versión aquí: la caché vieja se elimina en activate. Un
+// cambio de bytes en este archivo es lo que hace que el navegador
+// detecte la actualización del SW (la comprobación de actualización
+// además ya no espera al max-age de 4 h: /sw.js se sirve con
+// max-age=0 en vercel.json).
 
-const CACHE_NAME = "contaia-v2";
+const CACHE_NAME = "contaia-v3";
 const SHELL_URLS = [
   "/",
   "/src/main.js",
   "/src/design-tokens.css",
   "/src/styles.css",
   "/src/tools/tools.css",
+  "/vendor/jszip.js",
+  "/vendor/fast-xml-parser.js",
   "/brand/contaia-logo-192.png",
   "/brand/contaia-logo-64.png",
   "/manifest.webmanifest",
@@ -75,7 +86,28 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
-      .then(() => self.clients.claim()),
+      .then(() => self.clients.claim())
+      // Las pestañas abiertas siguen mostrando el HTML que cargaron
+      // (una pestaña restaurada no vuelve a navegar sola). Sin esta
+      // recarga, el teléfono seguiría con el HTML viejo — sin importmap
+      // y con el esqueleto atascado — aunque el SW ya sea el nuevo.
+      // Es una sola recarga por actualización del SW: el SW nuevo ya
+      // está instalado y la página recargada lo registra igual, así que
+      // no hay bucle. Pierde el estado solo en memoria de la pestaña
+      // (un borrador sin guardar en la página); la sesión de Supabase
+      // y lo guardado en el servidor no se tocan.
+      .then(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }))
+      .then((clients) =>
+        Promise.all(
+          clients.map((client) => {
+            try {
+              return client.navigate(client.url);
+            } catch {
+              return null;
+            }
+          }),
+        ),
+      ),
   );
 });
 

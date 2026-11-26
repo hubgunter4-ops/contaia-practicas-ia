@@ -98,6 +98,52 @@ await build({
   outfile: path.join(vendor, "reconciliation-xlsx.js"),
   logLevel: "warning",
 });
+// Reparación del montaje (header en esqueleto): el grafo estático de
+// src/main.js importa dos especificadores bare que el navegador NO
+// resuelve sin importmap — "jszip" (src/tablas-hibrido/pagos/core/zip.js
+// y src/cfdi/parser.js) y "fast-xml-parser" (src/cfdi/xml-dom.js) — y
+// un solo specifier sin resolver aborta TODO el grafo: main.js nunca
+// ejecuta y render() nunca corre (el esqueleto se queda para siempre).
+// El mismo fallo ya estaba documentado en src/landing/cfdi-demo.js
+// para el parser CFDI, que por eso se carga desde /vendor. Aquí se
+// sigue ese mismo precedente: dos bundles autocontenidos en /vendor
+// con exactamente las exportaciones que el grafo usa (JSZip como
+// default; XMLParser y XMLValidator por nombre), y public/index.html
+// lleva el importmap que los resuelve. NO se cambia ningún import en
+// src/: en Node los bare se resuelven por node_modules y los tests
+// importan directamente desde src/, así que tocarlos rompería el
+// servidor (src/pagos/server.js usa el motor Fase 1 en Node) y la
+// suite. Los bundles no llevan ?v= en el importmap (ver
+// public/index.html): el hash CSP del mapa se calcula sobre sus bytes
+// exactos y el SW los actualiza en segundo plano.
+await build({
+  stdin: {
+    contents: 'export { default } from "jszip";\n',
+    resolveDir: root,
+    sourcefile: "jszip-entry.js",
+    loader: "js",
+  },
+  bundle: true,
+  format: "esm",
+  platform: "browser",
+  target: "es2022",
+  outfile: path.join(vendor, "jszip.js"),
+  logLevel: "warning",
+});
+await build({
+  stdin: {
+    contents: 'export { XMLParser, XMLValidator } from "fast-xml-parser";\n',
+    resolveDir: root,
+    sourcefile: "fast-xml-parser-entry.js",
+    loader: "js",
+  },
+  bundle: true,
+  format: "esm",
+  platform: "browser",
+  target: "es2022",
+  outfile: path.join(vendor, "fast-xml-parser.js"),
+  logLevel: "warning",
+});
 cpSync(fileURLToPath(import.meta.resolve("pdfjs-dist/build/pdf.worker.mjs")), path.join(vendor, "pdf.worker.mjs"));
 
 // --- Versionado de assets en dist/ (Bloque 51) ---

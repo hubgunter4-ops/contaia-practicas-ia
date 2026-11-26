@@ -21,7 +21,7 @@ export const PWA_MANIFEST_URL = "/manifest.webmanifest";
 export const PWA_SW_URL = "/sw.js";
 export const PWA_SW_SCOPE = "/";
 export const PWA_START_URL = "/#clases";
-export const PWA_CACHE_NAME = "contaia-v2";
+export const PWA_CACHE_NAME = "contaia-v3";
 
 const IOS_PATTERN = /(iphone|ipad|ipod)/i;
 
