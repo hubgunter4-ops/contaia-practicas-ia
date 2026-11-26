@@ -1,8 +1,9 @@
--- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-9): tablas empresas,
+-- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-10): tablas empresas,
 -- pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones,
 -- pagos_documentos, libro_diario y pagos_borradores, más los índices
--- compuestos del Paso 9. El bucket privado pagos-zip es configuración
--- de Supabase Storage, no SQL de esta migración (Paso 9, manual).
+-- compuestos del Paso 9 y el bloqueo de acceso directo del Paso 10. El
+-- bucket privado pagos-zip es configuración de Supabase Storage, no SQL
+-- de esta migración (Paso 9, manual).
 --
 -- La migración es un solo archivo, supabase/migrations/20261125120000_pagos.sql,
 -- que se escribe tabla por tabla (Fase 3, Pasos 1-8) y se prueba en un proyecto
@@ -69,12 +70,24 @@
 -- {usuario_ref}/{rfc}/{sesion_id}/{upload_id}/archivo, que impone
 -- la ruta de subida (Paso 14), no el bucket. No se sube ningún ZIP
 -- real todavía.
+-- El Paso 10 cierra el acceso directo: se revocan todos los permisos
+-- de lectura y escritura sobre las ocho tablas para los roles de
+-- acceso directo desde el navegador (anon y authenticated) y se
+-- activa RLS en las ocho SIN crear ninguna política permisiva para
+-- esos roles. Con RLS activo y sin política que conceda nada, una
+-- SELECT o un INSERT con la clave de acceso directo devuelve cero
+-- filas o error de permiso, en las ocho tablas. La función de RLS
+-- aquí es cerrar, no modelar personas: no hay ninguna política
+-- basada en usuarios ni integración con Auth, porque no hay login
+-- en este plan. El único rol con acceso es el de servicio, que solo
+-- usa el servidor y pasa por encima de RLS por diseño; no se le
+-- concede ni se le revoca nada en este archivo.
 -- Todo lo demás cuelga de ellas.
 --
 -- Sin Supabase Auth ni login en la app: usuario_ref clasifica, no autentica.
 -- El navegador nunca habla con Supabase; solo las rutas /api/pagos/* del
--- servidor. Sin RLS ni permisos en este paso (eso es el Paso 10) y sin datos
--- sembrados: solo datos de prueba marcados como prueba, fuera de este archivo.
+-- servidor, con la clave de servicio. Sin datos sembrados: solo datos de
+-- prueba marcados como prueba, fuera de este archivo.
 --
 -- Para volver a aplicar el archivo en el proyecto de prueba tras añadir más
 -- tablas, borrar primero las ya creadas (la inversa es el drop en orden
@@ -438,3 +451,36 @@ create index libro_diario_usuario_rfc_sesion_idx
 
 create index pagos_borradores_usuario_rfc_sesion_idx
   on public.pagos_borradores (usuario_ref, rfc, sesion_id);
+
+-- Paso 10 (Fase 3): bloqueo de acceso directo — RLS en modo denegar.
+--
+-- Primero se revocan todos los permisos de lectura y escritura sobre
+-- las ocho tablas para anon y authenticated, los roles de acceso
+-- directo desde el navegador; después se activa RLS en las ocho sin
+-- crear ninguna política permisiva para esos roles. Con RLS activo y
+-- sin política que conceda nada, el acceso directo devuelve cero
+-- filas o error de permiso, en las ocho tablas. En un proyecto
+-- Supabase nuevo anon y authenticated no traen permisos sobre tablas
+-- recién creadas, así que el revoke es el segundo cerrojo: el
+-- primero es RLS sin políticas. El único rol con acceso es el de
+-- servicio, que solo usa el servidor y pasa por encima de RLS por
+-- diseño; no se le concede ni se le revoca nada aquí. No hay ninguna
+-- política basada en usuarios ni integración con Auth: no hay login
+-- en este plan.
+revoke all on public.empresas from anon, authenticated;
+revoke all on public.pagos_sesiones from anon, authenticated;
+revoke all on public.pagos_uploads from anon, authenticated;
+revoke all on public.pagos_complementos from anon, authenticated;
+revoke all on public.pagos_operaciones from anon, authenticated;
+revoke all on public.pagos_documentos from anon, authenticated;
+revoke all on public.libro_diario from anon, authenticated;
+revoke all on public.pagos_borradores from anon, authenticated;
+
+alter table public.empresas enable row level security;
+alter table public.pagos_sesiones enable row level security;
+alter table public.pagos_uploads enable row level security;
+alter table public.pagos_complementos enable row level security;
+alter table public.pagos_operaciones enable row level security;
+alter table public.pagos_documentos enable row level security;
+alter table public.libro_diario enable row level security;
+alter table public.pagos_borradores enable row level security;
