@@ -91,6 +91,12 @@
     },
     "api/usage/index.js": {
       "maxDuration": 5
+    },
+    "api/pagos/empresas.js": {
+      "maxDuration": 5
+    },
+    "api/pagos/sesiones.js": {
+      "maxDuration": 5
     }
   }
 }
