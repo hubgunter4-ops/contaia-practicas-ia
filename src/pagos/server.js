@@ -2,6 +2,10 @@
 // GET y POST /api/pagos/empresas. Fase 3, Paso 13 — GET y POST
 // /api/pagos/sesiones, reutilizando el mismo módulo, el mismo
 // ayudante de jerarquía y el mismo patrón de envoltorio y cableado.
+// Fase 3, Paso 14 — POST /api/pagos/uploads, la ingesta completa:
+// recibe el ZIP, lo guarda en el bucket, lo parsea con el motor de
+// la Fase 1 y escribe uploads, complementos, operaciones, documentos
+// y asientos, en orden y con rollback si algo falla.
 //
 // Supabase es SOLO backend interno: el navegador nunca habla directo
 // con Supabase; solo estas rutas hablan con Supabase, con la clave de
@@ -28,11 +32,27 @@
 // referencia que une la sesión con su empresa.
 
 import { createClient } from "@supabase/supabase-js";
+import { randomUUID } from "node:crypto";
 import { applySecurityHeaders } from "../security/headers.js";
 import { rateLimiterFor } from "../security/rate-limit.js";
+import {
+  extractXmlEntries,
+  PagosZipError,
+  PAGOS_ZIP_MAX_BYTES,
+} from "../tablas-hibrido/pagos/core/zip.js";
+import { parsePagosLote } from "../tablas-hibrido/pagos/core/parser.js";
+import { buildPagosModel } from "../tablas-hibrido/pagos/core/model.js";
+import { redondearADosDecimales } from "../tablas-hibrido/pagos/core/normalize.js";
 
 const MAX_BODY_BYTES = 32_000;
 const RAZON_SOCIAL_MAX = 300;
+const UPLOADS_COLUMNS = "id,file_name,total_xml,total_pagado,sesion_id,rfc,created_at";
+// El cuerpo de la ingesta lleva el ZIP en base64: un ZIP de 25 MB son
+// ~33,4 MB en base64, más el JSON que lo envuelve. 40 MB deja margen
+// sin aceptar cuerpos absurdos. El límite de la plataforma (Vercel,
+// 4,5 MB por petición a una función) queda por debajo: ver el PARCHE
+// del Paso 14.
+const MAX_UPLOAD_BODY_BYTES = 40_000_000;
 
 // El patrón SAT del CHECK de la migración
 // (supabase/migrations/20261125120000_pagos.sql, Paso 1):
@@ -68,6 +88,10 @@ const sendJson = (response, status, payload, headers = {}) => {
 // cambia: el de empresas habla de RFC y el de sesiones de nombre.
 function errorMessage(error, contexto = "empresa") {
   if (error?.code === "23505") {
+    // En la ingesta, el único UNIQUE que puede saltar es el de
+    // complementos por sesión (usuario_ref, rfc, sesion_id, uuid_cfdi):
+    // un ZIP cuyos comprobantes ya están en esa sesión.
+    if (contexto === "upload") return "Este ZIP ya se subió a esta sesión: uno de sus comprobantes ya existe ahí.";
     return contexto === "sesion"
       ? "Ya existe una sesión con ese nombre para este RFC."
       : "Ya existe un RFC con esos datos para este usuario.";
@@ -157,12 +181,12 @@ function assertObject(value, name = "datos") {
   return value;
 }
 
-async function readJson(request) {
+async function readJson(request, maxBytes = MAX_BODY_BYTES) {
   const chunks = [];
   let total = 0;
   for await (const chunk of request) {
     total += Buffer.byteLength(chunk);
-    if (total > MAX_BODY_BYTES) throw Object.assign(new Error("El cuerpo supera el límite permitido."), { status: 413 });
+    if (total > maxBytes) throw Object.assign(new Error("El cuerpo supera el límite permitido."), { status: 413 });
     chunks.push(chunk);
   }
   if (!chunks.length) return {};
@@ -381,12 +405,391 @@ export async function handlePagosSesiones(request, response, env = process.env, 
   }
 }
 
+// Fase 3, Paso 14 — POST /api/pagos/uploads, la ingesta completa.
+//
+// La ruta recibe el ZIP con usuario, RFC y sesión activa, en el
+// orden interno obligatorio del plan: (1) validar la jerarquía
+// completa y el formato de RFC, tipo y tamaño del ZIP; (2) guardar el
+// ZIP en el bucket pagos-zip en su ruta por usuario, RFC y sesión;
+// (3) parsear con el parser de la Fase 1 ejecutado en servidor;
+// (4) insertar la fila de auditoría en pagos_uploads; (5) insertar
+// complementos, operaciones y documentos con su sesion_id; (6)
+// generar el libro diario (Paso 17). Todo dentro de una transacción
+// por ZIP: o entra completo o no entra.
+//
+// Supabase no expone transacciones multi-sentencia por su cliente JS,
+// así que la atomicidad es por compensación: la ingesta anota cada
+// fila que inserta y, si cualquier paso tras el primero falla, borra
+// en orden inverso lo que insertó y quita el ZIP del bucket, de modo
+// que no queden filas a medias ni archivos huérfanos. El ZIP corrupto
+// falla en el paso (3), antes de insertar nada, así que tampoco deja
+// filas; el archivo que ya subió al bucket se quita en ese caso.
+//
+// El cuerpo es JSON: { rfc, sesion_id, nombre_archivo, archivo }, con
+// `archivo` como base64 del ZIP. Sin multipart: no hay dependencia de
+// parseo de formularios en el repo y el base64 se lee con el mismo
+// lector JSON de las demás rutas, con un tope mayor. El cliente
+// (Fase 2) seguirá parseando en local hasta el paso que cambie su
+// destino a esta ruta: la respuesta ya trae el reporte de parseo con
+// la misma forma que reporteParseoPagos, para alimentarlo sin cambiar
+// su interfaz.
+
+// El nombre del archivo se valida como en el cliente (Fase 2, Paso 1:
+// el input solo acepta .zip): debe terminar en .zip, sin distinguir
+// caja. El contenido se comprueba después, con el motor.
+function validarNombreArchivoZip(valor) {
+  if (typeof valor !== "string" || !valor.trim()) throw Object.assign(new Error("El nombre del archivo es obligatorio."), { status: 400 });
+  const nombre = valor.trim();
+  if (nombre.length > 255) throw Object.assign(new Error("El nombre del archivo es demasiado largo."), { status: 400 });
+  if (!/\.zip$/i.test(nombre)) throw Object.assign(new Error("El archivo debe ser un ZIP (.zip)."), { status: 400 });
+  return nombre;
+}
+
+// Decodifica el ZIP en base64 y comprueba su tamaño contra el límite
+// del plan (25 MB, PAGOS_DEFAULTS.limites.zipMaxBytes, el mismo que
+// aplica zip.js al parsear). Un base64 con caracteres inválidos se
+// decodifica a basura y lo rechaza el motor con NOT_A_ZIP; un base64
+// vacío se rechaza aquí.
+function decodificarZipBase64(valor) {
+  if (typeof valor !== "string" || !valor.trim()) throw Object.assign(new Error("El archivo es obligatorio."), { status: 400 });
+  const zipBytes = Buffer.from(valor.trim(), "base64");
+  if (zipBytes.length === 0) throw Object.assign(new Error("El archivo está vacío."), { status: 400 });
+  if (zipBytes.length > PAGOS_ZIP_MAX_BYTES) {
+    throw Object.assign(new Error(`El ZIP pesa ${zipBytes.length} bytes y supera el máximo de ${PAGOS_ZIP_MAX_BYTES} bytes.`), { status: 413 });
+  }
+  return zipBytes;
+}
+
+// La ruta del ZIP en el bucket privado pagos-zip, convención del plan
+// (Paso 9): {usuario_ref}/{rfc}/{sesion_id}/{upload_id}/archivo. El
+// nombre original vive en pagos_uploads.file_name, no en la ruta; el
+// upload_id es fresco por intento, así que dos subidas del mismo ZIP
+// no colisionan en el bucket.
+function rutaBucketPagos({ usuarioRef, rfc, sesionId, uploadId }) {
+  return `${usuarioRef}/${rfc}/${sesionId}/${uploadId}/archivo`;
+}
+
+// El reporte de parseo con la misma forma que reporteParseoPagos
+// (Fase 2, Paso 2): el cliente se alimenta de esta respuesta sin
+// cambiar su interfaz. Vive aquí y no se importa de workspace.js,
+// que es módulo de cliente y no puede entrar al servidor. `total` es
+// el número de XML extraídos (como en procesarZipPagos): una entrada
+// rechazada en la extracción no se cuenta, así que `cuadra` es falso
+// en ese caso, igual que en cliente.
+function construirReporteParseo({ modelo = null, errores = [], total = 0 } = {}) {
+  const complementos = modelo?.complementos ?? [];
+  const operaciones = modelo?.operaciones ?? [];
+  const documentos = modelo?.documentos ?? [];
+  const noAplica = modelo?.noAplica ?? [];
+  const conError = errores.map(({ name, code, message }) => ({ name, code, message }));
+  const contabilizados = complementos.length + conError.length + noAplica.length;
+  return {
+    archivosLeidos: total,
+    complementos: complementos.length,
+    operaciones: operaciones.length,
+    documentos: documentos.length,
+    conError,
+    noAplica: noAplica.map(({ name, motivo }) => ({ name, motivo })),
+    contabilizados,
+    cuadra: contabilizados === total,
+  };
+}
+
+// El total pagado del lote es la suma de los montos de sus
+// operaciones, en centavos enteros para que el flotante no deje polvo
+// de céntimos; el redondeo final es el único sitio que decide
+// redondear (core/normalize.js, Sección 0, Función 4).
+function calcularTotalPagado(operaciones) {
+  let centavos = 0;
+  for (const operacion of operaciones || []) {
+    if (typeof operacion?.monto === "number" && Number.isFinite(operacion.monto)) centavos += Math.round(operacion.monto * 100);
+  }
+  return redondearADosDecimales(centavos / 100);
+}
+
+// Generación del libro diario (plan, Paso 17, ejecutada aquí como
+// paso (6) de la ingesta del Paso 14): un asiento por cada operación
+// insertada — Debe a Bancos por el monto, Haber a Clientes por el
+// mismo monto, fecha igual a fecha_pago, con usuario, RFC, sesión y
+// referencia a la operación. Las dos filas de un asiento comparten su
+// folio.
+//
+// - Cuentas: "Bancos" (según la cuenta beneficiaria) y "Clientes"
+//   (el receptor del pago), como fija el spec §13. El banco concreto
+//   vive en pagos_operaciones (cuenta_beneficiario), no en el nombre
+//   de la cuenta.
+// - Concepto: cliente (receptor), UUID del documento y parcialidad
+//   (spec §13): "Pago de {receptor} — {idDocumento} parcialidad {n}"
+//   por cada documento de la operación; sin documentos, solo el
+//   receptor. Sin receptor, "cliente".
+// - Folio: secuencial por RFC y periodo (spec §13), "{RFC}-{AAAA-MM}-
+//   {NNN}", continuando la numeración que ya exista en esa sesión y
+//   ese periodo; las dos filas del asiento llevan el mismo folio. El
+//   periodo es el mes de la fecha de pago; sin fecha de pago, el mes
+//   en curso.
+// - Idempotencia (Paso 17): antes de insertar se comprueba por
+//   referencia_id si el asiento de esa operación ya existe en esa
+//   sesión; si existe, no se duplica. Una operación sin monto no
+//   genera asiento: sin importe no hay Debe ni Haber que escribir.
+function conceptoAsientoPago(complemento, documentos) {
+  const receptor = complemento?.rfcReceptor || "cliente";
+  if (!documentos.length) return `Pago de ${receptor}`;
+  const partes = documentos.map((documento) => `${documento?.idDocumento ?? "?"} parcialidad ${documento?.numParcialidad ?? "?"}`);
+  return `Pago de ${receptor} — ${partes.join(", ")}`;
+}
+
+function periodoDeFecha(fechaPago) {
+  const texto = typeof fechaPago === "string" ? fechaPago : "";
+  if (/^\d{4}-\d{2}/.test(texto)) return texto.slice(0, 7);
+  const ahora = new Date();
+  return `${ahora.getUTCFullYear()}-${String(ahora.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function siguienteFolioLibro({ rfc, periodo, maximos }) {
+  const siguiente = (maximos.get(periodo) || 0) + 1;
+  maximos.set(periodo, siguiente);
+  return `${rfc}-${periodo}-${String(siguiente).padStart(3, "0")}`;
+}
+
+async function generarAsientosLibroDiario(client, { usuarioRef, rfc, sesionId, entradas }) {
+  const creados = [];
+  let omitidos = 0;
+  let duplicados = 0;
+  const validas = (entradas || []).filter((entrada) => typeof entrada?.operacion?.monto === "number" && Number.isFinite(entrada.operacion.monto));
+  omitidos = (entradas || []).length - validas.length;
+  if (!validas.length) return { creados, omitidos, duplicados };
+  // Los asientos que ya existen para estas operaciones en esta sesión
+  // no se duplican (idempotencia, Paso 17): una sola consulta.
+  const operacionIds = validas.map((entrada) => entrada.operacionId);
+  const { data: existentes, error: errorExistentes } = await client.from("libro_diario")
+    .select("referencia_id").in("referencia_id", operacionIds).eq("sesion_id", sesionId);
+  if (errorExistentes) throw errorExistentes;
+  const yaGenerados = new Set((existentes || []).map((fila) => fila.referencia_id));
+  // La numeración de folios continúa la que ya exista en la sesión:
+  // una sola consulta con los folios y fechas que hay.
+  const { data: filasFolio, error: errorFolios } = await client.from("libro_diario")
+    .select("folio,fecha").eq("usuario_ref", usuarioRef).eq("rfc", rfc).eq("sesion_id", sesionId);
+  if (errorFolios) throw errorFolios;
+  const patronFolio = new RegExp(`^${rfc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(\\d{4}-\\d{2})-(\\d+)$`);
+  const maximos = new Map();
+  for (const fila of filasFolio || []) {
+    const match = typeof fila?.folio === "string" ? patronFolio.exec(fila.folio) : null;
+    if (!match) continue;
+    const [, periodo, numero] = match;
+    maximos.set(periodo, Math.max(maximos.get(periodo) || 0, Number.parseInt(numero, 10)));
+  }
+  for (const entrada of validas) {
+    if (yaGenerados.has(entrada.operacionId)) { duplicados += 1; continue; }
+    const { operacion, complemento } = entrada;
+    const periodo = periodoDeFecha(operacion.fechaPago);
+    const folio = siguienteFolioLibro({ rfc, periodo, maximos });
+    const concepto = conceptoAsientoPago(complemento, entrada.documentos || []);
+    const base = { usuario_ref: usuarioRef, sesion_id: sesionId, rfc, fecha: operacion.fechaPago ?? null, concepto, referencia_tipo: "pago", referencia_id: entrada.operacionId, folio };
+    const filas = [
+      { ...base, cuenta: "Bancos", debe: operacion.monto, haber: null },
+      { ...base, cuenta: "Clientes", debe: null, haber: operacion.monto },
+    ];
+    const { data, error } = await client.from("libro_diario").insert(filas).select("id");
+    if (error) throw error;
+    creados.push(...(data || []));
+  }
+  return { creados, omitidos, duplicados };
+}
+
+// La compensación de la ingesta: borra en orden inverso lo que se
+// insertó en este intento (asientos, documentos, operaciones,
+// complementos, fila del lote) y quita el ZIP del bucket. Todo es
+// "mejor esfuerzo": si un borrado falla, no se tapa el error original
+// con otro. Las filas de intentos anteriores no se tocan: solo las
+// ids que anotó esta ingesta.
+async function revertirIngestaPagos(client, registro) {
+  const borrar = async (tabla, ids) => {
+    if (!ids.length) return;
+    try { await client.from(tabla).delete().in("id", ids); } catch { /* mejor esfuerzo */ }
+  };
+  await borrar("libro_diario", registro.libroIds || []);
+  await borrar("pagos_documentos", registro.documentoIds || []);
+  await borrar("pagos_operaciones", registro.operacionIds || []);
+  await borrar("pagos_complementos", registro.complementoIds || []);
+  if (registro.uploadId) await borrar("pagos_uploads", [registro.uploadId]);
+  if (registro.rutaBucket) {
+    try { await client.storage.from("pagos-zip").remove([registro.rutaBucket]); } catch { /* mejor esfuerzo */ }
+  }
+}
+
+// La ingesta en orden, pasos (2)-(6) del plan. El paso (1) — validar
+// la jerarquía y el ZIP — ya lo hizo el manejador antes de llamar
+// aquí. El uploadId se genera antes de subir al bucket porque la
+// ruta del archivo lo lleva y la fila de auditoría lo estampa: así
+// uploads, datos y asientos comparten upload y sesión (criterio del
+// paso). Si cualquier paso falla tras la subida, la compensación
+// borra lo insertado y quita el archivo: o entra completo o no entra.
+async function ingestarZipPagos(client, { usuarioRef, rfc, sesionId, empresaId, nombreArchivo, zipBytes }) {
+  const uploadId = randomUUID();
+  const rutaBucket = rutaBucketPagos({ usuarioRef, rfc, sesionId, uploadId });
+  // (2) guardar el ZIP en el bucket en su ruta por usuario, RFC y sesión.
+  const { error: errorSubida } = await client.storage.from("pagos-zip")
+    .upload(rutaBucket, zipBytes, { contentType: "application/zip", upsert: false });
+  if (errorSubida) throw Object.assign(new Error("No se pudo guardar el ZIP en el bucket."), { status: 500 });
+  const registro = { libroIds: [], documentoIds: [], operacionIds: [], complementoIds: [], uploadId: null, rutaBucket };
+  try {
+    // (3) parsear con el parser de la Fase 1 ejecutado en servidor.
+    const { files, errors: erroresZip } = await extractXmlEntries(zipBytes);
+    const lote = parsePagosLote(files);
+    const modelo = buildPagosModel({ resultados: lote.resultados, errores: [...erroresZip, ...lote.errores] });
+    const totalPagado = calcularTotalPagado(modelo.operaciones);
+    // (4) insertar la fila de auditoría en pagos_uploads.
+    const { data: upload, error: errorUpload } = await client.from("pagos_uploads")
+      .insert({ id: uploadId, usuario_ref: usuarioRef, sesion_id: sesionId, empresa_id: empresaId, rfc, file_name: nombreArchivo, total_xml: files.length, total_pagado: totalPagado })
+      .select(UPLOADS_COLUMNS).single();
+    if (errorUpload) throw errorUpload;
+    if (!upload) throw Object.assign(new Error("No se pudo leer la fila del lote."), { status: 500 });
+    registro.uploadId = upload.id ?? uploadId;
+    // (5) insertar complementos, operaciones y documentos con su sesion_id.
+    // Las inserciones son por lote y en orden de entrada: la base
+    // devuelve las filas en ese mismo orden, así que el índice de cada
+    // fila creada es el de su fila del modelo y los enlaces se resuelven
+    // por posición (complementoId/operacionId internos del modelo).
+    const mapaComplementos = new Map();
+    if (modelo.complementos.length) {
+      const filas = modelo.complementos.map((complemento) => ({
+        usuario_ref: usuarioRef, sesion_id: sesionId, empresa_id: empresaId, rfc,
+        rfc_emisor: complemento.rfcEmisor, rfc_receptor: complemento.rfcReceptor,
+        uuid_cfdi: complemento.uuid, folio: null, fecha: complemento.fecha,
+        total: complemento.total, upload_id: uploadId,
+      }));
+      const { data, error } = await client.from("pagos_complementos").insert(filas).select("id");
+      if (error) throw error;
+      const creados = data || [];
+      if (creados.length !== filas.length) throw Object.assign(new Error("No se pudieron guardar todos los complementos."), { status: 500 });
+      registro.complementoIds = creados.map((fila) => fila.id);
+      modelo.complementos.forEach((complemento, i) => mapaComplementos.set(complemento.id, creados[i].id));
+    }
+    const mapaOperaciones = new Map();
+    if (modelo.operaciones.length) {
+      const filas = modelo.operaciones.map((operacion) => ({
+        usuario_ref: usuarioRef, sesion_id: sesionId, rfc,
+        complemento_id: mapaComplementos.get(operacion.complementoId) ?? null,
+        fecha_pago: operacion.fechaPago, forma_pago: operacion.formaPago, moneda_p: operacion.moneda,
+        monto: operacion.monto, num_operacion: operacion.numOperacion,
+        banco_ordenante: operacion.nomBancoOrdExt, cuenta_ordenante: operacion.ctaOrdenante,
+        cuenta_beneficiario: operacion.ctaBeneficiario,
+      }));
+      const { data, error } = await client.from("pagos_operaciones").insert(filas).select("id");
+      if (error) throw error;
+      const creados = data || [];
+      if (creados.length !== filas.length) throw Object.assign(new Error("No se pudieron guardar todas las operaciones."), { status: 500 });
+      registro.operacionIds = creados.map((fila) => fila.id);
+      modelo.operaciones.forEach((operacion, i) => mapaOperaciones.set(operacion.id, creados[i].id));
+    }
+    if (modelo.documentos.length) {
+      const filas = modelo.documentos.map((documento) => ({
+        usuario_ref: usuarioRef, sesion_id: sesionId, rfc,
+        operacion_id: mapaOperaciones.get(documento.operacionId) ?? null,
+        id_documento: documento.idDocumento, serie: documento.serie, folio: documento.folio,
+        num_parcialidad: documento.numParcialidad, imp_saldo_ant: documento.impSaldoAnt,
+        imp_pagado: documento.impPagado, moneda_dr: documento.monedaDR,
+        // imp_saldo_insoluto NO se escribe: es GENERATED ALWAYS AS
+        // (imp_saldo_ant - imp_pagado) STORED en la base (Paso 6).
+      }));
+      const { data, error } = await client.from("pagos_documentos").insert(filas).select("id");
+      if (error) throw error;
+      const creados = data || [];
+      if (creados.length !== filas.length) throw Object.assign(new Error("No se pudieron guardar todos los documentos."), { status: 500 });
+      registro.documentoIds = creados.map((fila) => fila.id);
+    }
+    // (6) generar el libro diario (Paso 17).
+    const documentosPorOperacion = new Map();
+    for (const documento of modelo.documentos) {
+      const lista = documentosPorOperacion.get(documento.operacionId) || [];
+      lista.push(documento);
+      documentosPorOperacion.set(documento.operacionId, lista);
+    }
+    const complementosPorId = new Map(modelo.complementos.map((complemento) => [complemento.id, complemento]));
+    const entradas = modelo.operaciones.map((operacion) => ({
+      operacion,
+      operacionId: mapaOperaciones.get(operacion.id),
+      complemento: complementosPorId.get(operacion.complementoId) || null,
+      documentos: documentosPorOperacion.get(operacion.id) || [],
+    }));
+    const asientos = await generarAsientosLibroDiario(client, { usuarioRef, rfc, sesionId, entradas });
+    registro.libroIds = asientos.creados.map((fila) => fila.id);
+    const reporte = construirReporteParseo({ modelo, errores: modelo.errores, total: files.length });
+    return { data: { upload, reporte, asientos: asientos.creados.length } };
+  } catch (error) {
+    await revertirIngestaPagos(client, registro);
+    throw error;
+  }
+}
+
+export async function handlePagosUploads(request, response, env = process.env, deps = {}) {
+  // Cabeceras en todas las respuestas y límite por IP, ANTES de la
+  // autenticación: la ingesta es la ruta más pesada de Pagos (un ZIP
+  // de hasta 25 MB, parseo y cientos de inserciones), así que tiene su
+  // propio límite, 10/10 min por IP, no el compartido de 60.
+  applySecurityHeaders(response);
+  const limit = rateLimiterFor("pagosUploads").check(request);
+  if (!limit.allowed) {
+    response.setHeader("Retry-After", String(limit.retryAfterSeconds));
+    return sendJson(response, 429, { error: "Demasiadas peticiones desde esta conexión; espera unos minutos." });
+  }
+  if (!originAllowed(request, env)) return sendJson(response, 403, { error: "Origen no autorizado." });
+  if (request.method === "OPTIONS") {
+    response.writeHead(204, { "Cache-Control": "no-store", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept", "X-Content-Type-Options": "nosniff" });
+    return response.end();
+  }
+  if (request.method !== "POST") return sendJson(response, 405, { error: "Método no permitido." });
+  try {
+    const client = crearClientePagos(env, deps.createClientImpl || createClient);
+    const usuarioRef = await resolverUsuarioPagos(client, request);
+    const body = await readJson(request, MAX_UPLOAD_BODY_BYTES);
+    const input = assertObject(body);
+    // (1) validar la jerarquía completa y el formato de RFC, tipo y tamaño del ZIP.
+    const rfc = validarRfcPagos(input.rfc);
+    if (typeof input.sesion_id !== "string" || !input.sesion_id.trim()) {
+      throw Object.assign(new Error("La sesión es obligatoria para subir un ZIP."), { status: 400 });
+    }
+    const jerarquia = await validarJerarquiaPagos(client, { usuarioRef, rfc, sesionId: input.sesion_id });
+    const nombreArchivo = validarNombreArchivoZip(input.nombre_archivo);
+    const zipBytes = decodificarZipBase64(input.archivo);
+    const resultado = await ingestarZipPagos(client, {
+      usuarioRef, rfc, sesionId: jerarquia.sesionId, empresaId: jerarquia.empresaId,
+      nombreArchivo, zipBytes,
+    });
+    return sendJson(response, 201, resultado);
+  } catch (error) {
+    // Un ZIP que no es ZIP, vacío o demasiado grande es error del
+    // cliente (400/413) con el mensaje del motor, no un 500.
+    if (error instanceof PagosZipError) {
+      const status = error.code === "ZIP_TOO_LARGE" ? 413 : 400;
+      return sendJson(response, status, { error: error.message });
+    }
+    const status = Number.isInteger(error?.status) ? error.status : error?.code === "PGRST116" ? 404 : error?.code?.startsWith("23") ? 409 : 500;
+    // Los errores que la ruta ya lanzó con estado y mensaje claro
+    // (jerarquía, nombre, ZIP) se devuelven tal cual; solo los errores
+    // de la base se traducen a lenguaje llano. El 409 de la base (un
+    // comprobante del ZIP que ya está en la sesión) lleva el mensaje
+    // de errorMessage con el contexto "upload".
+    const mensaje = (status === 409 && Number.isInteger(error?.status))
+      ? error.message
+      : (status === 500 || status === 409 ? errorMessage(error, "upload") : error.message);
+    return sendJson(response, status, { error: mensaje });
+  }
+}
+
 export const __test = {
   validarRfcPagos,
   normalizarRazonSocial,
   normalizarNombreSesionPagos,
   normalizarTipoSesionPagos,
   normalizarDescripcionSesionPagos,
+  validarNombreArchivoZip,
+  decodificarZipBase64,
+  rutaBucketPagos,
+  construirReporteParseo,
+  calcularTotalPagado,
+  generarAsientosLibroDiario,
+  ingestarZipPagos,
   leerRfcQuery,
   errorMessage,
   getBearerToken,

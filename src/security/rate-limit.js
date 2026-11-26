@@ -80,6 +80,11 @@ export const API_RATE_LIMITS = Object.freeze({
   // pública. Las siguientes rutas de Pagos reutilizan esta misma
   // entrada mientras no necesiten un límite propio.
   pagosEmpresas: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 60 }),
+  // Fase 3, Paso 14: la ingesta (POST /api/pagos/uploads) sí necesita
+  // un límite propio, 10/10 min por IP: cada llamada puede traer un
+  // ZIP de hasta 25 MB, parsearlo y escribir cientos de filas, así que
+  // el compartido de 60 dejaría demasiado trabajo por IP.
+  pagosUploads: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 10 }),
 });
 
 // Una instancia compartida por ruta; los manejadores la reutilizan para
