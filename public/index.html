@@ -55,10 +55,23 @@
     <link rel="stylesheet" href="/src/landing/promo-video.css" />
     <script defer src="/analytics.js"></script>
     <script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
-    <script>
-      window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
+    <!-- Importmap: el grafo estático de src/main.js importa "jszip" y
+         "fast-xml-parser" (especificadores bare). Sin este mapa el
+         navegador no los resuelve, el grafo entero aborta y la app no
+         monta (el encabezado queda en esqueleto para siempre). Los dos
+         bundles los genera scripts/build-site.js en /vendor. Las URLs
+         NO llevan ?v=: el hash CSP de este script se calcula sobre
+         estos bytes exactos, y el service worker actualiza los bundles
+         en segundo plano (son librerías estables en API). Debe ir en
+         <head>, antes de cualquier script de módulo. -->
+    <script type="importmap">
+    {
+      "imports": {
+        "jszip": "/vendor/jszip.js",
+        "fast-xml-parser": "/vendor/fast-xml-parser.js"
+      }
+    }
     </script>
-    <script defer src="/_vercel/speed-insights/script.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#contenido">Saltar al contenido</a>
@@ -88,6 +101,7 @@
     <noscript><style>.boot-skeleton { display: none; }</style></noscript>
     <!-- ContaIA deployment attribution verified -->
     <script src="/tutor-config.js"></script>
+    <script defer src="/src/boot-watchdog.js"></script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
