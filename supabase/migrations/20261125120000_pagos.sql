@@ -1,11 +1,13 @@
--- Pagos 2.0 (plan de integración, Fase 3, Paso 1): tabla empresas.
+-- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-2): tablas empresas
+-- y pagos_sesiones.
 --
 -- La migración es un solo archivo, supabase/migrations/20261125120000_pagos.sql,
 -- que se escribe tabla por tabla (Fase 3, Pasos 1-8) y se prueba en un proyecto
 -- de prueba antes de aplicarla en NoraCFDI (ref rjdhfajtttejskhuplzq, Paso 11).
--- Este paso crea solo empresas: el catálogo de RFC por usuario, primer nivel
--- de la jerarquía Usuario → RFC/cliente → Sesión o clasificación. Todo lo
--- demás cuelga de ella.
+-- El Paso 1 creó empresas: el catálogo de RFC por usuario, primer nivel de la
+-- jerarquía Usuario → RFC/cliente → Sesión o clasificación. El Paso 2 añade
+-- pagos_sesiones: el tercer nivel, explícito, con el nombre que pone el usuario.
+-- Todo lo demás cuelga de ellas.
 --
 -- Sin Supabase Auth ni login en la app: usuario_ref clasifica, no autentica.
 -- El navegador nunca habla con Supabase; solo las rutas /api/pagos/* del
@@ -27,4 +29,30 @@ create table public.empresas (
     char_length(rfc) in (12, 13)
     and rfc ~* '^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$'
   )
+);
+
+-- Paso 2 (Fase 3): tabla pagos_sesiones.
+--
+-- El tercer nivel, explícito: el nombre lo pone el usuario, es su
+-- clasificación ("Cobranza enero"). Una clasificación se llama igual
+-- en dos empresas sin chocar, y no puede repetirse dentro de la suya:
+-- UNIQUE(usuario_ref, rfc, nombre). empresa_id es la FK a empresas;
+-- tipo es 'sesion' o 'clasificacion' (CHECK). Sin datos colgando de
+-- sesiones todavía: las cargas, complementos y demás llegan en los
+-- Pasos 3-8.
+--
+-- NOT NULL solo donde lo ordena el plan: usuario_ref, rfc y nombre.
+-- empresa_id y tipo quedan sin NOT NULL, como los escribe el plan;
+-- las rutas /api/pagos/* (Pasos 12-13) siempre los escribirán, y un
+-- paso posterior puede endurecerlos si hace falta.
+create table public.pagos_sesiones (
+  id uuid primary key default gen_random_uuid(),
+  usuario_ref text not null,
+  empresa_id uuid references public.empresas(id),
+  rfc text not null,
+  tipo text check (tipo in ('sesion', 'clasificacion')),
+  nombre text not null,
+  descripcion text,
+  created_at timestamptz not null default now(),
+  constraint pagos_sesiones_usuario_rfc_nombre_unique unique (usuario_ref, rfc, nombre)
 );
