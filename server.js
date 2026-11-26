@@ -7,7 +7,7 @@ import { handleTutorConfig, handleTutorStream, handleCfdiPlanner } from "./src/t
 import { handleUsage } from "./src/usage/server.js";
 import { handleAnamSession } from "./src/tutor/anam-session.js";
 import { handleCfdiConfig, handleCfdiValidar } from "./src/cfdi/server.js";
-import { handlePagosEmpresas, handlePagosSesiones, handlePagosUploads, handlePagosDetalle, handlePagosRegistro } from "./src/pagos/server.js";
+import { handlePagosEmpresas, handlePagosSesiones, handlePagosUploads, handlePagosDetalle, handlePagosRegistro, handlePagosLibroDiario } from "./src/pagos/server.js";
 import { handleTools } from "./src/tools/server.js";
 import { handleDocuments } from "./src/documents/server.js";
 import { handleAuth } from "./src/auth/server.js";
@@ -141,6 +141,7 @@ const server = createServer(async (request, response) => {
       if (pathname === "/api/pagos/uploads") return handlePagosUploads(apiRequest, apiResponse);
       if (pathname === "/api/pagos/detalle") return handlePagosDetalle(apiRequest, apiResponse);
       if (pathname === "/api/pagos/registro") return handlePagosRegistro(apiRequest, apiResponse);
+      if (pathname === "/api/pagos/libro-diario") return handlePagosLibroDiario(apiRequest, apiResponse);
       apiResponse.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" });
       apiResponse.end("No encontrado");
     });
