@@ -1,5 +1,7 @@
 // Fase 3, Paso 12 — Primera ruta de servidor /api/pagos/*:
-// GET y POST /api/pagos/empresas.
+// GET y POST /api/pagos/empresas. Fase 3, Paso 13 — GET y POST
+// /api/pagos/sesiones, reutilizando el mismo módulo, el mismo
+// ayudante de jerarquía y el mismo patrón de envoltorio y cableado.
 //
 // Supabase es SOLO backend interno: el navegador nunca habla directo
 // con Supabase; solo estas rutas hablan con Supabase, con la clave de
@@ -20,9 +22,10 @@
 // el único que comparten todas las rutas /api/pagos/*: comprueba que
 // el RFC existe en empresas para ese usuario y que la sesión existe
 // en pagos_sesiones bajo ese usuario y ese RFC. Si falta un nivel o
-// la cadena no cuadra, la ruta responde error y ningún dato. En este
-// paso solo se ejercen el usuario (GET y POST) y la comprobación de
-// RFC (por el ayudante, con tests); las sesiones llegan en el Paso 13.
+// la cadena no cuadra, la ruta responde error y ningún dato. Devuelve
+// también el id de la empresa (empresaId), para que las rutas que
+// crean filas hijas lo estampen sin una segunda consulta: es la
+// referencia que une la sesión con su empresa.
 
 import { createClient } from "@supabase/supabase-js";
 import { applySecurityHeaders } from "../security/headers.js";
@@ -42,6 +45,8 @@ const RAZON_SOCIAL_MAX = 300;
 const RFC = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/;
 
 const EMPRESAS_COLUMNS = "id,rfc,razon_social,created_at";
+const SESIONES_COLUMNS = "id,rfc,tipo,nombre,descripcion,created_at";
+const DESCRIPCION_MAX = 1000;
 
 const sendJson = (response, status, payload, headers = {}) => {
   response.writeHead(status, {
@@ -57,9 +62,16 @@ const sendJson = (response, status, payload, headers = {}) => {
 // Los errores de integridad de Postgres se traducen a lenguaje para
 // el usuario, igual que en /api/tools: el mensaje crudo de la base
 // no es lenguaje para el usuario. El 23505 (UNIQUE) es el caso del
-// plan: registrar un RFC repetido se rechaza con mensaje claro.
-function errorMessage(error) {
-  if (error?.code === "23505") return "Ya existe un RFC con esos datos para este usuario.";
+// plan: registrar un RFC repetido se rechaza con mensaje claro, y
+// crear una sesión con un nombre repetido en el mismo RFC también.
+// El contexto dice de qué duplicado se trata, porque el mensaje
+// cambia: el de empresas habla de RFC y el de sesiones de nombre.
+function errorMessage(error, contexto = "empresa") {
+  if (error?.code === "23505") {
+    return contexto === "sesion"
+      ? "Ya existe una sesión con ese nombre para este RFC."
+      : "Ya existe un RFC con esos datos para este usuario.";
+  }
   if (error?.code === "23514") return "Los datos no cumplen las reglas de validación.";
   if (error?.code === "23503") return "La referencia indicada no existe.";
   return "No se pudo completar la operación.";
@@ -170,11 +182,13 @@ async function validarJerarquiaPagos(client, { usuarioRef, rfc = null, sesionId 
     throw Object.assign(new Error("Falta identificar al usuario."), { status: 401 });
   }
   const rfcNormalizado = rfc === null || rfc === undefined ? null : validarRfcPagos(rfc);
+  let empresaId = null;
   if (rfcNormalizado !== null) {
     const { data: empresa, error } = await client.from("empresas")
       .select("id").eq("usuario_ref", usuarioRef).eq("rfc", rfcNormalizado).maybeSingle();
     if (error) throw error;
     if (!empresa) throw Object.assign(new Error("El RFC no existe para este usuario."), { status: 400 });
+    empresaId = empresa.id ?? null;
   }
   let sesionNormalizada = null;
   if (sesionId !== null && sesionId !== undefined) {
@@ -189,7 +203,7 @@ async function validarJerarquiaPagos(client, { usuarioRef, rfc = null, sesionId 
     if (error) throw error;
     if (!sesion) throw Object.assign(new Error("La sesión no existe para este usuario y RFC."), { status: 400 });
   }
-  return { usuarioRef, rfc: rfcNormalizado, sesionId: sesionNormalizada };
+  return { usuarioRef, rfc: rfcNormalizado, sesionId: sesionNormalizada, empresaId };
 }
 
 async function listarEmpresasPagos(client, usuarioRef) {
@@ -208,6 +222,88 @@ async function registrarEmpresaPagos(client, usuarioRef, body) {
     .select(EMPRESAS_COLUMNS).single();
   if (error) throw error;
   if (!data) throw Object.assign(new Error("No se pudo leer la empresa creada."), { status: 500 });
+  return { status: 201, body: { data } };
+}
+
+// Fase 3, Paso 13 — GET y POST /api/pagos/sesiones.
+//
+// GET lista las sesiones y clasificaciones de un usuario y un RFC
+// (exige ambos: sin RFC no hay datos). POST crea una con nombre y
+// tipo, validando la cadena usuario-RFC y la unicidad del nombre
+// dentro de ese RFC. La sesión recién creada nace vacía: la ruta no
+// copia datos, borrador ni asientos de ninguna otra. No se permite
+// renombrar ni borrar sesiones desde estas rutas en esta fase.
+
+// El nombre de la sesión se normaliza como en el cliente
+// (Fase 2, Paso 5, normalizarNombreSesion): solo se recorta; un
+// nombre vacío se rechaza con el mismo mensaje que allí.
+function normalizarNombreSesionPagos(valor) {
+  if (typeof valor !== "string") throw Object.assign(new Error("Escribe un nombre para la sesión."), { status: 400 });
+  const nombre = valor.trim();
+  if (!nombre) throw Object.assign(new Error("Escribe un nombre para la sesión."), { status: 400 });
+  return nombre;
+}
+
+// El tipo se normaliza como en el cliente (Fase 2, Paso 5,
+// crearSesionPagos): todo lo que no es "clasificacion" es "sesion".
+// El CHECK de la migración admite solo esos dos valores, así que con
+// esta regla el CHECK nunca puede fallar por el tipo.
+function normalizarTipoSesionPagos(valor) {
+  return valor === "clasificacion" ? "clasificacion" : "sesion";
+}
+
+function normalizarDescripcionSesionPagos(valor) {
+  if (valor === undefined || valor === null || valor === "") return null;
+  if (typeof valor !== "string" || valor.trim().length > DESCRIPCION_MAX) {
+    throw Object.assign(new Error("descripcion no es válida."), { status: 400 });
+  }
+  return valor.trim();
+}
+
+function leerRfcQuery(request) {
+  try {
+    const url = new URL(request.url ?? "/", "http://localhost");
+    return url.searchParams.get("rfc");
+  } catch { return null; }
+}
+
+async function listarSesionesPagos(client, usuarioRef, rfcQuery) {
+  if (rfcQuery === null || rfcQuery === undefined) {
+    throw Object.assign(new Error("El RFC es obligatorio para listar las sesiones."), { status: 400 });
+  }
+  const jerarquia = await validarJerarquiaPagos(client, { usuarioRef, rfc: rfcQuery });
+  const { data, error } = await client.from("pagos_sesiones").select(SESIONES_COLUMNS)
+    .eq("usuario_ref", usuarioRef).eq("rfc", jerarquia.rfc).order("nombre", { ascending: true }).limit(100);
+  if (error) throw error;
+  return { data: data || [] };
+}
+
+async function crearSesionPagos(client, usuarioRef, body) {
+  const input = assertObject(body);
+  const rfc = validarRfcPagos(input.rfc);
+  const jerarquia = await validarJerarquiaPagos(client, { usuarioRef, rfc });
+  const nombre = normalizarNombreSesionPagos(input.nombre);
+  const tipo = normalizarTipoSesionPagos(input.tipo);
+  const descripcion = normalizarDescripcionSesionPagos(input.descripcion);
+  // Unicidad del nombre sin distinguir caja (Fase 2, Paso 5): el
+  // UNIQUE de la base (usuario_ref, rfc, nombre) distingue caja,
+  // así que "Cobranza enero" y "COBRANZA ENERO" serían dos filas
+  // distintas para la base y una sola para el cliente, que compara
+  // sin distinguir caja. La ruta comprueba antes de insertar con la
+  // misma comparación del cliente, y el UNIQUE queda como segundo
+  // cerrojo para el duplicado exacto (carrera entre dos llamadas).
+  const { data: existentes, error: errorLista } = await client.from("pagos_sesiones")
+    .select("nombre").eq("usuario_ref", usuarioRef).eq("rfc", rfc).limit(100);
+  if (errorLista) throw errorLista;
+  const duplicada = (existentes || []).some(
+    (sesion) => typeof sesion?.nombre === "string" && sesion.nombre.trim().toLowerCase() === nombre.toLowerCase(),
+  );
+  if (duplicada) throw Object.assign(new Error("Ya existe una sesión con ese nombre para este RFC."), { status: 409 });
+  const { data, error } = await client.from("pagos_sesiones")
+    .insert({ usuario_ref: usuarioRef, empresa_id: jerarquia.empresaId, rfc, tipo, nombre, descripcion })
+    .select(SESIONES_COLUMNS).single();
+  if (error) throw error;
+  if (!data) throw Object.assign(new Error("No se pudo leer la sesión creada."), { status: 500 });
   return { status: 201, body: { data } };
 }
 
@@ -244,9 +340,55 @@ export async function handlePagosEmpresas(request, response, env = process.env, 
   }
 }
 
+export async function handlePagosSesiones(request, response, env = process.env, deps = {}) {
+  // Mismo patrón que handlePagosEmpresas: cabeceras en todas las
+  // respuestas y límite por IP, ANTES de la autenticación. Las rutas
+  // /api/pagos/* comparten la entrada pagosEmpresas (60/10 min por
+  // IP, igual que /api/tools) mientras ninguna necesite un límite
+  // propio (Paso 12).
+  applySecurityHeaders(response);
+  const limit = rateLimiterFor("pagosEmpresas").check(request);
+  if (!limit.allowed) {
+    response.setHeader("Retry-After", String(limit.retryAfterSeconds));
+    return sendJson(response, 429, { error: "Demasiadas peticiones desde esta conexión; espera unos minutos." });
+  }
+  if (!originAllowed(request, env)) return sendJson(response, 403, { error: "Origen no autorizado." });
+  if (request.method === "OPTIONS") {
+    response.writeHead(204, { "Cache-Control": "no-store", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept", "X-Content-Type-Options": "nosniff" });
+    return response.end();
+  }
+  // No se renombra ni se borra ninguna sesión desde estas rutas en
+  // esta fase (plan, Paso 13).
+  if (!["GET", "POST"].includes(request.method)) return sendJson(response, 405, { error: "Método no permitido." });
+  try {
+    const client = crearClientePagos(env, deps.createClientImpl || createClient);
+    const usuarioRef = await resolverUsuarioPagos(client, request);
+    if (request.method === "GET") return sendJson(response, 200, await listarSesionesPagos(client, usuarioRef, leerRfcQuery(request)));
+    const body = await readJson(request);
+    const result = await crearSesionPagos(client, usuarioRef, body);
+    return sendJson(response, result.status || 200, result.body);
+  } catch (error) {
+    const status = Number.isInteger(error?.status) ? error.status : error?.code === "PGRST116" ? 404 : error?.code?.startsWith("23") ? 409 : 500;
+    // Los errores que la ruta ya lanzó con estado y mensaje claro
+    // (jerarquía, nombre duplicado) se devuelven tal cual; solo los
+    // errores de la base se traducen a lenguaje llano. El 409 que
+    // lanza la comprobación de nombre lleva su propio mensaje, así
+    // que no pasa por errorMessage: ahí solo caen los 409 de la base.
+    const mensaje = (status === 409 && Number.isInteger(error?.status))
+      ? error.message
+      : (status === 500 || status === 409 ? errorMessage(error, "sesion") : error.message);
+    return sendJson(response, status, { error: mensaje });
+  }
+}
+
 export const __test = {
   validarRfcPagos,
   normalizarRazonSocial,
+  normalizarNombreSesionPagos,
+  normalizarTipoSesionPagos,
+  normalizarDescripcionSesionPagos,
+  leerRfcQuery,
+  errorMessage,
   getBearerToken,
   getConfigPagos,
   validarJerarquiaPagos,

@@ -350,7 +350,9 @@ test("validarJerarquiaPagos acepta el RFC que existe para ese usuario", async ()
   const tienda = tiendaInicial();
   const cliente = new ClienteFalso(tienda, ENV.SUPABASE_URL, CLAVE_FALSA);
   const jerarquia = await validarJerarquiaPagos(cliente, { usuarioRef: USUARIO_1, rfc: "aaa010101aaa" });
-  assert.deepEqual(jerarquia, { usuarioRef: USUARIO_1, rfc: "AAA010101AAA", sesionId: null });
+  // Paso 13: el ayudante devuelve también el id de la empresa, para
+  // que las rutas que crean filas hijas lo estampen sin otra consulta.
+  assert.deepEqual(jerarquia, { usuarioRef: USUARIO_1, rfc: "AAA010101AAA", sesionId: null, empresaId: "emp-1" });
 });
 
 test("validarJerarquiaPagos rechaza el RFC que no existe para ese usuario", async () => {
