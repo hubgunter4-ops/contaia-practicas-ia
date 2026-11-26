@@ -55,10 +55,6 @@
     <link rel="stylesheet" href="/src/landing/promo-video.css" />
     <script defer src="/analytics.js"></script>
     <script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
-    <script>
-      window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
-    </script>
-    <script defer src="/_vercel/speed-insights/script.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#contenido">Saltar al contenido</a>
@@ -88,6 +84,7 @@
     <noscript><style>.boot-skeleton { display: none; }</style></noscript>
     <!-- ContaIA deployment attribution verified -->
     <script src="/tutor-config.js"></script>
+    <script defer src="/src/boot-watchdog.js"></script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
