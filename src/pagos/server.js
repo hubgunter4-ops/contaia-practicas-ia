@@ -18,6 +18,14 @@
 // asientos con sus totales Debe y Haber; si no cuadran, la ruta lo
 // dice como error de integridad (balanceado: false + diferencia), no
 // lo maquilla ni fuerza los totales.
+// Fase 3, Paso 17 — Generación del libro diario: idempotente o no
+// vale. El generador (Paso 14) ya comprueba por referencia_id antes
+// de insertar, y la ingesta detecta el duplicado antes de escribir
+// nada: parsea el ZIP antes de subirlo y comprueba si alguno de sus
+// UUID ya está en la sesión; si lo está, el reintento se reporta como
+// duplicado (409) sin subir ni insertar nada. El UNIQUE de
+// complementos por sesión queda como segundo cerrojo para la carrera
+// entre dos llamadas simultáneas.
 //
 // Supabase es SOLO backend interno: el navegador nunca habla directo
 // con Supabase; solo estas rutas hablan con Supabase, con la clave de
@@ -127,7 +135,9 @@ function errorMessage(error, contexto = "empresa") {
   if (error?.code === "23505") {
     // En la ingesta, el único UNIQUE que puede saltar es el de
     // complementos por sesión (usuario_ref, rfc, sesion_id, uuid_cfdi):
-    // un ZIP cuyos comprobantes ya están en esa sesión.
+    // un ZIP cuyos comprobantes ya están en esa sesión. Es el segundo
+    // cerrojo (Paso 17): el duplicado se detecta antes, en la ingesta;
+    // el UNIQUE solo salta en la carrera entre dos llamadas simultáneas.
     if (contexto === "upload") return "Este ZIP ya se subió a esta sesión: uno de sus comprobantes ya existe ahí.";
     return contexto === "sesion"
       ? "Ya existe una sesión con ese nombre para este RFC."
@@ -665,27 +675,63 @@ async function revertirIngestaPagos(client, registro) {
   }
 }
 
+// Fase 3, Paso 17 — La detección deliberada del duplicado: antes de
+// escribir nada, comprobar si alguno de los UUID del ZIP ya está en
+// esta sesión. Si lo está, el reintento se reporta como duplicado
+// (409 con el mensaje del plan) sin subir el ZIP ni insertar nada: el
+// UNIQUE de complementos por sesión queda como segundo cerrojo para
+// la carrera entre dos llamadas simultáneas, no como el mecanismo que
+// descubre el duplicado. Sin UUID no hay nada que comprobar (la base
+// tampoco une los NULL en el UNIQUE, Paso 4): un ZIP sin
+// comprobantes con UUID no se detecta aquí y sigue su curso normal.
+// La consulta va en tandas de 100 UUID: un ZIP puede traer hasta 500
+// XML (Paso 14) y la lista no cabe cómoda en una sola petición.
+async function buscarComplementosDuplicados(client, { usuarioRef, rfc, sesionId, uuids }) {
+  const lista = [...new Set((uuids || []).filter((uuid) => typeof uuid === "string" && uuid))];
+  if (!lista.length) return [];
+  const encontrados = [];
+  for (let i = 0; i < lista.length; i += 100) {
+    const { data, error } = await client.from("pagos_complementos")
+      .select("uuid_cfdi").in("uuid_cfdi", lista.slice(i, i + 100))
+      .eq("usuario_ref", usuarioRef).eq("rfc", rfc).eq("sesion_id", sesionId);
+    if (error) throw error;
+    encontrados.push(...(data || []));
+  }
+  return encontrados;
+}
+
 // La ingesta en orden, pasos (2)-(6) del plan. El paso (1) — validar
 // la jerarquía y el ZIP — ya lo hizo el manejador antes de llamar
 // aquí. El uploadId se genera antes de subir al bucket porque la
 // ruta del archivo lo lleva y la fila de auditoría lo estampa: así
 // uploads, datos y asientos comparten upload y sesión (criterio del
-// paso). Si cualquier paso falla tras la subida, la compensación
-// borra lo insertado y quita el archivo: o entra completo o no entra.
+// paso). El parseo va ANTES de la subida (Paso 17): con los UUID del
+// modelo se detecta el duplicado antes de escribir nada, así que un
+// reintento no sube el ZIP ni inserta la auditoría. Si cualquier paso
+// falla tras la subida, la compensación borra lo insertado y quita el
+// archivo: o entra completo o no entra.
 async function ingestarZipPagos(client, { usuarioRef, rfc, sesionId, empresaId, nombreArchivo, zipBytes }) {
   const uploadId = randomUUID();
   const rutaBucket = rutaBucketPagos({ usuarioRef, rfc, sesionId, uploadId });
+  // (3) parsear con el parser de la Fase 1 ejecutado en servidor.
+  // Va antes de la subida (Paso 17): el duplicado se detecta con los
+  // UUID del modelo, antes de escribir nada.
+  const { files, errors: erroresZip } = await extractXmlEntries(zipBytes);
+  const lote = parsePagosLote(files);
+  const modelo = buildPagosModel({ resultados: lote.resultados, errores: [...erroresZip, ...lote.errores] });
+  const totalPagado = calcularTotalPagado(modelo.operaciones);
+  const duplicados = await buscarComplementosDuplicados(client, {
+    usuarioRef, rfc, sesionId, uuids: modelo.complementos.map((complemento) => complemento.uuid),
+  });
+  if (duplicados.length) {
+    throw Object.assign(new Error("Este ZIP ya se subió a esta sesión: uno de sus comprobantes ya existe ahí."), { status: 409 });
+  }
   // (2) guardar el ZIP en el bucket en su ruta por usuario, RFC y sesión.
   const { error: errorSubida } = await client.storage.from("pagos-zip")
     .upload(rutaBucket, zipBytes, { contentType: "application/zip", upsert: false });
   if (errorSubida) throw Object.assign(new Error("No se pudo guardar el ZIP en el bucket."), { status: 500 });
   const registro = { libroIds: [], documentoIds: [], operacionIds: [], complementoIds: [], uploadId: null, rutaBucket };
   try {
-    // (3) parsear con el parser de la Fase 1 ejecutado en servidor.
-    const { files, errors: erroresZip } = await extractXmlEntries(zipBytes);
-    const lote = parsePagosLote(files);
-    const modelo = buildPagosModel({ resultados: lote.resultados, errores: [...erroresZip, ...lote.errores] });
-    const totalPagado = calcularTotalPagado(modelo.operaciones);
     // (4) insertar la fila de auditoría en pagos_uploads.
     const { data: upload, error: errorUpload } = await client.from("pagos_uploads")
       .insert({ id: uploadId, usuario_ref: usuarioRef, sesion_id: sesionId, empresa_id: empresaId, rfc, file_name: nombreArchivo, total_xml: files.length, total_pagado: totalPagado })
@@ -814,8 +860,9 @@ export async function handlePagosUploads(request, response, env = process.env, d
     }
     const status = Number.isInteger(error?.status) ? error.status : error?.code === "PGRST116" ? 404 : error?.code?.startsWith("23") ? 409 : 500;
     // Los errores que la ruta ya lanzó con estado y mensaje claro
-    // (jerarquía, nombre, ZIP) se devuelven tal cual; solo los errores
-    // de la base se traducen a lenguaje llano. El 409 de la base (un
+    // (jerarquía, nombre, ZIP, duplicado deliberado) se devuelven tal
+    // cual; solo los errores de la base se traducen a lenguaje llano.
+    // El 409 de la base (la carrera entre dos llamadas simultáneas: un
     // comprobante del ZIP que ya está en la sesión) lleva el mensaje
     // de errorMessage con el contexto "upload".
     const mensaje = (status === 409 && Number.isInteger(error?.status))
@@ -1220,6 +1267,7 @@ export const __test = {
   construirReporteParseo,
   calcularTotalPagado,
   generarAsientosLibroDiario,
+  buscarComplementosDuplicados,
   ingestarZipPagos,
   derivarEstadoDocumentoPagos,
   filasDetalleDesdeBase,
