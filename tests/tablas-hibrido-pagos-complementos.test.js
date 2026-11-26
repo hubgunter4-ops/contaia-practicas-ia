@@ -64,7 +64,6 @@ test("pagos_complementos se crea después de sus tablas padre, sesión, empresa 
       idxUploads < idxComplementos,
     "la FK exige que las tablas padre existan antes: empresas, sesiones, cargas, complementos",
   );
-  assert.doesNotMatch(sql, /create table public\.pagos_documentos/);
   assert.doesNotMatch(sql, /create table public\.pagos_borradores/);
   assert.doesNotMatch(sql, /create table public\.libro_diario/);
   assert.doesNotMatch(sql, /insert into/i, "sin datos sembrados");

@@ -1,5 +1,6 @@
--- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-5): tablas empresas,
--- pagos_sesiones, pagos_uploads, pagos_complementos y pagos_operaciones.
+-- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-6): tablas empresas,
+-- pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones
+-- y pagos_documentos.
 --
 -- La migración es un solo archivo, supabase/migrations/20261125120000_pagos.sql,
 -- que se escribe tabla por tabla (Fase 3, Pasos 1-8) y se prueba en un proyecto
@@ -15,6 +16,12 @@
 -- de su complemento, con fecha de pago, forma de pago SAT, moneda, monto,
 -- número de operación y banco/cuentas, más el índice compuesto por usuario,
 -- RFC, sesión y fecha de pago, que es la consulta del Registro.
+-- El Paso 6 añade pagos_documentos: un DoctoRelacionado por fila, colgando
+-- de su operación, con saldos e importe pagado, y el saldo insoluto
+-- GENERATED ALWAYS AS (imp_saldo_ant - imp_pagado) STORED: el insoluto
+-- persistido es generado, nunca capturado, y no puede discrepar de sus
+-- dos operandos; el insoluto que trae el XML vive solo en el modelo de
+-- cliente, para la validación V2.
 -- Todo lo demás cuelga de ellas.
 --
 -- Sin Supabase Auth ni login en la app: usuario_ref clasifica, no autentica.
@@ -173,3 +180,51 @@ create table public.pagos_operaciones (
 
 create index pagos_operaciones_usuario_rfc_sesion_fecha_idx
   on public.pagos_operaciones (usuario_ref, rfc, sesion_id, fecha_pago);
+
+-- Paso 6 (Fase 3): tabla pagos_documentos.
+--
+-- Cada DoctoRelacionado: una fila por documento relacionado de un
+-- Pago, colgando de su operación por operacion_id. La partición es
+-- usuario + RFC + sesión, como en todas las tablas de pagos; el
+-- índice por RFC, sesión e id_documento es la consulta del Detalle
+-- (las facturas de una sesión) y lo ordena este paso, no el Paso 9:
+-- el Paso 9 añade el índice base de la partición (usuario_ref, rfc,
+-- sesion_id), que es otro índice, más corto.
+--
+-- El insoluto es generado, nunca capturado: imp_saldo_insoluto es
+-- GENERATED ALWAYS AS (imp_saldo_ant - imp_pagado) STORED, así que
+-- no puede discrepar de sus dos operandos desde ningún cliente,
+-- incluido un bug propio. El insoluto que trae el XML no se guarda
+-- en esta columna: ese vive en el modelo de cliente, para la
+-- validación V2 (Fase 2, Paso 13); aquí manda la aritmética.
+-- Intentar escribir el insoluto a mano debe fallar.
+--
+-- NOT NULL solo donde lo ordena el plan: el plan no marca NOT NULL
+-- en ninguna columna de esta tabla, así que usuario_ref, sesion_id,
+-- rfc, operacion_id, id_documento, serie, folio, num_parcialidad,
+-- imp_saldo_ant, imp_pagado y moneda_dr quedan sin NOT NULL, como
+-- los escribe el plan; las rutas /api/pagos/* (Pasos 12-13) siempre
+-- los escribirán, y un paso posterior puede endurecerlos si hace
+-- falta. `id` (PK) y `created_at` toman los valores de la casa.
+-- La tabla no lleva empresa_id: el plan no la lista aquí (la
+-- partición es usuario + RFC + sesión) y la empresa se alcanza por
+-- la operación y su complemento.
+create table public.pagos_documentos (
+  id uuid primary key default gen_random_uuid(),
+  usuario_ref text,
+  sesion_id uuid references public.pagos_sesiones(id),
+  rfc text,
+  operacion_id uuid references public.pagos_operaciones(id),
+  id_documento text,
+  serie text,
+  folio text,
+  num_parcialidad int,
+  imp_saldo_ant numeric(18,2),
+  imp_pagado numeric(18,2),
+  imp_saldo_insoluto numeric(18,2) generated always as (imp_saldo_ant - imp_pagado) stored,
+  moneda_dr text,
+  created_at timestamptz not null default now()
+);
+
+create index pagos_documentos_rfc_sesion_id_documento_idx
+  on public.pagos_documentos (rfc, sesion_id, id_documento);
