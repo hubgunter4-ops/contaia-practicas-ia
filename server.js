@@ -7,6 +7,7 @@ import { handleTutorConfig, handleTutorStream, handleCfdiPlanner } from "./src/t
 import { handleUsage } from "./src/usage/server.js";
 import { handleAnamSession } from "./src/tutor/anam-session.js";
 import { handleCfdiConfig, handleCfdiValidar } from "./src/cfdi/server.js";
+import { handlePagosEmpresas } from "./src/pagos/server.js";
 import { handleTools } from "./src/tools/server.js";
 import { handleDocuments } from "./src/documents/server.js";
 import { handleAuth } from "./src/auth/server.js";
@@ -135,6 +136,7 @@ const server = createServer(async (request, response) => {
       if (pathname === "/api/usage") return handleUsage(apiRequest, apiResponse);
       if (pathname === "/api/tutor/anam-session") return handleAnamSession(apiRequest, apiResponse);
       if (pathname === "/api/health") return handleHealth(apiRequest, apiResponse);
+      if (pathname === "/api/pagos/empresas") return handlePagosEmpresas(apiRequest, apiResponse);
       apiResponse.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" });
       apiResponse.end("No encontrado");
     });

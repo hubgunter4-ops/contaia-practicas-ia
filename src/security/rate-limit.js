@@ -74,6 +74,12 @@ export const API_RATE_LIMITS = Object.freeze({
   // arrancar cada vista y desde monitores externos: mismo límite
   // generoso que las otras configuraciones públicas, 120/10 min por IP.
   health: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 120 }),
+  // Fase 3, Paso 12: las rutas /api/pagos/* comparten el límite de
+  // herramientas (60/10 min por IP): el selector de RFC y el registro
+  // hacen unas pocas peticiones por sesión y no son configuración
+  // pública. Las siguientes rutas de Pagos reutilizan esta misma
+  // entrada mientras no necesiten un límite propio.
+  pagosEmpresas: Object.freeze({ windowMs: 10 * 60 * 1000, limit: 60 }),
 });
 
 // Una instancia compartida por ruta; los manejadores la reutilizan para
