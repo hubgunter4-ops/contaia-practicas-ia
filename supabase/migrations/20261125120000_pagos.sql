@@ -1,5 +1,5 @@
--- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-3): tablas empresas,
--- pagos_sesiones y pagos_uploads.
+-- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-4): tablas empresas,
+-- pagos_sesiones, pagos_uploads y pagos_complementos.
 --
 -- La migración es un solo archivo, supabase/migrations/20261125120000_pagos.sql,
 -- que se escribe tabla por tabla (Fase 3, Pasos 1-8) y se prueba en un proyecto
@@ -8,7 +8,10 @@
 -- jerarquía Usuario → RFC/cliente → Sesión o clasificación. El Paso 2 añadió
 -- pagos_sesiones: el tercer nivel, explícito, con el nombre que pone el usuario.
 -- El Paso 3 añade pagos_uploads: la auditoría de cada carga (una fila por ZIP
--- procesado). Todo lo demás cuelga de ellas.
+-- procesado). El Paso 4 añade pagos_complementos: el CFDI de pago (una fila
+-- por comprobante, con su UUID, fecha, RFC emisor y receptor, folio y total),
+-- con UNIQUE por usuario, RFC, sesión y UUID — espejo de la validación V7.
+-- Todo lo demás cuelga de ellas.
 --
 -- Sin Supabase Auth ni login en la app: usuario_ref clasifica, no autentica.
 -- El navegador nunca habla con Supabase; solo las rutas /api/pagos/* del
@@ -84,4 +87,44 @@ create table public.pagos_uploads (
   total_xml int,
   total_pagado numeric(18,2),
   created_at timestamptz not null default now()
+);
+
+-- Paso 4 (Fase 3): tabla pagos_complementos.
+--
+-- El CFDI de pago: una fila por comprobante, con su UUID, fecha, RFC
+-- emisor y receptor, folio y total. La partición es usuario + RFC +
+-- sesión: el mismo comprobante puede existir en dos sesiones o dos
+-- RFC, nunca dos veces en la misma sesión — UNIQUE(usuario_ref, rfc,
+-- sesion_id, uuid_cfdi), espejo de la validación V7 (UUIDs presentes
+-- y únicos por sesión). La unicidad global por UUID rechazaría cargas
+-- legítimas entre clasificaciones y el error aparecería lejos de su
+-- causa.
+--
+-- NOT NULL solo donde lo ordena el plan: el plan no marca NOT NULL
+-- en ninguna columna de esta tabla, así que usuario_ref, sesion_id,
+-- empresa_id, rfc, rfc_emisor, rfc_receptor, uuid_cfdi, folio, fecha,
+-- total y upload_id quedan sin NOT NULL, como los escribe el plan;
+-- las rutas /api/pagos/* (Pasos 12-13) siempre los escribirán, y un
+-- paso posterior puede endurecerlos si hace falta. `fecha` es
+-- timestamptz (la fecha de emisión del comprobante, que el parser
+-- normaliza a ISO con hora) y `folio` es text (el folio del
+-- comprobante puede ser alfanumérico); el plan escribe `date`
+-- explícito donde lo quiere (Paso 5, fecha_pago) y aquí deja `fecha`
+-- sin tipo, así que toma el tipo de fecha de la casa. No se crean
+-- operaciones todavía: llegan en el Paso 5.
+create table public.pagos_complementos (
+  id uuid primary key default gen_random_uuid(),
+  usuario_ref text,
+  sesion_id uuid references public.pagos_sesiones(id),
+  empresa_id uuid references public.empresas(id),
+  rfc text,
+  rfc_emisor text,
+  rfc_receptor text,
+  uuid_cfdi text,
+  folio text,
+  fecha timestamptz,
+  total numeric(18,2),
+  upload_id uuid references public.pagos_uploads(id),
+  created_at timestamptz not null default now(),
+  constraint pagos_complementos_usuario_rfc_sesion_uuid_unique unique (usuario_ref, rfc, sesion_id, uuid_cfdi)
 );
