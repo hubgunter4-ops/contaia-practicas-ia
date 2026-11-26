@@ -107,6 +107,9 @@
     "api/pagos/libro-diario.js": {
       "maxDuration": 5
     },
+    "api/pagos/borrador.js": {
+      "maxDuration": 5
+    },
     "api/pagos/uploads.js": {
       "maxDuration": 20
     }
