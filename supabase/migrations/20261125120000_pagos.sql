@@ -1,6 +1,6 @@
--- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-7): tablas empresas,
+-- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-8): tablas empresas,
 -- pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones,
--- pagos_documentos y libro_diario.
+-- pagos_documentos, libro_diario y pagos_borradores.
 --
 -- La migración es un solo archivo, supabase/migrations/20261125120000_pagos.sql,
 -- que se escribe tabla por tabla (Fase 3, Pasos 1-8) y se prueba en un proyecto
@@ -39,6 +39,17 @@
 -- del asiento y por periodo, y se verifica al generar y al cerrar el
 -- lote, no en la tabla. No se genera ningún asiento en este paso:
 -- solo la tabla.
+-- El Paso 8 añade pagos_borradores: el borrador persistente de la
+-- sesión activa (una fila por sesión: usuario + RFC + sesión), con
+-- UNIQUE(usuario_ref, rfc, sesion_id). El estado de trabajo vive en
+-- estado jsonb y updated_at dice cuándo se guardó por última vez; el
+-- segundo guardado de la misma sesión se resuelve como actualización
+-- por la unicidad (ON CONFLICT), nunca como segunda fila — eso lo
+-- hace la ruta PUT /api/pagos/borrador (Paso 18), la tabla solo pone
+-- el UNIQUE que lo hace posible. Un INSERT plano repetido debe
+-- fallar por la unicidad: la actualización no es automática, es el
+-- ON CONFLICT de la ruta. No se migra ningún borrador de
+-- sessionStorage en este paso: eso es la Fase 6.
 -- Todo lo demás cuelga de ellas.
 --
 -- Sin Supabase Auth ni login en la app: usuario_ref clasifica, no autentica.
@@ -311,3 +322,47 @@ create index libro_diario_usuario_rfc_sesion_fecha_idx
 
 create index libro_diario_rfc_sesion_folio_idx
   on public.libro_diario (rfc, sesion_id, folio);
+
+-- Paso 8 (Fase 3): tabla pagos_borradores.
+--
+-- El borrador persistente de la sesión activa: una fila por sesión,
+-- con el estado de trabajo en estado jsonb y updated_at con la fecha
+-- del último guardado. Una sesión, un borrador: UNIQUE(usuario_ref,
+-- rfc, sesion_id) — al abrir la sesión nunca hay que "elegir" cuál
+-- vale, y el segundo guardado se resuelve como actualización por la
+-- unicidad (ON CONFLICT en la ruta PUT /api/pagos/borrador, Paso 18),
+-- nunca como segunda fila. Sin esa unicidad, los borradores se
+-- acumularían por sesión y la app elegiría mal uno de ellos y
+-- perdería trabajo.
+--
+-- La unicidad es la que hace posible el upsert, no el upsert mismo:
+-- un INSERT plano repetido para la misma sesión falla por el UNIQUE;
+-- la actualización es el ON CONFLICT de la ruta, que escribe estado
+-- y updated_at. No se migra ningún borrador de sessionStorage en
+-- este paso: eso es la Fase 6.
+--
+-- NOT NULL solo donde lo ordena el plan: el plan no marca NOT NULL
+-- en ninguna columna de esta tabla, así que usuario_ref, rfc,
+-- sesion_id, estado y updated_at quedan sin NOT NULL, como los
+-- escribe el plan — igual que en los Pasos 3-7; la ruta PUT
+-- (Paso 18) siempre los escribirá (sin sesión activa el PUT se
+-- rechaza, así que un borrador sin sesión no llega a la tabla), y
+-- un paso posterior puede endurecerlos si hace falta. `id` (PK) y
+-- `created_at` toman los valores de la casa, como en las siete
+-- tablas anteriores; `updated_at` es la columna del plan y la
+-- escribe la ruta en cada guardado, sin default ni NOT NULL.
+-- La tabla no lleva empresa_id: el plan no la lista aquí (la
+-- partición es usuario + RFC + sesión) y la empresa se alcanza por
+-- la sesión. Sin índice en este paso: el índice base de la
+-- partición (usuario_ref, rfc, sesion_id) lo añade el Paso 9, como
+-- en uploads, complementos, operaciones, documentos y libro_diario.
+create table public.pagos_borradores (
+  id uuid primary key default gen_random_uuid(),
+  usuario_ref text,
+  rfc text,
+  sesion_id uuid references public.pagos_sesiones(id),
+  estado jsonb,
+  updated_at timestamptz,
+  created_at timestamptz not null default now(),
+  constraint pagos_borradores_usuario_rfc_sesion_unique unique (usuario_ref, rfc, sesion_id)
+);

@@ -99,7 +99,6 @@ test("libro_diario se crea después de sus seis tablas padre", () => {
       idxDocumentos < idxLibro,
     "la FK exige que las tablas padre existan antes: empresas, sesiones, cargas, complementos, operaciones, documentos, libro",
   );
-  assert.doesNotMatch(sql, /create table public\.pagos_borradores/);
   assert.doesNotMatch(sql, /insert into/i, "sin datos sembrados");
 });
 

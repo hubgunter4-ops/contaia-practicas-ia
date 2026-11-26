@@ -89,7 +89,6 @@ test("pagos_documentos se crea después de sus tablas padre, sesión y operació
       idxOperaciones < idxDocumentos,
     "la FK exige que las tablas padre existan antes: empresas, sesiones, cargas, complementos, operaciones, documentos",
   );
-  assert.doesNotMatch(sql, /create table public\.pagos_borradores/);
   assert.doesNotMatch(sql, /insert into/i, "sin datos sembrados");
 });
 
