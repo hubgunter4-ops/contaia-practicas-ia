@@ -1,6 +1,8 @@
--- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-8): tablas empresas,
+-- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-9): tablas empresas,
 -- pagos_sesiones, pagos_uploads, pagos_complementos, pagos_operaciones,
--- pagos_documentos, libro_diario y pagos_borradores.
+-- pagos_documentos, libro_diario y pagos_borradores, más los índices
+-- compuestos del Paso 9. El bucket privado pagos-zip es configuración
+-- de Supabase Storage, no SQL de esta migración (Paso 9, manual).
 --
 -- La migración es un solo archivo, supabase/migrations/20261125120000_pagos.sql,
 -- que se escribe tabla por tabla (Fase 3, Pasos 1-8) y se prueba en un proyecto
@@ -50,6 +52,23 @@
 -- fallar por la unicidad: la actualización no es automática, es el
 -- ON CONFLICT de la ruta. No se migra ningún borrador de
 -- sessionStorage en este paso: eso es la Fase 6.
+-- El Paso 9 añade los índices compuestos de la consulta base de
+-- toda la API: (usuario_ref, rfc, sesion_id) en uploads,
+-- complementos, operaciones, documentos, libro_diario y borradores,
+-- más (rfc, sesion_id, rfc_receptor) en complementos. El índice
+-- base de la partición es otro índice, más corto, que los índices
+-- de consulta de los Pasos 5-7 (que añaden una cuarta columna:
+-- fecha_pago, id_documento o folio); no los sustituye ni los
+-- duplica. Sin índice de partición en empresas ni en
+-- pagos_sesiones: la partición se define en ellas (UNIQUE por
+-- usuario y RFC, y por usuario, RFC y nombre), y ninguna de las dos
+-- lleva columna sesion_id. El bucket privado pagos-zip NO se crea
+-- en este archivo: es configuración de Supabase Storage (Paso 9,
+-- manual): privado (public false), sin ninguna política de acceso
+-- público, con la convención de ruta
+-- {usuario_ref}/{rfc}/{sesion_id}/{upload_id}/archivo, que impone
+-- la ruta de subida (Paso 14), no el bucket. No se sube ningún ZIP
+-- real todavía.
 -- Todo lo demás cuelga de ellas.
 --
 -- Sin Supabase Auth ni login en la app: usuario_ref clasifica, no autentica.
@@ -366,3 +385,56 @@ create table public.pagos_borradores (
   created_at timestamptz not null default now(),
   constraint pagos_borradores_usuario_rfc_sesion_unique unique (usuario_ref, rfc, sesion_id)
 );
+
+-- Paso 9 (Fase 3): índices compuestos y bucket privado.
+--
+-- La consulta base de toda la API filtra por la partición completa
+-- (usuario_ref, rfc, sesion_id): este paso le pone su índice a las
+-- seis tablas que cuelgan de la sesión (uploads, complementos,
+-- operaciones, documentos, libro_diario y borradores). Es otro
+-- índice, más corto, que los de consulta de los Pasos 5-7, que
+-- añaden una cuarta columna (fecha_pago en operaciones,
+-- id_documento en documentos, fecha y folio en libro_diario): el
+-- índice corto sirve a la consulta por partición sola; el largo, a
+-- la consulta ordenada o por folio. Además, complementos lleva
+-- (rfc, sesion_id, rfc_receptor): buscar los comprobantes de un
+-- receptor dentro de una sesión sin escanear todos los de la
+-- sesión.
+--
+-- Matiz de Postgres (no es un desvío, es el estándar): el índice
+-- de partición de borradores tiene exactamente las mismas columnas
+-- que su UNIQUE (usuario_ref, rfc, sesion_id), y el de
+-- complementos es prefijo del índice de su UNIQUE (usuario_ref,
+-- rfc, sesion_id, uuid_cfdi); en esos dos casos el índice del
+-- UNIQUE ya serviría a la consulta por partición. Se crean igual,
+-- como ordena el plan: el índice explícito deja la consulta base
+-- de la API independiente de los internals de las restricciones, y
+-- el mismo índice en las seis tablas (no solo en cuatro) deja la
+-- regla uniforme y legible.
+--
+-- El bucket privado pagos-zip no se crea aquí: es configuración de
+-- Supabase Storage (ver el PARCHE del paso). Sin ninguna política
+-- de acceso público: solo el rol de servicio (el servidor) lo
+-- alcanza; la convención de ruta
+-- {usuario_ref}/{rfc}/{sesion_id}/{upload_id}/archivo la impone la
+-- ruta de subida (Paso 14). No se sube ningún ZIP real todavía.
+create index pagos_uploads_usuario_rfc_sesion_idx
+  on public.pagos_uploads (usuario_ref, rfc, sesion_id);
+
+create index pagos_complementos_usuario_rfc_sesion_idx
+  on public.pagos_complementos (usuario_ref, rfc, sesion_id);
+
+create index pagos_complementos_rfc_sesion_rfc_receptor_idx
+  on public.pagos_complementos (rfc, sesion_id, rfc_receptor);
+
+create index pagos_operaciones_usuario_rfc_sesion_idx
+  on public.pagos_operaciones (usuario_ref, rfc, sesion_id);
+
+create index pagos_documentos_usuario_rfc_sesion_idx
+  on public.pagos_documentos (usuario_ref, rfc, sesion_id);
+
+create index libro_diario_usuario_rfc_sesion_idx
+  on public.libro_diario (usuario_ref, rfc, sesion_id);
+
+create index pagos_borradores_usuario_rfc_sesion_idx
+  on public.pagos_borradores (usuario_ref, rfc, sesion_id);
