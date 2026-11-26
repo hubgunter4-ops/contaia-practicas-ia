@@ -40,6 +40,16 @@
 // toca en este paso. La migración de borradores guardados es la
 // Fase 6, Paso 6, como ordena el plan.
 //
+// Fase 4, Paso 3 — GET /api/pagos/resumen: ruta de lectura que
+// exige la jerarquía completa y devuelve exactamente la salida de
+// aggregate.js (resumenPagos) para esa sesión. La sesión guardada
+// son filas (complementos, operaciones, documentos), no el modelo:
+// modeloDesdeBase reconstruye el modelo congelado desde esas filas
+// (la inversa exacta de la ingesta del Paso 14) y aggregate.js
+// calcula sobre él, así que la ruta y el módulo nunca discrepan.
+// La vista Resumen (Paso 4) y la exportación (Pasos 6–9) consumen
+// esta ruta; el cálculo no se duplica en el servidor.
+//
 // Supabase es SOLO backend interno: el navegador nunca habla directo
 // con Supabase; solo estas rutas hablan con Supabase, con la clave de
 // servicio (rol de servicio, que pasa por encima de RLS por diseño).
@@ -75,6 +85,7 @@ import {
 } from "../tablas-hibrido/pagos/core/zip.js";
 import { parsePagosLote } from "../tablas-hibrido/pagos/core/parser.js";
 import { buildPagosModel } from "../tablas-hibrido/pagos/core/model.js";
+import { resumenPagos } from "../tablas-hibrido/pagos/core/aggregate.js";
 import { PAGOS_DEFAULTS } from "../tablas-hibrido/pagos/core/defaults.js";
 import { redondearADosDecimales } from "../tablas-hibrido/pagos/core/normalize.js";
 
@@ -126,6 +137,18 @@ const DETALLE_COMPLEMENTOS_COLUMNS = "id,uuid_cfdi";
 const REGISTRO_OPERACIONES_COLUMNS = "id,complemento_id,fecha_pago,forma_pago,moneda_p,monto,num_operacion,banco_ordenante,cuenta_ordenante,cuenta_beneficiario";
 const REGISTRO_DOCUMENTOS_COLUMNS = "id,operacion_id";
 const FILAS_PAGOS_MAX = 1000;
+
+// Fase 4, Paso 3 — Columnas que lee la ruta del resumen: las que
+// necesita la reconstrucción del modelo (modeloDesdeBase), más los
+// enlaces entre tablas (complemento_id, operacion_id) para resolver
+// los ids internos. No se pide `folio` de complementos (la ingesta
+// lo escribe siempre null y el modelo no lo lleva), ni `upload_id`,
+// `empresa_id` o `created_at` (la partición y el orden no son datos
+// del modelo). `fecha` del complemento sí se pide: es campo del
+// modelo, aunque el Resumen no la use para totalizar.
+const RESUMEN_COMPLEMENTOS_COLUMNS = "id,uuid_cfdi,fecha,rfc_emisor,rfc_receptor,total";
+const RESUMEN_OPERACIONES_COLUMNS = "id,complemento_id,fecha_pago,forma_pago,moneda_p,monto,num_operacion,banco_ordenante,cuenta_ordenante,cuenta_beneficiario";
+const RESUMEN_DOCUMENTOS_COLUMNS = "id,operacion_id,id_documento,serie,folio,num_parcialidad,imp_saldo_ant,imp_pagado,imp_saldo_insoluto,moneda_dr";
 
 // Fase 3, Paso 16 — Columnas que lee la ruta del libro diario: las
 // de la tabla libro_diario (spec §13), sin usuario_ref, rfc ni
@@ -1155,6 +1178,181 @@ export async function handlePagosRegistro(request, response, env = process.env, 
   }
 }
 
+// Fase 4, Paso 3 — Reconstruye el modelo congelado (Fase 1, Paso 8)
+// desde las filas de la base de una sesión: la inversa exacta de la
+// ingesta del Paso 14, que escribió esas mismas filas desde el
+// modelo. Función pura: recibe las tres tablas y devuelve el modelo
+// con la misma forma que buildPagosModel, con ids internos
+// secuenciales en el orden de entrada y enlaces por esos ids.
+//
+// Mapeo, campo por campo (lo que la ingesta guardó y lo que no):
+// - Complemento: uuid <- uuid_cfdi, fecha <- fecha, rfcEmisor <-
+//   rfc_emisor, rfcReceptor <- rfc_receptor, total <- total. `folio`
+//   no se mapea: la ingesta lo escribe siempre null y el modelo no
+//   lleva folio de comprobante. `archivo` no se puede recuperar: la
+//   base no guarda el nombre del XML de cada complemento (solo el
+//   nombre del ZIP, en pagos_uploads), así que es null; aggregate.js
+//   solo lo usa en la lista de duplicados excluidos y el Resumen
+//   devuelve el conteo, no la lista, así que no mueve ningún KPI.
+// - Operación: fechaPago <- fecha_pago (columna `date`: la hora no
+//   sobrevive a la ingesta, como ya documenta el Paso 15; el Resumen
+//   no usa fechas), formaPago <- forma_pago, moneda <- moneda_p,
+//   monto <- monto, numOperacion <- num_operacion, nomBancoOrdExt <-
+//   banco_ordenante, ctaOrdenante <- cuenta_ordenante,
+//   ctaBeneficiario <- cuenta_beneficiario. rfcEmisorCtaOrd y
+//   rfcEmisorCtaBen son null: la tabla no los guarda (el plan no los
+//   lista en el Paso 5; decisión abierta 10 de la Fase 3).
+// - Documento: idDocumento <- id_documento, serie <- serie, folio <-
+//   folio, monedaDR <- moneda_dr, numParcialidad <-
+//   num_parcialidad, impSaldoAnt <- imp_saldo_ant, impPagado <-
+//   imp_pagado, impSaldoInsoluto <- imp_saldo_insoluto (el generado
+//   por la base, GENERATED ALWAYS AS imp_saldo_ant - imp_pagado:
+//   el insoluto del XML no se guarda, así que el estado que deriva
+//   el Resumen es el del insoluto aritmético, el mismo que sirven
+//   Detalle y Registro; si el XML traía un insoluto distinto, la
+//   validación V2 ya lo marcó en la carga y aquí no se re-juzga).
+//   `estado` se deriva de ese insoluto con la misma regla que el
+//   modelo (derivarEstadoDocumentoPagos, tolerancia única): el
+//   estado no se guarda en la base, se deriva al reconstruir, como
+//   lo deriva buildPagosModel al construir.
+// - `errores` y `noAplica` son []: los errores de parseo de la
+//   carga no son filas de la sesión guardada (la auditoría del
+//   lote solo guarda conteos), así que no hay nada que reconstruir.
+// - Filas huérfanas (operación sin complemento, documento sin
+//   operación) no entran en el modelo: la FK de la base impide que
+//   existan por ingesta, así que solo podrían venir de datos
+//   corruptos a mano; se descartan en silencio, sin inventar un
+//   enlace ni contar una fila sin dueño.
+function modeloDesdeBase({ documentos = [], operaciones = [], complementos = [] } = {}) {
+  const complementosModelo = [];
+  const mapaComplementos = new Map();
+  for (const complemento of complementos || []) {
+    const id = complementosModelo.length;
+    if (complemento?.id !== null && complemento?.id !== undefined) {
+      mapaComplementos.set(complemento.id, id);
+    }
+    complementosModelo.push({
+      id,
+      archivo: null,
+      uuid: complemento?.uuid_cfdi ?? null,
+      fecha: complemento?.fecha ?? null,
+      rfcEmisor: complemento?.rfc_emisor ?? null,
+      rfcReceptor: complemento?.rfc_receptor ?? null,
+      total: complemento?.total ?? null,
+      operaciones: [],
+    });
+  }
+  const operacionesModelo = [];
+  const mapaOperaciones = new Map();
+  for (const operacion of operaciones || []) {
+    const complementoId = mapaComplementos.get(operacion?.complemento_id);
+    if (complementoId === undefined) continue;
+    const id = operacionesModelo.length;
+    if (operacion?.id !== null && operacion?.id !== undefined) {
+      mapaOperaciones.set(operacion.id, id);
+    }
+    operacionesModelo.push({
+      id,
+      complementoId,
+      fechaPago: operacion?.fecha_pago ?? null,
+      formaPago: operacion?.forma_pago ?? null,
+      moneda: operacion?.moneda_p ?? null,
+      monto: operacion?.monto ?? null,
+      numOperacion: operacion?.num_operacion ?? null,
+      rfcEmisorCtaOrd: null,
+      nomBancoOrdExt: operacion?.banco_ordenante ?? null,
+      ctaOrdenante: operacion?.cuenta_ordenante ?? null,
+      rfcEmisorCtaBen: null,
+      ctaBeneficiario: operacion?.cuenta_beneficiario ?? null,
+      documentos: [],
+    });
+    complementosModelo[complementoId].operaciones.push(id);
+  }
+  const documentosModelo = [];
+  for (const documento of documentos || []) {
+    const operacionId = mapaOperaciones.get(documento?.operacion_id);
+    if (operacionId === undefined) continue;
+    const id = documentosModelo.length;
+    documentosModelo.push({
+      id,
+      operacionId,
+      idDocumento: documento?.id_documento ?? null,
+      serie: documento?.serie ?? null,
+      folio: documento?.folio ?? null,
+      monedaDR: documento?.moneda_dr ?? null,
+      numParcialidad: documento?.num_parcialidad ?? null,
+      impSaldoAnt: documento?.imp_saldo_ant ?? null,
+      impPagado: documento?.imp_pagado ?? null,
+      impSaldoInsoluto: documento?.imp_saldo_insoluto ?? null,
+      estado: derivarEstadoDocumentoPagos(documento?.imp_saldo_insoluto ?? null),
+    });
+    operacionesModelo[operacionId].documentos.push(id);
+  }
+  return { complementos: complementosModelo, operaciones: operacionesModelo, documentos: documentosModelo, errores: [], noAplica: [] };
+}
+
+async function listarResumenPagos(client, { usuarioRef, rfc, sesionId }) {
+  // Los complementos se piden en orden de creación: la ingesta los
+  // escribe en el orden del modelo en una sola inserción, así que ese
+  // orden es el orden de los ids internos del modelo reconstruido.
+  // Las operaciones y los documentos se piden igual, por la misma
+  // razón. El orden no mueve ningún KPI (los conteos, las sumas y la
+  // distribución no dependen del orden), pero el modelo reconstruido
+  // queda con los mismos ids que el modelo de la carga.
+  const { data: complementos, error: errorComplementos } = await client.from("pagos_complementos")
+    .select(RESUMEN_COMPLEMENTOS_COLUMNS)
+    .eq("usuario_ref", usuarioRef).eq("rfc", rfc).eq("sesion_id", sesionId)
+    .order("created_at", { ascending: true }).limit(FILAS_PAGOS_MAX);
+  if (errorComplementos) throw errorComplementos;
+  const { data: operaciones, error: errorOperaciones } = await client.from("pagos_operaciones")
+    .select(RESUMEN_OPERACIONES_COLUMNS)
+    .eq("usuario_ref", usuarioRef).eq("rfc", rfc).eq("sesion_id", sesionId)
+    .order("created_at", { ascending: true }).limit(FILAS_PAGOS_MAX);
+  if (errorOperaciones) throw errorOperaciones;
+  const { data: documentos, error: errorDocumentos } = await client.from("pagos_documentos")
+    .select(RESUMEN_DOCUMENTOS_COLUMNS)
+    .eq("usuario_ref", usuarioRef).eq("rfc", rfc).eq("sesion_id", sesionId)
+    .order("created_at", { ascending: true }).limit(FILAS_PAGOS_MAX);
+  if (errorDocumentos) throw errorDocumentos;
+  const modelo = modeloDesdeBase({ documentos: documentos || [], operaciones: operaciones || [], complementos: complementos || [] });
+  return { data: resumenPagos(modelo) };
+}
+
+export async function handlePagosResumen(request, response, env = process.env, deps = {}) {
+  // Mismo preámbulo que handlePagosDetalle: cabeceras, límite
+  // compartido pagosEmpresas (60/10 min por IP) y origen, antes de la
+  // autenticación: es una lectura ligera, sin ZIP ni inserciones.
+  applySecurityHeaders(response);
+  const limit = rateLimiterFor("pagosEmpresas").check(request);
+  if (!limit.allowed) {
+    response.setHeader("Retry-After", String(limit.retryAfterSeconds));
+    return sendJson(response, 429, { error: "Demasiadas peticiones desde esta conexión; espera unos minutos." });
+  }
+  if (!originAllowed(request, env)) return sendJson(response, 403, { error: "Origen no autorizado." });
+  if (request.method === "OPTIONS") {
+    response.writeHead(204, { "Cache-Control": "no-store", "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept", "X-Content-Type-Options": "nosniff" });
+    return response.end();
+  }
+  if (request.method !== "GET") return sendJson(response, 405, { error: "Método no permitido." });
+  try {
+    const client = crearClientePagos(env, deps.createClientImpl || createClient);
+    const usuarioRef = await resolverUsuarioPagos(client, request);
+    const rfcQuery = leerRfcQuery(request);
+    const sesionIdQuery = leerSesionIdQuery(request);
+    if (rfcQuery === null || rfcQuery === undefined) {
+      throw Object.assign(new Error("El RFC es obligatorio para consultar el resumen."), { status: 400 });
+    }
+    if (sesionIdQuery === null || sesionIdQuery === undefined || !String(sesionIdQuery).trim()) {
+      throw Object.assign(new Error("La sesión es obligatoria para consultar el resumen."), { status: 400 });
+    }
+    const jerarquia = await validarJerarquiaPagos(client, { usuarioRef, rfc: rfcQuery, sesionId: sesionIdQuery });
+    return sendJson(response, 200, await listarResumenPagos(client, jerarquia));
+  } catch (error) {
+    const status = Number.isInteger(error?.status) ? error.status : error?.code === "PGRST116" ? 404 : error?.code?.startsWith("23") ? 409 : 500;
+    return sendJson(response, status, { error: status === 500 || status === 409 ? errorMessage(error) : error.message });
+  }
+}
+
 function leerPeriodoQuery(request) {
   try {
     const url = new URL(request.url ?? "/", "http://localhost");
@@ -1427,6 +1625,7 @@ const PAGOS_RUTAS = Object.freeze({
   "/api/pagos/uploads": handlePagosUploads,
   "/api/pagos/detalle": handlePagosDetalle,
   "/api/pagos/registro": handlePagosRegistro,
+  "/api/pagos/resumen": handlePagosResumen,
   "/api/pagos/libro-diario": handlePagosLibroDiario,
   "/api/pagos/borrador": handlePagosBorrador,
 });
@@ -1464,6 +1663,8 @@ export const __test = {
   filasRegistroDesdeBase,
   listarDetallePagos,
   listarRegistroPagos,
+  modeloDesdeBase,
+  listarResumenPagos,
   leerPeriodoQuery,
   parsearPeriodoLibro,
   totalesLibroDiario,
