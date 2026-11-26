@@ -7,7 +7,7 @@ import { handleTutorConfig, handleTutorStream, handleCfdiPlanner } from "./src/t
 import { handleUsage } from "./src/usage/server.js";
 import { handleAnamSession } from "./src/tutor/anam-session.js";
 import { handleCfdiConfig, handleCfdiValidar } from "./src/cfdi/server.js";
-import { handlePagosEmpresas, handlePagosSesiones, handlePagosUploads, handlePagosDetalle, handlePagosRegistro, handlePagosLibroDiario, handlePagosBorrador } from "./src/pagos/server.js";
+import { handlePagos } from "./src/pagos/server.js";
 import { handleTools } from "./src/tools/server.js";
 import { handleDocuments } from "./src/documents/server.js";
 import { handleAuth } from "./src/auth/server.js";
@@ -136,13 +136,14 @@ const server = createServer(async (request, response) => {
       if (pathname === "/api/usage") return handleUsage(apiRequest, apiResponse);
       if (pathname === "/api/tutor/anam-session") return handleAnamSession(apiRequest, apiResponse);
       if (pathname === "/api/health") return handleHealth(apiRequest, apiResponse);
-      if (pathname === "/api/pagos/empresas") return handlePagosEmpresas(apiRequest, apiResponse);
-      if (pathname === "/api/pagos/sesiones") return handlePagosSesiones(apiRequest, apiResponse);
-      if (pathname === "/api/pagos/uploads") return handlePagosUploads(apiRequest, apiResponse);
-      if (pathname === "/api/pagos/detalle") return handlePagosDetalle(apiRequest, apiResponse);
-      if (pathname === "/api/pagos/registro") return handlePagosRegistro(apiRequest, apiResponse);
-      if (pathname === "/api/pagos/libro-diario") return handlePagosLibroDiario(apiRequest, apiResponse);
-      if (pathname === "/api/pagos/borrador") return handlePagosBorrador(apiRequest, apiResponse);
+      // Las rutas /api/pagos/* las enruta el mismo despachador que
+      // usa la única función de Vercel (api/pagos/[...ruta].js), para
+      // que el enrutado no diverja entre el desarrollo local y
+      // producción: una ruta desconocida bajo /api/pagos/* es 404 del
+      // despachador, igual que en Vercel, donde no hay función para
+      // ella. La ruta /api/pagos sin segmento no entra aquí (no lleva
+      // la barra final) y cae en el 404 de abajo, como antes.
+      if (pathname.startsWith("/api/pagos/")) return handlePagos(apiRequest, apiResponse);
       apiResponse.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" });
       apiResponse.end("No encontrado");
     });

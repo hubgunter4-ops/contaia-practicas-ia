@@ -1402,6 +1402,49 @@ export async function handlePagosBorrador(request, response, env = process.env, 
   }
 }
 
+// Corrección del límite del plan Hobby de Vercel (máx. 12 funciones
+// por despliegue): las 7 rutas /api/pagos/* vivían en 7 archivos
+// finos en api/pagos/ y el proyecto sumaba 15 funciones, así que el
+// despliegue de main@299cb80 falló el build con ese error. Desde
+// aquí hay UNA sola función (api/pagos/[...ruta].js) que entra por
+// este despachador, y el server.js raíz usa el mismo, para que el
+// enrutado no diverja entre el desarrollo local y Vercel.
+//
+// El despachador solo enruta por el pathname exacto: no toca
+// cabeceras, límite, origen, método ni cuerpo, porque cada handler
+// ya hace todo eso primero (límite por IP antes de la autenticación,
+// OPTIONS, 405 si el método no es el suyo). Por eso el límite de la
+// ingesta (pagosUploads, 10/10 min) sigue siendo el suyo y las demás
+// rutas siguen compartiendo pagosEmpresas (60/10 min): el
+// despachador no conoce los buckets. Una ruta desconocida bajo
+// /api/pagos/* responde 404 con la misma forma que el 404 de rutas
+// desconocidas del server.js raíz ("No encontrado", texto plano),
+// antes de tocar ningún handler y sin gastar límite ni consultar la
+// base: en Vercel esa ruta no tenía función y también era 404.
+const PAGOS_RUTAS = Object.freeze({
+  "/api/pagos/empresas": handlePagosEmpresas,
+  "/api/pagos/sesiones": handlePagosSesiones,
+  "/api/pagos/uploads": handlePagosUploads,
+  "/api/pagos/detalle": handlePagosDetalle,
+  "/api/pagos/registro": handlePagosRegistro,
+  "/api/pagos/libro-diario": handlePagosLibroDiario,
+  "/api/pagos/borrador": handlePagosBorrador,
+});
+
+export async function handlePagos(request, response, env = process.env, deps = {}) {
+  let pathname = "";
+  try {
+    pathname = new URL(request.url ?? "/", "http://localhost").pathname;
+  } catch { pathname = ""; }
+  const handler = PAGOS_RUTAS[pathname];
+  if (!handler) {
+    applySecurityHeaders(response);
+    response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" });
+    return response.end("No encontrado");
+  }
+  return handler(request, response, env, deps);
+}
+
 export const __test = {
   validarRfcPagos,
   normalizarRazonSocial,

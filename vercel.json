@@ -92,25 +92,7 @@
     "api/usage/index.js": {
       "maxDuration": 5
     },
-    "api/pagos/empresas.js": {
-      "maxDuration": 5
-    },
-    "api/pagos/sesiones.js": {
-      "maxDuration": 5
-    },
-    "api/pagos/detalle.js": {
-      "maxDuration": 5
-    },
-    "api/pagos/registro.js": {
-      "maxDuration": 5
-    },
-    "api/pagos/libro-diario.js": {
-      "maxDuration": 5
-    },
-    "api/pagos/borrador.js": {
-      "maxDuration": 5
-    },
-    "api/pagos/uploads.js": {
+    "api/pagos/[...ruta].js": {
       "maxDuration": 20
     }
   }
