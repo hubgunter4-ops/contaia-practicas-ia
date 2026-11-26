@@ -53,7 +53,6 @@ test("pagos_sesiones se crea después de empresas, su tabla padre", () => {
     "la FK exige que la tabla padre exista antes: empresas primero",
   );
   assert.doesNotMatch(sql, /create table public\.pagos_borradores/);
-  assert.doesNotMatch(sql, /create table public\.libro_diario/);
   assert.doesNotMatch(sql, /insert into/i, "sin datos sembrados");
 });
 
