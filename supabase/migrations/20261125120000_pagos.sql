@@ -1,5 +1,5 @@
--- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-4): tablas empresas,
--- pagos_sesiones, pagos_uploads y pagos_complementos.
+-- Pagos 2.0 (plan de integración, Fase 3, Pasos 1-5): tablas empresas,
+-- pagos_sesiones, pagos_uploads, pagos_complementos y pagos_operaciones.
 --
 -- La migración es un solo archivo, supabase/migrations/20261125120000_pagos.sql,
 -- que se escribe tabla por tabla (Fase 3, Pasos 1-8) y se prueba en un proyecto
@@ -11,6 +11,10 @@
 -- procesado). El Paso 4 añade pagos_complementos: el CFDI de pago (una fila
 -- por comprobante, con su UUID, fecha, RFC emisor y receptor, folio y total),
 -- con UNIQUE por usuario, RFC, sesión y UUID — espejo de la validación V7.
+-- El Paso 5 añade pagos_operaciones: un subnodo Pago por fila, colgando
+-- de su complemento, con fecha de pago, forma de pago SAT, moneda, monto,
+-- número de operación y banco/cuentas, más el índice compuesto por usuario,
+-- RFC, sesión y fecha de pago, que es la consulta del Registro.
 -- Todo lo demás cuelga de ellas.
 --
 -- Sin Supabase Auth ni login en la app: usuario_ref clasifica, no autentica.
@@ -128,3 +132,44 @@ create table public.pagos_complementos (
   created_at timestamptz not null default now(),
   constraint pagos_complementos_usuario_rfc_sesion_uuid_unique unique (usuario_ref, rfc, sesion_id, uuid_cfdi)
 );
+
+-- Paso 5 (Fase 3): tabla pagos_operaciones.
+--
+-- Cada subnodo Pago: una fila por <Pago> del complemento, colgando de su
+-- complemento por complemento_id. La partición es usuario + RFC + sesión,
+-- como en todas las tablas de pagos; el índice compuesto por usuario, RFC,
+-- sesión y fecha de pago es la consulta del Registro (por fecha
+-- descendente) y lo ordena este paso, no el Paso 9: el Paso 9 añade el
+-- índice base de la partición (usuario_ref, rfc, sesion_id), que es otro
+-- índice, más corto.
+--
+-- NOT NULL solo donde lo ordena el plan: el plan no marca NOT NULL en
+-- ninguna columna de esta tabla, así que usuario_ref, sesion_id, rfc,
+-- complemento_id, fecha_pago, forma_pago, moneda_p, monto,
+-- num_operacion, banco_ordenante, cuenta_ordenante y cuenta_beneficiario
+-- quedan sin NOT NULL, como los escribe el plan; las rutas /api/pagos/*
+-- (Pasos 12-13) siempre los escribirán, y un paso posterior puede
+-- endurecerlos si hace falta. `fecha_pago` es date, como lo escribe el
+-- plan explícito (a diferencia de `fecha` timestamptz del complemento).
+-- `monto` es numeric(18,2): guardar importes como texto o flotante
+-- arruina saldos de centavos con los redondeos de float. No se crean
+-- documentos todavía: llegan en el Paso 6.
+create table public.pagos_operaciones (
+  id uuid primary key default gen_random_uuid(),
+  usuario_ref text,
+  sesion_id uuid references public.pagos_sesiones(id),
+  rfc text,
+  complemento_id uuid references public.pagos_complementos(id),
+  fecha_pago date,
+  forma_pago text,
+  moneda_p text,
+  monto numeric(18,2),
+  num_operacion text,
+  banco_ordenante text,
+  cuenta_ordenante text,
+  cuenta_beneficiario text,
+  created_at timestamptz not null default now()
+);
+
+create index pagos_operaciones_usuario_rfc_sesion_fecha_idx
+  on public.pagos_operaciones (usuario_ref, rfc, sesion_id, fecha_pago);
