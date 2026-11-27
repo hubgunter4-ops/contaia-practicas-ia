@@ -35,6 +35,7 @@ import { buildPagosModel } from "./pagos/core/model.js";
 import { computeValidationsPagos, primeraFilaAfectadaPagos } from "./pagos/core/validations.js";
 import { resumenPagos } from "./pagos/core/aggregate.js";
 import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
+import { resolvePagosConfig } from "./pagos/core/resolve-config.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 
 export const tablasHibridoState = {
@@ -1955,6 +1956,106 @@ function formatoPorcentajePagos(porcentaje) {
   return `${porcentaje.toFixed(2)}%`;
 }
 
+// Fase 4, Paso 5 — Gráfico del Resumen (barras por forma de pago).
+// Un solo gráfico, parametrizable por la medida: la medida sale de
+// la configuración efectiva de la sesión (Sección 0, Paso 5) y
+// cambiar el parámetro cambia el gráfico y su título sin tocar
+// código. El gráfico grafica las filas de
+// `distribucionPorFormaPago` tal cual: no recalcula importes ni
+// porcentajes, no reordena (las filas ya vienen ordenadas por
+// moneda y clave) y no inventa barras. Cada barra es una fila de
+// la distribución; sin filas no hay gráfico.
+//
+// Medidas admitidas: "importe" (el importe de la fila, con su
+// moneda), "conteo" (las operaciones de la fila) y "porcentaje"
+// (el porcentaje de la fila, ya dividido por el total de su
+// moneda). `medidaGraficoResumen` lee la clave
+// `resumenGraficoMedida` de la configuración efectiva que le
+// pasan; cualquier otro valor (ausente, no texto, fuera de las
+// tres) es la medida por defecto, "importe", nunca un error.
+//
+// Varias monedas: las filas son (moneda, forma), así que el
+// gráfico agrupa por moneda y cada grupo tiene su propia escala
+// (el ancho es relativo al máximo de su grupo) y su propio
+// subtítulo con la moneda: nunca se mezclan monedas en una misma
+// escala sin decirlo (V8). Las filas sin moneda conocida van en
+// un grupo "Sin moneda"; en la medida porcentaje su porcentaje es
+// null y la barra va en cero con el valor "—".
+//
+// El plan no ordena estilos en este paso (igual que el Paso 4, que
+// dejó las clases semánticas sin CSS): la geometría mínima de la
+// barra (display, alto y color) viaja inline en el relleno, con el
+// color coral de la app (`--fiscal-coral`) y su valor como
+// respaldo, para que la barra se vea sin hoja de estilos nueva; el
+// ancho es el único dato y va en el mismo style. Un paso posterior
+// de estilos puede mover la presentación a la hoja de estilos.
+const MEDIDAS_GRAFICO_RESUMEN = ["importe", "conteo", "porcentaje"];
+const TITULOS_GRAFICO_RESUMEN = {
+  importe: "Distribución por forma de pago — Importe",
+  conteo: "Distribución por forma de pago — Operaciones",
+  porcentaje: "Distribución por forma de pago — Porcentaje",
+};
+
+export function medidaGraficoResumen(config) {
+  const medida = config && typeof config === "object" && !Array.isArray(config)
+    ? config.resumenGraficoMedida
+    : undefined;
+  return MEDIDAS_GRAFICO_RESUMEN.includes(medida) ? medida : "importe";
+}
+
+function valorBarraGrafico(fila, medida) {
+  if (medida === "conteo") {
+    return typeof fila?.operaciones === "number" && Number.isFinite(fila.operaciones) ? fila.operaciones : null;
+  }
+  if (medida === "porcentaje") {
+    return typeof fila?.porcentaje === "number" && Number.isFinite(fila.porcentaje) ? fila.porcentaje : null;
+  }
+  return typeof fila?.importe === "number" && Number.isFinite(fila.importe) ? fila.importe : null;
+}
+
+function textoValorBarraGrafico(fila, medida) {
+  if (medida === "conteo") {
+    const valor = valorBarraGrafico(fila, medida);
+    return valor === null ? "—" : String(valor);
+  }
+  if (medida === "porcentaje") return formatoPorcentajePagos(fila?.porcentaje);
+  return formatoImportePagos(fila?.importe, fila?.moneda);
+}
+
+// Dibuja el gráfico del Resumen: barras horizontales por forma de
+// pago, una por fila de la distribución. El título cambia con la
+// medida y el ancho de cada barra es relativo al máximo de su grupo
+// de moneda. Sin filas no hay gráfico. Función pura: sin estado.
+export function renderGraficoDistribucionPagos(resumen, config = null) {
+  const filas = Array.isArray(resumen?.distribucionPorFormaPago) ? resumen.distribucionPorFormaPago : [];
+  if (!filas.length) return "";
+  const medida = medidaGraficoResumen(config);
+  const grupos = [];
+  for (const fila of filas) {
+    const moneda = typeof fila?.moneda === "string" && fila.moneda.trim() ? fila.moneda.trim().toUpperCase() : null;
+    let grupo = grupos.find((g) => g.moneda === moneda);
+    if (!grupo) {
+      grupo = { moneda, filas: [] };
+      grupos.push(grupo);
+    }
+    grupo.filas.push(fila);
+  }
+  const gruposHtml = grupos.map((grupo) => {
+    const valores = grupo.filas.map((fila) => valorBarraGrafico(fila, medida));
+    const maximo = valores.reduce((max, valor) => (valor !== null && valor > max ? valor : max), 0);
+    const barras = grupo.filas.map((fila) => {
+      const nombre = nombreFormaPago(fila.formaPago);
+      const formaTexto = nombre ? `${fila.formaPago} — ${nombre}` : String(fila.formaPago);
+      const valor = valorBarraGrafico(fila, medida);
+      const ancho = valor !== null && maximo > 0 ? (valor / maximo) * 100 : 0;
+      return `<li class="th-pagos-grafico-barra" data-th-pagos-grafico-barra="${escapeHtml(String(fila.formaPago))}"><span class="th-pagos-grafico-etiqueta">${escapeHtml(formaTexto)}</span><div class="th-pagos-grafico-riel"><span class="th-pagos-grafico-relleno" style="display:block;height:14px;background:var(--fiscal-coral,#E98268);width:${ancho.toFixed(2)}%"></span></div><span class="th-pagos-grafico-valor">${escapeHtml(textoValorBarraGrafico(fila, medida))}</span></li>`;
+    }).join("");
+    const subtitulo = grupo.moneda === null ? "Sin moneda" : grupo.moneda;
+    return `<div class="th-pagos-grafico-grupo" data-th-pagos-grafico-moneda="${escapeHtml(subtitulo)}"><h4>${escapeHtml(subtitulo)}</h4><ul>${barras}</ul></div>`;
+  }).join("");
+  return `<div class="th-pagos-grafico" data-th-pagos-grafico data-th-pagos-grafico-medida="${medida}"><h3>${escapeHtml(TITULOS_GRAFICO_RESUMEN[medida])}</h3>${gruposHtml}</div>`;
+}
+
 // Dibuja las siete tarjetas de KPI del Resumen (plan, Fase 4,
 // Paso 1): complementos, CFDI relacionados, operaciones,
 // documentos, total pagado, liquidados y con saldo. Con varias
@@ -2012,10 +2113,14 @@ export function renderTablaDistribucionPagos(resumen) {
 
 // Dibuja el tablero Resumen completo: tarjetas de KPI, aviso de
 // duplicados excluidos cuando los hay ("N duplicados excluidos de
-// los conteos", V7) y tabla de distribución. Sin un resumen válido
-// no dibuja nada que parezca un tablero: devuelve el motivo, nunca
-// ceros. Función pura: sin estado.
-export function renderResumenPagos(resumen) {
+// los conteos", V7), gráfico de la distribución (Fase 4, Paso 5,
+// entre las tarjetas y la tabla) y tabla de distribución. Sin un
+// resumen válido no dibuja nada que parezca un tablero: devuelve el
+// motivo, nunca ceros. `config` es la configuración efectiva de la
+// sesión (la resuelve quien renderiza con `resolvePagosConfig`);
+// sin ella el gráfico usa la medida por defecto ("importe").
+// Función pura: sin estado.
+export function renderResumenPagos(resumen, config = null) {
   if (!resumen || typeof resumen !== "object" || Array.isArray(resumen)) {
     return `<p class="th-pagos-motivo">Sin resumen: sube un ZIP de Pagos en esta sesión para ver el resumen.</p>`;
   }
@@ -2023,7 +2128,7 @@ export function renderResumenPagos(resumen) {
   const aviso = duplicados > 0
     ? `<p class="th-pagos-aviso" data-th-pagos-resumen-duplicados>${duplicados} ${duplicados === 1 ? "duplicado excluido" : "duplicados excluidos"} de los conteos</p>`
     : "";
-  return `<div class="th-pagos-resumen" data-th-pagos-resumen>${renderTarjetasResumenPagos(resumen)}${aviso}${renderTablaDistribucionPagos(resumen)}</div>`;
+  return `<div class="th-pagos-resumen" data-th-pagos-resumen>${renderTarjetasResumenPagos(resumen)}${aviso}${renderGraficoDistribucionPagos(resumen, config)}${renderTablaDistribucionPagos(resumen)}</div>`;
 }
 
 // Contenido de la pestaña activa. `breadcrumb` es el del Paso 3, ya
@@ -2035,7 +2140,7 @@ export function renderResumenPagos(resumen) {
 // solo los documentos de esa operación con su breadcrumb interno;
 // Registro muestra la suya (Paso 9), sin inventar filas.
 // Función pura: sin estado.
-export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null, resumen = null } = {}) {
+export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null, resumen = null, config = null } = {}) {
   const activa = pestana === "registro" || pestana === "resumen" ? pestana : "detalle";
   const ruta = breadcrumb || breadcrumbPagos({});
   let contenido = "";
@@ -2049,7 +2154,10 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // 3, sin duplicarlo). `resumen` es el ya calculado por quien
     // renderiza (una sola vez por repintado, como `validaciones`);
     // sin él (llamada directa, como en los tests) se calcula aquí.
-    contenido = renderResumenPagos(resumen ?? resumenPagos(carga.modelo));
+    // Fase 4, Paso 5 — `config` es la configuración efectiva de la
+    // sesión, que resuelve quien renderiza; el gráfico del tablero
+    // toma de ahí su medida.
+    contenido = renderResumenPagos(resumen ?? resumenPagos(carga.modelo), config);
   } else if (activa === "detalle") {
     const filas = filtrarFilasDetallePorOperacion(filasDetallePagos(carga.modelo), operacion);
     // Fase 2, Paso 20 — Las validaciones se calculan por
@@ -2226,9 +2334,18 @@ function renderPagosUpload(derived = {}) {
   // sola vez por repintado con `resumenPagos` sobre el modelo
   // cargado (mismo cálculo que la ruta del Paso 3) y se pasa como
   // `resumen`, igual que las validaciones.
+  // Fase 4, Paso 5 — La configuración efectiva de la sesión se
+  // resuelve una sola vez por repintado con `resolvePagosConfig`
+  // (Sección 0, Paso 5): hoy solo existe la capa del sistema
+  // (`PAGOS_DEFAULTS`), porque el cliente no guarda capas por RFC
+  // ni por sesión; la medida del gráfico es, por tanto, la de por
+  // defecto ("importe"), y el punto donde una capa de sesión
+  // entraría es esta misma llamada. `PAGOS_DEFAULTS` solo trae
+  // claves conocidas, así que la resolución no lanza aquí.
   const resumen = carga.estado === "lista" && carga.modelo ? resumenPagos(carga.modelo) : null;
+  const config = resolvePagosConfig({ sistema: PAGOS_DEFAULTS });
   const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
-  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones, resumen });
+  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones, resumen, config });
   return `
     <div class="th-panel th-pagos-subida">
       <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
