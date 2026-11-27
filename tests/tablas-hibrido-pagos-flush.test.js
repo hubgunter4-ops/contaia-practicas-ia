@@ -145,9 +145,10 @@ async function montarConModelo(host, storage) {
 }
 
 // Un clic que programa el guardado sin cambiar el estado de Pagos:
-// pulsar la plantilla activa (cfdi) repinta y llama a onUpdate.
+// pulsar la plantilla activa (vacia, la inicial desde la Fase 6, Paso 1)
+// repinta y llama a onUpdate.
 function programarGuardado(host) {
-  dispatchClick(host, new FakeElement("tpl", "cfdi"));
+  dispatchClick(host, new FakeElement("tpl", "vacia"));
 }
 
 test("flush Pagos: subir el ZIP y destruir antes de 600 ms guarda la sesión y el modelo", async () => {

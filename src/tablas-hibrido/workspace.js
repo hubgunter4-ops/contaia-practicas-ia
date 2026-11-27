@@ -6,6 +6,7 @@ import {
   EXAMPLE_REQUIRES,
   FIELDS,
   TEMPLATES,
+  TEMPLATES_OFRECIDAS,
   TPL_NAMES,
   TPL_REQUIRES,
   TPL_SUBTITLES,
@@ -61,8 +62,13 @@ import { resolvePagosConfig } from "./pagos/core/resolve-config.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 
 export const tablasHibridoState = {
-  template: "cfdi",
-  columns: [...TEMPLATES.cfdi],
+  // Fase 6, Paso 1 — La plantilla inicial es "vacia": CFDI ya no se
+  // ofrece y el Creador no puede abrir por defecto con una plantilla
+  // retirada. "vacia" nunca tiene requisitos, así que siempre está
+  // habilitada. Un borrador guardado con CFDI se restaura igual
+  // (mountIsland respeta picked.template): lo cargado no se borra.
+  template: "vacia",
+  columns: [...TEMPLATES.vacia],
   period: "all",
   clientId: "",
   sel: null,
@@ -144,8 +150,8 @@ export const tablasHibridoState = {
 };
 
 export function resetTablasHibridoWorkspace() {
-  tablasHibridoState.template = "cfdi";
-  tablasHibridoState.columns = [...TEMPLATES.cfdi];
+  tablasHibridoState.template = "vacia";
+  tablasHibridoState.columns = [...TEMPLATES.vacia];
   tablasHibridoState.period = "all";
   tablasHibridoState.clientId = "";
   tablasHibridoState.sel = null;
@@ -258,7 +264,10 @@ export function deriveTablasHibrido(ctx = {}) {
 // siguen siendo inválidas, y sin datos de destino la propuesta es inválida
 // porque TPL_REQUIRES[proposal.tpl] no se cumple.
 export function isNoraProposalValid(proposal, derived = {}) {
-  if (!proposal || !Object.hasOwn(TEMPLATES, proposal.tpl)) return false;
+  // Fase 6, Paso 1 — Una propuesta para una plantilla retirada no es
+  // válida: aplicarla crearía una tabla nueva con esa plantilla, y el
+  // retiro cierra todos los caminos de creación, no solo el toolbar.
+  if (!proposal || !TEMPLATES_OFRECIDAS.includes(proposal.tpl)) return false;
   const target = derived?.uploadedByTemplate?.[proposal.tpl] || {};
   if (!matchesUploaded(TPL_REQUIRES[proposal.tpl], target)) return false;
   const templateCols = new Set(TEMPLATES[proposal.tpl]);
@@ -328,7 +337,10 @@ function renderToolbar(derived) {
     : "Sin perfil fiscal: la tabla sigue disponible; el título y el RFC del cliente quedan vacíos.";
   const periodOptionsHtml = periodOpts.map((option) =>
     `<option value="${escapeHtml(option.value)}"${option.value === tablasHibridoState.period ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("");
-  const templateButtons = Object.keys(TEMPLATES).map((tpl) => {
+  // Fase 6, Paso 1 — El toolbar ofrece solo TEMPLATES_OFRECIDAS: CFDI
+  // ya no aparece como botón. TEMPLATES sigue definiéndolo para los
+  // datos ya cargados, que se conservan y se siguen mostrando.
+  const templateButtons = TEMPLATES_OFRECIDAS.map((tpl) => {
     const enabled = tpl === "vacia" || matchesUploaded(TPL_REQUIRES[tpl], uploadedByTemplate[tpl] || {});
     const reason = enabled ? "" : templateButtonReason(tpl, uploadedByTemplate[tpl] || {});
     const active = tablasHibridoState.template === tpl ? " is-active" : "";
@@ -2548,7 +2560,11 @@ export function bindTablasHibridoWorkspace(host, {
       // una plantilla sin sus datos no se puede aplicar desde el toolbar.
       if (tplButton.disabled) return;
       const tpl = tplButton.getAttribute("data-th-tpl");
-      if (tpl && Object.hasOwn(TEMPLATES, tpl)) {
+      // Fase 6, Paso 1 — Solo una plantilla ofrecida se puede aplicar
+      // desde el toolbar. El botón de una retirada no existe en el DOM,
+      // pero se ignora también aquí por si el evento llega por vía
+      // programática (igual que el botón deshabilitado de arriba).
+      if (tpl && TEMPLATES_OFRECIDAS.includes(tpl)) {
         tablasHibridoState.template = tpl;
         tablasHibridoState.columns = [...TEMPLATES[tpl]];
         tablasHibridoState.sel = null;

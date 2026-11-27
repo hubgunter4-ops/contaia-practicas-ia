@@ -101,6 +101,17 @@ export const TPL_NAMES = Object.freeze({
   vacia: "En blanco",
 });
 
+// Fase 6, Paso 1 — Plantillas que el selector ofrece. CFDI deja de
+// ofrecerse: sus datos ya cargados se conservan (TEMPLATES, TPL_REQUIRES
+// y el código interno de CFDI no se tocan; el borrado de su definición
+// llega en el Paso 9), pero ya no se pueden crear tablas nuevas con esa
+// plantilla en este apartado. Cada paso de la Fase 6 quita una entrada
+// de esta lista; "vacia" es la última en irse (el Paso 5 cierra el
+// selector). La lista es la única fuente de lo ofrecible: el toolbar,
+// la propuesta de Nora y el clic de plantilla la consultan, así que un
+// retiro no deja ningún camino de creación abierto.
+export const TEMPLATES_OFRECIDAS = Object.freeze(["conciliacion", "polizas", "libro", "vacia"]);
+
 export const TPL_SUBTITLES = Object.freeze({
   cfdi: "Ingresos y egresos",
   conciliacion: "Banco vs CFDI",
