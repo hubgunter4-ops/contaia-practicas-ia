@@ -99,6 +99,15 @@ function decorateSheet(worksheet, sheet) {
 // que no son importes (la Parcialidad de Detalle, los conteos del
 // Resumen) con importes: sin ella, una parcialidad se vería
 // "1.00".
+// Fase 4, Paso 9 — Y una hoja puede declarar celdas sueltas de
+// moneda (`moneyCells`, pares [fila, columna] en índices de base
+// cero sobre `rows`): solo esas celdas llevan el formato. La
+// necesita el Resumen, que mezcla conteos e importes en la misma
+// columna Valor: la columna entera no se puede formatear (los
+// conteos se verían "15.00") y celda a celda sí (el total pagado
+// y los importes de la distribución llevan el formato; los
+// conteos y los porcentajes, no). Como `moneyCols`, solo se aplica
+// a celdas con número o con fórmula.
 function applyMoneyFormats(worksheet, sheet) {
   const rows = sheet.rows || [];
   const colCount = sheet.cols?.length || 0;
@@ -115,6 +124,16 @@ function applyMoneyFormats(worksheet, sheet) {
       }
     }
   });
+  if (Array.isArray(sheet.moneyCells)) {
+    for (const [rowIndex, col] of sheet.moneyCells) {
+      const cell = worksheet[`${columnName(col)}${rowIndex + 1}`];
+      if (!cell) continue;
+      const value = rows[rowIndex]?.[col];
+      if (typeof value === "number" || (value && typeof value === "object" && "f" in value)) {
+        cell.z = sheet.moneyFormat || MONEY_FORMAT;
+      }
+    }
+  }
 }
 
 // Fase 4, Paso 6 — El libro multi-hoja: la especificación trae

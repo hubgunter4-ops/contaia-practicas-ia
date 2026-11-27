@@ -23,12 +23,26 @@
 // columna estable del libro — una sola constante
 // (`COLUMNAS_REGISTRO.FORMA_PAGO`) y la clave siempre como texto
 // ("03", no 3), para que los COUNTIF/SUMIF del Paso 9 la encuentren
-// por su clave exacta — y los KPI del Resumen van como los valores
-// de `aggregate.js` (el Paso 9 los convierte en COUNTIF/SUMIF y
-// referencias cruzadas). La
-// puerta de la fase — ningún número del Resumen como valor pegado en
-// el Excel — se cumple en el Paso 9, no en el esqueleto: estos
-// valores son el andamio que el Paso 9 sustituye, no el libro final.
+// por su clave exacta — y el Paso 9 convierte el Resumen en
+// fórmulas vivas: ningún número del Resumen va como valor pegado
+// (la puerta de la fase). Los KPI y la distribución se calculan
+// con COUNTIF/COUNTIFS/SUMIF/SUMIFS/SUMA sobre Detalle y Registro
+// y con divisiones sobre el total de la propia hoja; los dos conteos
+// de distintos (complementos y CFDI) se cuentan sobre dos listas de
+// texto al pie del Resumen (los UUID de los complementos y los
+// IdDocumento distintos), porque ni Detalle ni Registro listan
+// todos los complementos (en el fixture, 15 complementos, 11
+// operaciones y 10 documentos: cinco complementos no tienen
+// operación y no aparecen en ninguna hoja).
+//
+// El libro se construye sobre el modelo conservado (sin las copias
+// duplicadas que V7 excluye): las fórmulas del Resumen tienen que
+// reproducir `resumenPagos`, y `resumenPagos` excluye las copias.
+// Si Detalle y Registro listaran las copias, el Resumen contaría
+// sus operaciones e importes y el libro se contradiría a sí mismo
+// (la suma de Registro no sería el total del Resumen). Las copias
+// siguen visibles en la app, marcadas con V7; el Resumen dice
+// cuántas se excluyeron ("Duplicados excluidos").
 //
 // El libro nace solo de los datos del modelo que recibe (la sesión
 // activa): las hojas Detalle y Registro listan todas las filas del
@@ -49,8 +63,16 @@
 // que pasa además el nombre `Pagos-{RFC}-{sesion}.xlsx`.
 
 import { crearContratoExportacion, HOJAS_EXPORTACION } from "./export-contract.js";
-import { resumenPagos } from "../core/aggregate.js";
-import { resta } from "../core/formulas.js";
+import { excluirDuplicados, resumenPagos } from "../core/aggregate.js";
+import {
+  contarSi,
+  contarSiConjunto,
+  porcentaje,
+  resta,
+  suma,
+  sumarSi,
+  sumarSiConjunto,
+} from "../core/formulas.js";
 import { normalizarClave } from "../core/normalize.js";
 import { MONEY_FORMAT } from "../../excel.js";
 
@@ -91,6 +113,34 @@ export const COLUMNAS_REGISTRO = Object.freeze({
   BANCO: 5,
   CTA_ORDENANTE: 6,
   CTA_BENEFICIARIO: 7,
+});
+
+// Las columnas del Resumen (Fase 4, Paso 9): el bloque de KPI usa
+// Concepto (0) y Valor (1); la distribución usa Forma de pago (0),
+// Operaciones (1), Importe (2) y Porcentaje (3); los bloques de
+// control al pie usan UUID (0) y Estado (1) para los complementos,
+// e IdDocumento (0) para los CFDI. Una sola constante por columna,
+// como en Detalle y Registro: las fórmulas las referencian por la
+// constante, nunca por su letra.
+export const COLUMNAS_RESUMEN = Object.freeze({
+  CONCEPTO: 0,
+  VALOR: 1,
+});
+
+export const COLUMNAS_DISTRIBUCION = Object.freeze({
+  FORMA_PAGO: 0,
+  OPERACIONES: 1,
+  IMPORTE: 2,
+  PORCENTAJE: 3,
+});
+
+export const COLUMNAS_BLOQUE_COMPLEMENTOS = Object.freeze({
+  UUID: 0,
+  ESTADO: 1,
+});
+
+export const COLUMNAS_BLOQUE_CFDI = Object.freeze({
+  ID_DOCUMENTO: 0,
 });
 
 // La nota con la que nace Catalogo_Escenarios: la Fase 5 sustituye
@@ -136,9 +186,12 @@ const TITULOS = {
 
 // Los anchos de columna (wch) de cada hoja. Los importes llevan 15
 // (como el exportador de la isla); la factura y el UUID del
-// complemento llevan 38–42 porque son cadenas largas.
+// complemento llevan 38–42 porque son cadenas largas. La primera
+// columna del Resumen lleva 38 por los bloques de control al pie:
+// los UUID de los complementos y los IdDocumento tienen 36
+// caracteres y con el ancho del esqueleto (28) se cortarían.
 const ANCHOS = {
-  [HOJA_RESUMEN]: [28, 18, 14, 16],
+  [HOJA_RESUMEN]: [38, 18, 14, 16],
   [HOJA_DETALLE]: [42, 38, 12, 15, 15, 15, 12],
   [HOJA_REGISTRO]: [14, 12, 10, 15, 16, 24, 20, 20],
   [HOJA_CATALOGO]: [80],
@@ -148,9 +201,11 @@ const ANCHOS = {
 // cero, como las constantes de columnas): solo esas columnas se
 // formatean como importe. La Parcialidad de Detalle es un número
 // pero NO es un importe: sin esta lista se vería "1.00". El
-// Resumen mezcla conteos e importes en la misma columna (Valor),
-// así que no lleva formato de moneda en el esqueleto: el Paso 9
-// lo revisa cuando las fórmulas lleguen.
+// Resumen no lleva ninguna: mezcla conteos e importes en la misma
+// columna (Valor), así que su formato va celda a celda con
+// `moneyCells` (Fase 4, Paso 9): el total pagado y los importes de
+// la distribución llevan el formato; los conteos y los porcentajes,
+// no.
 const COLUMNAS_MONEDA = {
   [HOJA_RESUMEN]: [],
   [HOJA_DETALLE]: [
@@ -201,6 +256,38 @@ function letraColumna(indice) {
 // la 3).
 function celdaDetalle(columna, filaExcel) {
   return `${letraColumna(columna)}${filaExcel}`;
+}
+
+// La referencia de una celda del Resumen ("B7"): la letra sale de
+// las constantes de columna del Resumen y el número es la fila de
+// Excel. Las fórmulas del Resumen que miran a su propia hoja usan
+// esta referencia sin prefijo de hoja (como el insoluto de Detalle
+// usa "D3-E3"); las que miran a Detalle o Registro usan
+// `rangoHoja`.
+function celdaResumen(columna, filaExcel) {
+  return `${letraColumna(columna)}${filaExcel}`;
+}
+
+// El rango de una columna en Detalle o Registro ("Registro!B3:B13"):
+// la letra sale de la constante de columna de esa hoja y las filas
+// son las de datos (título en la 1, encabezados en la 2, datos
+// desde la 3). Con cero filas el rango es una sola celda vacía (la
+// primera fila de datos, que no existe como fila): COUNTIF y SUMA
+// sobre ella dan cero, y el rango sigue siendo válido — un rango
+// "B3:B2" no lo sería.
+function rangoHoja(hoja, columna, primeraFila, cantidad) {
+  const letra = letraColumna(columna);
+  const ultima = cantidad > 0 ? primeraFila + cantidad - 1 : primeraFila;
+  return `${hoja}!${letra}${primeraFila}:${letra}${ultima}`;
+}
+
+// El rango de una columna del propio Resumen ("B12:B26"): sin
+// prefijo de hoja. Con cero filas, una sola celda vacía, como en
+// `rangoHoja`.
+function rangoPropio(columna, primeraFila, cantidad) {
+  const letra = letraColumna(columna);
+  const ultima = cantidad > 0 ? primeraFila + cantidad - 1 : primeraFila;
+  return `${letra}${primeraFila}:${letra}${ultima}`;
 }
 
 // La celda de fórmula de SheetJS a partir de una cadena del
@@ -359,46 +446,231 @@ function filasRegistro(modelo) {
   return filas.map(filaRegistro);
 }
 
-// Las filas del Resumen, con los valores de `resumenPagos` sobre el
-// modelo (esqueleto: valores; el Paso 9 los sustituye por
-// fórmulas). Después de los siete KPI van, solo cuando hacen falta:
-// los totales por moneda (cuando `totalPagado` es null porque hay
-// más de una moneda o un importe sin moneda: nunca se suman monedas
-// distintas) y el aviso de duplicados excluidos (cuando V7 apartó
-// copias). Luego la distribución por forma de pago, una fila por
-// (moneda, clave): la clave como texto, el conteo, el importe y el
-// porcentaje, o "—" cuando no hay porcentaje que calcular.
-function filasResumen(resumen) {
-  const filas = [["Concepto", "Valor"]];
-  for (const [etiqueta, clave] of KPI_RESUMEN) {
-    filas.push([etiqueta, celda(resumen[clave])]);
+// Las filas del Resumen (Fase 4, Paso 9): ningún número va como
+// valor pegado — cada celda numérica es una fórmula viva del
+// catálogo o "—" cuando no hay dato (la puerta de la fase).
+// `resumenPagos` sigue siendo la única fuente de la FORMA: dice
+// qué filas existen (qué monedas llevan total, si hay duplicados,
+// qué (moneda, clave) lleva la distribución); los VALORES los
+// calculan las fórmulas sobre Detalle, Registro y la propia hoja.
+//
+// El diseño, celda por celda:
+// - Complementos: COUNTIF sobre la columna Estado del bloque de
+//   complementos al pie ("Incluido"). Ni Detalle ni Registro
+//   listan todos los complementos (cinco del fixture no tienen
+//   operación), así que ningún COUNTIF sobre ellos puede dar 15.
+// - CFDI relacionados: COUNTIF sobre la lista de IdDocumento
+//   distintos al pie ("<>"). La columna Factura de Detalle lleva
+//   "IdDocumento (SERIE-FOLIO)" y dos documentos pueden compartir
+//   un IdDocumento, así que contar filas de Detalle sobrecontaría.
+// - Operaciones / Documentos: COUNTIF "<>" sobre la primera
+//   columna de Registro / Detalle (cada fila de datos tiene texto
+//   ahí, o "—").
+// - Total pagado: SUMA sobre la columna Monto de Registro; con
+//   varias monedas o un importe sin moneda es "—" y cada moneda
+//   lleva su fila con SUMIF sobre la columna Moneda.
+// - Liquidados / Con saldo: COUNTIF sobre la columna Estado de
+//   Detalle ("liquidado" / "con saldo").
+// - Duplicados excluidos: COUNTIF sobre la columna Estado del
+//   bloque de complementos ("Duplicado").
+// - Distribución, una fila por (moneda, clave): Operaciones con
+//   COUNTIFS (forma y moneda), Importe con SUMIFS (forma y
+//   moneda), Porcentaje como división sobre el total de su moneda
+//   en la propia hoja. Un solo COUNTIF/SUMIF no basta: con dos
+//   monedas, contar por clave contaría las operaciones de la otra
+//   moneda. La fila sin moneda conocida busca la moneda "—", que
+//   es como Registro escribe la moneda ausente.
+// - Los bloques de control al pie son DATOS DE TEXTO (UUID,
+//   "Incluido"/"Duplicado", IdDocumento): la puerta prohíbe
+//   números pegados, no los datos de los que las fórmulas cuentan.
+//
+// Las filas de Detalle y Registro son las del modelo conservado
+// (sin duplicados): las fórmulas tienen que reproducir
+// `resumenPagos`, que excluye las copias. `contexto` trae los
+// conteos de filas de ambas hojas y las dos listas de texto.
+//
+// Devuelve `{ filas, moneyCells }`: `moneyCells` son las celdas
+// de importe del Resumen en coordenadas de `filas` ([fila,
+// columna], base cero) — el total pagado, los totales por moneda
+// y los importes de la distribución — para que el exportador les
+// ponga el formato de moneda; los conteos y los porcentajes no lo
+// llevan.
+function filasResumen(resumen, contexto) {
+  const { filasDetalle, filasRegistro, complementos, cfdis } = contexto;
+  const distribucion = resumen.distribucionPorFormaPago ?? [];
+  const porMoneda = resumen.totalPagadoPorMoneda ?? {};
+
+  // El diseño de la hoja, en filas de Excel: el encabezado va en
+  // la 2 (la 1 es el título, que antepone `hoja()`), así que la
+  // fila de Excel de `filas[i]` es i + 2. Las fórmulas de los KPI
+  // miran a los bloques al pie, así que todas las filas se calculan
+  // antes de escribir ninguna.
+  const filaExcel = (indice) => indice + 2;
+  let indice = 0;
+  indice += 1; // encabezado Concepto|Valor
+  const filaKpi = {};
+  for (const [, clave] of KPI_RESUMEN) {
+    filaKpi[clave] = filaExcel(indice);
+    indice += 1;
   }
+  const filaTotalPorMoneda = {};
   if (resumen.totalPagado === null) {
-    for (const [moneda, total] of Object.entries(resumen.totalPagadoPorMoneda ?? {})) {
-      filas.push([`Total pagado (${moneda})`, total]);
+    for (const moneda of Object.keys(porMoneda)) {
+      filaTotalPorMoneda[moneda] = filaExcel(indice);
+      indice += 1;
     }
   }
   if (resumen.duplicadosExcluidos > 0) {
-    filas.push(["Duplicados excluidos", resumen.duplicadosExcluidos]);
+    indice += 1; // fila "Duplicados excluidos"
+  }
+  indice += 1; // fila en blanco
+  indice += 1; // encabezado de la distribución
+  const filaDistribucion = distribucion.map(() => {
+    const fila = filaExcel(indice);
+    indice += 1;
+    return fila;
+  });
+  indice += 1; // fila en blanco
+  indice += 1; // título "Complementos de la sesión"
+  indice += 1; // encabezado UUID|Estado
+  const filaIniComplementos = filaExcel(indice);
+  indice += complementos.length;
+  indice += 1; // fila en blanco
+  indice += 1; // título "CFDI relacionados"
+  indice += 1; // encabezado IdDocumento
+  const filaIniCfdis = filaExcel(indice);
+
+  // Los rangos de datos de Detalle y Registro (modelo conservado).
+  const rangoRegistro = (columna) =>
+    rangoHoja(HOJA_REGISTRO, columna, 3, filasRegistro);
+  const rangoDetalle = (columna) =>
+    rangoHoja(HOJA_DETALLE, columna, 3, filasDetalle);
+  const rangoComplementos = (columna) =>
+    rangoPropio(columna, filaIniComplementos, complementos.length);
+  const rangoCfdis = rangoPropio(
+    COLUMNAS_BLOQUE_CFDI.ID_DOCUMENTO,
+    filaIniCfdis,
+    cfdis.length,
+  );
+
+  // La celda del Valor de cada KPI: una fórmula del catálogo, o
+  // "—" cuando el Resumen no tiene ese número (el total único con
+  // varias monedas o un importe sin moneda).
+  const valorKpi = {
+    complementos: celdaFormula(contarSi(
+      rangoComplementos(COLUMNAS_BLOQUE_COMPLEMENTOS.ESTADO),
+      "Incluido",
+    )),
+    cfdiRelacionados: celdaFormula(contarSi(rangoCfdis, "<>")),
+    operaciones: celdaFormula(contarSi(
+      rangoRegistro(COLUMNAS_REGISTRO.FECHA_PAGO),
+      "<>",
+    )),
+    documentos: celdaFormula(contarSi(
+      rangoDetalle(COLUMNAS_DETALLE.FACTURA),
+      "<>",
+    )),
+    totalPagado: resumen.totalPagado === null
+      ? "—"
+      : celdaFormula(suma(rangoRegistro(COLUMNAS_REGISTRO.MONTO))),
+    liquidados: celdaFormula(contarSi(
+      rangoDetalle(COLUMNAS_DETALLE.ESTADO),
+      "liquidado",
+    )),
+    conSaldo: celdaFormula(contarSi(
+      rangoDetalle(COLUMNAS_DETALLE.ESTADO),
+      "con saldo",
+    )),
+  };
+
+  const filas = [["Concepto", "Valor"]];
+  const moneyCells = [];
+  for (const [etiqueta, clave] of KPI_RESUMEN) {
+    filas.push([etiqueta, valorKpi[clave]]);
+    if (clave === "totalPagado" && resumen.totalPagado !== null) {
+      moneyCells.push([filas.length - 1, COLUMNAS_RESUMEN.VALOR]);
+    }
+  }
+  if (resumen.totalPagado === null) {
+    for (const moneda of Object.keys(porMoneda)) {
+      filas.push([
+        `Total pagado (${moneda})`,
+        celdaFormula(sumarSi(
+          rangoRegistro(COLUMNAS_REGISTRO.MONEDA),
+          moneda,
+          rangoRegistro(COLUMNAS_REGISTRO.MONTO),
+        )),
+      ]);
+      moneyCells.push([filas.length - 1, COLUMNAS_RESUMEN.VALOR]);
+    }
+  }
+  if (resumen.duplicadosExcluidos > 0) {
+    filas.push([
+      "Duplicados excluidos",
+      celdaFormula(contarSi(
+        rangoComplementos(COLUMNAS_BLOQUE_COMPLEMENTOS.ESTADO),
+        "Duplicado",
+      )),
+    ]);
   }
   filas.push([]);
   filas.push(["Forma de pago", "Operaciones", "Importe", "Porcentaje"]);
-  for (const fila of resumen.distribucionPorFormaPago ?? []) {
+  distribucion.forEach((filaDist, j) => {
+    const fila = filaDistribucion[j];
+    const criterioMoneda = filaDist.moneda ?? "—";
+    const filaTotal = resumen.totalPagado !== null
+      ? filaKpi.totalPagado
+      : filaTotalPorMoneda[filaDist.moneda];
     filas.push([
-      fila.formaPago,
-      fila.operaciones,
-      fila.importe,
-      fila.porcentaje ?? "—",
+      filaDist.formaPago,
+      celdaFormula(contarSiConjunto(
+        rangoRegistro(COLUMNAS_REGISTRO.FORMA_PAGO),
+        filaDist.formaPago,
+        rangoRegistro(COLUMNAS_REGISTRO.MONEDA),
+        criterioMoneda,
+      )),
+      celdaFormula(sumarSiConjunto(
+        rangoRegistro(COLUMNAS_REGISTRO.MONTO),
+        rangoRegistro(COLUMNAS_REGISTRO.FORMA_PAGO),
+        filaDist.formaPago,
+        rangoRegistro(COLUMNAS_REGISTRO.MONEDA),
+        criterioMoneda,
+      )),
+      filaDist.porcentaje === null
+        ? "—"
+        : celdaFormula(porcentaje(
+          celdaResumen(COLUMNAS_DISTRIBUCION.IMPORTE, fila),
+          celdaResumen(COLUMNAS_RESUMEN.VALOR, filaTotal),
+        )),
+    ]);
+    moneyCells.push([filas.length - 1, COLUMNAS_DISTRIBUCION.IMPORTE]);
+  });
+  filas.push([]);
+  filas.push(["Complementos de la sesión"]);
+  filas.push(["UUID", "Estado"]);
+  for (const complemento of complementos) {
+    filas.push([
+      complemento.uuid,
+      complemento.duplicado ? "Duplicado" : "Incluido",
     ]);
   }
-  return filas;
+  filas.push([]);
+  filas.push(["CFDI relacionados"]);
+  filas.push(["IdDocumento"]);
+  for (const idDocumento of cfdis) {
+    filas.push([idDocumento]);
+  }
+  return { filas, moneyCells };
 }
 
 // Una hoja de la especificación que `buildTablasHibridoWorkbookDownload`
 // acepta: nombre, filas (título en la fila 1, encabezados en la 2,
 // datos desde la 3), anchos, y qué columnas llevan formato de moneda.
-function hoja(nombre, filas) {
-  return {
+// `moneyCells` son celdas sueltas con formato de moneda ([fila,
+// columna] en coordenadas de `filas`, base cero): `hoja()` suma 1
+// por la fila del título que antepone.
+function hoja(nombre, filas, moneyCells = []) {
+  const spec = {
     name: nombre,
     rows: [[TITULOS[nombre]], ...filas],
     cols: ANCHOS[nombre].map((wch) => ({ wch })),
@@ -407,14 +679,28 @@ function hoja(nombre, filas) {
     moneyFormat: MONEY_FORMAT,
     moneyCols: COLUMNAS_MONEDA[nombre],
   };
+  if (moneyCells.length > 0) {
+    spec.moneyCells = moneyCells.map(([fila, columna]) => [fila + 1, columna]);
+  }
+  return spec;
 }
 
 /**
  * Construye la especificación del libro de Excel de Pagos 2.0 a
  * partir del contrato de exportación: las cuatro hojas en orden
- * fijo, con los valores del modelo como esqueleto y la fórmula del
- * insoluto en Detalle (Paso 7; el Resumen sigue como valores hasta
- * el Paso 9).
+ * fijo, con el insoluto de Detalle como fórmula de resta viva
+ * (Paso 7) y el Resumen entero como fórmulas vivas (Paso 9: ningún
+ * número del Resumen va como valor pegado).
+ *
+ * Detalle y Registro se construyen sobre el modelo conservado
+ * (sin las copias duplicadas que V7 excluye): las fórmulas del
+ * Resumen tienen que reproducir `resumenPagos`, y `resumenPagos`
+ * excluye las copias. El resumen en sí se calcula sobre el modelo
+ * completo (así `duplicadosExcluidos` dice cuántas copias se
+ * apartaron); las dos listas de texto al pie del Resumen salen de
+ * ambos: los UUID de todos los complementos (con su marca de
+ * duplicado) y los IdDocumento distintos de los documentos
+ * conservados.
  *
  * @param {{ complementos: Array, operaciones: Array, documentos: Array,
  *   errores?: Array, noAplica?: Array }} modelo el modelo Pagos de
@@ -431,7 +717,8 @@ function hoja(nombre, filas) {
  *   del libro, lista para `buildTablasHibridoWorkbookDownload`:
  *   cuatro hojas en el orden del contrato, cada una con su título,
  *   sus encabezados y sus filas: Detalle lleva el insoluto como
- *   fórmula de resta viva, el resto son valores del modelo.
+ *   fórmula de resta viva y el Resumen lleva todos sus números
+ *   como fórmulas vivas sobre Detalle, Registro y la propia hoja.
  * @throws {TypeError} si el modelo no trae las tres tablas como
  *   listas, si la configuración no es un objeto o le falta
  *   `tolerancia` o `resumenGraficoMedida`, o si `fileName` no es un
@@ -449,11 +736,38 @@ export function buildPagosWorkbookSpec(modelo, config, opciones = {}) {
   }
   const modeloContrato = contrato.modelo;
   const resumen = resumenPagos(modeloContrato);
+  const { modelo: modeloConservado, excluidos } = excluirDuplicados(modeloContrato);
+  const excluidosIds = new Set(excluidos.map((copia) => copia.complementoId));
+  const complementos = modeloContrato.complementos.map((complemento) => ({
+    uuid: typeof complemento?.uuid === "string" && complemento.uuid !== ""
+      ? complemento.uuid
+      : "—",
+    duplicado: excluidosIds.has(complemento?.id),
+  }));
+  const cfdis = [];
+  {
+    const vistos = new Set();
+    for (const documento of modeloConservado.documentos) {
+      const id = documento?.idDocumento ?? null;
+      if (id === null || id === "") continue;
+      if (vistos.has(String(id))) continue;
+      vistos.add(String(id));
+      cfdis.push(String(id));
+    }
+  }
+  const filasDet = filasDetalle(modeloConservado);
+  const filasReg = filasRegistro(modeloConservado);
+  const { filas: filasRes, moneyCells } = filasResumen(resumen, {
+    filasDetalle: filasDet.length,
+    filasRegistro: filasReg.length,
+    complementos,
+    cfdis,
+  });
   return {
     sheets: [
-      hoja(HOJA_RESUMEN, filasResumen(resumen)),
-      hoja(HOJA_DETALLE, [ENCABEZADOS_DETALLE, ...filasDetalle(modeloContrato)]),
-      hoja(HOJA_REGISTRO, [ENCABEZADOS_REGISTRO, ...filasRegistro(modeloContrato)]),
+      hoja(HOJA_RESUMEN, filasRes, moneyCells),
+      hoja(HOJA_DETALLE, [ENCABEZADOS_DETALLE, ...filasDet]),
+      hoja(HOJA_REGISTRO, [ENCABEZADOS_REGISTRO, ...filasReg]),
       hoja(HOJA_CATALOGO, [[NOTA_CATALOGO_EN_CONSTRUCCION]]),
     ],
     fileName: opciones.fileName ?? NOMBRE_ARCHIVO_PAGOS,

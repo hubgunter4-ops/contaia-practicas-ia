@@ -458,9 +458,21 @@ function deCentavos(centavos) {
 // exactamente como viene en el modelo, sin espacios alrededor
 // (el parser ya la deja recortada con normalizarClave; V4 juzga
 // la clave tal cual está en el XML, así que "3" no es "03" ni
-// aquí). null cuando no hay clave conocida: esa operación no
-// tiene fila en la distribución.
+// aquí). Una clave como número entero (1–99) se reexpande a su
+// forma canónica de dos dígitos ("03"): la misma regla que
+// `celdaFormaPago` del workbook (Fase 4, Paso 8) — sin ella, el
+// agregado agruparía una clave numérica bajo el número mientras
+// Registro la mostraría como "03" y el COUNTIFS del Resumen la
+// contaría en la fila "03": el libro y la vista discreparían.
+// El parser nunca trae la clave como número, así que esto solo
+// afecta a modelos construidos a mano o a fuentes futuras que
+// infieran tipos (un CSV). null cuando no hay clave conocida: esa
+// operación no tiene fila en la distribución.
 function claveFormaPago(formaPago) {
+  if (typeof formaPago === "number") {
+    if (!Number.isInteger(formaPago) || formaPago < 1 || formaPago > 99) return null;
+    return String(formaPago).padStart(2, "0");
+  }
   if (typeof formaPago !== "string") return null;
   const clave = formaPago.trim();
   return clave === "" ? null : clave;
