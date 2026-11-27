@@ -34,6 +34,7 @@ import { parsePagosLote } from "./pagos/core/parser.js";
 import { buildPagosModel } from "./pagos/core/model.js";
 import { computeValidationsPagos, primeraFilaAfectadaPagos } from "./pagos/core/validations.js";
 import { resumenPagos } from "./pagos/core/aggregate.js";
+import { ESCENARIOS_PAGOS, REGLAS_CATALOGO } from "./pagos/core/catalogo.js";
 import {
   cambiarHojaExcelModal,
   cambiarModoEdicionExcelModal,
@@ -85,9 +86,9 @@ export const tablasHibridoState = {
   pagosSesion: null,
   pagosSesiones: {},
   pagosSesionError: "",
-  // Fase 2, Paso 6 — Pestaña activa de Pagos ("detalle", "registro"
-  // o "resumen"; Catálogo llega en la Fase 5 y nunca es la activa
-  // en esta fase). La activa la cambia cambiarPestanaPagos y el
+  // Fase 2, Paso 6 — Pestaña activa de Pagos ("detalle", "registro",
+  // "resumen" o "catalogo"; Catálogo se activa en la Fase 5,
+  // Paso 3). La activa la cambia cambiarPestanaPagos y el
   // contenido lo dibuja renderContenidoPestanaPagos.
   pagosPestana: "detalle",
   // Fase 2, Paso 8 — Filtro rápido de Detalle por estado ("todas",
@@ -968,14 +969,17 @@ export function cambiarSesionPagos(id) {
 // cuatro replican las hojas del Excel, en el mismo orden: Resumen,
 // Detalle, Registro, Catálogo); Detalle, Registro y Resumen están
 // activas en esta fase (Resumen se activa en la Fase 4, Paso 4), y
-// Catálogo visible pero deshabilitado con su motivo (Arreglo B de
-// la Fase 0: nunca oculto en silencio). La pestaña activa vive en
+// Catálogo se activa en la Fase 5, Paso 3 (Arreglo B de la Fase 0:
+// nunca oculto en silencio). La pestaña activa vive en
 // `pagosPestana`. Las tablas de Detalle y Registro se construyen en
 // los Pasos 7 y 9, así que en este paso el contenido de la pestaña
 // activa es solo su estado vacío: con la jerarquía incompleta queda
 // vacía con el motivo del breadcrumb (ya calculado, sin
 // recalcularlo), sin carga queda vacía con su motivo, y con carga
-// dice cuándo llega su tabla. Nunca se inventan filas.
+// dice cuándo llega su tabla. Nunca se inventan filas. La excepción
+// es Catálogo (Fase 5, Paso 3): no se filtra por usuario, RFC ni
+// sesión, así que su contenido no depende del breadcrumb ni de la
+// carga y se dibuja siempre.
 
 // Las cuatro pestañas de Pagos, en el orden del spec §8. `llega`
 // vacío significa activa en esta fase; con texto, la pestaña está
@@ -984,14 +988,15 @@ const PESTANAS_PAGOS = [
   { clave: "resumen", etiqueta: "Resumen", llega: "" },
   { clave: "detalle", etiqueta: "Detalle", llega: "" },
   { clave: "registro", etiqueta: "Registro", llega: "" },
-  { clave: "catalogo", etiqueta: "Catálogo", llega: "Llega en la Fase 5" },
+  { clave: "catalogo", etiqueta: "Catálogo", llega: "" },
 ];
 
-// Cambia la pestaña activa de Pagos. Solo Detalle, Registro y
-// Resumen pueden ser la activa: Catálogo (y cualquier otro valor)
-// devuelve false sin cambiar nada. Devuelve true solo cuando cambia.
+// Cambia la pestaña activa de Pagos. Las cuatro pueden ser la
+// activa (Catálogo se activa en la Fase 5, Paso 3); cualquier otro
+// valor devuelve false sin cambiar nada. Devuelve true solo cuando
+// cambia.
 export function cambiarPestanaPagos(pestana) {
-  if (pestana !== "detalle" && pestana !== "registro" && pestana !== "resumen") return false;
+  if (pestana !== "detalle" && pestana !== "registro" && pestana !== "resumen" && pestana !== "catalogo") return false;
   if (tablasHibridoState.pagosPestana === pestana) return false;
   tablasHibridoState.pagosPestana = pestana;
   return true;
@@ -1002,7 +1007,7 @@ export function cambiarPestanaPagos(pestana) {
 // que llegan después van deshabilitadas con su motivo visible.
 // Función pura: sin estado.
 export function renderPestanasPagos(pestanaActiva = "detalle") {
-  const activa = pestanaActiva === "registro" || pestanaActiva === "resumen" ? pestanaActiva : "detalle";
+  const activa = pestanaActiva === "registro" || pestanaActiva === "resumen" || pestanaActiva === "catalogo" ? pestanaActiva : "detalle";
   const botones = PESTANAS_PAGOS.map((pestana) => {
     if (pestana.llega) {
       return `<button type="button" class="th-pagos-pestana" role="tab" data-th-pagos-pestana="${pestana.clave}" disabled title="${escapeHtml(pestana.llega)}" aria-selected="false">${escapeHtml(pestana.etiqueta)} <small class="th-pagos-pestana-motivo">${escapeHtml(pestana.llega)}</small></button>`;
@@ -2176,6 +2181,33 @@ export function renderResumenPagos(resumen, config = null) {
   return `<div class="th-pagos-resumen" data-th-pagos-resumen>${renderTarjetasResumenPagos(resumen)}${aviso}${renderGraficoDistribucionPagos(resumen, config)}${renderTablaDistribucionPagos(resumen)}</div>`;
 }
 
+// Fase 5, Paso 3 — Catálogo de escenarios: la matriz de
+// `catalogo.js` como tabla. Es la única vista sin filtro por
+// usuario, RFC ni sesión, y su cabecera lo dice: el catálogo es
+// el mismo para todos, así que la vista no depende de la sesión
+// activa ni de ninguna carga (por eso `renderContenidoPestanaPagos`
+// la dibuja antes de mirar el breadcrumb o la carga, y nunca
+// muestra en ella ningún dato de sesión). Las columnas son las de
+// la matriz: id, nombre, descripción, qué debería pasar y una por
+// regla V1–V8 con su veredicto esperado, en el orden de
+// `REGLAS_CATALOGO` — las mismas que la hoja Catalogo_Escenarios
+// del workbook, que se construye desde el mismo módulo: un solo
+// origen, no pueden divergir. Los veredictos son los de la matriz
+// ("correcta", "error", "aviso", "no-aplica"), sin traducirlos ni
+// resumirlos en una sola columna: resumirlos perdería qué regla
+// marca cada escenario. Función pura: sin estado.
+export function renderCatalogoPagos() {
+  const encabezados = ["Escenario", "Nombre", "Descripción", "Qué debería pasar", ...REGLAS_CATALOGO];
+  const filas = ESCENARIOS_PAGOS.map((escenario) => {
+    const veredictos = REGLAS_CATALOGO.map((regla) => {
+      const veredicto = escenario?.validaciones?.[regla] ?? "—";
+      return `<td data-th-pagos-catalogo-veredicto="${escapeHtml(veredicto)}">${escapeHtml(veredicto)}</td>`;
+    }).join("");
+    return `<tr><td>${escapeHtml(escenario?.id ?? "—")}</td><td>${escapeHtml(escenario?.nombre ?? "—")}</td><td>${escapeHtml(escenario?.descripcion ?? "—")}</td><td>${escapeHtml(escenario?.deberiaPasar ?? "—")}</td>${veredictos}</tr>`;
+  }).join("");
+  return `<div class="th-pagos-catalogo" data-th-pagos-catalogo><p class="th-pagos-catalogo-nota">Esta vista no se filtra por usuario, RFC ni sesión: el catálogo de escenarios es el mismo para todos.</p><table class="th-pagos-catalogo-tabla"><thead><tr>${encabezados.map((encabezado) => `<th>${escapeHtml(encabezado)}</th>`).join("")}</tr></thead><tbody>${filas}</tbody></table></div>`;
+}
+
 // Contenido de la pestaña activa. `breadcrumb` es el del Paso 3, ya
 // calculado por quien renderiza: cuando falta un nivel, la pestaña
 // queda vacía con su motivo, sin recalcularlo. Sin carga, queda vacía
@@ -2183,13 +2215,20 @@ export function renderResumenPagos(resumen, config = null) {
 // barra del filtro rápido (Paso 8) y, cuando hay un salto activo
 // (Paso 10, `operacion` es el id interno de la operación elegida),
 // solo los documentos de esa operación con su breadcrumb interno;
-// Registro muestra la suya (Paso 9), sin inventar filas.
+// Registro muestra la suya (Paso 9), sin inventar filas. La
+// excepción es Catálogo (Fase 5, Paso 3): no se filtra por usuario,
+// RFC ni sesión, así que se dibuja sin mirar el breadcrumb ni la
+// carga.
 // Función pura: sin estado.
 export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null, resumen = null, config = null } = {}) {
-  const activa = pestana === "registro" || pestana === "resumen" ? pestana : "detalle";
+  const activa = pestana === "registro" || pestana === "resumen" || pestana === "catalogo" ? pestana : "detalle";
   const ruta = breadcrumb || breadcrumbPagos({});
   let contenido = "";
-  if (!ruta.completo) {
+  if (activa === "catalogo") {
+    // Fase 5, Paso 3 — El Catálogo no se filtra por usuario, RFC
+    // ni sesión: se dibuja sin mirar el breadcrumb ni la carga.
+    contenido = renderCatalogoPagos();
+  } else if (!ruta.completo) {
     contenido = `<p class="th-pagos-motivo">${escapeHtml(ruta.motivo)}</p>`;
   } else if (!carga || carga.estado !== "lista" || !carga.modelo) {
     contenido = `<p class="th-pagos-motivo">Sin carga todavía: sube un ZIP de Pagos en esta sesión para ver ${activa === "resumen" ? "el resumen" : activa === "registro" ? "las operaciones de pago" : "los documentos relacionados"}.</p>`;
@@ -2547,9 +2586,9 @@ export function bindTablasHibridoWorkspace(host, {
       onUpdate?.();
       return;
     }
-    // Fase 2, Paso 6 — Las pestañas Detalle, Registro y Resumen
-    // cambian la pestaña activa; Catálogo está deshabilitada (llega
-    // en la Fase 5) y el clic se ignora.
+    // Fase 2, Paso 6 — Las cuatro pestañas cambian la pestaña
+    // activa (Catálogo se activa en la Fase 5, Paso 3); el clic
+    // en una deshabilitada se ignora.
     const pestanaPagos = target.closest("[data-th-pagos-pestana]");
     if (pestanaPagos) {
       if (pestanaPagos.disabled) return;

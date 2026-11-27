@@ -64,6 +64,7 @@
 
 import { crearContratoExportacion, HOJAS_EXPORTACION } from "./export-contract.js";
 import { excluirDuplicados, resumenPagos } from "../core/aggregate.js";
+import { ESCENARIOS_PAGOS, REGLAS_CATALOGO } from "../core/catalogo.js";
 import {
   contarSi,
   contarSiConjunto,
@@ -143,11 +144,41 @@ export const COLUMNAS_BLOQUE_CFDI = Object.freeze({
   ID_DOCUMENTO: 0,
 });
 
-// La nota con la que nace Catalogo_Escenarios: la Fase 5 sustituye
-// esta hoja por la matriz de 15 escenarios. Solo el título y esta
-// nota van en la hoja en este paso.
-export const NOTA_CATALOGO_EN_CONSTRUCCION =
-  "En construcción: la Fase 5 rellena esta hoja con la matriz de 15 escenarios.";
+// Las columnas del Catálogo (Fase 5, Paso 3): una por campo de la
+// matriz (id, nombre, descripción, qué debería pasar) y una por
+// regla V1–V8 con su veredicto esperado, en el orden de
+// `REGLAS_CATALOGO`. Una sola constante por columna, como en
+// Detalle y Registro: la vista Catálogo y esta hoja leen las
+// mismas columnas desde el mismo módulo, así que no pueden
+// divergir.
+export const COLUMNAS_CATALOGO = Object.freeze({
+  ESCENARIO: 0,
+  NOMBRE: 1,
+  DESCRIPCION: 2,
+  DEBERIA_PASAR: 3,
+  V1: 4,
+  V2: 5,
+  V3: 6,
+  V4: 7,
+  V5: 8,
+  V6: 9,
+  V7: 10,
+  V8: 11,
+});
+
+// Los encabezados del Catálogo: los campos de la matriz y una
+// columna por regla, con su id ("V1".."V8", los de
+// `REGLAS_CATALOGO`): la hoja muestra la matriz tal cual, sin
+// resumir los veredictos en una sola columna — resumirlos
+// perdería qué regla marca cada escenario, que es justo lo que
+// la matriz promete por caso.
+const ENCABEZADOS_CATALOGO = [
+  "Escenario",
+  "Nombre",
+  "Descripción",
+  "Qué debería pasar",
+  ...REGLAS_CATALOGO,
+];
 
 // El nombre por defecto del archivo descargado. La ventana del
 // Paso 11 lo sustituye por `Pagos-{RFC}-{sesion}.xlsx`.
@@ -194,7 +225,7 @@ const ANCHOS = {
   [HOJA_RESUMEN]: [38, 18, 14, 16],
   [HOJA_DETALLE]: [42, 38, 12, 15, 15, 15, 12],
   [HOJA_REGISTRO]: [14, 12, 10, 15, 16, 24, 20, 20],
-  [HOJA_CATALOGO]: [80],
+  [HOJA_CATALOGO]: [12, 28, 60, 60, 10, 10, 10, 10, 10, 10, 10, 10],
 };
 
 // Las columnas con formato de moneda de cada hoja (índices de base
@@ -425,6 +456,27 @@ function filaRegistro(operacion) {
   fila[COLUMNAS_REGISTRO.CTA_ORDENANTE] = celda(operacion?.ctaOrdenante);
   fila[COLUMNAS_REGISTRO.CTA_BENEFICIARIO] = celda(operacion?.ctaBeneficiario);
   return fila;
+}
+
+// Las filas del Catálogo (Fase 5, Paso 3): una por escenario de
+// `ESCENARIOS_PAGOS`, en el orden de la matriz, con sus cuatro
+// campos y el veredicto esperado de cada regla en el orden de
+// `REGLAS_CATALOGO`. La hoja no toma ningún dato del modelo: es
+// la misma para cualquier sesión (el plan: exportar desde
+// cualquier sesión produce la misma hoja de catálogo). Ninguna
+// fórmula: la hoja es referencia estática, como fija el contrato.
+function filasCatalogo() {
+  return ESCENARIOS_PAGOS.map((escenario) => {
+    const fila = [];
+    fila[COLUMNAS_CATALOGO.ESCENARIO] = escenario?.id ?? "—";
+    fila[COLUMNAS_CATALOGO.NOMBRE] = escenario?.nombre ?? "—";
+    fila[COLUMNAS_CATALOGO.DESCRIPCION] = escenario?.descripcion ?? "—";
+    fila[COLUMNAS_CATALOGO.DEBERIA_PASAR] = escenario?.deberiaPasar ?? "—";
+    for (const regla of REGLAS_CATALOGO) {
+      fila[COLUMNAS_CATALOGO[regla]] = escenario?.validaciones?.[regla] ?? "—";
+    }
+    return fila;
+  });
 }
 
 // Las filas de Registro, en el mismo orden que la vista
@@ -768,7 +820,7 @@ export function buildPagosWorkbookSpec(modelo, config, opciones = {}) {
       hoja(HOJA_RESUMEN, filasRes, moneyCells),
       hoja(HOJA_DETALLE, [ENCABEZADOS_DETALLE, ...filasDet]),
       hoja(HOJA_REGISTRO, [ENCABEZADOS_REGISTRO, ...filasReg]),
-      hoja(HOJA_CATALOGO, [[NOTA_CATALOGO_EN_CONSTRUCCION]]),
+      hoja(HOJA_CATALOGO, [ENCABEZADOS_CATALOGO, ...filasCatalogo()]),
     ],
     fileName: opciones.fileName ?? NOMBRE_ARCHIVO_PAGOS,
   };
