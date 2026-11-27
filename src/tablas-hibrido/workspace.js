@@ -3,14 +3,13 @@ import { renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
 import { downloadLocalArtifact } from "../diot/exporter.js";
 import {
   AVISO_LIBRO_DERIVADO,
+  AVISO_PLANTILLAS_RETIRADAS,
   EXAMPLES,
-  EXAMPLE_REQUIRES,
   FIELDS,
   TEMPLATES,
   TEMPLATES_OFRECIDAS,
   TPL_NAMES,
   TPL_REQUIRES,
-  TPL_SUBTITLES,
   buildNoraProposalPrompt,
   buildTableAoa,
   buildTableCsv,
@@ -65,9 +64,15 @@ import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 export const tablasHibridoState = {
   // Fase 6, Paso 1 — La plantilla inicial es "vacia": CFDI ya no se
   // ofrece y el Creador no puede abrir por defecto con una plantilla
-  // retirada. "vacia" nunca tiene requisitos, así que siempre está
-  // habilitada. Un borrador guardado con CFDI se restaura igual
+  // retirada. Un borrador guardado con CFDI se restaura igual
   // (mountIsland respeta picked.template): lo cargado no se borra.
+  // Fase 6, Paso 5 — "vacia" ya no es una acción ofrecida (la lista
+  // ofrecida está vacía y no hay botón que la aplique), pero sigue
+  // siendo el estado inicial interno: "sin plantilla", con columnas
+  // vacías. Sin selector no hay plantilla que elegir, así que el
+  // Creador abre con este estado neutro y el flujo Pagos es la
+  // entrada. Un borrador guardado con cualquier plantilla (incluida
+  // "vacia") se restaura igual.
   template: "vacia",
   columns: [...TEMPLATES.vacia],
   period: "all",
@@ -286,6 +291,10 @@ export function isNoraProposalValid(proposal, derived = {}) {
 // etiquetas de FIELDS. "vacia" nunca tiene requisitos, así que nunca tiene
 // motivo. Los campos variables ({{RFC}} y similares) cuentan como presentes,
 // igual que en matchesUploaded, así que nunca aparecen como faltantes.
+// Fase 6, Paso 5 — Sin selector ya no hay botones de plantilla que
+// deshabilitar ni motivos que mostrar: estas dos funciones quedan sin
+// uso en el toolbar y se conservan como ayudantes exportados; su
+// borrado es el Paso 9.
 export function missingTemplateFields(tpl, uploaded = {}) {
   if (!Object.hasOwn(TEMPLATES, tpl) || tpl === "vacia") return [];
   return (TPL_REQUIRES[tpl] || []).filter(
@@ -329,7 +338,7 @@ function syncPendingProposal(derived) {
 }
 
 function renderToolbar(derived) {
-  const { profiles, clientId, profile, periodOpts, uploadedByTemplate } = derived;
+  const { profiles, clientId, profile, periodOpts } = derived;
   const clientOptions = profiles.length
     ? profiles.map((item) => `<option value="${escapeHtml(item.id)}"${item.id === clientId ? " selected" : ""}>${escapeHtml(item.name || item.rfc || "Perfil")}</option>`).join("")
     : `<option value="">Sin perfil fiscal</option>`;
@@ -338,24 +347,24 @@ function renderToolbar(derived) {
     : "Sin perfil fiscal: la tabla sigue disponible; el título y el RFC del cliente quedan vacíos.";
   const periodOptionsHtml = periodOpts.map((option) =>
     `<option value="${escapeHtml(option.value)}"${option.value === tablasHibridoState.period ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("");
-  // Fase 6, Paso 1 — El toolbar ofrece solo TEMPLATES_OFRECIDAS: CFDI
-  // ya no aparece como botón. TEMPLATES sigue definiéndolo para los
-  // datos ya cargados, que se conservan y se siguen mostrando.
-  // Fase 6, Paso 4 — Libro diario ya no aparece como botón (era el
-  // primero de la lista) y en su lugar, en ese mismo sitio, se muestra
-  // el aviso de a dónde fue. El aviso no es un botón de plantilla: no
+  // Fase 6, Paso 1 — El toolbar ofrecía solo TEMPLATES_OFRECIDAS.
+  // Fase 6, Paso 5 — El selector se cierra: el grupo .th-templates
+  // (que ya solo contenía el aviso de Libro y el botón de En blanco)
+  // deja de dibujarse y con él desaparece el último botón de
+  // plantilla. El Creador abre directo en el flujo Pagos (el panel
+  // Pagos 2.0 con breadcrumb, selectores de RFC y sesión y subida de
+  // ZIP, que renderPagosUpload ya dibuja justo debajo del toolbar):
+  // no hay ningún selector entre el usuario y Pagos. Los selectores
+  // de cliente y periodo del toolbar se quedan: son los mismos del
+  // flujo Pagos (comparten clientId) y no son un selector de
+  // plantillas.
+  // El aviso de Libro NO desaparece con el grupo: su trabajo (decir
+  // a dónde fue el libro diario) sigue siendo útil justo en el corte,
+  // así que queda visible en el toolbar, como último elemento, en la
+  // misma área donde estaba el selector. Sigue sin ser un botón: no
   // lleva data-th-tpl, así que ningún clic sobre él puede aplicar una
   // plantilla ni crear una tabla.
   const avisoLibro = `<p class="th-aviso-libro" role="note">${escapeHtml(AVISO_LIBRO_DERIVADO)}</p>`;
-  const templateButtons = TEMPLATES_OFRECIDAS.map((tpl) => {
-    const enabled = tpl === "vacia" || matchesUploaded(TPL_REQUIRES[tpl], uploadedByTemplate[tpl] || {});
-    const reason = enabled ? "" : templateButtonReason(tpl, uploadedByTemplate[tpl] || {});
-    const active = tablasHibridoState.template === tpl ? " is-active" : "";
-    const disabledAttr = enabled ? "" : " disabled";
-    const titleAttr = reason ? ` title="${escapeHtml(reason)}"` : "";
-    const reasonHtml = reason ? `<small class="th-tpl-reason">${escapeHtml(reason)}</small>` : "";
-    return `<button type="button" class="th-tpl${active}" data-th-tpl="${escapeHtml(tpl)}"${disabledAttr}${titleAttr}><strong>${escapeHtml(TPL_NAMES[tpl])}</strong><small>${escapeHtml(TPL_SUBTITLES[tpl])}</small>${reasonHtml}</button>`;
-  }).join("");
   return `
     <div class="th-toolbar">
       <label class="th-field">Cliente activo
@@ -366,7 +375,7 @@ function renderToolbar(derived) {
       <label class="th-field">Periodo
         <select data-th-period>${periodOptionsHtml}</select>
       </label>
-      <div class="th-templates" role="group" aria-label="Plantillas">${avisoLibro}${templateButtons}</div>
+      ${avisoLibro}
     </div>`;
 }
 
@@ -441,7 +450,6 @@ function renderSelbar(derived) {
 }
 
 function renderNoraPanel(derived) {
-  const { uploaded } = derived;
   const proposal = tablasHibridoState.pendingProposal;
   let proposalHtml = "";
   if (proposal) {
@@ -459,28 +467,41 @@ function renderNoraPanel(derived) {
           </div>
         </div>`;
     } else {
+      // Fase 6, Paso 5 — Con la lista ofrecida vacía, toda propuesta
+      // inválida lo es por el retiro, así que el mensaje genérico de
+      // antes ("no coincide con los campos…; ajusta tu mensaje o
+      // selecciona columnas en la hoja") se sustituye por el aviso de
+      // retirada: ajustar el mensaje ya no puede ayudar y la hoja ya
+      // no es un camino de creación. La rama válida de arriba queda
+      // inalcanzable (el gate rechaza cualquier tpl) y se conserva
+      // como respaldo; su borrado es el Paso 9.
       proposalHtml = `
         <div class="th-proposal">
-          <p>La propuesta no coincide con los campos de la fuente de esa plantilla; ajusta tu mensaje o selecciona columnas en la hoja.</p>
+          <p>${escapeHtml(AVISO_PLANTILLAS_RETIRADAS)}</p>
           <div class="th-proposal-actions">
             <button type="button" class="th-btn th-btn-ghost" data-th-nora-dismiss>Descartar</button>
           </div>
         </div>`;
     }
   }
-  const examples = EXAMPLES.map((example) => {
-    const visible = matchesUploaded(EXAMPLE_REQUIRES[example.id], uploaded);
-    if (!visible) return "";
-    return `<button type="button" class="th-example" data-th-example="${escapeHtml(example.id)}">${escapeHtml(example.label)}</button>`;
-  }).join("");
+  // Fase 6, Paso 5 — Los ejemplos ya no se dibujan: los cuatro
+  // ("Pagos de noviembre", "IVA", "Pólizas del mes", "Conciliar banco
+  // contra CFDI") proponían plantillas retiradas a través de propose()
+  // y desembocaban en propuesta inválida. Son sugerencias de Nora, no
+  // creación, pero mantenían vivas plantillas sin mantenimiento, así
+  // que se ocultan en vez de reorientarse: no hay ejemplo que
+  // reorientar al flujo Pagos sin inventar una acción nueva. Los datos
+  // EXAMPLES y EXAMPLE_REQUIRES se conservan congelados en table.js
+  // (no se borra nada en este paso); su borrado es el Paso 9. El
+  // manejador de clic [data-th-example] queda sin botones que lo
+  // disparen y también se conserva.
   return `
     <div class="th-panel">
       <div class="th-panel-head"><h2>Pídesela a Nora</h2></div>
       <form class="th-nora-form" data-th-nora-form>
-        <input type="text" data-th-nora-input placeholder="Ej.: arma una tabla de pagos de noviembre con RFC, fecha y monto" value="${escapeHtml(tablasHibridoState.noraText)}" autocomplete="off">
-        <button type="submit" class="th-btn" data-th-nora-go>Proponer tabla</button>
+        <input type="text" data-th-nora-input placeholder="Ej.: ¿qué pagos tienen saldo en esta sesión?" value="${escapeHtml(tablasHibridoState.noraText)}" autocomplete="off">
+        <button type="submit" class="th-btn" data-th-nora-go>Preguntar a Nora</button>
       </form>
-      <div class="th-examples">${examples}</div>
       ${proposalHtml}
     </div>`;
 }
@@ -2543,9 +2564,23 @@ export function bindTablasHibridoWorkspace(host, {
       });
       onAssistantSend(prompt);
     } else {
+      // Fase 6, Paso 5 — Sin asistente real, la propuesta local ya no
+      // existe: noraPropose devuelve null porque no queda ninguna
+      // plantilla que proponer. No se deja una propuesta pendiente con
+      // plantilla (no hay nada que aplicar ni descartar): se deja un
+      // marcador inválido para que el panel muestre el aviso de
+      // retirada con su botón Descartar, el mismo que muestra la rama
+      // inválida cuando el asistente real devuelve una plantilla. La
+      // rama válida no se puede alcanzar: el gate rechaza cualquier
+      // tpl. La rama else se conserva por si noraPropose volviera a
+      // devolver algo: el gate decidiría.
       const proposal = noraPropose(value, derived.periodLabel);
-      const valid = isNoraProposalValid(proposal, derived);
-      tablasHibridoState.pendingProposal = { ...proposal, valid };
+      if (!proposal) {
+        tablasHibridoState.pendingProposal = { tpl: "", cols: [], why: [], valid: false };
+      } else {
+        const valid = isNoraProposalValid(proposal, derived);
+        tablasHibridoState.pendingProposal = { ...proposal, valid };
+      }
     }
     onUpdate?.();
   };
@@ -2778,6 +2813,10 @@ export function bindTablasHibridoWorkspace(host, {
       onUpdate?.();
       return;
     }
+    // Fase 6, Paso 5 — Sin botones de ejemplo en el panel, este
+    // manejador ya no se puede disparar (ningún elemento lleva
+    // data-th-example). Se conserva con su import de EXAMPLES para no
+    // borrar el camino en este paso; su borrado es el Paso 9.
     const example = target.closest("[data-th-example]");
     if (example) {
       const exampleId = example.getAttribute("data-th-example");

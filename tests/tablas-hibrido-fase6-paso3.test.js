@@ -130,14 +130,19 @@ function derivedConDatos() {
 test("Fase 6 Paso 3: la definición de Pólizas sigue, pero ya no se ofrece", () => {
   assert.deepEqual(Object.keys(TEMPLATES), ["cfdi", "conciliacion", "polizas", "libro", "vacia"]);
   assert.deepEqual([...TEMPLATES.polizas], ["fecha", "cuenta", "concepto", "debe", "haber", "uuid"]);
-  assert.deepEqual([...TEMPLATES_OFRECIDAS], ["vacia"]);
+  // Fase 6, Paso 5 — La lista perdió también "vacia": ya no se ofrece
+  // ninguna plantilla y el selector se cierra. La referencia pasa a
+  // ser el aviso de Libro (sigue visible en el toolbar) y el flujo
+  // Pagos (sin selector); lo fija el archivo del Paso 5.
+  assert.deepEqual([...TEMPLATES_OFRECIDAS], []);
+  assert.equal(TEMPLATES_OFRECIDAS.includes("vacia"), false);
   assert.equal(TEMPLATES_OFRECIDAS.includes("libro"), false);
   assert.equal(TEMPLATES_OFRECIDAS.includes("polizas"), false);
   assert.equal(TEMPLATES_OFRECIDAS.includes("conciliacion"), false);
   assert.equal(TEMPLATES_OFRECIDAS.includes("cfdi"), false);
 });
 
-test("Fase 6 Paso 3: el toolbar ya no ofrece Pólizas, Conciliación ni CFDI y las demás siguen", async () => {
+test("Fase 6 Paso 3: el toolbar ya no ofrece ninguna plantilla (selector cerrado)", async () => {
   const host = fakeHost();
   const instance = await mount(host, fakeStorage());
   assert.equal(tablasHibridoState.template, "vacia");
@@ -148,14 +153,16 @@ test("Fase 6 Paso 3: el toolbar ya no ofrece Pólizas, Conciliación ni CFDI y l
   // Fase 6, Paso 4 — Libro tampoco se dibuja ya como botón; solo
   // queda En blanco.
   assert.equal(host.innerHTML.includes('data-th-tpl="libro"'), false);
-  for (const tpl of ["vacia"]) {
-    assert.equal(host.innerHTML.includes(`data-th-tpl="${tpl}"`), true, `falta el botón ${tpl}`);
-  }
+  // Fase 6, Paso 5 — En blanco tampoco se dibuja ya como botón: el
+  // grupo .th-templates desapareció del toolbar y ningún data-th-tpl
+  // queda en el HTML. El aviso de Libro sigue visible en el toolbar.
+  assert.equal(host.innerHTML.includes('data-th-tpl="vacia"'), false);
+  assert.equal(host.innerHTML.includes("th-templates"), false);
   assert.deepEqual(await instance.destroy("navigation"), []);
   resetTablasHibridoWorkspace();
 });
 
-test("Fase 6 Paso 3: un clic en Pólizas, Conciliación o CFDI no aplica la plantilla; En blanco sí", async () => {
+test("Fase 6 Paso 3: un clic en Pólizas, Conciliación o CFDI no aplica la plantilla; En blanco tampoco", async () => {
   const host = fakeHost();
   const instance = await mount(host, fakeStorage());
   dispatchClick(host, new FakeElement("tpl", "polizas"));
@@ -169,6 +176,10 @@ test("Fase 6 Paso 3: un clic en Pólizas, Conciliación o CFDI no aplica la plan
   // ofrecida y se aplica con sus columnas (vacías).
   dispatchClick(host, new FakeElement("tpl", "libro"));
   assert.equal(tablasHibridoState.template, "vacia");
+  // Fase 6, Paso 5 — Un clic en En blanco tampoco aplica nada: ya no
+  // es una acción ofrecida y el guard la rechaza. La plantilla sigue
+  // siendo "vacia" con columnas vacías porque ese es el estado
+  // inicial interno ("sin plantilla"), no porque el clic la aplicara.
   dispatchClick(host, new FakeElement("tpl", "vacia"));
   assert.equal(tablasHibridoState.template, "vacia");
   assert.deepEqual([...tablasHibridoState.columns], []);
@@ -187,14 +198,17 @@ test("Fase 6 Paso 3: una propuesta de Nora para Pólizas, Conciliación o CFDI y
   // (con todos sus datos sería válida por campos, pero el gate la
   // rechaza por no ofrecida); En blanco es la referencia válida.
   assert.equal(isNoraProposalValid({ tpl: "libro", cols: ["fecha", "saldo"] }, derived), false);
-  assert.equal(isNoraProposalValid({ tpl: "vacia", cols: [] }, derived), true);
-  // El camino por palabras clave (y el ejemplo "Pólizas del mes con
-  // Debe y Haber", que propone con esa misma etiqueta) sigue generando
-  // la propuesta para Pólizas, pero el gate la rechaza: no se puede
-  // aplicar ni crear una tabla nueva con ella.
-  const porPalabras = noraPropose("Pólizas del mes con Debe y Haber", "Noviembre 2026");
-  assert.equal(porPalabras.tpl, "polizas");
-  assert.equal(isNoraProposalValid(porPalabras, derived), false);
+  // Fase 6, Paso 5 — Ya no hay propuesta de referencia válida: En
+  // blanco también quedó retirada y el gate rechaza cualquier tpl
+  // con la lista ofrecida vacía.
+  assert.equal(isNoraProposalValid({ tpl: "vacia", cols: [] }, derived), false);
+  // Fase 6, Paso 5 — El camino por palabras clave (y el ejemplo
+  // "Pólizas del mes con Debe y Haber", que proponía con esa misma
+  // etiqueta y ya no se dibuja) ya no genera propuesta: noraPropose
+  // devuelve null y ni siquiera se llega al gate. El gate sigue
+  // rechazando null como respaldo.
+  assert.equal(noraPropose("Pólizas del mes con Debe y Haber", "Noviembre 2026"), null);
+  assert.equal(isNoraProposalValid(null, derived), false);
 });
 
 test("Fase 6 Paso 3: un borrador guardado con Pólizas se restaura igual", async () => {

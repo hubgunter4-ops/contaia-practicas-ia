@@ -95,11 +95,16 @@ test("Fase 6 Paso 1: la definición de CFDI sigue, pero ya no se ofrece", () => 
   // Fase 6, Paso 4 — La lista perdió también "libro"; solo queda
   // "vacia". La plantilla de referencia pasa a ser En blanco, que
   // sigue ofrecida.
-  assert.deepEqual([...TEMPLATES_OFRECIDAS], ["vacia"]);
+  // Fase 6, Paso 5 — La lista perdió también "vacia": ya no se ofrece
+  // ninguna plantilla y el selector se cierra. La referencia pasa a
+  // ser el aviso de Libro (sigue visible en el toolbar) y el flujo
+  // Pagos (sin selector); lo fija el archivo del Paso 5.
+  assert.deepEqual([...TEMPLATES_OFRECIDAS], []);
+  assert.equal(TEMPLATES_OFRECIDAS.includes("vacia"), false);
   assert.equal(TEMPLATES_OFRECIDAS.includes("cfdi"), false);
 });
 
-test("Fase 6 Paso 1: el toolbar ya no ofrece CFDI y las demás siguen", async () => {
+test("Fase 6 Paso 1: el toolbar ya no ofrece ninguna plantilla (selector cerrado)", async () => {
   const host = fakeHost();
   const instance = await mount(host, fakeStorage());
   assert.equal(tablasHibridoState.template, "vacia");
@@ -107,14 +112,18 @@ test("Fase 6 Paso 1: el toolbar ya no ofrece CFDI y las demás siguen", async ()
   assert.equal(host.innerHTML.includes('data-th-tpl="cfdi"'), false);
   // Fase 6, Paso 4 — Libro ya no se dibuja como botón; la única
   // plantilla que sigue ofreciéndose es En blanco.
-  for (const tpl of ["vacia"]) {
-    assert.equal(host.innerHTML.includes(`data-th-tpl="${tpl}"`), true, `falta el botón ${tpl}`);
+  // Fase 6, Paso 5 — En blanco tampoco se dibuja ya como botón: el
+  // grupo .th-templates desapareció del toolbar y ningún data-th-tpl
+  // queda en el HTML. El aviso de Libro sigue visible en el toolbar.
+  for (const tpl of ["cfdi", "conciliacion", "polizas", "libro", "vacia"]) {
+    assert.equal(host.innerHTML.includes(`data-th-tpl="${tpl}"`), false, `sigue el botón ${tpl}`);
   }
+  assert.equal(host.innerHTML.includes("th-templates"), false);
   assert.deepEqual(await instance.destroy("navigation"), []);
   resetTablasHibridoWorkspace();
 });
 
-test("Fase 6 Paso 1: un clic en CFDI no aplica la plantilla; En blanco sí", async () => {
+test("Fase 6 Paso 1: un clic en CFDI no aplica la plantilla; En blanco tampoco", async () => {
   const host = fakeHost();
   const instance = await mount(host, fakeStorage());
   dispatchClick(host, new FakeElement("tpl", "cfdi"));
@@ -124,6 +133,10 @@ test("Fase 6 Paso 1: un clic en CFDI no aplica la plantilla; En blanco sí", asy
   // ofrecida y se aplica con sus columnas (vacías).
   dispatchClick(host, new FakeElement("tpl", "libro"));
   assert.equal(tablasHibridoState.template, "vacia");
+  // Fase 6, Paso 5 — Un clic en En blanco tampoco aplica nada: ya no
+  // es una acción ofrecida y el guard la rechaza. La plantilla sigue
+  // siendo "vacia" con columnas vacías porque ese es el estado
+  // inicial interno ("sin plantilla"), no porque el clic la aplicara.
   dispatchClick(host, new FakeElement("tpl", "vacia"));
   assert.equal(tablasHibridoState.template, "vacia");
   assert.deepEqual([...tablasHibridoState.columns], []);
@@ -149,13 +162,16 @@ test("Fase 6 Paso 1: una propuesta de Nora para CFDI ya no es válida", () => {
   // (retirada): es En blanco, que no tiene requisitos y sigue siendo
   // válida. La propuesta de Libro con todos sus datos pasa a inválida:
   // la invalida el retiro, no la falta de datos.
+  // Fase 6, Paso 5 — La propuesta de referencia ya no es En blanco
+  // (retirada): ya no hay ninguna propuesta válida. La propuesta de
+  // En blanco con cols [] pasa a inválida: la invalida el retiro.
   const derivedLibro = deriveTablasHibrido({
     sourceRows: {
       libro: [{ fecha: "2026-11-01", concepto: "X", cuenta: "C", debe: 1, haber: 1 }],
     },
   });
   assert.equal(isNoraProposalValid({ tpl: "libro", cols: ["fecha", "saldo"] }, derivedLibro), false);
-  assert.equal(isNoraProposalValid({ tpl: "vacia", cols: [] }, derivedLibro), true);
+  assert.equal(isNoraProposalValid({ tpl: "vacia", cols: [] }, derivedLibro), false);
 });
 
 test("Fase 6 Paso 1: un borrador guardado con CFDI se restaura igual", async () => {
