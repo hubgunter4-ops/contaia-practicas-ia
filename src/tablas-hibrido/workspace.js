@@ -33,6 +33,7 @@ import { extractXmlEntries } from "./pagos/core/zip.js";
 import { parsePagosLote } from "./pagos/core/parser.js";
 import { buildPagosModel } from "./pagos/core/model.js";
 import { computeValidationsPagos, primeraFilaAfectadaPagos } from "./pagos/core/validations.js";
+import { resumenPagos } from "./pagos/core/aggregate.js";
 import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 
@@ -62,9 +63,10 @@ export const tablasHibridoState = {
   pagosSesion: null,
   pagosSesiones: {},
   pagosSesionError: "",
-  // Fase 2, Paso 6 — Pestaña activa de Pagos ("detalle" o
-  // "registro"; Resumen y Catálogo llegan en las Fases 4 y 5 y nunca
-  // son la activa en esta fase).
+  // Fase 2, Paso 6 — Pestaña activa de Pagos ("detalle", "registro"
+  // o "resumen"; Catálogo llega en la Fase 5 y nunca es la activa
+  // en esta fase). La activa la cambia cambiarPestanaPagos y el
+  // contenido lo dibuja renderContenidoPestanaPagos.
   pagosPestana: "detalle",
   // Fase 2, Paso 8 — Filtro rápido de Detalle por estado ("todas",
   // "liquidadas" o "con saldo"). Filtra por el estado ya derivado
@@ -776,16 +778,17 @@ export function renderBreadcrumbPagos(breadcrumb) {
 //
 // Cambiar de RFC limpia el estado de Pagos del RFC anterior antes de
 // que se cargue nada del nuevo, en el orden del plan: sesión activa,
-// tablas (la carga: modelo y reporte), resumen y borrador. En esta
-// fase Pagos no tiene vista de Resumen (llega en la Fase 4) ni
-// borrador persistente (llega en la Fase 3, pagos_borradores), así
-// que de esos dos no hay nada que limpiar: cuando lleguen, se
-// limpian aquí mismo, en este orden. El borrador general del Creador
-// (sessionStorage) solo guarda plantilla/columnas/periodo/clientId y
-// la isla lo actualiza con el RFC nuevo al repintar, así que no se
-// toca. Si el RFC no cambia, no se limpia nada: elegir el mismo RFC
-// no vacía la sesión ni la carga. Es el único camino para cambiar el
-// RFC activo: lo usan el selector de Pagos y el del toolbar.
+// tablas (la carga: modelo y reporte), resumen y borrador. El
+// resumen se deriva de la carga (Fase 4, Paso 4: `resumenPagos`
+// sobre el modelo cargado), así que se limpia con ella y no hay
+// nada que limpiar por separado: cuando lleguen el borrador
+// persistente (Fase 3, pagos_borradores) se limpia aquí mismo, en
+// este orden. El borrador general del Creador (sessionStorage) solo
+// guarda plantilla/columnas/periodo/clientId y la isla lo actualiza
+// con el RFC nuevo al repintar, así que no se toca. Si el RFC no
+// cambia, no se limpia nada: elegir el mismo RFC no vacía la sesión
+// ni la carga. Es el único camino para cambiar el RFC activo: lo
+// usan el selector de Pagos y el del toolbar.
 export function cambiarRfcPagos(nuevoClientId) {
   const id = typeof nuevoClientId === "string" ? nuevoClientId : "";
   if (id === tablasHibridoState.clientId) return false;
@@ -805,7 +808,8 @@ export function cambiarRfcPagos(nuevoClientId) {
   // limpian al cambiar de RFC.
   tablasHibridoState.pagosRestablecerPendiente = false;
   tablasHibridoState.pagosRestablecerCopia = null;
-  // 3. Resumen: no existe todavía en Pagos (Fase 4).
+  // 3. Resumen: se deriva de la carga (Fase 4, Paso 4), así que se
+  // limpia con ella; no hay estado propio que limpiar.
   // 4. Borrador de Pagos: no existe todavía (Fase 3).
   tablasHibridoState.clientId = id;
   return true;
@@ -917,34 +921,35 @@ export function cambiarSesionPagos(id) {
   return true;
 }
 
-// Fase 2, Paso 6 — Pestañas Detalle y Registro (Resumen y Catálogo
-// llegan después). Las cuatro pestañas se ven siempre (spec §8: las
+// Fase 2, Paso 6 — Pestañas Detalle y Registro (Catálogo llega
+// después). Las cuatro pestañas se ven siempre (spec §8: las
 // cuatro replican las hojas del Excel, en el mismo orden: Resumen,
-// Detalle, Registro, Catálogo); Detalle y Registro están activas en
-// esta fase, y Resumen y Catálogo visibles pero deshabilitadas con su
-// motivo (Arreglo B de la Fase 0: nunca ocultas en silencio). La
-// pestaña activa vive en `pagosPestana`. Las tablas de Detalle y
-// Registro se construyen en los Pasos 7 y 9, así que en este paso el
-// contenido de la pestaña activa es solo su estado vacío: con la
-// jerarquía incompleta queda vacía con el motivo del breadcrumb (ya
-// calculado, sin recalcularlo), sin carga queda vacía con su motivo,
-// y con carga dice cuándo llega su tabla. Nunca se inventan filas.
+// Detalle, Registro, Catálogo); Detalle, Registro y Resumen están
+// activas en esta fase (Resumen se activa en la Fase 4, Paso 4), y
+// Catálogo visible pero deshabilitado con su motivo (Arreglo B de
+// la Fase 0: nunca oculto en silencio). La pestaña activa vive en
+// `pagosPestana`. Las tablas de Detalle y Registro se construyen en
+// los Pasos 7 y 9, así que en este paso el contenido de la pestaña
+// activa es solo su estado vacío: con la jerarquía incompleta queda
+// vacía con el motivo del breadcrumb (ya calculado, sin
+// recalcularlo), sin carga queda vacía con su motivo, y con carga
+// dice cuándo llega su tabla. Nunca se inventan filas.
 
 // Las cuatro pestañas de Pagos, en el orden del spec §8. `llega`
 // vacío significa activa en esta fase; con texto, la pestaña está
 // deshabilitada y explica cuándo llega.
 const PESTANAS_PAGOS = [
-  { clave: "resumen", etiqueta: "Resumen", llega: "Llega en la Fase 4" },
+  { clave: "resumen", etiqueta: "Resumen", llega: "" },
   { clave: "detalle", etiqueta: "Detalle", llega: "" },
   { clave: "registro", etiqueta: "Registro", llega: "" },
   { clave: "catalogo", etiqueta: "Catálogo", llega: "Llega en la Fase 5" },
 ];
 
-// Cambia la pestaña activa de Pagos. Solo Detalle y Registro pueden
-// ser la activa: Resumen y Catálogo (y cualquier otro valor) devuelven
-// false sin cambiar nada. Devuelve true solo cuando cambia.
+// Cambia la pestaña activa de Pagos. Solo Detalle, Registro y
+// Resumen pueden ser la activa: Catálogo (y cualquier otro valor)
+// devuelve false sin cambiar nada. Devuelve true solo cuando cambia.
 export function cambiarPestanaPagos(pestana) {
-  if (pestana !== "detalle" && pestana !== "registro") return false;
+  if (pestana !== "detalle" && pestana !== "registro" && pestana !== "resumen") return false;
   if (tablasHibridoState.pagosPestana === pestana) return false;
   tablasHibridoState.pagosPestana = pestana;
   return true;
@@ -955,7 +960,7 @@ export function cambiarPestanaPagos(pestana) {
 // que llegan después van deshabilitadas con su motivo visible.
 // Función pura: sin estado.
 export function renderPestanasPagos(pestanaActiva = "detalle") {
-  const activa = pestanaActiva === "registro" ? "registro" : "detalle";
+  const activa = pestanaActiva === "registro" || pestanaActiva === "resumen" ? pestanaActiva : "detalle";
   const botones = PESTANAS_PAGOS.map((pestana) => {
     if (pestana.llega) {
       return `<button type="button" class="th-pagos-pestana" role="tab" data-th-pagos-pestana="${pestana.clave}" disabled title="${escapeHtml(pestana.llega)}" aria-selected="false">${escapeHtml(pestana.etiqueta)} <small class="th-pagos-pestana-motivo">${escapeHtml(pestana.llega)}</small></button>`;
@@ -1916,6 +1921,111 @@ export function renderRestablecerPagos({ carga = null, pendiente = false, copia 
   return html;
 }
 
+// Fase 4, Paso 4 — Tablero Resumen: tarjetas de KPI y tabla de
+// distribución por forma de pago. Los valores salen de
+// `resumenPagos` (aggregate.js) sobre el modelo cargado: la vista
+// nunca calcula sus propios KPI, solo dibuja la salida del motor
+// (plan, Fase 4, Paso 1; spec §8 Vista 1: "Todos los valores salen
+// de aggregate.js sobre los datos reales del ZIP cargado"). Es la
+// misma función que devuelve GET /api/pagos/resumen (Paso 3), así
+// que la vista y la ruta no pueden discrepar en el cálculo; la
+// ruta queda para los consumidores del servidor (la exportación de
+// los Pasos 6–9) y para el cambio de cliente que hará que la vista
+// la consuma directamente (decisión abierta 11 de la Fase 3: hoy
+// la sesión activa es local, sin id de servidor, y la ruta exige
+// el sesion_id del servidor). Los renderers reciben el resumen ya
+// construido y no tocan el estado: sin resumen no hay tablero,
+// solo el motivo, nunca ceros que parezcan datos.
+//
+// Importe con su moneda: `money()` formatea en MXN, así que el
+// código de moneda se escribe junto al importe (siempre: con una
+// sola moneda el código dice de qué moneda es el total; con varias
+// es lo que distingue un renglón de otro). Sin moneda conocida, el
+// importe va sin código y el porcentaje es "—": sin denominador no
+// hay porcentaje que calcular y no se inventa ninguno.
+function formatoImportePagos(importe, moneda = null) {
+  if (typeof importe !== "number" || !Number.isFinite(importe)) return "—";
+  const texto = money(importe);
+  const codigo = typeof moneda === "string" && moneda.trim() ? moneda.trim().toUpperCase() : "";
+  return codigo ? `${codigo} ${texto}` : texto;
+}
+
+function formatoPorcentajePagos(porcentaje) {
+  if (typeof porcentaje !== "number" || !Number.isFinite(porcentaje)) return "—";
+  return `${porcentaje.toFixed(2)}%`;
+}
+
+// Dibuja las siete tarjetas de KPI del Resumen (plan, Fase 4,
+// Paso 1): complementos, CFDI relacionados, operaciones,
+// documentos, total pagado, liquidados y con saldo. Con varias
+// monedas el total único es null y la tarjeta muestra los totales
+// por moneda, nunca un número sumado (V8: nunca se suman dólares
+// con pesos). Función pura: sin estado.
+export function renderTarjetasResumenPagos(resumen) {
+  const total = resumen?.totalPagado ?? null;
+  const porMoneda = resumen?.totalPagadoPorMoneda && typeof resumen.totalPagadoPorMoneda === "object"
+    ? resumen.totalPagadoPorMoneda
+    : {};
+  const monedas = Object.keys(porMoneda);
+  let totalHtml;
+  if (typeof total === "number" && Number.isFinite(total)) {
+    const monedaUnica = monedas.length === 1 ? monedas[0] : null;
+    totalHtml = escapeHtml(formatoImportePagos(total, monedaUnica));
+  } else if (monedas.length) {
+    totalHtml = monedas
+      .map((moneda) => `<span class="th-pagos-kpi-moneda">${escapeHtml(formatoImportePagos(porMoneda[moneda], moneda))}</span>`)
+      .join("");
+  } else {
+    totalHtml = "—";
+  }
+  const tarjetas = [
+    { clave: "complementos", etiqueta: "Complementos", valor: String(resumen?.complementos ?? 0) },
+    { clave: "cfdi", etiqueta: "CFDI relacionados", valor: String(resumen?.cfdiRelacionados ?? 0) },
+    { clave: "operaciones", etiqueta: "Operaciones", valor: String(resumen?.operaciones ?? 0) },
+    { clave: "documentos", etiqueta: "Documentos", valor: String(resumen?.documentos ?? 0) },
+    { clave: "total", etiqueta: "Total pagado", valor: totalHtml },
+    { clave: "liquidados", etiqueta: "Liquidados", valor: String(resumen?.liquidados ?? 0) },
+    { clave: "con-saldo", etiqueta: "Con saldo", valor: String(resumen?.conSaldo ?? 0) },
+  ];
+  return `<ul class="th-pagos-kpi" data-th-pagos-kpi>${tarjetas.map(({ clave, etiqueta, valor }) => `<li class="th-pagos-kpi-tarjeta" data-th-pagos-kpi="${clave}"><span class="th-pagos-kpi-etiqueta">${escapeHtml(etiqueta)}</span><strong class="th-pagos-kpi-valor">${valor}</strong></li>`).join("")}</ul>`;
+}
+
+// Dibuja la tabla de distribución por forma de pago (spec §8,
+// Vista 1): Forma de pago | Monto | % | Ops, en ese orden. La
+// forma se muestra como clave + nombre oficial del catálogo
+// ("03 — Transferencia electrónica de fondos"); una clave fuera
+// del catálogo se muestra solo con su clave, sin inventarle un
+// nombre. Sin filas no hay tabla: con el modelo vacío no se dibuja
+// una tabla vacía. Función pura: sin estado.
+export function renderTablaDistribucionPagos(resumen) {
+  const filas = Array.isArray(resumen?.distribucionPorFormaPago) ? resumen.distribucionPorFormaPago : [];
+  if (!filas.length) return "";
+  const encabezados = ["Forma de pago", "Monto", "%", "Ops"];
+  const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
+  const body = filas.map((fila) => {
+    const nombre = nombreFormaPago(fila.formaPago);
+    const formaTexto = nombre ? `${fila.formaPago} — ${nombre}` : String(fila.formaPago);
+    return `<tr><td>${escapeHtml(formaTexto)}</td><td>${escapeHtml(formatoImportePagos(fila.importe, fila.moneda))}</td><td>${escapeHtml(formatoPorcentajePagos(fila.porcentaje))}</td><td>${fila.operaciones}</td></tr>`;
+  }).join("");
+  return `<table class="th-pagos-distribucion" data-th-pagos-distribucion>${head}<tbody>${body}</tbody></table>`;
+}
+
+// Dibuja el tablero Resumen completo: tarjetas de KPI, aviso de
+// duplicados excluidos cuando los hay ("N duplicados excluidos de
+// los conteos", V7) y tabla de distribución. Sin un resumen válido
+// no dibuja nada que parezca un tablero: devuelve el motivo, nunca
+// ceros. Función pura: sin estado.
+export function renderResumenPagos(resumen) {
+  if (!resumen || typeof resumen !== "object" || Array.isArray(resumen)) {
+    return `<p class="th-pagos-motivo">Sin resumen: sube un ZIP de Pagos en esta sesión para ver el resumen.</p>`;
+  }
+  const duplicados = typeof resumen.duplicadosExcluidos === "number" ? resumen.duplicadosExcluidos : 0;
+  const aviso = duplicados > 0
+    ? `<p class="th-pagos-aviso" data-th-pagos-resumen-duplicados>${duplicados} ${duplicados === 1 ? "duplicado excluido" : "duplicados excluidos"} de los conteos</p>`
+    : "";
+  return `<div class="th-pagos-resumen" data-th-pagos-resumen>${renderTarjetasResumenPagos(resumen)}${aviso}${renderTablaDistribucionPagos(resumen)}</div>`;
+}
+
 // Contenido de la pestaña activa. `breadcrumb` es el del Paso 3, ya
 // calculado por quien renderiza: cuando falta un nivel, la pestaña
 // queda vacía con su motivo, sin recalcularlo. Sin carga, queda vacía
@@ -1925,14 +2035,21 @@ export function renderRestablecerPagos({ carga = null, pendiente = false, copia 
 // solo los documentos de esa operación con su breadcrumb interno;
 // Registro muestra la suya (Paso 9), sin inventar filas.
 // Función pura: sin estado.
-export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null } = {}) {
-  const activa = pestana === "registro" ? "registro" : "detalle";
+export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null, resumen = null } = {}) {
+  const activa = pestana === "registro" || pestana === "resumen" ? pestana : "detalle";
   const ruta = breadcrumb || breadcrumbPagos({});
   let contenido = "";
   if (!ruta.completo) {
     contenido = `<p class="th-pagos-motivo">${escapeHtml(ruta.motivo)}</p>`;
   } else if (!carga || carga.estado !== "lista" || !carga.modelo) {
-    contenido = `<p class="th-pagos-motivo">Sin carga todavía: sube un ZIP de Pagos en esta sesión para ver ${activa === "registro" ? "las operaciones de pago" : "los documentos relacionados"}.</p>`;
+    contenido = `<p class="th-pagos-motivo">Sin carga todavía: sube un ZIP de Pagos en esta sesión para ver ${activa === "resumen" ? "el resumen" : activa === "registro" ? "las operaciones de pago" : "los documentos relacionados"}.</p>`;
+  } else if (activa === "resumen") {
+    // Fase 4, Paso 4 — El tablero se alimenta de `resumenPagos`
+    // sobre el modelo cargado (mismo cálculo que la ruta del Paso
+    // 3, sin duplicarlo). `resumen` es el ya calculado por quien
+    // renderiza (una sola vez por repintado, como `validaciones`);
+    // sin él (llamada directa, como en los tests) se calcula aquí.
+    contenido = renderResumenPagos(resumen ?? resumenPagos(carga.modelo));
   } else if (activa === "detalle") {
     const filas = filtrarFilasDetallePorOperacion(filasDetallePagos(carga.modelo), operacion);
     // Fase 2, Paso 20 — Las validaciones se calculan por
@@ -2101,12 +2218,17 @@ function renderPagosUpload(derived = {}) {
   // la activa: con la jerarquía incompleta quedan vacías con el
   // motivo del breadcrumb (ya calculado arriba, no se recalcula); sin
   // carga, vacías con su motivo; con carga, Detalle muestra su tabla
-  // (Paso 7) con la barra del filtro rápido (Paso 8) y Registro
-  // muestra la suya (Paso 9). El salto de Registro a Detalle (Paso
-  // 10) se pasa como `operacion`: Detalle muestra solo los
-  // documentos de esa operación, con su breadcrumb interno.
+  // (Paso 7) con la barra del filtro rápido (Paso 8), Registro
+  // muestra la suya (Paso 9) y Resumen muestra su tablero (Fase 4,
+  // Paso 4). El salto de Registro a Detalle (Paso 10) se pasa como
+  // `operacion`: Detalle muestra solo los documentos de esa
+  // operación, con su breadcrumb interno. El resumen se calcula una
+  // sola vez por repintado con `resumenPagos` sobre el modelo
+  // cargado (mismo cálculo que la ruta del Paso 3) y se pasa como
+  // `resumen`, igual que las validaciones.
+  const resumen = carga.estado === "lista" && carga.modelo ? resumenPagos(carga.modelo) : null;
   const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
-  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones });
+  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones, resumen });
   return `
     <div class="th-panel th-pagos-subida">
       <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
@@ -2248,9 +2370,9 @@ export function bindTablasHibridoWorkspace(host, {
       onUpdate?.();
       return;
     }
-    // Fase 2, Paso 6 — Las pestañas Detalle y Registro cambian la
-    // pestaña activa; Resumen y Catálogo están deshabilitadas
-    // (llegan en las Fases 4 y 5) y el clic se ignora.
+    // Fase 2, Paso 6 — Las pestañas Detalle, Registro y Resumen
+    // cambian la pestaña activa; Catálogo está deshabilitada (llega
+    // en la Fase 5) y el clic se ignora.
     const pestanaPagos = target.closest("[data-th-pagos-pestana]");
     if (pestanaPagos) {
       if (pestanaPagos.disabled) return;
