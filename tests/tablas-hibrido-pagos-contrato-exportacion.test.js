@@ -151,6 +151,7 @@ test("contrato: el catálogo de fórmulas va dentro y funciona", async () => {
     "contarSi",
     "porcentaje",
     "promedio",
+    "resta",
     "si",
     "suma",
     "sumarSi",
@@ -161,6 +162,7 @@ test("contrato: el catálogo de fórmulas va dentro y funciona", async () => {
     '=COUNTIF(Registro!C2:C12,"03")',
   );
   assert.equal(contrato.formulas.porcentaje("B2", "B7"), "=B2/B7*100");
+  assert.equal(contrato.formulas.resta("D3", "E3"), "=D3-E3");
 });
 
 test("contrato: el objeto y sus declaraciones están congelados", async () => {

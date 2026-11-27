@@ -12,6 +12,7 @@ import {
   contarSi,
   porcentaje,
   promedio,
+  resta,
   si,
   suma,
   sumarSi,
@@ -68,6 +69,20 @@ test("promedio: un rango produce la cadena PROMEDIO", () => {
   assert.equal(promedio("A2:A12"), "=AVERAGE(A2:A12)");
 });
 
+test("resta: dos celdas producen la expresión con el guion", () => {
+  assert.equal(resta("D3", "E3"), "=D3-E3");
+});
+
+test("resta: admite celdas con prefijo de hoja", () => {
+  assert.equal(resta("Detalle!D3", "Detalle!E3"), "=Detalle!D3-Detalle!E3");
+});
+
+test("resta: es un operador entre celdas, no una función con nombre", () => {
+  const cadena = resta("D3", "E3");
+  assert.ok(!cadena.includes("("), "la resta no lleva paréntesis ni nombre de función");
+  assert.ok(cadena.startsWith("="));
+});
+
 test("toda fórmula del catálogo empieza por '=': nunca es un valor pegado", () => {
   const formulas = [
     suma("A2:A12"),
@@ -76,8 +91,9 @@ test("toda fórmula del catálogo empieza por '=': nunca es un valor pegado", ()
     si("A2>0", "Sí", "No"),
     porcentaje("B2", "B7"),
     promedio("A2:A12"),
+    resta("D3", "E3"),
   ];
-  assert.equal(formulas.length, 6);
+  assert.equal(formulas.length, 7);
   for (const formula of formulas) {
     assert.ok(formula.startsWith("="), `la fórmula debe empezar por "=": ${formula}`);
   }
@@ -112,4 +128,12 @@ test("porcentaje rechaza lo que no es una celda", () => {
   assert.throws(() => porcentaje("B2:B7", "B7"), TypeError);
   assert.throws(() => porcentaje("", "B7"), TypeError);
   assert.throws(() => porcentaje("B2", 7), TypeError);
+});
+
+test("resta rechaza lo que no es una celda", () => {
+  assert.throws(() => resta("D3:E3", "E3"), TypeError);
+  assert.throws(() => resta("", "E3"), TypeError);
+  assert.throws(() => resta("D3", 3), TypeError);
+  assert.throws(() => resta("d3", "e3"), TypeError);
+  assert.throws(() => resta("Hoja con espacios!D3", "E3"), TypeError);
 });
