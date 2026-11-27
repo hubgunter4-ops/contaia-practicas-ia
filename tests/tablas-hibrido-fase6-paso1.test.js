@@ -1,0 +1,148 @@
+// Fase 6, Paso 1 — CFDI deja de ofrecerse como plantilla seleccionable.
+//
+// Verificación del plan: el selector ya no ofrece CFDI; las demás
+// plantillas siguen ofreciéndose y funcionando; la suite pasa. La
+// definición de CFDI no se borra en este paso (su borrado llega en el
+// Paso 9): TEMPLATES, TPL_REQUIRES y el código interno de CFDI siguen
+// intactos, y un borrador guardado con CFDI se restaura igual. Lo que
+// se cierra son los caminos para crear tablas NUEVAS con CFDI en este
+// apartado: el botón del toolbar, la plantilla inicial, la propuesta de
+// Nora y el clic de plantilla.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mountIsland } from "../src/tablas-hibrido/island.js";
+import {
+  deriveTablasHibrido,
+  isNoraProposalValid,
+  resetTablasHibridoWorkspace,
+  tablasHibridoState,
+} from "../src/tablas-hibrido/workspace.js";
+import { TEMPLATES, TEMPLATES_OFRECIDAS } from "../src/tablas-hibrido/table.js";
+import {
+  TABLAS_HIBRIDO_SESSION_KEY,
+  loadTablasHibridoSession,
+  saveTablasHibridoSession,
+} from "../src/tablas-hibrido/session-persistence.js";
+
+function fakeStorage() {
+  const map = new Map();
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => { map.set(key, String(value)); },
+    removeItem: (key) => { map.delete(key); },
+  };
+}
+
+function fakeHost() {
+  const handlers = {};
+  return {
+    handlers,
+    innerHTML: "",
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: (type, handler) => { handlers[type] = handler; },
+    removeEventListener: () => {},
+  };
+}
+
+class FakeElement {
+  constructor(kind, value) {
+    this.kind = kind;
+    this.value = value;
+    this.disabled = false;
+  }
+  getAttribute(name) {
+    if (name === "data-th-tpl") return this.value;
+    return null;
+  }
+  closest(selector) {
+    if (selector === "[data-th-tpl]" && this.kind === "tpl") return this;
+    return null;
+  }
+}
+
+function dispatchClick(host, element) {
+  globalThis.Element = FakeElement;
+  try {
+    host.handlers.click({ target: element });
+  } finally {
+    delete globalThis.Element;
+  }
+}
+
+async function mount(host, storage, perfil = "AAA010101AAA") {
+  resetTablasHibridoWorkspace();
+  return mountIsland({
+    host,
+    islandId: "hibrido",
+    session: { storage },
+    capabilities: {
+      getFiscalProfiles: () => [{ id: perfil }],
+      getSelectedProfileId: () => perfil,
+    },
+  });
+}
+
+test("Fase 6 Paso 1: la definición de CFDI sigue, pero ya no se ofrece", () => {
+  assert.deepEqual(Object.keys(TEMPLATES), ["cfdi", "conciliacion", "polizas", "libro", "vacia"]);
+  assert.deepEqual([...TEMPLATES.cfdi], ["fecha", "emisor", "receptor", "uuid", "subtotal", "iva", "total"]);
+  assert.deepEqual([...TEMPLATES_OFRECIDAS], ["conciliacion", "polizas", "libro", "vacia"]);
+  assert.equal(TEMPLATES_OFRECIDAS.includes("cfdi"), false);
+});
+
+test("Fase 6 Paso 1: el toolbar ya no ofrece CFDI y las demás siguen", async () => {
+  const host = fakeHost();
+  const instance = await mount(host, fakeStorage());
+  assert.equal(tablasHibridoState.template, "vacia");
+  assert.deepEqual([...tablasHibridoState.columns], []);
+  assert.equal(host.innerHTML.includes('data-th-tpl="cfdi"'), false);
+  for (const tpl of ["conciliacion", "polizas", "libro", "vacia"]) {
+    assert.equal(host.innerHTML.includes(`data-th-tpl="${tpl}"`), true, `falta el botón ${tpl}`);
+  }
+  assert.deepEqual(await instance.destroy("navigation"), []);
+  resetTablasHibridoWorkspace();
+});
+
+test("Fase 6 Paso 1: un clic en CFDI no aplica la plantilla; Conciliación sí", async () => {
+  const host = fakeHost();
+  const instance = await mount(host, fakeStorage());
+  dispatchClick(host, new FakeElement("tpl", "cfdi"));
+  assert.equal(tablasHibridoState.template, "vacia");
+  dispatchClick(host, new FakeElement("tpl", "conciliacion"));
+  assert.equal(tablasHibridoState.template, "conciliacion");
+  assert.deepEqual([...tablasHibridoState.columns], [...TEMPLATES.conciliacion]);
+  assert.deepEqual(await instance.destroy("navigation"), []);
+  resetTablasHibridoWorkspace();
+});
+
+test("Fase 6 Paso 1: una propuesta de Nora para CFDI ya no es válida", () => {
+  const derived = deriveTablasHibrido({
+    sourceRows: {
+      cfdi: [{ fecha: "2026-11-01", emisor: "AAA010101AAA", receptor: "BBB020202BBB", uuid: "U", subtotal: 1, iva: 0.16, total: 1.16 }],
+      conciliacion: [{ fecha: "2026-11-01", concepto: "X", banco: "B", total: 1 }],
+    },
+  });
+  // Con todos sus datos, la propuesta CFDI sería válida por campos: lo
+  // que la invalida es el retiro, no la falta de datos.
+  assert.equal(isNoraProposalValid({ tpl: "cfdi", cols: ["fecha", "total"] }, derived), false);
+  assert.equal(isNoraProposalValid({ tpl: "conciliacion", cols: ["fecha", "total"] }, derived), true);
+  assert.equal(isNoraProposalValid({ tpl: "polizas", cols: ["fecha", "debe"] }, derived), false);
+});
+
+test("Fase 6 Paso 1: un borrador guardado con CFDI se restaura igual", async () => {
+  const storage = fakeStorage();
+  assert.equal(saveTablasHibridoSession(storage, {
+    template: "cfdi",
+    columns: [...TEMPLATES.cfdi],
+    period: "all",
+    clientId: "",
+  }), true);
+  assert.equal(loadTablasHibridoSession(storage).template, "cfdi");
+  const host = fakeHost();
+  const instance = await mount(host, storage);
+  assert.equal(tablasHibridoState.template, "cfdi");
+  assert.deepEqual([...tablasHibridoState.columns], [...TEMPLATES.cfdi]);
+  assert.deepEqual(await instance.destroy("navigation"), []);
+  resetTablasHibridoWorkspace();
+});
