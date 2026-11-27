@@ -203,6 +203,6 @@ test("el panel flotante y el error visible tienen estilos", () => {
   assert.match(styles, /@media \(max-width: 760px\) \{\n  \.floating-assistant \{ right: 14px; bottom: calc\(var\(--mobile-nav-height, 68px\)/);
 });
 
-test("ASSET_VERSION es 98", () => {
-  assert.equal(assetVersion, "98");
+test("ASSET_VERSION es 99", () => {
+  assert.equal(assetVersion, "99");
 });

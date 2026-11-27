@@ -113,7 +113,10 @@ export const TPL_NAMES = Object.freeze({
 // Fase 6, Paso 2 — Conciliación deja de ofrecerse con el mismo cambio:
 // fuera del selector y del toolbar, sin borrar su código interno; sus
 // datos ya cargados se conservan igual que los de CFDI.
-export const TEMPLATES_OFRECIDAS = Object.freeze(["polizas", "libro", "vacia"]);
+// Fase 6, Paso 3 — Pólizas deja de ofrecerse con el mismo cambio: fuera
+// del selector y del toolbar, sin borrar su código interno; sus datos ya
+// cargados se conservan igual que los de CFDI y Conciliación.
+export const TEMPLATES_OFRECIDAS = Object.freeze(["libro", "vacia"]);
 
 export const TPL_SUBTITLES = Object.freeze({
   cfdi: "Ingresos y egresos",
