@@ -2,6 +2,7 @@ import { toolById } from "../tools/catalog.js";
 import { renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
 import { downloadLocalArtifact } from "../diot/exporter.js";
 import {
+  AVISO_LIBRO_DERIVADO,
   EXAMPLES,
   EXAMPLE_REQUIRES,
   FIELDS,
@@ -340,6 +341,12 @@ function renderToolbar(derived) {
   // Fase 6, Paso 1 — El toolbar ofrece solo TEMPLATES_OFRECIDAS: CFDI
   // ya no aparece como botón. TEMPLATES sigue definiéndolo para los
   // datos ya cargados, que se conservan y se siguen mostrando.
+  // Fase 6, Paso 4 — Libro diario ya no aparece como botón (era el
+  // primero de la lista) y en su lugar, en ese mismo sitio, se muestra
+  // el aviso de a dónde fue. El aviso no es un botón de plantilla: no
+  // lleva data-th-tpl, así que ningún clic sobre él puede aplicar una
+  // plantilla ni crear una tabla.
+  const avisoLibro = `<p class="th-aviso-libro" role="note">${escapeHtml(AVISO_LIBRO_DERIVADO)}</p>`;
   const templateButtons = TEMPLATES_OFRECIDAS.map((tpl) => {
     const enabled = tpl === "vacia" || matchesUploaded(TPL_REQUIRES[tpl], uploadedByTemplate[tpl] || {});
     const reason = enabled ? "" : templateButtonReason(tpl, uploadedByTemplate[tpl] || {});
@@ -359,7 +366,7 @@ function renderToolbar(derived) {
       <label class="th-field">Periodo
         <select data-th-period>${periodOptionsHtml}</select>
       </label>
-      <div class="th-templates" role="group" aria-label="Plantillas">${templateButtons}</div>
+      <div class="th-templates" role="group" aria-label="Plantillas">${avisoLibro}${templateButtons}</div>
     </div>`;
 }
 
