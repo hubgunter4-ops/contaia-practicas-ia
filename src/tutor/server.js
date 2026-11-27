@@ -614,7 +614,13 @@ function buildTutorMessages(input) {
   // preguntan qué facturas quedan con saldo, la lista sale de las
   // filas con estado "con saldo" (factura, parcialidad e insoluto),
   // y si no hay ninguna se dice, sin inventar.
-  const pagosContextInstruction = input.pagosContext ? " La persona compartió los datos de su sesión activa de Pagos 2.0 (solo esa sesión y ese RFC): responde solo con esas filas y cítalas por vista y folio; si preguntan por una factura que no está en esos datos, di que no está en el ZIP cargado para esa sesión de ese RFC; si preguntan qué facturas quedan con saldo, lista solo las de estado \"con saldo\" con su factura, parcialidad e insoluto, y si no hay ninguna dilo; no inventes cifras, saldos ni facturas." : "";
+  // Fase 5, Paso 6: el segundo prompt también vale en remoto: si
+  // preguntan por el resumen por forma de pago, los renglones salen
+  // de la distribución del resumen (clave con su nombre SAT, conteo
+  // de operaciones, importe y porcentaje), y si preguntan por una
+  // forma concreta se responde solo esa; ninguna distribución se
+  // calcula en el prompt ni se inventan formas sin operaciones.
+  const pagosContextInstruction = input.pagosContext ? " La persona compartió los datos de su sesión activa de Pagos 2.0 (solo esa sesión y ese RFC): responde solo con esas filas y cítalas por vista y folio; si preguntan por una factura que no está en esos datos, di que no está en el ZIP cargado para esa sesión de ese RFC; si preguntan qué facturas quedan con saldo, lista solo las de estado \"con saldo\" con su factura, parcialidad e insoluto, y si no hay ninguna dilo; si preguntan por el resumen por forma de pago, lista cada clave con su nombre SAT, conteo de operaciones, importe y porcentaje, tal como vienen en la distribución del resumen, y si preguntan por una forma concreta responde solo esa; no calcules ninguna distribución ni inventes formas sin operaciones; no inventes cifras, saldos ni facturas." : "";
   const noraMode = input.noraMode || resolveNoraMode({ section: input.section, context: input });
   const cfg = modeConfig(noraMode);
   const isHerramientas = noraMode === "herramientas";
