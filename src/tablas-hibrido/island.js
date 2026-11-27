@@ -6,6 +6,7 @@ import {
 } from "./workspace.js";
 import {
   loadTablasHibridoSession,
+  pickPagosDraftState,
   pickTablasHibridoState,
   saveTablasHibridoSession,
 } from "./session-persistence.js";
@@ -79,6 +80,26 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
     tablasHibridoState.period = picked.period;
     tablasHibridoState.clientId = initialCtx.selectedProfileId
       || (initialCtx.profiles.some((profile) => profile.id === picked.clientId) ? picked.clientId : "");
+    // La sesión de Pagos se restaura del mismo borrador: sesión
+    // activa, lista de sesiones, pestaña, filtro, configuración de
+    // validaciones y carga con su modelo. La sesión activa solo vale
+    // si pertenece al RFC restaurado; la ventana de Excel y la copia
+    // de Restablecer no se guardan nunca (son transitorias por
+    // diseño) y el salto solo vale con su modelo.
+    const pagosGuardado = picked.pagos || null;
+    if (pagosGuardado) {
+      tablasHibridoState.pagosSesiones = pagosGuardado.sesiones;
+      tablasHibridoState.pagosSesion = pagosGuardado.sesion?.rfc === tablasHibridoState.clientId
+        ? pagosGuardado.sesion
+        : null;
+      tablasHibridoState.pagosPestana = pagosGuardado.pestana;
+      tablasHibridoState.pagosFiltroDetalle = pagosGuardado.filtro;
+      tablasHibridoState.pagosValidacionesActivas = pagosGuardado.validacionesActivas;
+      tablasHibridoState.pagosCarga = pagosGuardado.carga;
+      tablasHibridoState.pagosOperacionDetalle = pagosGuardado.carga?.modelo
+        ? pagosGuardado.operacionDetalle
+        : null;
+    }
   } else if (initialCtx.selectedProfileId) {
     tablasHibridoState.clientId = initialCtx.selectedProfileId;
   }
@@ -88,16 +109,30 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
   // que hace el timer del debounce, extraído para poder llamarlo también
   // desde destroy(): si solo se limpiara el timer, una edición hecha menos
   // de 600 ms antes de navegar se perdería en silencio (P1-5).
-  // Sin timer pendiente no escribe nada.
+  // Sin timer pendiente no escribe nada. El borrador lleva también la
+  // sesión de Pagos (sesión activa, sesiones, pestaña, filtro,
+  // validaciones y carga con su modelo): el debounce ya se programa
+  // con cada edición de Pagos (cada acción llama a onUpdate), así que
+  // el flush de salida guarda lo mismo que el timer, sin ruta nueva.
   const flushSave = () => {
     if (!saveTimer) return;
     clearTimeout(saveTimer);
     saveTimer = null;
+    const pagos = pickPagosDraftState({
+      sesion: tablasHibridoState.pagosSesion,
+      sesiones: tablasHibridoState.pagosSesiones,
+      pestana: tablasHibridoState.pagosPestana,
+      filtro: tablasHibridoState.pagosFiltroDetalle,
+      operacionDetalle: tablasHibridoState.pagosOperacionDetalle,
+      validacionesActivas: tablasHibridoState.pagosValidacionesActivas,
+      carga: tablasHibridoState.pagosCarga,
+    });
     const saved = saveTablasHibridoSession(storage, {
       template: tablasHibridoState.template,
       columns: tablasHibridoState.columns,
       period: tablasHibridoState.period,
       clientId: tablasHibridoState.clientId,
+      pagos,
     });
     if (saved) {
       tablasHibridoState.savedAt = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
