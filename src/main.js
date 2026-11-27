@@ -47,7 +47,7 @@ import { clearAllMonitorSignals } from "./monitor/signals.js";
 import { pagosTablaState, resetPagosTablaWorkspace } from "./pagos-tabla/workspace.js";
 import { clearPagosTablaSession } from "./pagos-tabla/session-persistence.js";
 import { tablasHibridoState, resetTablasHibridoWorkspace } from "./tablas-hibrido/workspace.js";
-import { buildNoraPagosContext, contextoPagosVacio, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto } from "./tablas-hibrido/pagos/core/nora-context.js";
+import { buildNoraPagosContext, contextoPagosVacio, esPreguntaAnomalia, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto } from "./tablas-hibrido/pagos/core/nora-context.js";
 import { clearTablasHibridoSession } from "./tablas-hibrido/session-persistence.js";
 import { deleteToolState, getToolStateClient } from "./app/tool-state-store.js";
 import { readToolsTheme, toggleToolsTheme } from "./app/tools-theme.js";
@@ -2065,7 +2065,19 @@ function buildPagosContextForNora({ section = "", openMode = false, returnSectio
   const nombre = typeof sesion?.nombre === "string" ? sesion.nombre : "";
   const carga = tablasHibridoState.pagosCarga;
   if (carga?.estado !== "lista" || !carga?.modelo) return contextoPagosVacio({ rfc, sesion: nombre });
-  const contexto = buildNoraPagosContext(carga.modelo, { rfc, sesion: nombre });
+  const contexto = buildNoraPagosContext(carga.modelo, {
+    rfc,
+    sesion: nombre,
+    // Fase 5, Paso 8 — Los hallazgos de V1–V8 viajan en el contexto
+    // solo cuando la pregunta es por una anomalía, como el libro del
+    // Paso 7: con la configuración de validaciones activas de la
+    // sesión, la misma del panel, para que la explicación y la
+    // validación digan lo mismo. Sin pregunta por una anomalía no se
+    // adjunta nada: el tope de tamaño del contexto no se gasta en
+    // datos que la pregunta no necesita.
+    hallazgos: esPreguntaAnomalia(pregunta),
+    validacionesActivas: tablasHibridoState.pagosValidacionesActivas,
+  });
   // Fase 5, Paso 7 — El libro diario viaja en el contexto solo
   // cuando la pregunta es por el libro: ya derivado y filtrado por
   // el periodo pedido, con la misma derivación que usa el tutor

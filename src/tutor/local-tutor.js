@@ -14,14 +14,17 @@ import { resolveNoraMode, modeConfig } from "../knowledge/modes.js";
 import { validateTechnicalLanguage } from "../knowledge/language.js";
 import { boostByModule } from "../knowledge/aprende-signals.js";
 import {
-  buscarFacturasEnContexto, citarFila, distribucionConCitas,
-  documentosConSaldoEnContexto, esPreguntaConSaldo,
-  esPreguntaDePagos, esPreguntaFormaPago, esPreguntaLibroDiario,
-  extraerPeriodoLibro, formasMencionadas, libroDiarioEnContexto,
-  extraerReferenciaFactura, respuestaFueraDeAlcance,
-  respuestaLibroAmbiguo, respuestaSinAsientosLibro,
-  respuestaSinAsientosPeriodo, respuestaSinFormaPago, respuestaSinPagos,
-  respuestaSinSaldo, respuestaSinSesionPagos,
+  buscarFacturasEnContexto, citarFila, citarHallazgo, distribucionConCitas,
+  documentosConSaldoEnContexto, encabezadoAnomalia, esPreguntaAnomalia,
+  esPreguntaConSaldo, esPreguntaDePagos, esPreguntaFormaPago, esPreguntaLibroDiario,
+  extraerPeriodoLibro, extraerReferenciaFactura, extraerReglaAnomalia,
+  extraerSeleccionAnomalia, filasDeSeleccion, formasMencionadas,
+  hallazgosDeSeleccion, libroDiarioEnContexto,
+  respuestaFueraDeAlcance, respuestaLibroAmbiguo,
+  respuestaSeleccionFueraDeAlcance, respuestaSinAnomaliasSeleccion,
+  respuestaSinAsientosLibro, respuestaSinAsientosPeriodo,
+  respuestaSinFormaPago, respuestaSinPagos, respuestaSinSaldo,
+  respuestaSinSeleccionAnomalia, respuestaSinSesionPagos,
 } from "../tablas-hibrido/pagos/core/nora-context.js";
 import { nombreFormaPago } from "../tablas-hibrido/pagos/core/formas-pago.js";
 
@@ -441,6 +444,19 @@ function textoTotalResumen(resumen) {
 // con la frase del plan; sin operaciones, no hay pagos que
 // asentar; si el mes pedido tiene asientos en varios años, se
 // pregunta de qué año en vez de inventarlo.
+//
+// Fase 5, Paso 8 — Cuarto prompt: explica esta anomalía (edición
+// enfocada).
+// Una pregunta por una anomalía se responde desde los hallazgos de
+// V1–V8 de la selección que nombra (`hallazgosDeSeleccion`): cada
+// hallazgo con su regla, su severidad, su fila citada y su cifra
+// exacta, en el orden V1–V8. Va antes que la rama de factura: una
+// pregunta que nombra una factura Y pregunta por qué está marcada
+// ("¿por qué está marcada la factura A-1002?") es una anomalía,
+// no una consulta de la factura. Sin selección nombrada, Nora
+// pregunta qué fila revisar; si la selección no tiene hallazgos,
+// lo dice sin ir a buscarlos a otra parte; si la fila nombrada no
+// está en la sesión, lo dice sin inventarla.
 function responderPagosDesdeContexto(text, pagosContext, noraMode) {
   const filas = Array.isArray(pagosContext?.documentos) ? pagosContext.documentos : [];
   const referencia = extraerReferenciaFactura(text);
@@ -452,6 +468,32 @@ function responderPagosDesdeContexto(text, pagosContext, noraMode) {
   if (!filas.length) {
     if (!esPreguntaDePagos(text)) return null;
     return { text: respuestaSinSesionPagos() + sufijo, intent: "pagos_sin_sesion" };
+  }
+  if (esPreguntaAnomalia(text)) {
+    const rfc = pagosContext.sesion?.rfc ?? "";
+    const sesion = pagosContext.sesion?.nombre ?? "";
+    const seleccion = extraerSeleccionAnomalia(text);
+    if (!seleccion) {
+      return { text: respuestaSinSeleccionAnomalia() + sufijo, intent: "pagos_anomalia_sin_seleccion" };
+    }
+    const regla = extraerReglaAnomalia(text);
+    const claves = filasDeSeleccion(pagosContext, seleccion);
+    if (!claves.size) {
+      return {
+        text: respuestaSeleccionFueraDeAlcance(seleccion, { rfc, sesion }) + sufijo,
+        intent: "pagos_anomalia_fuera_de_alcance",
+      };
+    }
+    const hallazgos = hallazgosDeSeleccion(pagosContext, seleccion, regla);
+    if (!hallazgos.length) {
+      return {
+        text: respuestaSinAnomaliasSeleccion(seleccion, { rfc, sesion }) + sufijo,
+        intent: "pagos_anomalia_sin_hallazgos",
+      };
+    }
+    const encabezado = encabezadoAnomalia(seleccion, hallazgos.length, { rfc, sesion, regla });
+    const lineas = hallazgos.map((hallazgo) => `${hallazgo.regla} (${citarHallazgo(pagosContext, hallazgo)}): ${hallazgo.mensaje}`);
+    return { text: [encabezado, ...lineas].join("\n") + sufijo, intent: "pagos_anomalia" };
   }
   if (!referencia) {
     if (esPreguntaConSaldo(text)) {
