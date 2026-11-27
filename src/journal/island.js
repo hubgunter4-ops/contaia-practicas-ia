@@ -13,7 +13,7 @@ import { recordMonitorSignals, shouldRecordMonitorSignals } from "../monitor/sig
 import { JOURNAL_SESSION_SCHEMA_VERSION, loadJournalSession, pickJournalState, saveJournalSession } from "./session-persistence.js";
 import { applySavedSessionState, getSessionStorage, readSessionScope } from "../app/session-scope.js";
 import {
-  cancelToolStateSaves, getToolStateClient, getToolStateUserId,
+  flushToolStateSave, getToolStateClient, getToolStateUserId,
   loadNewerToolState, scheduleToolStateSave,
 } from "../app/tool-state-store.js";
 
@@ -116,7 +116,12 @@ export async function mountIsland({ host, islandId = "journal", session = {}, si
     async destroy(reason = "navigation") {
       if (destroyed) return [];
       destroyed = true;
-      cancelToolStateSaves("journal");
+      // Flush antes de limpiar: si hay un guardado pendiente (edición de
+      // hace menos de 1 s), se guarda la copia del servidor de forma
+      // inmediata en vez de cancelarla. Sin guardado pendiente no escribe
+      // nada. El segundo destroy() sale por la guarda de arriba, así que
+      // nunca guarda dos veces.
+      await flushToolStateSave("journal");
       // El Monitor agrega los hallazgos abiertos de esta herramienta: se
       // registran antes de que scope.run limpie el estado.
       if (shouldRecordMonitorSignals(reason)) {

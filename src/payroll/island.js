@@ -8,7 +8,7 @@
 import { createCleanupScope } from "../app/cleanup-scope.js";
 import { getSessionStorage, readSessionScope } from "../app/session-scope.js";
 import {
-  cancelToolStateSaves, deleteToolState, getToolStateClient, getToolStateUserId,
+  cancelToolStateSaves, deleteToolState, flushToolStateSave, getToolStateClient, getToolStateUserId,
   loadNewerToolState, scheduleToolStateSave,
 } from "../app/tool-state-store.js";
 import {
@@ -95,7 +95,13 @@ export async function mountIsland({ host, islandId = "payroll", session = {}, si
     async destroy(reason = "navigation") {
       if (destroyed) return [];
       destroyed = true;
-      cancelToolStateSaves("payroll");
+      // Flush antes de limpiar: si hay un guardado pendiente (edición de
+      // hace menos de 1 s), se guarda la copia del servidor de forma
+      // inmediata en vez de cancelarla. Sin guardado pendiente no escribe
+      // nada. El segundo destroy() sale por la guarda de arriba, así que
+      // nunca guarda dos veces. (Descartar el borrador sigue cancelando:
+      // discardDraft() es una acción deliberada del usuario, no una salida.)
+      await flushToolStateSave("payroll");
       const errors = await scope.run(reason);
       resetPayrollWorkspace();
       host.replaceChildren();

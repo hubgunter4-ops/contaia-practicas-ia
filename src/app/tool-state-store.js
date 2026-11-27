@@ -202,6 +202,15 @@ export function scheduleToolStateSave(client, { toolKey, userId, state, schemaVe
   return true;
 }
 
+/** Ejecuta ya el guardado pendiente de una herramienta y devuelve su resultado (o null si no había nada pendiente). Es el flush de salida: al destruir la isla se vacía el guardado con debounce en vez de cancelarlo, para que la última edición no se pierda si se sale antes de 1 s. */
+export async function flushToolStateSave(toolKey) {
+  const pending = pendingToolStateSaves.get(toolKey);
+  if (!pending) return null;
+  if (pending.timer) clearTimeout(pending.timer);
+  pendingToolStateSaves.delete(toolKey);
+  return saveToolState(pending.client, pending.args);
+}
+
 /** Ejecuta ya todos los guardados pendientes y devuelve sus resultados. */
 export async function flushToolStateSaves() {
   const pending = [...pendingToolStateSaves.values()];

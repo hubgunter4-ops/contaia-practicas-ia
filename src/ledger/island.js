@@ -14,7 +14,7 @@ import {
 import { LEDGER_SESSION_SCHEMA_VERSION, loadLedgerSession, pickLedgerState, saveLedgerSession } from "./session-persistence.js";
 import { applySavedSessionState, getSessionStorage, readSessionScope } from "../app/session-scope.js";
 import {
-  cancelToolStateSaves, getToolStateClient, getToolStateUserId,
+  flushToolStateSave, getToolStateClient, getToolStateUserId,
   loadNewerToolState, scheduleToolStateSave,
 } from "../app/tool-state-store.js";
 
@@ -106,7 +106,12 @@ export async function mountIsland({ host, islandId = "ledger", session = {}, sig
     async destroy(reason = "navigation") {
       if (destroyed) return [];
       destroyed = true;
-      cancelToolStateSaves("ledger");
+      // Flush antes de limpiar: si hay un guardado pendiente (edición de
+      // hace menos de 1 s), se guarda la copia del servidor de forma
+      // inmediata en vez de cancelarla. Sin guardado pendiente no escribe
+      // nada. El segundo destroy() sale por la guarda de arriba, así que
+      // nunca guarda dos veces.
+      await flushToolStateSave("ledger");
       const errors = await scope.run(reason);
       resetLedgerWorkspace();
       host.replaceChildren();
