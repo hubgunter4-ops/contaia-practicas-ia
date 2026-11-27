@@ -10,6 +10,7 @@ import {
   TEMPLATES_OFRECIDAS,
   TPL_NAMES,
   TPL_REQUIRES,
+  avisoBorradorRetirado,
   buildNoraProposalPrompt,
   buildTableAoa,
   buildTableCsv,
@@ -365,6 +366,34 @@ function renderToolbar(derived) {
   // lleva data-th-tpl, así que ningún clic sobre él puede aplicar una
   // plantilla ni crear una tabla.
   const avisoLibro = `<p class="th-aviso-libro" role="note">${escapeHtml(AVISO_LIBRO_DERIVADO)}</p>`;
+  // Fase 6, Paso 6 — Aviso de borrador retirado: si el Creador abrió
+  // con un borrador guardado de una plantilla retirada que todavía
+  // tiene columnas, se avisa aquí, junto al aviso de Libro, para que
+  // el usuario lo vea antes de que la tabla deje de verse. La regla
+  // es la del borrador, no la de la vista: plantilla conocida y ya no
+  // ofrecida (la lista está vacía, así que lo son las cinco), con
+  // columnas, y sin sesión de Pagos activa (un borrador de Pagos no
+  // es una tabla retirada, tenga o no columnas). Sin columnas no hay
+  // nada que perder: el Creador vacío y "vacia" sin columnas no
+  // muestran nada. El texto depende de si la hoja tiene filas
+  // (filteredRows es lo mismo que exporta el botón: si está vacío,
+  // la exportación no hace nada, así que el aviso no puede prometer
+  // exportar sin más). Sin botón de descartar, a propósito: el aviso
+  // se deriva del estado en cada repintado, así que sigue visible
+  // mientras el borrador retirado esté cargado y vuelve a aparecer
+  // al reabrir con el mismo borrador; descartarlo sería recrear la
+  // pérdida en silencio. Desaparece solo cuando el borrador deja de
+  // estar cargado (Restablecer, cambio de cliente).
+  const templateRetirado = Object.prototype.hasOwnProperty.call(TEMPLATES, tablasHibridoState.template)
+    && !TEMPLATES_OFRECIDAS.includes(tablasHibridoState.template);
+  const textoAvisoBorrador = templateRetirado
+    && tablasHibridoState.columns.length > 0
+    && !tablasHibridoState.pagosSesion
+    ? avisoBorradorRetirado(tablasHibridoState.template, derived.filteredRows.length > 0)
+    : "";
+  const avisoBorrador = textoAvisoBorrador
+    ? `<p class="th-aviso-borrador" role="note">${escapeHtml(textoAvisoBorrador)}</p>`
+    : "";
   return `
     <div class="th-toolbar">
       <label class="th-field">Cliente activo
@@ -376,6 +405,7 @@ function renderToolbar(derived) {
         <select data-th-period>${periodOptionsHtml}</select>
       </label>
       ${avisoLibro}
+      ${avisoBorrador}
     </div>`;
 }
 
@@ -2534,6 +2564,7 @@ export function renderTablasHibridoWorkspace(ctx = {}) {
 
 export function bindTablasHibridoWorkspace(host, {
   onUpdate,
+  onAntesDeCambiarRfc,
   onAssistantSend,
   onAssistantCancel,
   onAddFiscalProfile,
@@ -2875,6 +2906,11 @@ export function bindTablasHibridoWorkspace(host, {
     // del RFC anterior antes de repintar con el nuevo (cambiarRfcPagos),
     // para que nunca convivan en pantalla datos de dos RFC.
     if (target.matches("[data-th-pagos-rfc]")) {
+      // Fase 6, Paso 6 — Autoguardado al cambiar de cliente: antes
+      // de limpiar, el estado de Pagos del RFC anterior se sube a su
+      // sesión remota (o queda en el pendiente local si el PUT
+      // falla). Sin sesión activa no hay nada que guardar.
+      if (typeof onAntesDeCambiarRfc === "function") onAntesDeCambiarRfc();
       const rfcCambiado = cambiarRfcPagos(target.value);
       if (rfcCambiado && typeof onSelectFiscalProfile === "function") onSelectFiscalProfile(tablasHibridoState.clientId);
       onUpdate?.();
@@ -2894,6 +2930,10 @@ export function bindTablasHibridoWorkspace(host, {
       // RFC anterior y cambia clientId) y propagar la elección como
       // selección global del perfil fiscal, para que quede guardada
       // en la nube y la sigan las demás herramientas.
+      // Fase 6, Paso 6 — Autoguardado al cambiar de cliente (igual
+      // que en el selector de Pagos): antes de limpiar, el estado
+      // de Pagos del RFC anterior se sube a su sesión remota.
+      if (typeof onAntesDeCambiarRfc === "function") onAntesDeCambiarRfc();
       const rfcCambiado = cambiarRfcPagos(target.value);
       if (rfcCambiado && typeof onSelectFiscalProfile === "function") onSelectFiscalProfile(tablasHibridoState.clientId);
       onUpdate?.();

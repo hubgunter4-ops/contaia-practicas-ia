@@ -142,6 +142,51 @@ export const TEMPLATES_OFRECIDAS = Object.freeze([]);
 // noraPropose no devuelve nada y el que muestra la rama inválida del
 // panel de Nora.
 export const AVISO_PLANTILLAS_RETIRADAS = "Las plantillas de tabla se retiraron: el Creador ahora abre directo en Pagos 2.0. Elige un RFC y una sesión y sube el ZIP con los complementos.";
+// Fase 6, Paso 6 — Aviso de borrador retirado: lo que ve el usuario
+// cuando el Creador abre con un borrador guardado de una plantilla
+// retirada que todavía tiene columnas. El aviso de la Fase 5 anuncia
+// el retiro de las plantillas, pero no dice que las tablas guardadas
+// con ellas se pierdan, y "el aviso del Paso 8" del plan no existe (el
+// Paso 8 es la verificación en incógnito): sin este aviso, el usuario
+// descubriría la pérdida cuando la tabla ya no estuviera. El aviso no
+// se muestra antes del corte (no hay ningún despliegue previo al
+// corte en el proceso), sino en el momento en que el borrador todavía
+// está delante del usuario y se puede exportar: esa es la mejor
+// opción disponible. Por eso el texto depende de si la hoja tiene
+// filas que exportar: la exportación ("Exportar a Excel (.xlsx)" y
+// "Descargar CSV") solo funciona con filas cargadas — el borrador
+// guarda plantilla y columnas, no filas; las filas vienen de los
+// datos de origen cargados en la pestaña. Si la hoja está vacía, el
+// aviso dice dónde volver a cargar esos datos (títulos de
+// src/tools/catalog.js) en vez de prometer una exportación que el
+// botón no puede cumplir en silencio. "vacia" no tiene herramienta de
+// origen ni filas nunca (activeRows siempre es []): su variante no
+// promete exportación. El texto nombra la plantilla (TPL_NAMES) para
+// que el usuario sepa de qué tabla se trata. No lleva fechas ni
+// promete que el borrador se borrará un día concreto: solo que
+// dejará de verse.
+export const HERRAMIENTA_ORIGEN_POR_PLANTILLA = Object.freeze({
+  cfdi: "CFDI 4.0",
+  conciliacion: "Conciliación bancaria",
+  polizas: "Pólizas sugeridas",
+  libro: "Libro diario",
+  vacia: "",
+});
+export function avisoBorradorRetirado(template, tieneFilas) {
+  const nombre = TPL_NAMES[template];
+  if (!nombre) return "";
+  const herramienta = HERRAMIENTA_ORIGEN_POR_PLANTILLA[template] || "";
+  if (tieneFilas && herramienta) {
+    return `Esta tabla (${nombre}) es de una plantilla retirada y dejará de verse. Expórtala a Excel (.xlsx) o CSV antes de cerrar la pestaña.`;
+  }
+  if (herramienta) {
+    return `Esta tabla (${nombre}) es de una plantilla retirada y dejará de verse. La hoja está vacía porque no hay datos de origen cargados: vuelve a cargar los datos en ${herramienta} y la tabla volverá a verse para exportarla a Excel o CSV antes de cerrar la pestaña.`;
+  }
+  // "vacia" nunca tiene filas (activeRows siempre es []), así que su
+  // variante es siempre la de sin filas, tenga o no el llamador filas:
+  // no promete una exportación que no puede existir.
+  return `Esta tabla (${nombre}) es de una plantilla retirada y dejará de verse. No tiene filas que exportar.`;
+}
 
 export const TPL_SUBTITLES = Object.freeze({
   cfdi: "Ingresos y egresos",

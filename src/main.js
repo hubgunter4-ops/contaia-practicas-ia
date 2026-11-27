@@ -885,6 +885,17 @@ async function syncHibridoIsland() {
       onSelectFiscalProfile: (id) => {
         void loadProfileConnections(id);
       },
+      // Fase 6, Paso 6 — Token de Supabase Auth para que el Creador
+      // llame a /api/pagos/borrador (migración de borradores al
+      // abrir y autoguardado al cambiar de cliente). Sin sesión, ""
+      // y el Creador espera sin llamar a la ruta.
+      getAccessToken: async () => {
+        try {
+          return (await getAiRemoteCredentials()).accessToken || "";
+        } catch {
+          return "";
+        }
+      },
     },
   });
   hibridoIslandManager = manager;

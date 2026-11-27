@@ -11,6 +11,12 @@ import {
   saveTablasHibridoSession,
 } from "./session-persistence.js";
 import {
+  guardarBorradorPagosAntesDeCambiarRfc,
+  migrarBorradorPagos,
+  resolverRazonSocialPagos,
+  resolverRfcPagos,
+} from "./pagos-borrador-remoto.js";
+import {
   TEMPLATES,
   rowsFromCfdiAnalysis,
   rowsFromJournalDrafts,
@@ -155,9 +161,74 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
     scheduleSave();
   };
 
+  // Fase 6, Paso 6 — Migración de borradores de Pagos al servidor:
+  // al abrir el Creador, el borrador local de Pagos se sube a su
+  // sesión vía PUT /api/pagos/borrador (y el pendiente que haya
+  // dejado un cambio de cliente fallido se reintenta). Es de un solo
+  // uso por contenido: si el borrador no cambió desde la última
+  // migración, no se vuelve a llamar a la ruta. No bloquea el
+  // montaje ni el repintado: corre en segundo plano. Se reintenta
+  // en update() porque los perfiles fiscales (que aportan el RFC)
+  // pueden llegar después del montaje; si una migración ya está en
+  // curso, la siguiente espera a la próxima.
+  let migracionEnCurso = false;
+  const intentarMigracion = () => {
+    if (destroyed || migracionEnCurso) return;
+    migracionEnCurso = true;
+    void migrarBorradorPagos({
+      storage,
+      fetchImpl: capabilities.fetchPagos,
+      getAccessToken: capabilities.getAccessToken,
+      draft: loadTablasHibridoSession(storage),
+      profiles: ctx.profiles,
+      clientId: tablasHibridoState.clientId,
+    }).finally(() => {
+      migracionEnCurso = false;
+    });
+  };
+
+  // Fase 6, Paso 6 — Autoguardado al cambiar de cliente: antes de
+  // que cambiarRfcPagos limpie la sesión y la carga del RFC
+  // anterior, el estado de Pagos de esa sesión se sube a su sesión
+  // remota vía PUT. Si el PUT falla, el estado queda en el
+  // pendiente local y la migración del próximo arranque lo
+  // reintenta: el cambio de cliente nunca pierde el trabajo de la
+  // sesión anterior en silencio. Sin sesión activa no hay nada que
+  // guardar. Se dispara desde los dos caminos de cambio de RFC del
+  // workspace (selector de Pagos y del toolbar).
+  const guardarBorradorAntesDeCambiarRfc = () => {
+    const pagos = pickPagosDraftState({
+      sesion: tablasHibridoState.pagosSesion,
+      sesiones: tablasHibridoState.pagosSesiones,
+      pestana: tablasHibridoState.pagosPestana,
+      filtro: tablasHibridoState.pagosFiltroDetalle,
+      operacionDetalle: tablasHibridoState.pagosOperacionDetalle,
+      validacionesActivas: tablasHibridoState.pagosValidacionesActivas,
+      carga: tablasHibridoState.pagosCarga,
+    });
+    if (!pagos?.sesion) return;
+    const rfc = resolverRfcPagos({
+      sesion: pagos.sesion,
+      clientId: tablasHibridoState.clientId,
+      profiles: ctx.profiles,
+    });
+    if (!rfc) return;
+    void guardarBorradorPagosAntesDeCambiarRfc({
+      storage,
+      fetchImpl: capabilities.fetchPagos,
+      getAccessToken: capabilities.getAccessToken,
+      pagos,
+      rfc,
+      razonSocial: resolverRazonSocialPagos({ rfc, clientId: tablasHibridoState.clientId, profiles: ctx.profiles }),
+      profiles: ctx.profiles,
+      clientId: tablasHibridoState.clientId,
+    });
+  };
+
   render();
   bindTablasHibridoWorkspace(host, {
     onUpdate,
+    onAntesDeCambiarRfc: guardarBorradorAntesDeCambiarRfc,
     onAssistantSend: capabilities.onAssistantSend,
     onAssistantCancel: capabilities.onAssistantCancel,
     onAddFiscalProfile: capabilities.onAddFiscalProfile,
@@ -165,6 +236,10 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
     cleanupScope,
     getContext: () => ctx,
   });
+
+  // Fase 6, Paso 6 — Migración de borradores al abrir el Creador
+  // (en segundo plano, sin bloquear el montaje).
+  intentarMigracion();
 
   // El IslandManager exige destroy(): sin él rechaza el montaje con
   // "La isla hibrido debe devolver destroy()". La limpieza vive en
@@ -188,6 +263,10 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
     islandId,
     update() {
       render();
+      // Fase 6, Paso 6 — Los perfiles fiscales pueden haber llegado
+      // después del montaje (update() se llama al cargarlos): si la
+      // migración no pudo resolver el RFC al abrir, se reintenta aquí.
+      intentarMigracion();
     },
     destroy,
     unmount: destroy,
