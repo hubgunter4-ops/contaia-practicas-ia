@@ -433,11 +433,55 @@ test("catálogo: tablas-hibrido registrada en paso 2 junto a pagos-tabla", () =>
   assert.equal(tool.descriptionSlug, "tablas-hibrido");
   assert.equal(tool.section, "hibrido");
   assert.equal(tool.appHash, "tablas-hibrido");
-  assert.equal(tool.title, "Creador de tablas híbrido");
+  assert.equal(tool.title, "Creador de Pagos 2.0");
   assert.equal(tool.availability, "local-review");
   assert.equal(TOOL_DEFINITIONS.length, 11);
   const step2 = TOOL_DEFINITIONS.filter((t) => t.flowStep === 2).map((t) => t.id);
   assert.deepEqual(step2, ["cfdi-ai", "pagos-tabla", "tablas-hibrido"]);
+});
+
+test("catálogo: ficha de tablas-hibrido en clave Pagos 2.0 (Fase 5, Paso 9)", () => {
+  const tool = toolById("tablas-hibrido");
+  assert.ok(tool);
+  // Nombre: solo Pagos 2.0.
+  assert.equal(tool.title, "Creador de Pagos 2.0");
+  assert.equal(tool.shortLabel, "Pagos 2.0");
+  assert.equal(tool.eyebrow, "PASO 2 · PAGOS 2.0");
+  assert.equal(tool.actionLabel, "Abrir Pagos 2.0");
+  // Descripción y ayuda: el flujo real de Pagos 2.0.
+  for (const campo of ["RFC", "sesión", "ZIP", "Resumen", "Detalle", "Registro", "Catálogo"]) {
+    assert.ok(tool.description.includes(campo), `la descripción debe mencionar ${campo}`);
+  }
+  assert.ok(tool.description.includes("Nora"));
+  assert.ok(tool.needs.includes("RFC") && tool.needs.includes("sesión") && tool.needs.includes("ZIP"));
+  assert.equal(tool.steps.length, 4);
+  const pasos = tool.steps.join(" ");
+  for (const campo of ["RFC", "ZIP", "cuatro vistas", "Excel"]) {
+    assert.ok(pasos.includes(campo), `los pasos deben mencionar ${campo}`);
+  }
+  assert.ok(tool.verifies.includes("V1–V8"));
+  assert.ok(tool.legalBasis.includes("Pago20"));
+  // Aviso de la Fase 6: solo en la ayuda extendida, con las cinco plantillas nombradas.
+  const plantillas = ["CFDI", "Conciliación", "Pólizas", "Libro diario", "En blanco"];
+  assert.ok(tool.detail.includes("Fase 6") && tool.detail.includes("se retiran"));
+  for (const plantilla of plantillas) {
+    assert.ok(tool.detail.includes(plantilla), `el aviso debe nombrar ${plantilla}`);
+  }
+  // Fuera del aviso, la ficha no promete ninguna plantilla que el corte retire.
+  const sinAviso = [tool.description, tool.needs, pasos, tool.verifies, tool.notDoes, tool.legalBasis].join(" ");
+  assert.ok(!sinAviso.includes("plantilla"), "fuera del aviso no se habla de plantillas");
+  for (const plantilla of ["Conciliación", "Pólizas", "Libro diario", "En blanco"]) {
+    assert.ok(!sinAviso.includes(plantilla), `fuera del aviso no se promete ${plantilla}`);
+  }
+  // Comportamiento intacto: ningún campo que el enrutado lee cambió.
+  assert.equal(tool.id, "tablas-hibrido");
+  assert.equal(tool.icon, "▦");
+  assert.equal(tool.group, "reports");
+  assert.equal(tool.flowStep, 2);
+  assert.equal(tool.descriptionSlug, "tablas-hibrido");
+  assert.equal(tool.section, "hibrido");
+  assert.equal(tool.appHash, "tablas-hibrido");
+  assert.equal(tool.availability, "local-review");
 });
 
 test("claves: tool-keys, usage y tool_states incluyen tablas-hibrido", () => {
