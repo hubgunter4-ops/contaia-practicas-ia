@@ -681,3 +681,362 @@ export function respuestaSinPagos({ rfc = "", sesion = "" } = {}) {
   }
   return "No hay pagos registrados en la sesión activa de Pagos 2.0.";
 }
+
+// Fase 5, Paso 7 — Prompt: qué dice el libro diario de esta sesión
+// y este periodo.
+//
+// La respuesta es una lectura del libro diario derivado de las
+// operaciones de la sesión activa, con la misma derivación que la
+// ruta GET /api/pagos/libro-diario (Fase 3, Pasos 16–17): un asiento
+// por cada operación con importe — dos filas, Debe a Bancos y Haber
+// a Clientes por el mismo monto, fecha igual a la fecha de pago —,
+// totales Debe y Haber, y el pago que origina cada asiento citado
+// (su operación de Registro). Ningún asiento se compone fuera de
+// esa derivación: lo que no está en las operaciones del contexto no
+// está en la respuesta.
+//
+// Por qué la derivación vive aquí y no en una llamada a la ruta
+// (lectura documentada del plan, como la del Paso 4): el tutor local
+// no hace peticiones de red y la sesión activa hoy es local, y las
+// rutas exigen un `sesion_id` del servidor (decisión 11, diferida al
+// cambio de cliente de la Fase 6, Paso 6). El cliente nunca llama a
+// las rutas /api/pagos/*; el contexto se construye en cliente desde
+// el modelo cargado en memoria. La derivación es la misma que la de
+// la ruta y la paridad se verifica contra su test (22 asientos con
+// Debe igual a Haber para el fixture); cuando llegue el cambio de
+// cliente, la misma forma se podrá pedir a la ruta.
+//
+// Dos campos de la ruta NO se reproducen en cliente, a propósito:
+// - El folio (`{RFC}-{AAAA-MM}-{NNN}`, secuencial por RFC y periodo
+//   en el servidor): el cliente no conoce la numeración que ya
+//   existe en esa sesión y ese periodo, así que no inventa una. La
+//   cita que rastrea cada asiento hasta su pago es la operación de
+//   Registro, que es lo que pide el plan.
+// - El concepto (`Pago de {receptor} — {idDocumento} parcialidad
+//   {n}`): lleva el RFC del receptor, que el perímetro del Paso 4
+//   excluye del contexto de Nora. La respuesta cita el pago y el
+//   folio del documento, no el concepto.
+// El libro derivado es balanceado por construcción (cada asiento es
+// Debe = Haber = monto de su operación); el indicador de integridad
+// de la ruta existe para filas rotas a mano en la base, que esta
+// derivación nunca produce.
+
+// Una pregunta de definición ("¿qué es el libro diario?", "¿qué es
+// un asiento?") habla del término, no pide el libro de la sesión:
+// sigue su camino normal. La exclusión es para cualquier definición
+// ("qué es / qué significa / qué se entiende por / cómo se define"
+// + término), como en el Paso 6; "¿qué es lo que dice el libro
+// diario de enero?" no es una definición ("lo que" no es el término)
+// y sí dispara el prompt.
+const DEFINICION_LIBRO_RE = /^(que es|que significa|que se entiende por|como se define) (?!lo que\b)(el |la |un |una |los |las |unos |unas )?\S/;
+
+// Los meses por nombre, como los escribe el contador. "setiembre"
+// es la variante aceptada de "septiembre".
+const MESES_LIBRO = Object.freeze({
+  enero: 1,
+  febrero: 2,
+  marzo: 3,
+  abril: 4,
+  mayo: 5,
+  junio: 6,
+  julio: 7,
+  agosto: 8,
+  septiembre: 9,
+  setiembre: 9,
+  octubre: 10,
+  noviembre: 11,
+  diciembre: 12,
+});
+
+const NOMBRES_MES_LIBRO = Object.freeze([
+  null,
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
+]);
+
+const MES_LIBRO_RE = new RegExp(
+  `\\b(${Object.keys(MESES_LIBRO).join("|")})\\b`,
+);
+
+// ¿La pregunta pide el libro diario de la sesión? Dispara con la
+// frase ("qué dice el libro diario", "el libro diario de enero"),
+// con "libro" + "asientos" ("¿qué asientos tiene el libro?") o con
+// "asientos" + un marcador de periodo o de sesión ("¿qué asientos
+// hay en este periodo?", "asientos de enero", "asientos de 2026").
+// "¿qué es un asiento?" es una definición y no dispara; "¿cómo se
+// registra un asiento?" tampoco (pregunta por el procedimiento, no
+// por el libro de esta sesión), y el prompt no adivina.
+export function esPreguntaLibroDiario(mensaje) {
+  const normalizado = normalizarPregunta(mensaje);
+  if (DEFINICION_LIBRO_RE.test(normalizado)) return false;
+  const conEspacios = ` ${normalizado} `;
+  if (conEspacios.includes(" libro diario ")) return true;
+  if (
+    conEspacios.includes(" libro ") &&
+    (conEspacios.includes(" asiento ") || conEspacios.includes(" asientos "))
+  ) {
+    return true;
+  }
+  if (
+    conEspacios.includes(" asiento ") ||
+    conEspacios.includes(" asientos ")
+  ) {
+    return (
+      MES_LIBRO_RE.test(normalizado) ||
+      /\b(19|20)\d{2}\b/.test(normalizado) ||
+      conEspacios.includes(" este periodo ") ||
+      conEspacios.includes(" este mes ") ||
+      conEspacios.includes(" este ano ") ||
+      conEspacios.includes(" esta sesion ") ||
+      conEspacios.includes(" este ejercicio ")
+    );
+  }
+  return false;
+}
+
+// La fecha de un asiento: solo la fecha de la fecha de pago, como
+// la columna `date` de la ruta (Paso 16): el instante
+// "2026-01-05T09:00:00" del modelo queda en "2026-01-05". Sin
+// fecha de pago no hay fecha de asiento (null): la ruta lo deja
+// fuera de cualquier filtro por periodo y al final del libro.
+function fechaAsientoLibro(fechaPago) {
+  if (typeof fechaPago !== "string") return null;
+  const fecha = fechaPago.slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : null;
+}
+
+// Las operaciones que generan asiento, en el orden del modelo: las
+// de la sesión con importe finito (Paso 17: una operación sin monto
+// no genera asiento, sin importe no hay Debe ni Haber que escribir)
+// y cuyo complemento no es una copia duplicada. La regla de V7 es
+// la misma que `excluirDuplicados` en `aggregate.js` (la primera
+// copia de cada UUID se conserva; un UUID nulo o vacío nunca es
+// duplicado de otro): la ingesta rechaza el complemento duplicado,
+// así que en la base no hay asiento para su operación y aquí
+// tampoco. Para el fixture es un no-op (sus 15 UUID son distintos).
+function operacionesConAsiento(contexto) {
+  exigirContexto(contexto);
+  const vistos = new Set();
+  const conservados = new Set();
+  for (const complemento of contexto.complementos) {
+    const uuid = complemento?.uuid ?? null;
+    if (uuid === null || uuid === "") {
+      conservados.add(complemento?.id);
+      continue;
+    }
+    const clave = String(uuid).toLowerCase();
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    conservados.add(complemento?.id);
+  }
+  return contexto.operaciones.filter(
+    (operacion) =>
+      conservados.has(operacion?.complementoId) &&
+      typeof operacion?.monto === "number" &&
+      Number.isFinite(operacion.monto),
+  );
+}
+
+function periodoMesLibro(ano, mes) {
+  const siguiente = mes === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mes + 1).padStart(2, "0")}-01`;
+  return {
+    tipo: "mes",
+    valor: `${ano}-${String(mes).padStart(2, "0")}`,
+    inicio: `${ano}-${String(mes).padStart(2, "0")}-01`,
+    fin: siguiente,
+    etiqueta: `${NOMBRES_MES_LIBRO[mes]} de ${ano}`,
+  };
+}
+
+function periodoEjercicioLibro(ano) {
+  return {
+    tipo: "ejercicio",
+    valor: `${ano}`,
+    inicio: `${ano}-01-01`,
+    fin: `${ano + 1}-01-01`,
+    etiqueta: `${ano}`,
+  };
+}
+
+// El periodo que pide la pregunta, en la forma de la ruta
+// ("AAAA-MM" o "AAAA"). Sin periodo nombrado no hay filtro: todo el
+// libro de la sesión, como la ruta sin `periodo`. Un mes sin año
+// toma el año de los asientos de la sesión: si ese mes tiene
+// asientos en un solo año, es ese; si los tiene en varios, la
+// pregunta es ambigua y se devuelve el marcador para preguntar de
+// qué año (el tutor no inventa el año); si no los tiene en ningún
+// año, el mes queda sin año y el filtro no casa con nada (el vacío
+// se responde como vacío, sin inventar). "este mes" y "este año"
+// son el mes y el año en curso; "este periodo" es toda la sesión.
+export function extraerPeriodoLibro(mensaje, contexto) {
+  const normalizado = normalizarPregunta(mensaje);
+  const conEspacios = ` ${normalizado} `;
+  const mesAno = /\b(\d{4})-(0[1-9]|1[0-2])\b/.exec(normalizado);
+  if (mesAno) return periodoMesLibro(Number(mesAno[1]), Number(mesAno[2]));
+  const mesConAno = new RegExp(
+    `\\b(${Object.keys(MESES_LIBRO).join("|")})\\s+(?:de\\s+|del\\s+)?((?:19|20)\\d{2})\\b`,
+  ).exec(normalizado);
+  if (mesConAno) {
+    return periodoMesLibro(Number(mesConAno[2]), MESES_LIBRO[mesConAno[1]]);
+  }
+  const mesEsteAno = new RegExp(
+    `\\b(${Object.keys(MESES_LIBRO).join("|")})\\s+(?:de\\s+|del\\s+)?este\\s+(?:ano|ejercicio)\\b`,
+  ).exec(normalizado);
+  if (mesEsteAno) {
+    return periodoMesLibro(new Date().getFullYear(), MESES_LIBRO[mesEsteAno[1]]);
+  }
+  if (conEspacios.includes(" este mes ")) {
+    const ahora = new Date();
+    return periodoMesLibro(ahora.getFullYear(), ahora.getMonth() + 1);
+  }
+  if (conEspacios.includes(" este ano ") || conEspacios.includes(" este ejercicio ")) {
+    return periodoEjercicioLibro(new Date().getFullYear());
+  }
+  const mesSolo = MES_LIBRO_RE.exec(normalizado);
+  if (mesSolo) {
+    const mes = MESES_LIBRO[mesSolo[1]];
+    let anos = [];
+    try {
+      const fechas = operacionesConAsiento(contexto).map((operacion) =>
+        fechaAsientoLibro(operacion.fechaPago),
+      );
+      anos = [
+        ...new Set(
+          fechas
+            .filter((fecha) => fecha && Number(fecha.slice(5, 7)) === mes)
+            .map((fecha) => Number(fecha.slice(0, 4))),
+        ),
+      ].sort((a, b) => a - b);
+    } catch {
+      anos = [];
+    }
+    if (anos.length === 1) return periodoMesLibro(anos[0], mes);
+    if (anos.length > 1) {
+      return {
+        ambiguo: true,
+        mes: NOMBRES_MES_LIBRO[mes],
+        anos,
+        etiqueta: NOMBRES_MES_LIBRO[mes],
+      };
+    }
+    return { tipo: "mes", valor: null, mes, etiqueta: NOMBRES_MES_LIBRO[mes] };
+  }
+  const anoSolo = /\b((?:19|20)\d{2})\b/.exec(normalizado);
+  if (anoSolo) return periodoEjercicioLibro(Number(anoSolo[1]));
+  return null;
+}
+
+// El libro diario derivado del contexto, con la forma de la ruta:
+// asientos (uno por operación, con sus dos filas implícitas),
+// totales Debe y Haber y el indicador de balanceo. Cada asiento
+// lleva su fecha, su monto y los documentos de su pago (folio y
+// parcialidad) para citarlo. El folio del servidor y el concepto
+// no viajan (ver la cabecera del paso): la cita es la operación de
+// Registro. Los totales se suman en céntimos enteros, como
+// `totalesLibroDiario` en la ruta. Un periodo filtra por fecha con
+// el rango [inicio, fin); un asiento sin fecha no casa con ningún
+// periodo (como el NULL de la ruta) y va al final del libro.
+export function libroDiarioEnContexto(contexto, periodo = null) {
+  exigirContexto(contexto);
+  if (periodo?.ambiguo) {
+    return Object.freeze({
+      periodo: null,
+      etiqueta: periodo.etiqueta ?? null,
+      ambiguo: true,
+      mes: periodo.mes ?? null,
+      anos: [...(periodo.anos ?? [])],
+      asientos: Object.freeze([]),
+      totales: Object.freeze({ debe: 0, haber: 0 }),
+      balanceado: true,
+    });
+  }
+  const documentosPorId = new Map(
+    contexto.documentos.map((documento) => [documento?.id, documento]),
+  );
+  const enPeriodo = (fecha) => {
+    if (!periodo) return true;
+    if (typeof fecha !== "string" || !fecha) return false;
+    if (periodo.inicio && periodo.fin) return fecha >= periodo.inicio && fecha < periodo.fin;
+    if (typeof periodo.mes === "number") return Number(fecha.slice(5, 7)) === periodo.mes;
+    return true;
+  };
+  const asientos = operacionesConAsiento(contexto)
+    .map((operacion) => {
+      const fecha = fechaAsientoLibro(operacion.fechaPago);
+      const documentos = (operacion.documentoIds ?? [])
+        .map((id) => documentosPorId.get(id))
+        .filter(Boolean)
+        .map((documento) => ({
+          folio:
+            documento.folio == null
+              ? "sin folio"
+              : `${documento.serie ? `${documento.serie}-` : ""}${documento.folio}`,
+          parcialidad: documento.parcialidad ?? null,
+        }));
+      return { operacionId: operacion.id, fecha, monto: operacion.monto, documentos };
+    })
+    .filter((asiento) => enPeriodo(asiento.fecha));
+  const porFecha = (asiento) => asiento.fecha ?? "9999-12-31";
+  asientos.sort((a, b) => {
+    if (porFecha(a) !== porFecha(b)) return porFecha(a) < porFecha(b) ? -1 : 1;
+    return (a.operacionId ?? 0) - (b.operacionId ?? 0);
+  });
+  let centavos = 0;
+  for (const asiento of asientos) centavos += Math.round(asiento.monto * 100);
+  const total = Math.round(centavos) / 100;
+  return Object.freeze({
+    periodo: periodo?.valor ?? null,
+    etiqueta: periodo?.etiqueta ?? null,
+    ambiguo: false,
+    asientos: Object.freeze(
+      asientos.map((asiento) =>
+        Object.freeze({
+          ...asiento,
+          documentos: Object.freeze(asiento.documentos.map((doc) => Object.freeze({ ...doc }))),
+        }),
+      ),
+    ),
+    totales: Object.freeze({ debe: total, haber: total }),
+    balanceado: true,
+  });
+}
+
+// La respuesta cuando el periodo pedido no tiene asientos: el vacío
+// se responde como vacío, con la frase del plan, sin inventar una
+// explicación. Es la verificación inmediata del Paso 7.
+export function respuestaSinAsientosPeriodo() {
+  return "No hay asientos en ese periodo para esta sesión.";
+}
+
+// La respuesta cuando la sesión activa no tiene asientos en su
+// libro (operaciones sin importe): el vacío se responde como vacío.
+export function respuestaSinAsientosLibro({ rfc = "", sesion = "" } = {}) {
+  if (rfc && sesion) {
+    return `No hay asientos en el libro diario de la sesión «${sesion}» del RFC ${rfc}.`;
+  }
+  return "No hay asientos en el libro diario de la sesión activa de Pagos 2.0.";
+}
+
+// La respuesta cuando el mes pedido tiene asientos en varios años:
+// no se inventa el año, se pregunta (el tutor pregunta en vez de
+// inventar cuando falta un dato).
+export function respuestaLibroAmbiguo({ mes = "", anos = [] } = {}) {
+  const lista = anos.map((ano) => `${mes} de ${ano}`);
+  if (lista.length === 1) return `¿De qué año? En esta sesión hay asientos en ${lista[0]}.`;
+  if (lista.length === 2) {
+    return `¿De qué año? En esta sesión hay asientos en ${lista[0]} y en ${lista[1]}. Dime el año para listar el libro diario de ese mes.`;
+  }
+  const ultimo = lista[lista.length - 1];
+  const resto = lista.slice(0, -1).join(", ");
+  return `¿De qué año? En esta sesión hay asientos en ${resto} y en ${ultimo}. Dime el año para listar el libro diario de ese mes.`;
+}

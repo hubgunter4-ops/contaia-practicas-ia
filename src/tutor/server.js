@@ -223,6 +223,39 @@ function sanitizeResumenPagos(resumen) {
     })),
   };
 }
+// Fase 5, Paso 7 — El libro diario derivado que viaja en el
+// contexto (solo cuando la pregunta es por el libro: lo adjunta el
+// cliente en `main.js`). Lista cerrada, como el resto del
+// sanitizador: un asiento trae su operación de origen, su fecha,
+// su monto y los folios de sus documentos; ni folio del servidor
+// ni concepto (el concepto lleva el RFC del receptor, que el
+// perímetro excluye). Los asientos se topan en 100, como las
+// operaciones: más allá, el camino remoto es parcial y el local
+// (completo) es el que responde.
+function sanitizeLibroDiarioPagos(libro) {
+  if (!libro || typeof libro !== "object" || Array.isArray(libro)) return null;
+  const asientos = Array.isArray(libro.asientos) ? libro.asientos.slice(0, 100) : [];
+  const anos = Array.isArray(libro.anos) ? libro.anos.slice(0, 10) : [];
+  const totales = libro.totales && typeof libro.totales === "object" ? libro.totales : {};
+  return {
+    periodo: safeTexto(libro.periodo, 7),
+    etiqueta: safeTexto(libro.etiqueta, 40),
+    ambiguo: libro.ambiguo === true,
+    mes: safeTexto(libro.mes, 12),
+    anos: anos.map((ano) => boundedCount(ano)),
+    asientos: asientos.map((asiento) => ({
+      operacionId: boundedCount(asiento?.operacionId),
+      fecha: safeTexto(asiento?.fecha, 10),
+      monto: boundedNullableNumber(asiento?.monto),
+      documentos: (Array.isArray(asiento?.documentos) ? asiento.documentos.slice(0, 10) : []).map((doc) => ({
+        folio: safeTexto(doc?.folio, 20),
+        parcialidad: Number.isInteger(doc?.parcialidad) ? boundedCount(doc.parcialidad) : null,
+      })),
+    })),
+    totales: { debe: boundedNumber(totales.debe), haber: boundedNumber(totales.haber) },
+    balanceado: libro.balanceado === true,
+  };
+}
 function sanitizePagosContext(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.schemaVersion !== "pagos-context-v1") throw fail("El contexto de Pagos no tiene un formato admitido.");
   let encoded;
@@ -241,6 +274,7 @@ function sanitizePagosContext(raw) {
     },
     alcance: sanitizeAlcancePagos(raw.alcance),
     resumen: resumen ? sanitizeResumenPagos(resumen) : null,
+    libroDiario: sanitizeLibroDiarioPagos(raw.libroDiario),
     documentos: documentos.map((item) => ({
       tabla: "documentos",
       id: boundedCount(item?.id),
@@ -620,7 +654,12 @@ function buildTutorMessages(input) {
   // de operaciones, importe y porcentaje), y si preguntan por una
   // forma concreta se responde solo esa; ninguna distribución se
   // calcula en el prompt ni se inventan formas sin operaciones.
-  const pagosContextInstruction = input.pagosContext ? " La persona compartió los datos de su sesión activa de Pagos 2.0 (solo esa sesión y ese RFC): responde solo con esas filas y cítalas por vista y folio; si preguntan por una factura que no está en esos datos, di que no está en el ZIP cargado para esa sesión de ese RFC; si preguntan qué facturas quedan con saldo, lista solo las de estado \"con saldo\" con su factura, parcialidad e insoluto, y si no hay ninguna dilo; si preguntan por el resumen por forma de pago, lista cada clave con su nombre SAT, conteo de operaciones, importe y porcentaje, tal como vienen en la distribución del resumen, y si preguntan por una forma concreta responde solo esa; no calcules ninguna distribución ni inventes formas sin operaciones; no inventes cifras, saldos ni facturas." : "";
+  // Fase 5, Paso 7: el tercer prompt también vale en remoto: si
+  // preguntan por el libro diario, los asientos ya vienen derivados
+  // y filtrados por el periodo pedido en `libroDiario` (lo adjunta
+  // el cliente solo para esa pregunta); el modelo los lee, no los
+  // compone ni los suma: los totales son los de `libroDiario`.
+  const pagosContextInstruction = input.pagosContext ? " La persona compartió los datos de su sesión activa de Pagos 2.0 (solo esa sesión y ese RFC): responde solo con esas filas y cítalas por vista y folio; si preguntan por una factura que no está en esos datos, di que no está en el ZIP cargado para esa sesión de ese RFC; si preguntan qué facturas quedan con saldo, lista solo las de estado \"con saldo\" con su factura, parcialidad e insoluto, y si no hay ninguna dilo; si preguntan por el resumen por forma de pago, lista cada clave con su nombre SAT, conteo de operaciones, importe y porcentaje, tal como vienen en la distribución del resumen, y si preguntan por una forma concreta responde solo esa; no calcules ninguna distribución ni inventes formas sin operaciones; si preguntan por el libro diario, lee los asientos de `libroDiario` (ya filtrados por el periodo pedido): lista cada asiento con su fecha, sus dos filas (Bancos Debe y Clientes Haber por el mismo monto) y el pago que lo origina (su operación de Registro); los totales Debe y Haber son los de `libroDiario.totales`; si `libroDiario` es nulo, no hay sesión activa: dilo; si no trae asientos, di que no hay asientos en ese periodo para esta sesión; si trae `ambiguo`, pregunta de qué año; no compongas asientos que no estén en `libroDiario`; no inventes cifras, saldos ni facturas." : "";
   const noraMode = input.noraMode || resolveNoraMode({ section: input.section, context: input });
   const cfg = modeConfig(noraMode);
   const isHerramientas = noraMode === "herramientas";

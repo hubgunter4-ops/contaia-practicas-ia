@@ -47,7 +47,7 @@ import { clearAllMonitorSignals } from "./monitor/signals.js";
 import { pagosTablaState, resetPagosTablaWorkspace } from "./pagos-tabla/workspace.js";
 import { clearPagosTablaSession } from "./pagos-tabla/session-persistence.js";
 import { tablasHibridoState, resetTablasHibridoWorkspace } from "./tablas-hibrido/workspace.js";
-import { buildNoraPagosContext, contextoPagosVacio } from "./tablas-hibrido/pagos/core/nora-context.js";
+import { buildNoraPagosContext, contextoPagosVacio, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto } from "./tablas-hibrido/pagos/core/nora-context.js";
 import { clearTablasHibridoSession } from "./tablas-hibrido/session-persistence.js";
 import { deleteToolState, getToolStateClient } from "./app/tool-state-store.js";
 import { readToolsTheme, toggleToolsTheme } from "./app/tools-theme.js";
@@ -2057,7 +2057,7 @@ function recordTutorReplyMode(mode, info = {}) {
   state.tutor.lastFallback = Boolean(info?.fallback);
 }
 
-function buildPagosContextForNora({ section = "", openMode = false, returnSection = "" } = {}) {
+function buildPagosContextForNora({ section = "", openMode = false, returnSection = "", pregunta = "" } = {}) {
   const desdePagos = section === "pagos" || (openMode && returnSection === "pagos");
   if (!desdePagos) return undefined;
   const sesion = tablasHibridoState.pagosSesion;
@@ -2065,7 +2065,19 @@ function buildPagosContextForNora({ section = "", openMode = false, returnSectio
   const nombre = typeof sesion?.nombre === "string" ? sesion.nombre : "";
   const carga = tablasHibridoState.pagosCarga;
   if (carga?.estado !== "lista" || !carga?.modelo) return contextoPagosVacio({ rfc, sesion: nombre });
-  return buildNoraPagosContext(carga.modelo, { rfc, sesion: nombre });
+  const contexto = buildNoraPagosContext(carga.modelo, { rfc, sesion: nombre });
+  // Fase 5, Paso 7 — El libro diario viaja en el contexto solo
+  // cuando la pregunta es por el libro: ya derivado y filtrado por
+  // el periodo pedido, con la misma derivación que usa el tutor
+  // local (una sola fuente). El servidor lo sanea campo a campo y
+  // su instrucción lo lee, no lo compone. Sin pregunta por el libro
+  // no se adjunta nada: el tope de tamaño del contexto no se gasta
+  // en datos que la pregunta no necesita.
+  if (!esPreguntaLibroDiario(pregunta)) return contexto;
+  return {
+    ...contexto,
+    libroDiario: libroDiarioEnContexto(contexto, extraerPeriodoLibro(pregunta, contexto)),
+  };
 }
 
 async function sendTutorMessage(text, { includeDocument = false, openMode = state.section === "advisor" } = {}) {
@@ -2084,7 +2096,7 @@ async function sendTutorMessage(text, { includeDocument = false, openMode = stat
   // así que la jerarquía aquí es RFC → sesión. Los asistentes de las
   // islas (Pagos-tabla e híbrido) no reciben este contexto: sus
   // preguntas son propuestas de tabla, no consultas sobre la sesión.
-  const pagosContext = buildPagosContextForNora({ section: state.section, openMode, returnSection: state.openAssistant.returnSection });
+  const pagosContext = buildPagosContextForNora({ section: state.section, openMode, returnSection: state.openAssistant.returnSection, pregunta: question });
   const asksForCfdiAnalysis = openMode && !state.openAssistant.cfdiContext
     && /\b(?:cfdi|xml|complemento(?:s)? de pago|comprobante(?:s)?)\b/i.test(question)
     && /\b(?:analiz\w*|concili\w*|valid\w*|proces\w*|relacion\w*|cruz\w*|carg\w*|sub\w*)\b/i.test(question);
