@@ -18,9 +18,14 @@
 //
 // Este paso es el ESQUELETO: primero valores, después fórmulas
 // (plan, Paso 6). El Paso 7 convirtió el insoluto de Detalle en la
-// resta de su misma fila (con el catálogo de fórmulas, nunca a mano)
-// y los KPI del Resumen van como los valores de `aggregate.js` (el
-// Paso 9 los convierte en COUNTIF/SUMIF y referencias cruzadas). La
+// resta de su misma fila (con el catálogo de fórmulas, nunca a mano),
+// el Paso 8 fijó la columna de forma de pago de Registro como la
+// columna estable del libro — una sola constante
+// (`COLUMNAS_REGISTRO.FORMA_PAGO`) y la clave siempre como texto
+// ("03", no 3), para que los COUNTIF/SUMIF del Paso 9 la encuentren
+// por su clave exacta — y los KPI del Resumen van como los valores
+// de `aggregate.js` (el Paso 9 los convierte en COUNTIF/SUMIF y
+// referencias cruzadas). La
 // puerta de la fase — ningún número del Resumen como valor pegado en
 // el Excel — se cumple en el Paso 9, no en el esqueleto: estos
 // valores son el andamio que el Paso 9 sustituye, no el libro final.
@@ -46,6 +51,7 @@
 import { crearContratoExportacion, HOJAS_EXPORTACION } from "./export-contract.js";
 import { resumenPagos } from "../core/aggregate.js";
 import { resta } from "../core/formulas.js";
+import { normalizarClave } from "../core/normalize.js";
 import { MONEY_FORMAT } from "../../excel.js";
 
 // Los nombres de las cuatro hojas, en el orden del spec §8: del
@@ -293,14 +299,54 @@ function filasDetalle(modelo) {
   });
 }
 
+// La clave de forma de pago de una operación, como texto (Fase 4,
+// Paso 8): la clave SAT es texto ("03", no 3) porque los COUNTIF y
+// SUMIF del Paso 9 la buscan por su clave exacta, y un número 3
+// perdería el cero inicial. El modelo trae la clave como texto (el
+// parser la deja recortada con `normalizarClave`), pero el libro no
+// depende de eso: si llega como número, se reexpande a su forma
+// canónica de dos dígitos — el tipo número no puede llevar el cero
+// inicial, así que 3 solo puede ser "03" — y si no hay clave
+// válida, la celda es "—", el marcador de valor ausente del libro.
+// Una clave de texto se respeta tal cual, sin rellenarla: el libro
+// es fiel al modelo (el agregado la agrupa con esa misma clave, así
+// que Registro y Resumen no pueden discrepar). No se filtra por el
+// catálogo: una clave desconocida la juzga la V4 en la vista, y el
+// libro no esconde lo que la vista muestra.
+function celdaFormaPago(formaPago) {
+  if (typeof formaPago === "number") {
+    if (!Number.isInteger(formaPago) || formaPago < 1 || formaPago > 99) return "—";
+    return String(formaPago).padStart(2, "0");
+  }
+  return normalizarClave(formaPago) ?? "—";
+}
+
+// Una fila de Registro para una operación: cada columna se escribe
+// por su constante de `COLUMNAS_REGISTRO`, nunca por su posición en
+// la lista (Fase 4, Paso 8). La columna de forma de pago es estable
+// y nombrada en el código, y es la misma constante que usan las
+// fórmulas que la referencian (Paso 9): si el orden de las columnas
+// cambiara, las filas seguirían a la constante.
+function filaRegistro(operacion) {
+  const fila = [];
+  fila[COLUMNAS_REGISTRO.FECHA_PAGO] = celda(operacion?.fechaPago);
+  fila[COLUMNAS_REGISTRO.FORMA_PAGO] = celdaFormaPago(operacion?.formaPago);
+  fila[COLUMNAS_REGISTRO.MONEDA] = celda(operacion?.moneda);
+  fila[COLUMNAS_REGISTRO.MONTO] = celda(operacion?.monto);
+  fila[COLUMNAS_REGISTRO.NUM_OPERACION] = celda(operacion?.numOperacion);
+  fila[COLUMNAS_REGISTRO.BANCO] = celda(operacion?.nomBancoOrdExt);
+  fila[COLUMNAS_REGISTRO.CTA_ORDENANTE] = celda(operacion?.ctaOrdenante);
+  fila[COLUMNAS_REGISTRO.CTA_BENEFICIARIO] = celda(operacion?.ctaBeneficiario);
+  return fila;
+}
+
 // Las filas de Registro, en el mismo orden que la vista
 // (`filasRegistroPagos` en workspace.js): por fecha de pago
-// descendente; las operaciones sin fecha van al final. La forma de
-// pago es SOLO su clave como texto ("03", no 3 y sin el nombre del
-// catálogo): los COUNTIF/SUMIF de los Pasos 8 y 9 la buscan por su
-// clave exacta, y un texto con el nombre no igualaría el criterio.
-// Las cuentas van COMPLETAS, no enmascaradas: así lo fijó la Fase 2
-// para el Excel (la ventana las enmascara; el archivo no).
+// descendente; las operaciones sin fecha van al final. Sin totales
+// al pie (plan, Paso 8): los totales viven en el Resumen y
+// referencian esta hoja. Las cuentas van COMPLETAS, no
+// enmascaradas: así lo fijó la Fase 2 para el Excel (la ventana las
+// enmascara; el archivo no).
 function filasRegistro(modelo) {
   const filas = [...modelo.operaciones];
   filas.sort((a, b) => {
@@ -310,16 +356,7 @@ function filasRegistro(modelo) {
     if (a.fechaPago === b.fechaPago) return 0;
     return a.fechaPago < b.fechaPago ? 1 : -1;
   });
-  return filas.map((operacion) => [
-    celda(operacion?.fechaPago),
-    celda(operacion?.formaPago),
-    celda(operacion?.moneda),
-    celda(operacion?.monto),
-    celda(operacion?.numOperacion),
-    celda(operacion?.nomBancoOrdExt),
-    celda(operacion?.ctaOrdenante),
-    celda(operacion?.ctaBeneficiario),
-  ]);
+  return filas.map(filaRegistro);
 }
 
 // Las filas del Resumen, con los valores de `resumenPagos` sobre el

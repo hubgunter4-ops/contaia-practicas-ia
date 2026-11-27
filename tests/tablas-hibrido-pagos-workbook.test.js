@@ -2,6 +2,9 @@
 // Fase 4, Paso 7 — El insoluto de Detalle es una fórmula de resta
 // viva de su misma fila (el resto de columnas y de hojas siguen
 // como valores: Pasos 8–9).
+// Fase 4, Paso 8 — La columna de forma de pago de Registro es
+// estable y nombrada (COLUMNAS_REGISTRO.FORMA_PAGO) y la clave
+// siempre llega como texto ("03", no 3); sin totales al pie.
 //
 // El libro tiene exactamente las cuatro hojas del contrato, en
 // orden fijo, con los datos del fixture como valores (salvo el
@@ -254,6 +257,110 @@ test("workbook: Registro lleva una fila por operación, por fecha descendente, c
   assert.ok(filaConCuenta, "una operación del fixture trae su cuenta ordenante");
   assert.equal(filaConCuenta[COLUMNAS_REGISTRO.CTA_BENEFICIARIO], "0987654321");
   assert.equal(filaConCuenta[COLUMNAS_REGISTRO.BANCO], "BANCO EJEMPLO");
+});
+
+test("workbook: Registro fija la clave por la constante, como texto, y no lleva totales al pie", async () => {
+  const modelo = await modeloDelFixture();
+  const spec = buildPagosWorkbookSpec(modelo, configEfectiva());
+  const registro = hojaPorNombre(spec, HOJA_REGISTRO);
+  // La columna de forma de pago es estable y nombrada: una sola
+  // constante (plan, Paso 8). Las fórmulas del Paso 9 la
+  // referencian por esta constante, no por su letra.
+  assert.equal(COLUMNAS_REGISTRO.FORMA_PAGO, 1);
+  const filas = registro.rows.slice(2);
+  // Una fila por operación, sin totales al pie: los totales viven
+  // en el Resumen y referencian esta hoja.
+  assert.equal(filas.length, ESPERADO.operaciones);
+  assert.equal(registro.rows.length, 2 + ESPERADO.operaciones);
+  const ultima = filas[filas.length - 1];
+  assert.equal(typeof ultima[COLUMNAS_REGISTRO.MONTO], "number");
+  assert.equal(typeof ultima[COLUMNAS_REGISTRO.FORMA_PAGO], "string");
+  assert.ok(!registro.rows.some((fila) => String(fila[0]).startsWith("Total")));
+  // La clave es texto en todas las filas, por la constante.
+  const formas = filas.map((fila) => fila[COLUMNAS_REGISTRO.FORMA_PAGO]);
+  assert.ok(formas.every((forma) => typeof forma === "string"));
+  assert.deepEqual([...new Set(formas)].sort(), ["01", "02", "03"]);
+  // Y sigue siendo texto en el archivo: al leerlo de vuelta cada
+  // celda de la columna es de tipo texto, con su cero inicial. La
+  // letra se deriva de la constante, no se escribe a mano.
+  const letraForma = String.fromCharCode(65 + COLUMNAS_REGISTRO.FORMA_PAGO);
+  const { bytes } = buildTablasHibridoWorkbookDownload(XLSX, spec);
+  const libro = XLSX.read(bytes, { type: "array" });
+  const hoja = libro.Sheets[HOJA_REGISTRO];
+  for (let fila = 3; fila < 3 + ESPERADO.operaciones; fila += 1) {
+    assert.equal(hoja[`${letraForma}${fila}`].t, "s");
+  }
+});
+
+test("workbook: una clave numérica llega a Registro como texto '03' y sin clave la celda es '—'", async () => {
+  const modelo = await modeloDelFixture();
+  const clon = structuredClone(modelo);
+  // Una clave como número (como la dejaría un CSV que infiere
+  // tipos), una ausente y una de un dígito como texto: el libro no
+  // depende de que el modelo traiga la clave como texto de dos
+  // dígitos. Las filas se buscan por su fecha de pago, no por su
+  // posición: el orden es descendente.
+  clon.operaciones[0].formaPago = 3;
+  clon.operaciones[1].formaPago = null;
+  clon.operaciones[2].formaPago = " 02 ";
+  clon.operaciones[3].formaPago = "3";
+  const spec = buildPagosWorkbookSpec(clon, configEfectiva());
+  const filas = hojaPorNombre(spec, HOJA_REGISTRO).rows.slice(2);
+  assert.equal(filas.length, ESPERADO.operaciones);
+  const filaDe = (fecha) =>
+    filas.find((fila) => fila[COLUMNAS_REGISTRO.FECHA_PAGO] === fecha);
+  // El número 3 se reexpande a su forma canónica "03": el tipo
+  // número no puede llevar el cero inicial.
+  assert.equal(filaDe("2026-01-05T09:00:00")[COLUMNAS_REGISTRO.FORMA_PAGO], "03");
+  // Sin clave, la celda es "—", el marcador de valor ausente.
+  assert.equal(filaDe("2026-01-06T09:00:00")[COLUMNAS_REGISTRO.FORMA_PAGO], "—");
+  // Con espacios se recorta, como el parser.
+  assert.equal(filaDe("2026-01-07T09:00:00")[COLUMNAS_REGISTRO.FORMA_PAGO], "02");
+  // Una clave de texto de un dígito se respeta tal cual: el libro
+  // es fiel al modelo (el agregado la agrupa con esa misma clave).
+  assert.equal(filaDe("2026-01-08T09:00:00")[COLUMNAS_REGISTRO.FORMA_PAGO], "3");
+  // Y en el archivo todas son texto, con su tipo almacenado.
+  const letraForma = String.fromCharCode(65 + COLUMNAS_REGISTRO.FORMA_PAGO);
+  const letraFecha = String.fromCharCode(65 + COLUMNAS_REGISTRO.FECHA_PAGO);
+  const { bytes } = buildTablasHibridoWorkbookDownload(XLSX, spec);
+  const libro = XLSX.read(bytes, { type: "array" });
+  const hoja = libro.Sheets[HOJA_REGISTRO];
+  const filaEnArchivo = (fecha) => {
+    for (let fila = 3; fila < 3 + ESPERADO.operaciones; fila += 1) {
+      if (hoja[`${letraFecha}${fila}`].v === fecha) return fila;
+    }
+    return -1;
+  };
+  for (const [fecha, esperado] of [
+    ["2026-01-05T09:00:00", "03"],
+    ["2026-01-06T09:00:00", "—"],
+    ["2026-01-07T09:00:00", "02"],
+    ["2026-01-08T09:00:00", "3"],
+  ]) {
+    const fila = filaEnArchivo(fecha);
+    assert.ok(fila > 0, `la operación del ${fecha} está en el archivo`);
+    const celda = hoja[`${letraForma}${fila}`];
+    assert.equal(celda.t, "s");
+    assert.equal(celda.v, esperado);
+  }
+});
+
+test("workbook: una operación sin fecha va al final de Registro con '—' y las fechas siguen siendo texto", async () => {
+  const modelo = await modeloDelFixture();
+  const clon = structuredClone(modelo);
+  clon.operaciones[0].fechaPago = null;
+  const spec = buildPagosWorkbookSpec(clon, configEfectiva());
+  const filas = hojaPorNombre(spec, HOJA_REGISTRO).rows.slice(2);
+  assert.equal(filas.length, ESPERADO.operaciones);
+  const ultima = filas[filas.length - 1];
+  assert.equal(ultima[COLUMNAS_REGISTRO.FECHA_PAGO], "—");
+  // Las demás fechas son el texto ISO del modelo, en orden
+  // descendente, como la vista. El plan no ordena fechas de Excel
+  // en este paso y ninguna fórmula del Paso 9 depende de ellas.
+  const fechas = filas.slice(0, -1).map((fila) => fila[COLUMNAS_REGISTRO.FECHA_PAGO]);
+  assert.ok(fechas.every((fecha) => typeof fecha === "string"));
+  const ordenadas = [...fechas].sort().reverse();
+  assert.deepEqual(fechas, ordenadas);
 });
 
 test("workbook: Resumen lleva los siete KPI y la distribución del esperado, como valores", async () => {
