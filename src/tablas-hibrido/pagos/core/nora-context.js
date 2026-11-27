@@ -334,7 +334,10 @@ function normalizarPregunta(mensaje) {
   return String(mensaje ?? "")
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, " ")
+    // Las marcas de acento se quitan, no se convierten en espacio:
+    // "cuáles" es "cuales", no "cua les" (con espacio, la palabra
+    // partida ya no coincide con ningún término del detector).
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[¿?¡!.,;:()"]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -347,4 +350,84 @@ function normalizarPregunta(mensaje) {
 export function esPreguntaDePagos(mensaje) {
   const normalizado = ` ${normalizarPregunta(mensaje)} `;
   return PALABRAS_PAGOS.some((palabra) => normalizado.includes(` ${palabra} `));
+}
+
+// Fase 5, Paso 5 — Prompt: qué facturas quedan con saldo.
+//
+// La pregunta por las facturas con saldo es una lectura del Detalle
+// filtrado por estado "con saldo" (el mismo filtro rápido de la
+// vista, `filtrarFilasDetallePagos` en `workspace.js`): lista
+// factura, parcialidad e insoluto, en el orden del modelo, citando
+// sus filas. El insoluto y el estado se leen del modelo, nunca se
+// recalculan (Fase 1: el insoluto es el del XML).
+//
+// Cómo se distingue de la pregunta por una factura concreta del
+// Paso 4: esa nombra una factura (serie-folio, UUID o "factura N")
+// y la atiende la rama de factura, que va primero. Esta pregunta
+// no nombra ninguna: pide la lista. El detector solo reconoce el
+// tema; la precedencia la decide el tutor local, que consulta la
+// referencia antes que este prompt.
+
+// Palabras de saldo: lo que la pregunta pide ver (no un total: "¿cuánto
+// saldo queda?" no es esta pregunta y no dispara el prompt). Con
+// singular y plural: el match es por palabra completa.
+const PALABRAS_SALDO_CON_SALDO = [
+  "saldo",
+  "saldos",
+  "insoluto",
+  "insolutos",
+  "pendiente",
+  "pendientes",
+  "por pagar",
+  "sin pagar",
+  "sin liquidar",
+];
+
+// Sujeto de la lista: de qué se pide la lista. Sin sujeto no hay
+// lista que hacer ("¿cuánto saldo queda?" pide un total, no facturas).
+const SUJETOS_CON_SALDO = [
+  "factura",
+  "facturas",
+  "documento",
+  "documentos",
+  "cfdi",
+  "quedan",
+  "cuales",
+  "hay",
+];
+
+// Una pregunta de definición ("¿qué es el saldo insoluto?") habla
+// del término, no pide la lista: sigue su camino normal. Solo cuando
+// la pregunta define el término (artículo + saldo/insoluto/pendiente
+// tras "qué es"); "¿qué es una factura con saldo?" sí pide la lista
+// en la práctica y no se excluye.
+const DEFINICION_SALDO_RE = /^(que es|que significa|que se entiende por) (el |la |un |una )?(saldo|insoluto|pendiente)\b/;
+
+export function esPreguntaConSaldo(mensaje) {
+  const normalizado = normalizarPregunta(mensaje);
+  if (DEFINICION_SALDO_RE.test(normalizado)) return false;
+  const conEspacios = ` ${normalizado} `;
+  const pideSaldo = PALABRAS_SALDO_CON_SALDO.some((palabra) => conEspacios.includes(` ${palabra} `));
+  if (!pideSaldo) return false;
+  return SUJETOS_CON_SALDO.some((sujeto) => conEspacios.includes(` ${sujeto} `));
+}
+
+// Los documentos del contexto con estado "con saldo", en el orden del
+// modelo. Es el Detalle filtrado por "con saldo": un documento sin
+// estado derivado (insoluto ausente en el XML, estado null) no es ni
+// liquidado ni con saldo, así que no entra en la lista. No recalcula
+// nada: lee el estado que el modelo ya trae.
+export function documentosConSaldoEnContexto(contexto) {
+  exigirContexto(contexto);
+  return contexto.documentos.filter((documento) => documento?.estado === "con saldo");
+}
+
+// La respuesta cuando la sesión activa no tiene ninguna factura con
+// saldo: el vacío se responde como vacío, sin inventar. Nombra la
+// sesión activa, como las demás respuestas obligadas de Pagos.
+export function respuestaSinSaldo({ rfc = "", sesion = "" } = {}) {
+  if (rfc && sesion) {
+    return `No queda ninguna factura con saldo en la sesión «${sesion}» del RFC ${rfc}.`;
+  }
+  return "No queda ninguna factura con saldo en la sesión activa de Pagos 2.0.";
 }

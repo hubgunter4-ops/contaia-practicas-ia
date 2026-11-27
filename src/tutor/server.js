@@ -610,7 +610,11 @@ function buildTutorMessages(input) {
   // la sesión activa (el cliente ya aplicó el alcance y el servidor
   // los saneó): la instrucción es el cinturón sobre la construcción,
   // no el perímetro en sí.
-  const pagosContextInstruction = input.pagosContext ? " La persona compartió los datos de su sesión activa de Pagos 2.0 (solo esa sesión y ese RFC): responde solo con esas filas y cítalas por vista y folio; si preguntan por una factura que no está en esos datos, di que no está en el ZIP cargado para esa sesión de ese RFC; no inventes cifras, saldos ni facturas." : "";
+  // Fase 5, Paso 5: el primer prompt también vale en remoto: si
+  // preguntan qué facturas quedan con saldo, la lista sale de las
+  // filas con estado "con saldo" (factura, parcialidad e insoluto),
+  // y si no hay ninguna se dice, sin inventar.
+  const pagosContextInstruction = input.pagosContext ? " La persona compartió los datos de su sesión activa de Pagos 2.0 (solo esa sesión y ese RFC): responde solo con esas filas y cítalas por vista y folio; si preguntan por una factura que no está en esos datos, di que no está en el ZIP cargado para esa sesión de ese RFC; si preguntan qué facturas quedan con saldo, lista solo las de estado \"con saldo\" con su factura, parcialidad e insoluto, y si no hay ninguna dilo; no inventes cifras, saldos ni facturas." : "";
   const noraMode = input.noraMode || resolveNoraMode({ section: input.section, context: input });
   const cfg = modeConfig(noraMode);
   const isHerramientas = noraMode === "herramientas";
