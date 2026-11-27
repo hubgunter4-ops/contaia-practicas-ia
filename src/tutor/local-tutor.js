@@ -14,8 +14,9 @@ import { resolveNoraMode, modeConfig } from "../knowledge/modes.js";
 import { validateTechnicalLanguage } from "../knowledge/language.js";
 import { boostByModule } from "../knowledge/aprende-signals.js";
 import {
-  buscarFacturasEnContexto, citarFila, esPreguntaDePagos,
-  extraerReferenciaFactura, respuestaFueraDeAlcance,
+  buscarFacturasEnContexto, citarFila, documentosConSaldoEnContexto,
+  esPreguntaConSaldo, esPreguntaDePagos,
+  extraerReferenciaFactura, respuestaFueraDeAlcance, respuestaSinSaldo,
   respuestaSinSesionPagos,
 } from "../tablas-hibrido/pagos/core/nora-context.js";
 
@@ -367,6 +368,15 @@ function importeTexto(valor) {
 // no hay nada que responder aquí (las preguntas genéricas de Pagos
 // son los prompts de los Pasos 5–8) y se devuelve null para que la
 // pregunta siga su camino normal.
+//
+// Fase 5, Paso 5 — Primer prompt: qué facturas quedan con saldo.
+// Sin referencia a una factura concreta, una pregunta por las
+// facturas con saldo se responde desde el Detalle filtrado por
+// estado "con saldo": lista factura, parcialidad e insoluto, en el
+// orden del modelo, con sus filas citadas. La pregunta por una
+// factura concreta va primero (Paso 4): nombrar una factura es más
+// preciso que pedir la lista, así que "¿la factura A-1002 tiene
+// saldo?" se responde como factura, no como lista.
 function responderPagosDesdeContexto(text, pagosContext, noraMode) {
   const filas = Array.isArray(pagosContext?.documentos) ? pagosContext.documentos : [];
   const referencia = extraerReferenciaFactura(text);
@@ -379,7 +389,34 @@ function responderPagosDesdeContexto(text, pagosContext, noraMode) {
     if (!esPreguntaDePagos(text)) return null;
     return { text: respuestaSinSesionPagos() + sufijo, intent: "pagos_sin_sesion" };
   }
-  if (!referencia) return null;
+  if (!referencia) {
+    if (!esPreguntaConSaldo(text)) return null;
+    const conSaldo = documentosConSaldoEnContexto(pagosContext);
+    if (!conSaldo.length) {
+      return {
+        text: respuestaSinSaldo({
+          rfc: pagosContext.sesion?.rfc ?? "",
+          sesion: pagosContext.sesion?.nombre ?? "",
+        }) + sufijo,
+        intent: "pagos_sin_saldo",
+      };
+    }
+    const rfc = pagosContext.sesion?.rfc ?? "";
+    const sesion = pagosContext.sesion?.nombre ?? "";
+    const donde = rfc && sesion
+      ? `en la sesión «${sesion}» del RFC ${rfc}`
+      : "en la sesión activa de Pagos 2.0";
+    const encabezado = conSaldo.length === 1
+      ? `Queda 1 factura con saldo ${donde}:`
+      : `Quedan ${conSaldo.length} facturas con saldo ${donde}:`;
+    const lineas = conSaldo.map((documento) => {
+      const folio = documento.folio == null
+        ? "sin folio"
+        : `${documento.serie ? `${documento.serie}-` : ""}${documento.folio}`;
+      return `Factura ${folio} (${citarFila(documento)}): parcialidad ${documento.parcialidad ?? "—"} · insoluto ${importeTexto(documento.insoluto)}.`;
+    });
+    return { text: [encabezado, ...lineas].join("\n") + sufijo, intent: "pagos_con_saldo" };
+  }
   const matches = buscarFacturasEnContexto(pagosContext, referencia);
   if (!matches.length) {
     return {

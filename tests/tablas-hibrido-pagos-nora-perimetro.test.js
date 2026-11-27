@@ -321,12 +321,16 @@ test("las respuestas que ya existían no se rompen: con contexto y sin él, una 
   const sinContexto = preguntar("¿qué es el IVA?", contextoPagosVacio({ rfc: RFC, sesion: "" }));
   assert.equal(sinContexto.intent, "tema");
   assert.equal(sinContexto.topicId, "iva");
-  // Una pregunta genérica de Pagos sin referencia a una factura no es
-  // de este paso (los prompts llegan en los Pasos 5–8): no se inventa
-  // una respuesta de Pagos ni se cita nada.
-  const generica = preguntar("¿qué facturas quedan con saldo?", contextoA());
+  // Una pregunta genérica de Pagos sin referencia a una factura y sin
+  // pedir la lista de saldos no es de este paso (los demás prompts
+  // llegan en los Pasos 6–8): no se inventa una respuesta de Pagos
+  // ni se cita nada. (El Paso 5 atiende "¿qué facturas quedan con
+  // saldo?": esa pregunta ya no es genérica, tiene su prompt.)
+  const generica = preguntar("¿qué facturas hay en esta sesión?", contextoA());
   assert.notEqual(generica.intent, "pagos_factura");
   assert.notEqual(generica.intent, "pagos_fuera_de_alcance");
+  assert.notEqual(generica.intent, "pagos_con_saldo");
+  assert.notEqual(generica.intent, "pagos_sin_saldo");
   assert.ok(!generica.text.includes("A-1002"));
 });
 
