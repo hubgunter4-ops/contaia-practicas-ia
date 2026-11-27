@@ -67,7 +67,15 @@ function decorateSheet(worksheet, sheet) {
   const titleRow = sheet.titleRow || 1;
   const colCount = sheet.cols?.length || 0;
   const lastColLetter = columnName(Math.max(0, colCount - 1));
-  worksheet["!merges"] = [{ s: { r: titleRow - 1, c: 0 }, e: { r: titleRow - 1, c: Math.max(0, colCount - 1) } }];
+// Fase 4, Paso 11 — `sheet.merges` (combinaciones de la fila de
+// temas de la ventana de Excel) se añaden a `!merges` junto con la
+// combinación del título: antes se sobrescribían y solo quedaba el
+// título. Sin merges en la especificación, el libro queda igual que
+// antes.
+  worksheet["!merges"] = [
+    { s: { r: titleRow - 1, c: 0 }, e: { r: titleRow - 1, c: Math.max(0, colCount - 1) } },
+    ...((sheet.merges ?? []).filter((merge) => merge && merge.s && merge.e)),
+  ];
   const titleCell = worksheet[`A${titleRow}`];
   if (titleCell) {
     titleCell.s = {

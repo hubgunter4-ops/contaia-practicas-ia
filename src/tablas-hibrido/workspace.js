@@ -34,6 +34,27 @@ import { parsePagosLote } from "./pagos/core/parser.js";
 import { buildPagosModel } from "./pagos/core/model.js";
 import { computeValidationsPagos, primeraFilaAfectadaPagos } from "./pagos/core/validations.js";
 import { resumenPagos } from "./pagos/core/aggregate.js";
+import {
+  cambiarHojaExcelModal,
+  cambiarModoEdicionExcelModal,
+  cambiarSeleccionHojaExcelModal,
+  cambiarSeleccionTemaExcelModal,
+  cancelarCerrarExcelModal,
+  confirmarCerrarExcelModal,
+  construirEspecificacionDescargaExcelModal,
+  crearEstadoExcelModal,
+  desmarcarTodoExcelModal,
+  editarCeldaExcelModal,
+  estadoDescargaExcelModal,
+  marcarTodoExcelModal,
+  pedirCerrarExcelModal,
+  quitarSaltoExcelModal,
+  renderBotonExcelModal,
+  renderExcelModal,
+  restablecerEdicionesExcelModal,
+  saltoDetalleExcelModal,
+  saltoRegistroExcelModal,
+} from "./pagos/views/excel-modal.js";
 import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { resolvePagosConfig } from "./pagos/core/resolve-config.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
@@ -104,6 +125,12 @@ export const tablasHibridoState = {
   pagosRestablecerPendiente: false,
   pagosRestablecerCopia: null,
   pagosCarga: { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" },
+  // Fase 4, Paso 11 — Ventana flotante con Excel: su estado (null
+  // mientras no está abierta; al abrir se crea uno fresco). Es un
+  // borrador en memoria: se descarta al cerrar y se limpia con la
+  // carga (nueva carga, cambio de RFC o de sesión, Restablecer),
+  // porque apunta a los ids del modelo cargado.
+  pagosExcelModal: null,
   assistant: {
     open: false,
     pending: false,
@@ -139,6 +166,7 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.pagosRestablecerPendiente = false;
   tablasHibridoState.pagosRestablecerCopia = null;
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  tablasHibridoState.pagosExcelModal = null;
   tablasHibridoState.assistant = {
     open: false,
     pending: false,
@@ -609,6 +637,10 @@ export async function cargarZipPagos(file, { onUpdate } = {}) {
   // que recuperar después reemplazaría la carga nueva por la vieja.
   tablasHibridoState.pagosRestablecerPendiente = false;
   tablasHibridoState.pagosRestablecerCopia = null;
+  // Fase 4, Paso 11 — La carga nueva reemplaza el modelo: la
+  // ventana de Excel apuntaba a los ids del modelo anterior, así
+  // que se cierra antes de procesar.
+  tablasHibridoState.pagosExcelModal = null;
   onUpdate?.();
   try {
     const { modelo, errores, total } = await procesarZipPagos(file, {
@@ -809,6 +841,9 @@ export function cambiarRfcPagos(nuevoClientId) {
   // limpian al cambiar de RFC.
   tablasHibridoState.pagosRestablecerPendiente = false;
   tablasHibridoState.pagosRestablecerCopia = null;
+  // Fase 4, Paso 11 — La ventana de Excel apuntaba a los ids del
+  // modelo del RFC anterior: se cierra con las tablas.
+  tablasHibridoState.pagosExcelModal = null;
   // 3. Resumen: se deriva de la carga (Fase 4, Paso 4), así que se
   // limpia con ella; no hay estado propio que limpiar.
   // 4. Borrador de Pagos: no existe todavía (Fase 3).
@@ -891,6 +926,9 @@ export function crearSesionPagos(nombre, { tipo } = {}) {
   // vacía, sin copia que recuperar.
   tablasHibridoState.pagosRestablecerPendiente = false;
   tablasHibridoState.pagosRestablecerCopia = null;
+  // Fase 4, Paso 11 — La ventana de Excel apuntaba a los ids del
+  // modelo de la sesión anterior: se cierra con la carga.
+  tablasHibridoState.pagosExcelModal = null;
   tablasHibridoState.pagosSesionError = "";
   return { ok: true, sesion };
 }
@@ -918,6 +956,9 @@ export function cambiarSesionPagos(id) {
   // mismo RFC no comparten ni una fila, tampoco una copia.
   tablasHibridoState.pagosRestablecerPendiente = false;
   tablasHibridoState.pagosRestablecerCopia = null;
+  // Fase 4, Paso 11 — La ventana de Excel apuntaba a los ids del
+  // modelo de la sesión anterior: se cierra con la carga.
+  tablasHibridoState.pagosExcelModal = null;
   tablasHibridoState.pagosSesionError = "";
   return true;
 }
@@ -1881,6 +1922,10 @@ export function confirmarRestablecerPagos() {
   tablasHibridoState.pagosFiltroDetalle = "todas";
   tablasHibridoState.pagosOperacionDetalle = null;
   tablasHibridoState.pagosRestablecerPendiente = false;
+  // Fase 4, Paso 11 — Restablecer descarta la carga: la ventana de
+  // Excel y su borrador apuntaban a ese modelo, así que se cierran
+  // con él.
+  tablasHibridoState.pagosExcelModal = null;
   return true;
 }
 
@@ -2190,7 +2235,10 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     const v2 = lista.reglas[1];
     const v3 = lista.reglas[2];
     const v8 = lista.reglas[7];
-    contenido = renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderValidacionV3Pagos(v3) + renderValidacionV8Pagos(v8) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro), { v2, v3, v8 });
+    // Fase 4, Paso 11 — El botón "Ver tabla en Excel" abre la
+    // ventana flotante con la tabla de esta pestaña. Va antes de
+    // la tabla, junto al filtro rápido.
+    contenido = renderBotonExcelModal({ breadcrumb: ruta, carga }) + renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderValidacionV3Pagos(v3) + renderValidacionV8Pagos(v8) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro), { v2, v3, v8 });
   } else {
     const filas = filasRegistroPagos(carga.modelo);
     // Fase 2, Paso 20 — Igual que en Detalle: las validaciones se
@@ -2229,7 +2277,10 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     const v5 = lista.reglas[4];
     const v6 = lista.reglas[5];
     const v7 = lista.reglas[6];
-    contenido = renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderValidacionV5Pagos(v5) + renderValidacionV6Pagos(v6) + renderValidacionV7Pagos(v7) + renderTablaRegistroPagos(filas, { v1, v4, v6, v7 });
+    // Fase 4, Paso 11 — El botón "Ver tabla en Excel" abre la
+    // ventana flotante con la tabla de esta pestaña. Va antes de
+    // los bloques de validación y de la tabla.
+    contenido = renderBotonExcelModal({ breadcrumb: ruta, carga }) + renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderValidacionV5Pagos(v5) + renderValidacionV6Pagos(v6) + renderValidacionV7Pagos(v7) + renderTablaRegistroPagos(filas, { v1, v4, v6, v7 });
   }
   return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
 }
@@ -2346,6 +2397,14 @@ function renderPagosUpload(derived = {}) {
   const config = resolvePagosConfig({ sistema: PAGOS_DEFAULTS });
   const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
   const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones, resumen, config });
+  // Fase 4, Paso 11 — La ventana flotante con Excel se dibuja
+  // aquí, al final del área de Pagos: es un diálogo sobre el
+  // contenido, no una pestaña. Solo hay HTML cuando está abierta.
+  const modalExcelHtml = renderExcelModal(tablasHibridoState.pagosExcelModal, {
+    modelo: carga.modelo,
+    rfc: derived.clientCtx?.rfc || derived.clientCtx?.name || tablasHibridoState.clientId,
+    sesion: nombreSesionPagos(tablasHibridoState.pagosSesion),
+  });
   return `
     <div class="th-panel th-pagos-subida">
       <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
@@ -2360,6 +2419,7 @@ function renderPagosUpload(derived = {}) {
       ${panelHtml}
       ${pestanasHtml}
       ${contenidoHtml}
+      ${modalExcelHtml}
     </div>`;
 }
 
@@ -2562,6 +2622,80 @@ export function bindTablasHibridoWorkspace(host, {
       if (recuperarCopiaPagos()) onUpdate?.();
       return;
     }
+    // Fase 4, Paso 11 — Ventana flotante con Excel: abrir crea un
+    // estado fresco (borrador vacío, todo marcado); el resto de
+    // acciones operan sobre ese estado y repintan. Un botón
+    // deshabilitado se ignora, como el resto de la jerarquía.
+    const abrirExcel = target.closest("[data-th-pagos-excel-abrir]");
+    if (abrirExcel) {
+      if (abrirExcel.disabled) return;
+      tablasHibridoState.pagosExcelModal = crearEstadoExcelModal();
+      onUpdate?.();
+      return;
+    }
+    const modalExcel = tablasHibridoState.pagosExcelModal;
+    const cerrarExcel = target.closest("[data-th-pagos-excel-cerrar]");
+    if (cerrarExcel) {
+      if (modalExcel && pedirCerrarExcelModal(modalExcel)) onUpdate?.();
+      return;
+    }
+    const confirmarCerrarExcel = target.closest("[data-th-pagos-excel-cerrar-confirmar]");
+    if (confirmarCerrarExcel) {
+      if (modalExcel && confirmarCerrarExcelModal(modalExcel)) onUpdate?.();
+      return;
+    }
+    const cancelarCerrarExcel = target.closest("[data-th-pagos-excel-cerrar-cancelar]");
+    if (cancelarCerrarExcel) {
+      if (modalExcel && cancelarCerrarExcelModal(modalExcel)) onUpdate?.();
+      return;
+    }
+    const hojaExcel = target.closest("[data-th-pagos-excel-hoja]");
+    if (hojaExcel) {
+      if (modalExcel && cambiarHojaExcelModal(modalExcel, hojaExcel.getAttribute("data-th-pagos-excel-hoja"))) onUpdate?.();
+      return;
+    }
+    const modificarExcel = target.closest("[data-th-pagos-excel-modificar]");
+    if (modificarExcel) {
+      if (modalExcel && cambiarModoEdicionExcelModal(modalExcel)) onUpdate?.();
+      return;
+    }
+    const restablecerExcel = target.closest("[data-th-pagos-excel-restablecer]");
+    if (restablecerExcel) {
+      if (restablecerExcel.disabled) return;
+      if (modalExcel && restablecerEdicionesExcelModal(modalExcel)) onUpdate?.();
+      return;
+    }
+    const descargarExcel = target.closest("[data-th-pagos-excel-descargar]");
+    if (descargarExcel) {
+      if (descargarExcel.disabled) return;
+      void descargarExcelPagos();
+      return;
+    }
+    const todoExcel = target.closest("[data-th-pagos-excel-todo]");
+    if (todoExcel) {
+      if (modalExcel && marcarTodoExcelModal(modalExcel)) onUpdate?.();
+      return;
+    }
+    const nadaExcel = target.closest("[data-th-pagos-excel-nada]");
+    if (nadaExcel) {
+      if (modalExcel && desmarcarTodoExcelModal(modalExcel)) onUpdate?.();
+      return;
+    }
+    const saltoRegistroExcel = target.closest("[data-th-pagos-excel-salto-registro]");
+    if (saltoRegistroExcel) {
+      if (modalExcel && saltoRegistroExcelModal(modalExcel, Number(saltoRegistroExcel.getAttribute("data-th-pagos-excel-salto-registro")))) onUpdate?.();
+      return;
+    }
+    const saltoDetalleExcel = target.closest("[data-th-pagos-excel-salto-detalle]");
+    if (saltoDetalleExcel) {
+      if (modalExcel && saltoDetalleExcelModal(modalExcel, Number(saltoDetalleExcel.getAttribute("data-th-pagos-excel-salto-detalle")))) onUpdate?.();
+      return;
+    }
+    const quitarSaltoExcel = target.closest("[data-th-pagos-excel-quitar-salto]");
+    if (quitarSaltoExcel) {
+      if (modalExcel && quitarSaltoExcelModal(modalExcel)) onUpdate?.();
+      return;
+    }
     const selToCols = target.closest("[data-th-sel-to-cols]");
     if (selToCols) {
       const derived = deriveTablasHibrido(getContext());
@@ -2669,6 +2803,41 @@ export function bindTablasHibridoWorkspace(host, {
       onUpdate?.();
       return;
     }
+    // Fase 4, Paso 11 — "Qué exportar" y edición del borrador: las
+    // casillas y los campos de la ventana aplican en `change` (no
+    // en cada tecla, para no perder el foco al repintar). Una
+    // casilla bloqueada por el Resumen se rechaza y se repinta para
+    // devolverla a su estado.
+    const modalExcel = tablasHibridoState.pagosExcelModal;
+    if (modalExcel?.abierto) {
+      if (target.matches("[data-th-pagos-excel-exportar-hoja]")) {
+        cambiarSeleccionHojaExcelModal(modalExcel, target.getAttribute("data-th-pagos-excel-exportar-hoja"));
+        onUpdate?.();
+        return;
+      }
+      if (target.matches("[data-th-pagos-excel-exportar-tema]")) {
+        const [hoja, tema] = String(target.getAttribute("data-th-pagos-excel-exportar-tema") || "").split(":");
+        cambiarSeleccionTemaExcelModal(modalExcel, hoja, tema);
+        onUpdate?.();
+        return;
+      }
+      if (target.matches("[data-th-pagos-excel-editar]")) {
+        const [hoja, id, campo] = String(target.getAttribute("data-th-pagos-excel-editar") || "").split(":");
+        editarCeldaExcelModal(modalExcel, { hoja, id: Number(id), campo, valor: target.value });
+        onUpdate?.();
+        return;
+      }
+    }
+  });
+
+  // Fase 4, Paso 11 — Esc cierra la ventana (pide confirmación si
+  // hay ediciones sin guardar). La escucha vive en el host, así
+  // que responde cuando el foco está dentro del área de trabajo.
+  add(host, "keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const modalExcel = tablasHibridoState.pagosExcelModal;
+    if (!modalExcel?.abierto) return;
+    if (pedirCerrarExcelModal(modalExcel)) onUpdate?.();
   });
 
   add(host, "pointerdown", (event) => {
@@ -2713,6 +2882,48 @@ export function bindTablasHibridoWorkspace(host, {
   add(host, "pointerup", () => {
     dragging = false;
   });
+
+  // Fase 4, Paso 11 — Descarga de la ventana: el libro de los
+  // Pasos 6–9 sobre el modelo con el borrador aplicado, filtrado
+  // por "Qué exportar" y con las columnas agrupadas por tema. El
+  // nombre es Pagos-{RFC}-{sesion}.xlsx y nada se guarda en la
+  // base. Mismo patrón que exportXlsx (import dinámico del
+  // SheetJS del vendor + downloadLocalArtifact).
+  async function descargarExcelPagos() {
+    const modal = tablasHibridoState.pagosExcelModal;
+    if (!modal?.abierto) return;
+    if (!estadoDescargaExcelModal(modal).habilitado) return;
+    const carga = tablasHibridoState.pagosCarga;
+    if (!carga?.modelo) return;
+    if (tablasHibridoState.exportBusy) return;
+    tablasHibridoState.exportBusy = true;
+    tablasHibridoState.error = "";
+    onUpdate?.();
+    try {
+      const derived = deriveTablasHibrido(getContext());
+      const config = resolvePagosConfig({ sistema: PAGOS_DEFAULTS });
+      const spec = construirEspecificacionDescargaExcelModal({
+        modelo: carga.modelo,
+        config,
+        estado: modal,
+        rfc: derived.clientCtx?.rfc || derived.clientCtx?.name || tablasHibridoState.clientId,
+        sesion: nombreSesionPagos(tablasHibridoState.pagosSesion),
+      });
+      const xlsx = await import("/vendor/reconciliation-xlsx.js");
+      const { bytes, fileName } = buildTablasHibridoWorkbookDownload(xlsx, spec);
+      downloadLocalArtifact({
+        content: bytes,
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        filename: fileName,
+      });
+      tablasHibridoState.notice = "Excel descargado con la selección de la ventana.";
+    } catch (error) {
+      tablasHibridoState.error = error instanceof Error ? error.message : "No se pudo generar el Excel.";
+    } finally {
+      tablasHibridoState.exportBusy = false;
+      onUpdate?.();
+    }
+  }
 
   async function exportXlsx() {
     if (tablasHibridoState.exportBusy) return;
