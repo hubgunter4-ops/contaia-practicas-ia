@@ -64,16 +64,16 @@ export async function loadTutorConfig({ fetchImpl = fetch, apiBaseUrl } = {}) {
   return { providers, defaultProvider: providers.some(({ id }) => id === payload.defaultProvider) ? payload.defaultProvider : providers[0]?.id ?? "" };
 }
 
-export async function requestLocalTutorReply({ message, context, onToken = () => {} } = {}) {
-  const result = answerLocalTutor(message, { context });
+export async function requestLocalTutorReply({ message, context, pagosContext, onToken = () => {} } = {}) {
+  const result = answerLocalTutor(message, { context, pagosContext });
   onToken(result.text);
   return result.text;
 }
 
-export async function requestTutorReply({ message, context, history = [], provider = "", documentText = "", cfdiContext, accessToken = "", idempotencyKey = "", onToken = () => {}, onMode = () => {}, fetchImpl = fetch, apiBaseUrl, signal } = {}) {
+export async function requestTutorReply({ message, context, history = [], provider = "", documentText = "", cfdiContext, pagosContext, accessToken = "", idempotencyKey = "", onToken = () => {}, onMode = () => {}, fetchImpl = fetch, apiBaseUrl, signal } = {}) {
   // Modo local: se responde en el navegador, sin red ni modelo.
   if (provider === LOCAL_PROVIDER.id) {
-    const text = await requestLocalTutorReply({ message, context, onToken });
+    const text = await requestLocalTutorReply({ message, context, pagosContext, onToken });
     onMode(LOCAL_PROVIDER.id);
     return text;
   }
@@ -90,18 +90,18 @@ export async function requestTutorReply({ message, context, history = [], provid
     onToken(token);
   };
   try {
-    const reply = await requestRemoteTutorReply({ message, context, history, provider, documentText, cfdiContext, accessToken, idempotencyKey, onToken: trackingOnToken, fetchImpl, apiBaseUrl, signal });
+    const reply = await requestRemoteTutorReply({ message, context, history, provider, documentText, cfdiContext, pagosContext, accessToken, idempotencyKey, onToken: trackingOnToken, fetchImpl, apiBaseUrl, signal });
     onMode(provider);
     return reply;
   } catch (error) {
     if (!useGatewayFallback || error?.name === "AbortError" || streamed) throw error;
-    const localText = await requestLocalTutorReply({ message, context, onToken });
+    const localText = await requestLocalTutorReply({ message, context, pagosContext, onToken });
     onMode(LOCAL_PROVIDER.id, { fallback: true, error: error?.message || "" });
     return localText;
   }
 }
 
-async function requestRemoteTutorReply({ message, context, history = [], provider = "", documentText = "", cfdiContext, accessToken = "", idempotencyKey = "", onToken = () => {}, fetchImpl = fetch, apiBaseUrl, signal } = {}) {
+async function requestRemoteTutorReply({ message, context, history = [], provider = "", documentText = "", cfdiContext, pagosContext, accessToken = "", idempotencyKey = "", onToken = () => {}, fetchImpl = fetch, apiBaseUrl, signal } = {}) {
   const headers = { "Content-Type": "application/json", Accept: "text/event-stream, application/json" };
   if (typeof accessToken === "string" && accessToken.trim()) headers.Authorization = `Bearer ${accessToken.trim()}`;
   if (typeof idempotencyKey === "string" && idempotencyKey.trim()) headers["Idempotency-Key"] = idempotencyKey.trim();
@@ -110,7 +110,7 @@ async function requestRemoteTutorReply({ message, context, history = [], provide
     headers,
     cache: "no-store",
     signal,
-    body: JSON.stringify({ message, context, history, provider, ...(documentText ? { documentText } : {}), ...(cfdiContext ? { cfdiContext } : {}) }),
+    body: JSON.stringify({ message, context, history, provider, ...(documentText ? { documentText } : {}), ...(cfdiContext ? { cfdiContext } : {}), ...(pagosContext ? { pagosContext } : {}) }),
   });
   if (!response.ok) throw new Error(await readError(response));
   const contentType = response.headers.get("content-type") || "";

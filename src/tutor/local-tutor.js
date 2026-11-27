@@ -13,6 +13,11 @@ import { buildAnswer } from "../knowledge/schema.js";
 import { resolveNoraMode, modeConfig } from "../knowledge/modes.js";
 import { validateTechnicalLanguage } from "../knowledge/language.js";
 import { boostByModule } from "../knowledge/aprende-signals.js";
+import {
+  buscarFacturasEnContexto, citarFila, esPreguntaDePagos,
+  extraerReferenciaFactura, respuestaFueraDeAlcance,
+  respuestaSinSesionPagos,
+} from "../tablas-hibrido/pagos/core/nora-context.js";
 
 // Tutor local de ContaIA (Nora, modo sin modelo).
 //
@@ -351,6 +356,61 @@ function suggestionsText(suggestions) {
   return `\n\nPuedo ayudarte con: ${suggestions.map((s) => s.title).join(", ")}.`;
 }
 
+function importeTexto(valor) {
+  return typeof valor === "number" && Number.isFinite(valor) ? money(valor) : "—";
+}
+
+// Fase 5, Paso 4 — Perímetro de Nora: responde una pregunta que
+// nombra una factura solo desde el contexto de Pagos (la sesión
+// activa, ya filtrada por alcance) y citando sus filas. No calcula
+// nada: lee los importes del contexto. Sin referencia a una factura
+// no hay nada que responder aquí (las preguntas genéricas de Pagos
+// son los prompts de los Pasos 5–8) y se devuelve null para que la
+// pregunta siga su camino normal.
+function responderPagosDesdeContexto(text, pagosContext, noraMode) {
+  const filas = Array.isArray(pagosContext?.documentos) ? pagosContext.documentos : [];
+  const referencia = extraerReferenciaFactura(text);
+  // El mismo cierre que las respuestas de tema en modo herramientas.
+  const sufijo = noraMode === "herramientas" ? "\n\n— Revisión humana requerida antes de registrar, declarar o pagar." : "";
+  // Sin filas no hay nada que buscar: si la pregunta es sobre Pagos,
+  // el vacío se responde como vacío; si no lo es (una pregunta
+  // general hecha desde Pagos), sigue su camino normal.
+  if (!filas.length) {
+    if (!esPreguntaDePagos(text)) return null;
+    return { text: respuestaSinSesionPagos() + sufijo, intent: "pagos_sin_sesion" };
+  }
+  if (!referencia) return null;
+  const matches = buscarFacturasEnContexto(pagosContext, referencia);
+  if (!matches.length) {
+    return {
+      text: respuestaFueraDeAlcance({
+        referencia,
+        rfc: pagosContext.sesion?.rfc ?? "",
+        sesion: pagosContext.sesion?.nombre ?? "",
+      }) + sufijo,
+      intent: "pagos_fuera_de_alcance",
+    };
+  }
+  const bloques = matches.map(({ documento, operacion, complemento }) => {
+    const folio = documento.folio == null
+      ? "sin folio"
+      : `${documento.serie ? `${documento.serie}-` : ""}${documento.folio}`;
+    const lineas = [
+      `Factura ${folio} (${citarFila(documento)}):`,
+      `- Parcialidad ${documento.parcialidad ?? "—"} · estado ${documento.estado ?? "—"} · saldo anterior ${importeTexto(documento.saldoAnterior)} · pagado ${importeTexto(documento.impPagado)} · insoluto ${importeTexto(documento.insoluto)}.`,
+    ];
+    if (operacion) {
+      const monto = `${operacion.moneda ? `${operacion.moneda} ` : ""}${importeTexto(operacion.monto)}`;
+      lineas.push(`- Pago (${citarFila(operacion)}): ${operacion.fechaPago ?? "sin fecha"} · forma ${operacion.formaPago ?? "—"} · ${monto}.`);
+    }
+    if (complemento) {
+      lineas.push(`- Complemento (${citarFila(complemento)}): ${complemento.fecha ?? "sin fecha"} · total ${importeTexto(complemento.total)}.`);
+    }
+    return lineas.join("\n");
+  });
+  return { text: bloques.join("\n\n") + sufijo, intent: "pagos_factura" };
+}
+
 // ---------------------------------------------------------------------------
 // Sesión: mantiene el flujo guiado (qué dato falta) entre mensajes.
 // ---------------------------------------------------------------------------
@@ -375,7 +435,7 @@ export function createLocalTutor() {
     return { text, intent: "correccion", mode: "local", errorId, feedback: true, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
   }
 
-  function answer(message, { context } = {}) {
+  function answer(message, { context, pagosContext } = {}) {
     const text = String(message ?? "").trim();
     if (!text) {
       return { text: "Escríbeme tu pregunta, por ejemplo: resico 30000, iva 10000 o qué es el CFDI.", intent: "vacio", mode: "local", suggestions: LOCAL_TOPIC_TITLES.slice(0, 6) };
@@ -432,6 +492,20 @@ export function createLocalTutor() {
       return runCalculator(intent, amount, modo, tasa, noraMode);
     }
     if (pending && amount !== null) pending = null;
+
+    // Fase 5, Paso 4 — Perímetro de Nora: con contexto de Pagos, la
+    // pregunta que nombra una factura se responde solo desde ese
+    // contexto (la sesión activa, ya filtrada por alcance); fuera de
+    // él, la respuesta obligada. Va después del flujo guiado de las
+    // calculadoras (una referencia de factura no es el monto que
+    // esperan) y antes de las intenciones de cálculo y de los temas,
+    // para que una pregunta con folio no se la lleve una calculadora.
+    if (pagosContext) {
+      const respuestaPagos = responderPagosDesdeContexto(text, pagosContext, noraMode);
+      if (respuestaPagos) {
+        return { ...respuestaPagos, mode: "local", noraMode, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
+      }
+    }
 
     if (detected.intent === "calcular_resico") {
       if (amount === null) {

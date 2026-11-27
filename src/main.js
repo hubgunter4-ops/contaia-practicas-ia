@@ -47,6 +47,7 @@ import { clearAllMonitorSignals } from "./monitor/signals.js";
 import { pagosTablaState, resetPagosTablaWorkspace } from "./pagos-tabla/workspace.js";
 import { clearPagosTablaSession } from "./pagos-tabla/session-persistence.js";
 import { tablasHibridoState, resetTablasHibridoWorkspace } from "./tablas-hibrido/workspace.js";
+import { buildNoraPagosContext, contextoPagosVacio } from "./tablas-hibrido/pagos/core/nora-context.js";
 import { clearTablasHibridoSession } from "./tablas-hibrido/session-persistence.js";
 import { deleteToolState, getToolStateClient } from "./app/tool-state-store.js";
 import { readToolsTheme, toggleToolsTheme } from "./app/tools-theme.js";
@@ -2056,10 +2057,34 @@ function recordTutorReplyMode(mode, info = {}) {
   state.tutor.lastFallback = Boolean(info?.fallback);
 }
 
+function buildPagosContextForNora({ section = "", openMode = false, returnSection = "" } = {}) {
+  const desdePagos = section === "pagos" || (openMode && returnSection === "pagos");
+  if (!desdePagos) return undefined;
+  const sesion = tablasHibridoState.pagosSesion;
+  const rfc = typeof sesion?.rfc === "string" ? sesion.rfc : "";
+  const nombre = typeof sesion?.nombre === "string" ? sesion.nombre : "";
+  const carga = tablasHibridoState.pagosCarga;
+  if (carga?.estado !== "lista" || !carga?.modelo) return contextoPagosVacio({ rfc, sesion: nombre });
+  return buildNoraPagosContext(carga.modelo, { rfc, sesion: nombre });
+}
+
 async function sendTutorMessage(text, { includeDocument = false, openMode = state.section === "advisor" } = {}) {
   const question = text.trim();
   const conversation = activeTutorConversation(openMode);
   if (!question || tutorBusy()) return;
+  // Fase 5, Paso 4 — Perímetro de Nora: el contexto de Pagos que
+  // recibe Nora se construye solo desde la sesión activa (RFC y
+  // sesión de `tablasHibridoState`, modelo cargado en memoria) y solo
+  // cuando la pregunta se hace desde Pagos: el panel del tutor en la
+  // sección "pagos" o el panel flotante abierto desde ahí
+  // (`returnSection === "pagos"`). Sin sesión o sin carga, el
+  // contexto vacío es la señal de "sin datos" (Nora lo dice, no
+  // inventa); fuera de Pagos no se construye nada y Nora responde
+  // como antes, sin datos de Pagos. El usuario no está en el cliente,
+  // así que la jerarquía aquí es RFC → sesión. Los asistentes de las
+  // islas (Pagos-tabla e híbrido) no reciben este contexto: sus
+  // preguntas son propuestas de tabla, no consultas sobre la sesión.
+  const pagosContext = buildPagosContextForNora({ section: state.section, openMode, returnSection: state.openAssistant.returnSection });
   const asksForCfdiAnalysis = openMode && !state.openAssistant.cfdiContext
     && /\b(?:cfdi|xml|complemento(?:s)? de pago|comprobante(?:s)?)\b/i.test(question)
     && /\b(?:analiz\w*|concili\w*|valid\w*|proces\w*|relacion\w*|cruz\w*|carg\w*|sub\w*)\b/i.test(question);
@@ -2109,6 +2134,7 @@ async function sendTutorMessage(text, { includeDocument = false, openMode = stat
       history,
       documentText: includeDocument ? conversation.documentText : "",
       cfdiContext,
+      pagosContext,
       provider: state.tutor.provider || state.tutor.defaultProvider,
       signal: controller.signal,
       ...remoteCredentials,
