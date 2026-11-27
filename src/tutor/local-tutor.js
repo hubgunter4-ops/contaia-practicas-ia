@@ -13,6 +13,20 @@ import { buildAnswer } from "../knowledge/schema.js";
 import { resolveNoraMode, modeConfig } from "../knowledge/modes.js";
 import { validateTechnicalLanguage } from "../knowledge/language.js";
 import { boostByModule } from "../knowledge/aprende-signals.js";
+import {
+  buscarFacturasEnContexto, citarFila, citarHallazgo, distribucionConCitas,
+  documentosConSaldoEnContexto, encabezadoAnomalia, esPreguntaAnomalia,
+  esPreguntaConSaldo, esPreguntaDePagos, esPreguntaFormaPago, esPreguntaLibroDiario,
+  extraerPeriodoLibro, extraerReferenciaFactura, extraerReglaAnomalia,
+  extraerSeleccionAnomalia, filasDeSeleccion, formasMencionadas,
+  hallazgosDeSeleccion, libroDiarioEnContexto,
+  respuestaFueraDeAlcance, respuestaLibroAmbiguo,
+  respuestaSeleccionFueraDeAlcance, respuestaSinAnomaliasSeleccion,
+  respuestaSinAsientosLibro, respuestaSinAsientosPeriodo,
+  respuestaSinFormaPago, respuestaSinPagos, respuestaSinSaldo,
+  respuestaSinSeleccionAnomalia, respuestaSinSesionPagos,
+} from "../tablas-hibrido/pagos/core/nora-context.js";
+import { nombreFormaPago } from "../tablas-hibrido/pagos/core/formas-pago.js";
 
 // Tutor local de ContaIA (Nora, modo sin modelo).
 //
@@ -351,6 +365,284 @@ function suggestionsText(suggestions) {
   return `\n\nPuedo ayudarte con: ${suggestions.map((s) => s.title).join(", ")}.`;
 }
 
+function importeTexto(valor) {
+  return typeof valor === "number" && Number.isFinite(valor) ? money(valor) : "—";
+}
+
+// Una forma de pago como la muestra la vista Resumen ("03 —
+// Transferencia electrónica de fondos"); una clave fuera del
+// catálogo se muestra solo con su clave, sin inventarle un nombre.
+function textoFormaPago(clave) {
+  const nombre = nombreFormaPago(clave);
+  return nombre ? `${clave} — ${nombre}` : String(clave);
+}
+
+// El total del resumen para el encabezado: con una sola moneda, el
+// total único con su código ("total MXN $7,703.45"); con varias, los
+// totales por moneda (nunca se suman monedas distintas, V8); sin
+// total, nada. Los números salen del resumen que ya calculó
+// `resumenPagos`, no se suman aquí.
+function textoTotalResumen(resumen) {
+  if (!resumen || typeof resumen !== "object" || Array.isArray(resumen)) return "";
+  const porMoneda =
+    resumen.totalPagadoPorMoneda &&
+    typeof resumen.totalPagadoPorMoneda === "object" &&
+    !Array.isArray(resumen.totalPagadoPorMoneda)
+      ? Object.entries(resumen.totalPagadoPorMoneda).filter(
+          ([, importe]) => typeof importe === "number" && Number.isFinite(importe),
+        )
+      : [];
+  if (typeof resumen.totalPagado === "number" && Number.isFinite(resumen.totalPagado)) {
+    const codigo = porMoneda.length === 1 ? `${porMoneda[0][0]} ` : "";
+    return ` (total ${codigo}${importeTexto(resumen.totalPagado)})`;
+  }
+  if (!porMoneda.length) return "";
+  return ` (totales por moneda: ${porMoneda
+    .map(([moneda, importe]) => `${moneda} ${importeTexto(importe)}`)
+    .join(", ")})`;
+}
+
+// Fase 5, Paso 4 — Perímetro de Nora: responde una pregunta que
+// nombra una factura solo desde el contexto de Pagos (la sesión
+// activa, ya filtrada por alcance) y citando sus filas. No calcula
+// nada: lee los importes del contexto. Sin referencia a una factura
+// no hay nada que responder aquí (las preguntas genéricas de Pagos
+// son los prompts de los Pasos 5–8) y se devuelve null para que la
+// pregunta siga su camino normal.
+//
+// Fase 5, Paso 5 — Primer prompt: qué facturas quedan con saldo.
+// Sin referencia a una factura concreta, una pregunta por las
+// facturas con saldo se responde desde el Detalle filtrado por
+// estado "con saldo": lista factura, parcialidad e insoluto, en el
+// orden del modelo, con sus filas citadas. La pregunta por una
+// factura concreta va primero (Paso 4): nombrar una factura es más
+// preciso que pedir la lista, así que "¿la factura A-1002 tiene
+// saldo?" se responde como factura, no como lista.
+//
+// Fase 5, Paso 6 — Segundo prompt: resumen por forma de pago.
+// Sin referencia a una factura concreta y sin ser pregunta de
+// saldos, una pregunta por la forma de pago se responde desde la
+// distribución del resumen (`distribucionConCitas`): cada renglón
+// con su clave y su nombre SAT, conteo de operaciones, importe y
+// porcentaje, citando las operaciones de Registro que lo componen.
+// Si la pregunta nombra una forma concreta, solo se listan sus
+// renglones; si nombra una forma sin pagos, el vacío se responde
+// como vacío, sin inventar una fila en cero. Los números salen del
+// resumen que ya calculó `resumenPagos`: la pantalla, el Excel y
+// Nora leen el mismo módulo.
+//
+// Fase 5, Paso 7 — Tercer prompt: qué dice el libro diario de
+// esta sesión y este periodo.
+// Sin referencia a una factura concreta y sin ser pregunta de
+// saldos ni de forma de pago, una pregunta por el libro diario se
+// responde desde el libro derivado del contexto (`libroDiarioEn-
+// Contexto`): cada asiento con su fecha, sus dos filas (Bancos
+// Debe y Clientes Haber por el mismo monto) y el pago que lo
+// origina citado por su operación de Registro. Los totales Debe y
+// Haber salen de la derivación, no se suman en el prompt. Sin
+// asientos en el periodo pedido, el vacío se responde como vacío
+// con la frase del plan; sin operaciones, no hay pagos que
+// asentar; si el mes pedido tiene asientos en varios años, se
+// pregunta de qué año en vez de inventarlo.
+//
+// Fase 5, Paso 8 — Cuarto prompt: explica esta anomalía (edición
+// enfocada).
+// Una pregunta por una anomalía se responde desde los hallazgos de
+// V1–V8 de la selección que nombra (`hallazgosDeSeleccion`): cada
+// hallazgo con su regla, su severidad, su fila citada y su cifra
+// exacta, en el orden V1–V8. Va antes que la rama de factura: una
+// pregunta que nombra una factura Y pregunta por qué está marcada
+// ("¿por qué está marcada la factura A-1002?") es una anomalía,
+// no una consulta de la factura. Sin selección nombrada, Nora
+// pregunta qué fila revisar; si la selección no tiene hallazgos,
+// lo dice sin ir a buscarlos a otra parte; si la fila nombrada no
+// está en la sesión, lo dice sin inventarla.
+function responderPagosDesdeContexto(text, pagosContext, noraMode) {
+  const filas = Array.isArray(pagosContext?.documentos) ? pagosContext.documentos : [];
+  const referencia = extraerReferenciaFactura(text);
+  // El mismo cierre que las respuestas de tema en modo herramientas.
+  const sufijo = noraMode === "herramientas" ? "\n\n— Revisión humana requerida antes de registrar, declarar o pagar." : "";
+  // Sin filas no hay nada que buscar: si la pregunta es sobre Pagos,
+  // el vacío se responde como vacío; si no lo es (una pregunta
+  // general hecha desde Pagos), sigue su camino normal.
+  if (!filas.length) {
+    if (!esPreguntaDePagos(text)) return null;
+    return { text: respuestaSinSesionPagos() + sufijo, intent: "pagos_sin_sesion" };
+  }
+  if (esPreguntaAnomalia(text)) {
+    const rfc = pagosContext.sesion?.rfc ?? "";
+    const sesion = pagosContext.sesion?.nombre ?? "";
+    const seleccion = extraerSeleccionAnomalia(text);
+    if (!seleccion) {
+      return { text: respuestaSinSeleccionAnomalia() + sufijo, intent: "pagos_anomalia_sin_seleccion" };
+    }
+    const regla = extraerReglaAnomalia(text);
+    const claves = filasDeSeleccion(pagosContext, seleccion);
+    if (!claves.size) {
+      return {
+        text: respuestaSeleccionFueraDeAlcance(seleccion, { rfc, sesion }) + sufijo,
+        intent: "pagos_anomalia_fuera_de_alcance",
+      };
+    }
+    const hallazgos = hallazgosDeSeleccion(pagosContext, seleccion, regla);
+    if (!hallazgos.length) {
+      return {
+        text: respuestaSinAnomaliasSeleccion(seleccion, { rfc, sesion }) + sufijo,
+        intent: "pagos_anomalia_sin_hallazgos",
+      };
+    }
+    const encabezado = encabezadoAnomalia(seleccion, hallazgos.length, { rfc, sesion, regla });
+    const lineas = hallazgos.map((hallazgo) => `${hallazgo.regla} (${citarHallazgo(pagosContext, hallazgo)}): ${hallazgo.mensaje}`);
+    return { text: [encabezado, ...lineas].join("\n") + sufijo, intent: "pagos_anomalia" };
+  }
+  if (!referencia) {
+    if (esPreguntaConSaldo(text)) {
+      const conSaldo = documentosConSaldoEnContexto(pagosContext);
+      if (!conSaldo.length) {
+        return {
+          text: respuestaSinSaldo({
+            rfc: pagosContext.sesion?.rfc ?? "",
+            sesion: pagosContext.sesion?.nombre ?? "",
+          }) + sufijo,
+          intent: "pagos_sin_saldo",
+        };
+      }
+      const rfc = pagosContext.sesion?.rfc ?? "";
+      const sesion = pagosContext.sesion?.nombre ?? "";
+      const donde = rfc && sesion
+        ? `en la sesión «${sesion}» del RFC ${rfc}`
+        : "en la sesión activa de Pagos 2.0";
+      const encabezado = conSaldo.length === 1
+        ? `Queda 1 factura con saldo ${donde}:`
+        : `Quedan ${conSaldo.length} facturas con saldo ${donde}:`;
+      const lineas = conSaldo.map((documento) => {
+        const folio = documento.folio == null
+          ? "sin folio"
+          : `${documento.serie ? `${documento.serie}-` : ""}${documento.folio}`;
+        return `Factura ${folio} (${citarFila(documento)}): parcialidad ${documento.parcialidad ?? "—"} · insoluto ${importeTexto(documento.insoluto)}.`;
+      });
+      return { text: [encabezado, ...lineas].join("\n") + sufijo, intent: "pagos_con_saldo" };
+    }
+    if (esPreguntaFormaPago(text)) {
+      const rfc = pagosContext.sesion?.rfc ?? "";
+      const sesion = pagosContext.sesion?.nombre ?? "";
+      const donde = rfc && sesion
+        ? `en la sesión «${sesion}» del RFC ${rfc}`
+        : "en la sesión activa de Pagos 2.0";
+      const distribucion = distribucionConCitas(pagosContext);
+      const mencionadas = formasMencionadas(text);
+      const renglones = mencionadas.length
+        ? distribucion.filter((fila) => mencionadas.includes(fila.formaPago))
+        : distribucion;
+      if (!renglones.length) {
+        // Sin distribución no hay renglón que listar: con
+        // operaciones pero sin forma registrada, el vacío es de
+        // forma; sin operaciones, el vacío es de pagos.
+        const vacio = !distribucion.length
+          ? (Array.isArray(pagosContext?.operaciones) && pagosContext.operaciones.length
+            ? respuestaSinFormaPago({ rfc, sesion, formas: [] })
+            : respuestaSinPagos({ rfc, sesion }))
+          : respuestaSinFormaPago({ rfc, sesion, formas: mencionadas });
+        return { text: vacio + sufijo, intent: "pagos_forma_pago_vacia" };
+      }
+      const encabezado = mencionadas.length
+        ? `Pagos con ${mencionadas.map((clave) => textoFormaPago(clave)).join(", ")} ${donde}:`
+        : `Resumen por forma de pago ${donde}${textoTotalResumen(pagosContext.resumen)}:`;
+      const lineas = renglones.map((fila) => {
+        const conteo = fila.operaciones === 1 ? "1 operación" : `${fila.operaciones} operaciones`;
+        const importe = fila.moneda
+          ? `${fila.moneda} ${importeTexto(fila.importe)}`
+          : importeTexto(fila.importe);
+        const porcentaje =
+          typeof fila.porcentaje === "number" && Number.isFinite(fila.porcentaje)
+            ? `${fila.porcentaje.toFixed(2)}%`
+            : "—";
+        const cita =
+          fila.operacionIds.length === 1
+            ? ` (Registro, operación ${fila.operacionIds[0]})`
+            : fila.operacionIds.length > 1
+              ? ` (Registro, operaciones ${fila.operacionIds.join(", ")})`
+              : "";
+        return `${textoFormaPago(fila.formaPago)}${cita}: ${conteo} · ${importe} · ${porcentaje}.`;
+      });
+      return { text: [encabezado, ...lineas].join("\n") + sufijo, intent: "pagos_forma_pago" };
+    }
+    if (esPreguntaLibroDiario(text)) {
+      const rfc = pagosContext.sesion?.rfc ?? "";
+      const sesion = pagosContext.sesion?.nombre ?? "";
+      const donde = rfc && sesion
+        ? `en la sesión «${sesion}» del RFC ${rfc}`
+        : "en la sesión activa de Pagos 2.0";
+      const periodo = extraerPeriodoLibro(text, pagosContext);
+      const libro = libroDiarioEnContexto(pagosContext, periodo);
+      if (libro.ambiguo) {
+        return {
+          text: respuestaLibroAmbiguo(libro) + sufijo,
+          intent: "pagos_libro_diario_ambiguo",
+        };
+      }
+      if (!libro.asientos.length) {
+        // Sin operaciones no hay pagos que asentar; con operaciones
+        // pero sin importe no hay asiento que listar; con periodo
+        // pedido y nada en él, la frase del plan.
+        const vacio = periodo
+          ? respuestaSinAsientosPeriodo()
+          : (!Array.isArray(pagosContext?.operaciones) || !pagosContext.operaciones.length
+            ? respuestaSinPagos({ rfc, sesion })
+            : respuestaSinAsientosLibro({ rfc, sesion }));
+        return { text: vacio + sufijo, intent: "pagos_libro_diario_vacio" };
+      }
+      const conteo = libro.asientos.length === 1 ? "1 asiento" : `${libro.asientos.length} asientos`;
+      const totales = `(Debe ${importeTexto(libro.totales.debe)} · Haber ${importeTexto(libro.totales.haber)})`;
+      const encabezado = periodo
+        ? `Libro diario de ${periodo.etiqueta} ${donde} — ${conteo} ${totales}:`
+        : rfc && sesion
+          ? `Libro diario de la sesión «${sesion}» del RFC ${rfc} — ${conteo} ${totales}:`
+          : `Libro diario de la sesión activa de Pagos 2.0 — ${conteo} ${totales}:`;
+      const lineas = libro.asientos.map((asiento) => {
+        const documentos = asiento.documentos
+          .map((doc) => `folio ${doc.folio} parcialidad ${doc.parcialidad ?? "—"}`)
+          .join(", ");
+        const cita = documentos
+          ? ` (Registro, operación ${asiento.operacionId}, ${documentos})`
+          : ` (Registro, operación ${asiento.operacionId})`;
+        return `${asiento.fecha ?? "sin fecha"} — Bancos Debe ${importeTexto(asiento.monto)} · Clientes Haber ${importeTexto(asiento.monto)}${cita}.`;
+      });
+      return { text: [encabezado, ...lineas].join("\n") + sufijo, intent: "pagos_libro_diario" };
+    }
+    return null;
+  }
+  const matches = buscarFacturasEnContexto(pagosContext, referencia);
+  if (!matches.length) {
+    return {
+      text: respuestaFueraDeAlcance({
+        referencia,
+        rfc: pagosContext.sesion?.rfc ?? "",
+        sesion: pagosContext.sesion?.nombre ?? "",
+      }) + sufijo,
+      intent: "pagos_fuera_de_alcance",
+    };
+  }
+  const bloques = matches.map(({ documento, operacion, complemento }) => {
+    const folio = documento.folio == null
+      ? "sin folio"
+      : `${documento.serie ? `${documento.serie}-` : ""}${documento.folio}`;
+    const lineas = [
+      `Factura ${folio} (${citarFila(documento)}):`,
+      `- Parcialidad ${documento.parcialidad ?? "—"} · estado ${documento.estado ?? "—"} · saldo anterior ${importeTexto(documento.saldoAnterior)} · pagado ${importeTexto(documento.impPagado)} · insoluto ${importeTexto(documento.insoluto)}.`,
+    ];
+    if (operacion) {
+      const monto = `${operacion.moneda ? `${operacion.moneda} ` : ""}${importeTexto(operacion.monto)}`;
+      lineas.push(`- Pago (${citarFila(operacion)}): ${operacion.fechaPago ?? "sin fecha"} · forma ${operacion.formaPago ?? "—"} · ${monto}.`);
+    }
+    if (complemento) {
+      lineas.push(`- Complemento (${citarFila(complemento)}): ${complemento.fecha ?? "sin fecha"} · total ${importeTexto(complemento.total)}.`);
+    }
+    return lineas.join("\n");
+  });
+  return { text: bloques.join("\n\n") + sufijo, intent: "pagos_factura" };
+}
+
 // ---------------------------------------------------------------------------
 // Sesión: mantiene el flujo guiado (qué dato falta) entre mensajes.
 // ---------------------------------------------------------------------------
@@ -375,7 +667,7 @@ export function createLocalTutor() {
     return { text, intent: "correccion", mode: "local", errorId, feedback: true, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
   }
 
-  function answer(message, { context } = {}) {
+  function answer(message, { context, pagosContext } = {}) {
     const text = String(message ?? "").trim();
     if (!text) {
       return { text: "Escríbeme tu pregunta, por ejemplo: resico 30000, iva 10000 o qué es el CFDI.", intent: "vacio", mode: "local", suggestions: LOCAL_TOPIC_TITLES.slice(0, 6) };
@@ -432,6 +724,20 @@ export function createLocalTutor() {
       return runCalculator(intent, amount, modo, tasa, noraMode);
     }
     if (pending && amount !== null) pending = null;
+
+    // Fase 5, Paso 4 — Perímetro de Nora: con contexto de Pagos, la
+    // pregunta que nombra una factura se responde solo desde ese
+    // contexto (la sesión activa, ya filtrada por alcance); fuera de
+    // él, la respuesta obligada. Va después del flujo guiado de las
+    // calculadoras (una referencia de factura no es el monto que
+    // esperan) y antes de las intenciones de cálculo y de los temas,
+    // para que una pregunta con folio no se la lleve una calculadora.
+    if (pagosContext) {
+      const respuestaPagos = responderPagosDesdeContexto(text, pagosContext, noraMode);
+      if (respuestaPagos) {
+        return { ...respuestaPagos, mode: "local", noraMode, suggestions: LOCAL_TOPIC_TITLES.slice(0, 4) };
+      }
+    }
 
     if (detected.intent === "calcular_resico") {
       if (amount === null) {

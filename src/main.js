@@ -47,6 +47,7 @@ import { clearAllMonitorSignals } from "./monitor/signals.js";
 import { pagosTablaState, resetPagosTablaWorkspace } from "./pagos-tabla/workspace.js";
 import { clearPagosTablaSession } from "./pagos-tabla/session-persistence.js";
 import { tablasHibridoState, resetTablasHibridoWorkspace } from "./tablas-hibrido/workspace.js";
+import { buildNoraPagosContext, contextoPagosVacio, esPreguntaAnomalia, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto } from "./tablas-hibrido/pagos/core/nora-context.js";
 import { clearTablasHibridoSession } from "./tablas-hibrido/session-persistence.js";
 import { deleteToolState, getToolStateClient } from "./app/tool-state-store.js";
 import { readToolsTheme, toggleToolsTheme } from "./app/tools-theme.js";
@@ -2056,10 +2057,58 @@ function recordTutorReplyMode(mode, info = {}) {
   state.tutor.lastFallback = Boolean(info?.fallback);
 }
 
+function buildPagosContextForNora({ section = "", openMode = false, returnSection = "", pregunta = "" } = {}) {
+  const desdePagos = section === "pagos" || (openMode && returnSection === "pagos");
+  if (!desdePagos) return undefined;
+  const sesion = tablasHibridoState.pagosSesion;
+  const rfc = typeof sesion?.rfc === "string" ? sesion.rfc : "";
+  const nombre = typeof sesion?.nombre === "string" ? sesion.nombre : "";
+  const carga = tablasHibridoState.pagosCarga;
+  if (carga?.estado !== "lista" || !carga?.modelo) return contextoPagosVacio({ rfc, sesion: nombre });
+  const contexto = buildNoraPagosContext(carga.modelo, {
+    rfc,
+    sesion: nombre,
+    // Fase 5, Paso 8 — Los hallazgos de V1–V8 viajan en el contexto
+    // solo cuando la pregunta es por una anomalía, como el libro del
+    // Paso 7: con la configuración de validaciones activas de la
+    // sesión, la misma del panel, para que la explicación y la
+    // validación digan lo mismo. Sin pregunta por una anomalía no se
+    // adjunta nada: el tope de tamaño del contexto no se gasta en
+    // datos que la pregunta no necesita.
+    hallazgos: esPreguntaAnomalia(pregunta),
+    validacionesActivas: tablasHibridoState.pagosValidacionesActivas,
+  });
+  // Fase 5, Paso 7 — El libro diario viaja en el contexto solo
+  // cuando la pregunta es por el libro: ya derivado y filtrado por
+  // el periodo pedido, con la misma derivación que usa el tutor
+  // local (una sola fuente). El servidor lo sanea campo a campo y
+  // su instrucción lo lee, no lo compone. Sin pregunta por el libro
+  // no se adjunta nada: el tope de tamaño del contexto no se gasta
+  // en datos que la pregunta no necesita.
+  if (!esPreguntaLibroDiario(pregunta)) return contexto;
+  return {
+    ...contexto,
+    libroDiario: libroDiarioEnContexto(contexto, extraerPeriodoLibro(pregunta, contexto)),
+  };
+}
+
 async function sendTutorMessage(text, { includeDocument = false, openMode = state.section === "advisor" } = {}) {
   const question = text.trim();
   const conversation = activeTutorConversation(openMode);
   if (!question || tutorBusy()) return;
+  // Fase 5, Paso 4 — Perímetro de Nora: el contexto de Pagos que
+  // recibe Nora se construye solo desde la sesión activa (RFC y
+  // sesión de `tablasHibridoState`, modelo cargado en memoria) y solo
+  // cuando la pregunta se hace desde Pagos: el panel del tutor en la
+  // sección "pagos" o el panel flotante abierto desde ahí
+  // (`returnSection === "pagos"`). Sin sesión o sin carga, el
+  // contexto vacío es la señal de "sin datos" (Nora lo dice, no
+  // inventa); fuera de Pagos no se construye nada y Nora responde
+  // como antes, sin datos de Pagos. El usuario no está en el cliente,
+  // así que la jerarquía aquí es RFC → sesión. Los asistentes de las
+  // islas (Pagos-tabla e híbrido) no reciben este contexto: sus
+  // preguntas son propuestas de tabla, no consultas sobre la sesión.
+  const pagosContext = buildPagosContextForNora({ section: state.section, openMode, returnSection: state.openAssistant.returnSection, pregunta: question });
   const asksForCfdiAnalysis = openMode && !state.openAssistant.cfdiContext
     && /\b(?:cfdi|xml|complemento(?:s)? de pago|comprobante(?:s)?)\b/i.test(question)
     && /\b(?:analiz\w*|concili\w*|valid\w*|proces\w*|relacion\w*|cruz\w*|carg\w*|sub\w*)\b/i.test(question);
@@ -2109,6 +2158,7 @@ async function sendTutorMessage(text, { includeDocument = false, openMode = stat
       history,
       documentText: includeDocument ? conversation.documentText : "",
       cfdiContext,
+      pagosContext,
       provider: state.tutor.provider || state.tutor.defaultProvider,
       signal: controller.signal,
       ...remoteCredentials,
@@ -3059,12 +3109,12 @@ const PUBLIC_FEATURES = Object.freeze({
   },
   "tablas-hibrido": {
     eyebrow: "CONTAIA HERRAMIENTAS · REVISIÓN LOCAL",
-    title: "Creador de tablas híbrido: selecciona, pídesela a Nora y exporta.",
-    summary: "Selecciona celdas de tu hoja o pídesela a Nora: arma tablas CFDI, de conciliación, pólizas o libro diario con totales y validaciones, y descarga el Excel con fórmulas vivas.",
+    title: "Creador de Pagos 2.0: elige RFC y sesión, sube el ZIP y revisa tus pagos.",
+    summary: "Elige tu RFC y tu sesión, sube el ZIP de complementos de pago (CFDI tipo P) y trabaja las cuatro vistas — Resumen, Detalle, Registro y Catálogo — con validaciones V1–V8, libro diario derivado y Excel con fórmulas vivas. Nora responde solo con los datos de tu sesión activa.",
     icon: "file",
-    bullets: ["Convierte la selección de la hoja en columnas o aplica la propuesta revisable de Nora (plantilla y columnas).", "Vista previa en vivo con totales y validaciones: RFC, IVA 16%, Debe = Haber, UUID duplicados y diferencias.", "Excel (.xlsx) con fórmulas SUMA vivas por columna; CSV de respaldo."],
-    note: "Hoja de trabajo local: no es declaración ni presentación ante el SAT. Sin datos de una fuente, la tabla queda editable y vacía; nunca se inventan datos.",
-    cta: "Crear cuenta y armar una tabla",
+    bullets: ["Elige RFC y sesión o clasificación, sube el ZIP y revisa el Resumen con sus indicadores y la distribución por forma de pago.", "Detalle con saldos e insolutos, Registro de pagos y Catálogo de escenarios, con validaciones V1–V8 fila por fila.", "Pregúntale a Nora por saldos, formas de pago, el libro diario de un periodo o una anomalía, y descarga el Excel (.xlsx) con fórmulas vivas."],
+    note: "Hoja de trabajo local: no es declaración ni presentación ante el SAT. Sin sesión activa no se muestra ningún dato de pagos y Nora no inventa cifras. Aviso: en la Fase 6, las plantillas CFDI, Conciliación, Pólizas, Libro diario y En blanco se retiran del Creador y Pagos 2.0 queda como único flujo.",
+    cta: "Crear cuenta y abrir Pagos 2.0",
   },
 });
 

@@ -374,7 +374,7 @@ test("resumen: renderPestanasPagos marca Resumen como activa sin deshabilitarla"
   assert.ok(html.includes(`data-th-pagos-pestana="detalle" aria-selected="false"`), "Detalle no es la activa");
   assert.ok(!html.includes(`data-th-pagos-pestana="resumen" disabled`), "Resumen no está deshabilitada");
   assert.ok(!html.includes("Llega en la Fase 4"), "ya no aparece el motivo de llegada de Resumen");
-  assert.ok(html.includes(`data-th-pagos-pestana="catalogo" disabled`), "Catálogo sigue deshabilitado");
+  assert.ok(!html.includes(`data-th-pagos-pestana="catalogo" disabled`), "Catálogo ya no está deshabilitado: se activa en la Fase 5, Paso 3");
 });
 
 // Fase 4, Paso 5 — Gráfico del Resumen (barras por forma de pago).
