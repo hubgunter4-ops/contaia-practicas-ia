@@ -125,35 +125,39 @@ function derivedConDatos() {
 test("Fase 6 Paso 2: la definición de Conciliación sigue, pero ya no se ofrece", () => {
   assert.deepEqual(Object.keys(TEMPLATES), ["cfdi", "conciliacion", "polizas", "libro", "vacia"]);
   assert.deepEqual([...TEMPLATES.conciliacion], ["fecha", "concepto", "banco", "total", "diferencia"]);
-  assert.deepEqual([...TEMPLATES_OFRECIDAS], ["polizas", "libro", "vacia"]);
+  // Fase 6, Paso 3 — La lista perdió también "polizas"; el resto de
+  // este archivo sigue fijando lo del Paso 2 (Conciliación retirada,
+  // las demás funcionan), con Libro como plantilla de referencia.
+  assert.deepEqual([...TEMPLATES_OFRECIDAS], ["libro", "vacia"]);
+  assert.equal(TEMPLATES_OFRECIDAS.includes("polizas"), false);
   assert.equal(TEMPLATES_OFRECIDAS.includes("conciliacion"), false);
   assert.equal(TEMPLATES_OFRECIDAS.includes("cfdi"), false);
 });
 
-test("Fase 6 Paso 2: el toolbar ya no ofrece Conciliación ni CFDI y las demás siguen", async () => {
+test("Fase 6 Paso 2: el toolbar ya no ofrece Pólizas, Conciliación ni CFDI y las demás siguen", async () => {
   const host = fakeHost();
   const instance = await mount(host, fakeStorage());
   assert.equal(tablasHibridoState.template, "vacia");
   assert.deepEqual([...tablasHibridoState.columns], []);
   assert.equal(host.innerHTML.includes('data-th-tpl="conciliacion"'), false);
+  assert.equal(host.innerHTML.includes('data-th-tpl="polizas"'), false);
   assert.equal(host.innerHTML.includes('data-th-tpl="cfdi"'), false);
-  for (const tpl of ["polizas", "libro", "vacia"]) {
+  for (const tpl of ["libro", "vacia"]) {
     assert.equal(host.innerHTML.includes(`data-th-tpl="${tpl}"`), true, `falta el botón ${tpl}`);
   }
   assert.deepEqual(await instance.destroy("navigation"), []);
   resetTablasHibridoWorkspace();
 });
 
-test("Fase 6 Paso 2: un clic en Conciliación o en CFDI no aplica la plantilla; Pólizas y Libro sí", async () => {
+test("Fase 6 Paso 2: un clic en Pólizas, Conciliación o en CFDI no aplica la plantilla; Libro sí", async () => {
   const host = fakeHost();
   const instance = await mount(host, fakeStorage());
+  dispatchClick(host, new FakeElement("tpl", "polizas"));
+  assert.equal(tablasHibridoState.template, "vacia");
   dispatchClick(host, new FakeElement("tpl", "conciliacion"));
   assert.equal(tablasHibridoState.template, "vacia");
   dispatchClick(host, new FakeElement("tpl", "cfdi"));
   assert.equal(tablasHibridoState.template, "vacia");
-  dispatchClick(host, new FakeElement("tpl", "polizas"));
-  assert.equal(tablasHibridoState.template, "polizas");
-  assert.deepEqual([...tablasHibridoState.columns], [...TEMPLATES.polizas]);
   dispatchClick(host, new FakeElement("tpl", "libro"));
   assert.equal(tablasHibridoState.template, "libro");
   assert.deepEqual([...tablasHibridoState.columns], [...TEMPLATES.libro]);
@@ -165,9 +169,12 @@ test("Fase 6 Paso 2: una propuesta de Nora para Conciliación o CFDI ya no es v�
   const derived = derivedConDatos();
   // Con todos sus datos, las propuestas retiradas serían válidas por
   // campos: lo que las invalida es el retiro, no la falta de datos.
+  // Fase 6, Paso 3 — La propuesta para Pólizas también quedó retirada:
+  // con todos sus datos sería válida por campos, pero el gate la
+  // rechaza por no ofrecida. Libro sigue siendo la referencia válida.
   assert.equal(isNoraProposalValid({ tpl: "conciliacion", cols: ["fecha", "total"] }, derived), false);
   assert.equal(isNoraProposalValid({ tpl: "cfdi", cols: ["fecha", "total"] }, derived), false);
-  assert.equal(isNoraProposalValid({ tpl: "polizas", cols: ["fecha", "debe"] }, derived), true);
+  assert.equal(isNoraProposalValid({ tpl: "polizas", cols: ["fecha", "debe"] }, derived), false);
   assert.equal(isNoraProposalValid({ tpl: "libro", cols: ["fecha", "saldo"] }, derived), true);
   // El camino por palabras clave (y el ejemplo "Conciliar banco contra
   // CFDI", que propone con esa misma etiqueta) sigue generando la
