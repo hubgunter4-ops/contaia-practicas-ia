@@ -3109,12 +3109,12 @@ const PUBLIC_FEATURES = Object.freeze({
   },
   "tablas-hibrido": {
     eyebrow: "CONTAIA HERRAMIENTAS · REVISIÓN LOCAL",
-    title: "Creador de tablas híbrido: selecciona, pídesela a Nora y exporta.",
-    summary: "Selecciona celdas de tu hoja o pídesela a Nora: arma tablas CFDI, de conciliación, pólizas o libro diario con totales y validaciones, y descarga el Excel con fórmulas vivas.",
+    title: "Creador de Pagos 2.0: elige RFC y sesión, sube el ZIP y revisa tus pagos.",
+    summary: "Elige tu RFC y tu sesión, sube el ZIP de complementos de pago (CFDI tipo P) y trabaja las cuatro vistas — Resumen, Detalle, Registro y Catálogo — con validaciones V1–V8, libro diario derivado y Excel con fórmulas vivas. Nora responde solo con los datos de tu sesión activa.",
     icon: "file",
-    bullets: ["Convierte la selección de la hoja en columnas o aplica la propuesta revisable de Nora (plantilla y columnas).", "Vista previa en vivo con totales y validaciones: RFC, IVA 16%, Debe = Haber, UUID duplicados y diferencias.", "Excel (.xlsx) con fórmulas SUMA vivas por columna; CSV de respaldo."],
-    note: "Hoja de trabajo local: no es declaración ni presentación ante el SAT. Sin datos de una fuente, la tabla queda editable y vacía; nunca se inventan datos.",
-    cta: "Crear cuenta y armar una tabla",
+    bullets: ["Elige RFC y sesión o clasificación, sube el ZIP y revisa el Resumen con sus indicadores y la distribución por forma de pago.", "Detalle con saldos e insolutos, Registro de pagos y Catálogo de escenarios, con validaciones V1–V8 fila por fila.", "Pregúntale a Nora por saldos, formas de pago, el libro diario de un periodo o una anomalía, y descarga el Excel (.xlsx) con fórmulas vivas."],
+    note: "Hoja de trabajo local: no es declaración ni presentación ante el SAT. Sin sesión activa no se muestra ningún dato de pagos y Nora no inventa cifras. Aviso: en la Fase 6, las plantillas CFDI, Conciliación, Pólizas, Libro diario y En blanco se retiran del Creador y Pagos 2.0 queda como único flujo.",
+    cta: "Crear cuenta y abrir Pagos 2.0",
   },
 });
 

@@ -22,7 +22,7 @@ test("Bloque 5: el catálogo presenta las herramientas en el orden del flujo 1..
   assert.deepEqual(TOOL_DEFINITIONS.map((tool) => tool.id), FLOW_ORDER);
   assert.deepEqual(TOOL_DEFINITIONS.map((tool) => tool.flowStep), [1, 2, 2, 2, 3, 4, 4, 5, 6, 7, 7]);
   assert.deepEqual(TOOL_FLOW_STEPS.map((step) => step.step), [1, 2, 3, 4, 5, 6, 7]);
-  assert.equal(TOOL_FLOW_STEPS.find((step) => step.step === 2)?.title, "Asistente IA CFDI y Tablas de complementos de pago y Creador de tablas híbrido");
+  assert.equal(TOOL_FLOW_STEPS.find((step) => step.step === 2)?.title, "Asistente IA CFDI y Tablas de complementos de pago y Creador de Pagos 2.0");
   assert.deepEqual(TOOL_FLOW_STEPS.find((step) => step.step === 2)?.toolIds, ["cfdi-ai", "pagos-tabla", "tablas-hibrido"]);
   assert.equal(TOOL_FLOW_STEPS.find((step) => step.step === 4)?.title, "Pólizas sugeridas y Libro diario");
   assert.deepEqual(TOOL_FLOW_STEPS.find((step) => step.step === 4)?.toolIds, ["accounting", "ledger"]);
