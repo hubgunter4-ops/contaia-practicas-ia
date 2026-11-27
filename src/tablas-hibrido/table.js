@@ -110,7 +110,10 @@ export const TPL_NAMES = Object.freeze({
 // selector). La lista es la única fuente de lo ofrecible: el toolbar,
 // la propuesta de Nora y el clic de plantilla la consultan, así que un
 // retiro no deja ningún camino de creación abierto.
-export const TEMPLATES_OFRECIDAS = Object.freeze(["conciliacion", "polizas", "libro", "vacia"]);
+// Fase 6, Paso 2 — Conciliación deja de ofrecerse con el mismo cambio:
+// fuera del selector y del toolbar, sin borrar su código interno; sus
+// datos ya cargados se conservan igual que los de CFDI.
+export const TEMPLATES_OFRECIDAS = Object.freeze(["polizas", "libro", "vacia"]);
 
 export const TPL_SUBTITLES = Object.freeze({
   cfdi: "Ingresos y egresos",
