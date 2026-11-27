@@ -1,0 +1,213 @@
+// Fase 6, Paso 2 — Conciliación deja de ofrecerse como plantilla
+// seleccionable.
+//
+// Verificación del plan: igual que la del Paso 1, verificando además
+// que CFDI sigue sin ofrecerse. El mismo cambio, solo para Conciliación:
+// fuera del selector y del toolbar, sin borrar su código interno. La
+// definición de Conciliación no se borra en este paso (su borrado llega
+// en el Paso 9): TEMPLATES, TPL_REQUIRES y el código interno de
+// Conciliación siguen intactos, y un borrador guardado con Conciliación
+// se restaura igual. Lo que se cierra son los caminos para crear tablas
+// NUEVAS con Conciliación en este apartado: el botón del toolbar, la
+// propuesta de Nora y el clic de plantilla, todos por la lista
+// TEMPLATES_OFRECIDAS que el Paso 1 dejó como única fuente de lo
+// ofrecible (la plantilla inicial ya es "vacia" desde el Paso 1).
+//
+// Gating propio de Conciliación encontrado y cómo queda cerrado:
+// - El botón del toolbar: renderToolbar itera TEMPLATES_OFRECIDAS.
+// - El clic de plantilla: solo aplica plantillas ofrecidas.
+// - La propuesta de Nora por palabras clave (noraPropose: "concil" /
+//   "banco" → tpl "conciliacion") y el ejemplo "Conciliar banco contra
+//   CFDI" (que llama a propose con esa etiqueta): la propuesta se
+//   genera igual, pero isNoraProposalValid la rechaza por no ofrecida
+//   y el botón "Aplicar propuesta" no se dibuja. No se toca noraPropose
+//   (tests/tablas-hibrido.test.js:310-311 fija que sigue devolviendo
+//   tpl "conciliacion") ni el ejemplo: el cierre es el gate común,
+//   igual que la rama por defecto de noraPropose que devuelve "cfdi"
+//   quedó cerrada en el Paso 1. La propuesta inválida muestra el
+//   mensaje genérico de siempre; no crea ninguna tabla.
+// - La ruta del asistente real (buildNoraProposalPrompt enumera las
+//   cinco plantillas; parseNoraProposal acepta cualquier clave de
+//   TEMPLATES): la propuesta se valida en syncPendingProposal con
+//   isNoraProposalValid, así que también queda cerrada por el gate.
+// - TPL_REQUIRES.conciliacion, rowsFromReconciliationResults y la
+//   carga de la fuente en island.js no se tocan: son código interno y
+//   datos, no caminos de creación.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mountIsland } from "../src/tablas-hibrido/island.js";
+import {
+  deriveTablasHibrido,
+  isNoraProposalValid,
+  resetTablasHibridoWorkspace,
+  tablasHibridoState,
+} from "../src/tablas-hibrido/workspace.js";
+import { TEMPLATES, TEMPLATES_OFRECIDAS, noraPropose } from "../src/tablas-hibrido/table.js";
+import {
+  TABLAS_HIBRIDO_SESSION_KEY,
+  loadTablasHibridoSession,
+  saveTablasHibridoSession,
+} from "../src/tablas-hibrido/session-persistence.js";
+
+function fakeStorage() {
+  const map = new Map();
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => { map.set(key, String(value)); },
+    removeItem: (key) => { map.delete(key); },
+  };
+}
+
+function fakeHost() {
+  const handlers = {};
+  return {
+    handlers,
+    innerHTML: "",
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: (type, handler) => { handlers[type] = handler; },
+    removeEventListener: () => {},
+  };
+}
+
+class FakeElement {
+  constructor(kind, value) {
+    this.kind = kind;
+    this.value = value;
+    this.disabled = false;
+  }
+  getAttribute(name) {
+    if (name === "data-th-tpl") return this.value;
+    return null;
+  }
+  closest(selector) {
+    if (selector === "[data-th-tpl]" && this.kind === "tpl") return this;
+    return null;
+  }
+}
+
+function dispatchClick(host, element) {
+  globalThis.Element = FakeElement;
+  try {
+    host.handlers.click({ target: element });
+  } finally {
+    delete globalThis.Element;
+  }
+}
+
+async function mount(host, storage, perfil = "AAA010101AAA") {
+  resetTablasHibridoWorkspace();
+  return mountIsland({
+    host,
+    islandId: "hibrido",
+    session: { storage },
+    capabilities: {
+      getFiscalProfiles: () => [{ id: perfil }],
+      getSelectedProfileId: () => perfil,
+    },
+  });
+}
+
+// Filas con todos los campos que cada fuente aporta, para que la única
+// razón de invalidez de una propuesta retirada sea el retiro.
+function derivedConDatos() {
+  return deriveTablasHibrido({
+    sourceRows: {
+      cfdi: [{ fecha: "2026-11-01", emisor: "AAA010101AAA", receptor: "BBB020202BBB", uuid: "U", subtotal: 1, iva: 0.16, total: 1.16 }],
+      conciliacion: [{ fecha: "2026-11-01", concepto: "X", banco: 100, total: 100 }],
+      polizas: [{ fecha: "2026-11-01", cuenta: "C", concepto: "X", debe: 1, haber: 1 }],
+      libro: [{ fecha: "2026-11-01", concepto: "X", cuenta: "C", debe: 1, haber: 1 }],
+    },
+  });
+}
+
+test("Fase 6 Paso 2: la definición de Conciliación sigue, pero ya no se ofrece", () => {
+  assert.deepEqual(Object.keys(TEMPLATES), ["cfdi", "conciliacion", "polizas", "libro", "vacia"]);
+  assert.deepEqual([...TEMPLATES.conciliacion], ["fecha", "concepto", "banco", "total", "diferencia"]);
+  assert.deepEqual([...TEMPLATES_OFRECIDAS], ["polizas", "libro", "vacia"]);
+  assert.equal(TEMPLATES_OFRECIDAS.includes("conciliacion"), false);
+  assert.equal(TEMPLATES_OFRECIDAS.includes("cfdi"), false);
+});
+
+test("Fase 6 Paso 2: el toolbar ya no ofrece Conciliación ni CFDI y las demás siguen", async () => {
+  const host = fakeHost();
+  const instance = await mount(host, fakeStorage());
+  assert.equal(tablasHibridoState.template, "vacia");
+  assert.deepEqual([...tablasHibridoState.columns], []);
+  assert.equal(host.innerHTML.includes('data-th-tpl="conciliacion"'), false);
+  assert.equal(host.innerHTML.includes('data-th-tpl="cfdi"'), false);
+  for (const tpl of ["polizas", "libro", "vacia"]) {
+    assert.equal(host.innerHTML.includes(`data-th-tpl="${tpl}"`), true, `falta el botón ${tpl}`);
+  }
+  assert.deepEqual(await instance.destroy("navigation"), []);
+  resetTablasHibridoWorkspace();
+});
+
+test("Fase 6 Paso 2: un clic en Conciliación o en CFDI no aplica la plantilla; Pólizas y Libro sí", async () => {
+  const host = fakeHost();
+  const instance = await mount(host, fakeStorage());
+  dispatchClick(host, new FakeElement("tpl", "conciliacion"));
+  assert.equal(tablasHibridoState.template, "vacia");
+  dispatchClick(host, new FakeElement("tpl", "cfdi"));
+  assert.equal(tablasHibridoState.template, "vacia");
+  dispatchClick(host, new FakeElement("tpl", "polizas"));
+  assert.equal(tablasHibridoState.template, "polizas");
+  assert.deepEqual([...tablasHibridoState.columns], [...TEMPLATES.polizas]);
+  dispatchClick(host, new FakeElement("tpl", "libro"));
+  assert.equal(tablasHibridoState.template, "libro");
+  assert.deepEqual([...tablasHibridoState.columns], [...TEMPLATES.libro]);
+  assert.deepEqual(await instance.destroy("navigation"), []);
+  resetTablasHibridoWorkspace();
+});
+
+test("Fase 6 Paso 2: una propuesta de Nora para Conciliación o CFDI ya no es válida", () => {
+  const derived = derivedConDatos();
+  // Con todos sus datos, las propuestas retiradas serían válidas por
+  // campos: lo que las invalida es el retiro, no la falta de datos.
+  assert.equal(isNoraProposalValid({ tpl: "conciliacion", cols: ["fecha", "total"] }, derived), false);
+  assert.equal(isNoraProposalValid({ tpl: "cfdi", cols: ["fecha", "total"] }, derived), false);
+  assert.equal(isNoraProposalValid({ tpl: "polizas", cols: ["fecha", "debe"] }, derived), true);
+  assert.equal(isNoraProposalValid({ tpl: "libro", cols: ["fecha", "saldo"] }, derived), true);
+  // El camino por palabras clave (y el ejemplo "Conciliar banco contra
+  // CFDI", que propone con esa misma etiqueta) sigue generando la
+  // propuesta para Conciliación, pero el gate la rechaza: no se puede
+  // aplicar ni crear una tabla nueva con ella.
+  const porPalabras = noraPropose("Conciliar banco contra CFDI", "Noviembre 2026");
+  assert.equal(porPalabras.tpl, "conciliacion");
+  assert.equal(isNoraProposalValid(porPalabras, derived), false);
+});
+
+test("Fase 6 Paso 2: un borrador guardado con Conciliación se restaura igual", async () => {
+  const storage = fakeStorage();
+  assert.equal(saveTablasHibridoSession(storage, {
+    template: "conciliacion",
+    columns: [...TEMPLATES.conciliacion],
+    period: "all",
+    clientId: "",
+  }), true);
+  assert.equal(loadTablasHibridoSession(storage).template, "conciliacion");
+  const host = fakeHost();
+  const instance = await mount(host, storage);
+  assert.equal(tablasHibridoState.template, "conciliacion");
+  assert.deepEqual([...tablasHibridoState.columns], [...TEMPLATES.conciliacion]);
+  assert.deepEqual(await instance.destroy("navigation"), []);
+  resetTablasHibridoWorkspace();
+});
+
+test("Fase 6 Paso 2: un borrador guardado con CFDI sigue restaurándose igual", async () => {
+  const storage = fakeStorage();
+  assert.equal(saveTablasHibridoSession(storage, {
+    template: "cfdi",
+    columns: [...TEMPLATES.cfdi],
+    period: "all",
+    clientId: "",
+  }), true);
+  assert.equal(loadTablasHibridoSession(storage).template, "cfdi");
+  const host = fakeHost();
+  const instance = await mount(host, storage);
+  assert.equal(tablasHibridoState.template, "cfdi");
+  assert.deepEqual([...tablasHibridoState.columns], [...TEMPLATES.cfdi]);
+  assert.deepEqual(await instance.destroy("navigation"), []);
+  resetTablasHibridoWorkspace();
+});
