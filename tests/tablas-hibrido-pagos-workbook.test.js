@@ -12,6 +12,9 @@
 // Registro se construyen sobre el modelo conservado (sin las
 // copias duplicadas que V7 excluye) para que las fórmulas
 // reproduzcan `resumenPagos`.
+// Fase 4, Paso 10 — Verificación externa: dos sesiones exportan
+// dos libros sin datos cruzados (el libro solo lleva los datos de
+// su sesión).
 //
 // El libro tiene exactamente las cuatro hojas del contrato, en
 // orden fijo, con los datos del fixture como valores (salvo el
@@ -997,4 +1000,58 @@ test("excel: moneyCells formatea solo las celdas listadas, sin tocar el resto de
   assert.equal(enMemoriaCombinado.Sheets.Prueba["B4"].z, "#,##0.00");
   assert.equal(enMemoriaCombinado.Sheets.Prueba["A3"].z, "#,##0.00");
   assert.equal(enMemoriaCombinado.Sheets.Prueba["A4"].z, undefined);
+});
+
+test("workbook: dos sesiones exportan dos libros sin datos cruzados", async () => {
+  // Paso 10, punto (5) del plan: el archivo no contiene datos de
+  // ninguna otra sesión. La sesión B es el mismo fixture con dos
+  // marcadores únicos que la sesión A no tiene: un UUID centinela
+  // y un monto centinela. El libro se construye solo desde el
+  // modelo que recibe, así que ningún marcador puede cruzar.
+  const modeloA = await modeloDelFixture();
+  const modeloB = structuredClone(modeloA);
+  const uuidCentinela = "11111111-2222-3333-4444-555555555555";
+  const montoCentinela = 12345.67;
+  modeloB.complementos[0].uuid = uuidCentinela;
+  modeloB.operaciones[0].monto = montoCentinela;
+  const uuidOriginal = modeloA.complementos[0].uuid;
+  const montoOriginal = modeloA.operaciones[0].monto;
+
+  const specA = buildPagosWorkbookSpec(modeloA, configEfectiva());
+  const specB = buildPagosWorkbookSpec(modeloB, configEfectiva());
+
+  // Nivel especificación: ninguna celda de A lleva los marcadores
+  // de B, y ninguna celda de B lleva el UUID original de A (el
+  // workbook resuelve el UUID del complemento desde la tabla de
+  // complementos, así que el cambio propaga a Detalle y al bloque
+  // del Resumen).
+  const celdasA = specA.sheets.flatMap((hoja) => hoja.rows.flat());
+  const celdasB = specB.sheets.flatMap((hoja) => hoja.rows.flat());
+  assert.ok(!celdasA.includes(uuidCentinela));
+  assert.ok(!celdasA.includes(montoCentinela));
+  assert.ok(!celdasB.includes(uuidOriginal));
+  // El monto original no va en el Registro de B: la operación
+  // cambió. En el Detalle de B sí sigue (683.45 es el importe
+  // pagado del documento, que no cambió: solo cambió la operación),
+  // así que el monto se afirma solo sobre la columna MONTO de
+  // Registro, no sobre todo el libro.
+  const montosRegistro = (spec) =>
+    hojaPorNombre(spec, HOJA_REGISTRO).rows.slice(2).map((fila) => fila[COLUMNAS_REGISTRO.MONTO]);
+  assert.ok(!montosRegistro(specA).includes(montoCentinela));
+  assert.ok(!montosRegistro(specB).includes(montoOriginal));
+  assert.ok(montosRegistro(specB).includes(montoCentinela));
+
+  // Nivel archivo: los marcadores tampoco cruzan en el .xlsx, y
+  // cada libro sí lleva los suyos (control positivo: el test no
+  // es verdadero por vacío).
+  const { bytes: bytesA } = buildTablasHibridoWorkbookDownload(XLSX, specA);
+  const { bytes: bytesB } = buildTablasHibridoWorkbookDownload(XLSX, specB);
+  const xmlA = xmlDelLibro(bytesA);
+  const xmlB = xmlDelLibro(bytesB);
+  assert.ok(!xmlA.includes(uuidCentinela));
+  assert.ok(!xmlA.includes(String(montoCentinela)));
+  assert.ok(!xmlB.includes(uuidOriginal));
+  assert.ok(xmlB.includes(uuidCentinela));
+  assert.ok(xmlB.includes(String(montoCentinela)));
+  assert.ok(xmlA.includes(uuidOriginal));
 });
