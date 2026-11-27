@@ -34,12 +34,25 @@
 // el plan (cero de conteo, no importe inventado: no hay importes
 // que sumar).
 //
+// Distribución por forma de pago (Fase 4, Paso 2): por cada clave
+// c_FormaPago presente, conteo de operaciones, importe sumado y
+// porcentaje sobre el total de su moneda, redondeado a dos decimales
+// con la regla de `normalize.js`. Los porcentajes se calculan sobre
+// el total real y nunca se ajustan para que sumen 100 (plan, Paso 2:
+// los porcentajes "corregidos" a mano dejan de ser calculados y
+// pasan a ser decorados). La distribución agrupa por (moneda,
+// formaPago): con varias monedas cada fila lleva su porcentaje
+// sobre el total de su propia moneda, nunca sobre una suma de
+// monedas distintas (V8). Una fila sin moneda conocida lleva su
+// importe y porcentaje null: sin denominador no se inventa un
+// porcentaje. Una operación sin clave de forma de pago no tiene
+// fila (la distribución agrupa por clave presente; V4 ya trata
+// la forma ausente como no verificable).
+//
 // Lo que este archivo NO hace:
 // - No valida (eso es `validations.js`, Fase 2) ni deriva estados
 //   (eso es `model.js`, Fase 1, Paso 9): lee el `estado` que el
 //   modelo ya trae.
-// - No agrupa por forma de pago: eso es el Paso 2 de esta fase, que
-//   añade la distribución sobre estas mismas funciones.
 // - No lee rutas, ni Supabase, ni la vista: recibe el modelo (o el
 //   subconjunto que le pase quien lo llame) y devuelve números.
 
@@ -291,6 +304,83 @@ export function contarDocumentosConSaldo(modelo) {
 }
 
 /**
+ * Distribución por forma de pago de la sesión (plan, Fase 4,
+ * Paso 2): una fila por cada (moneda, clave c_FormaPago) presente
+ * entre las operaciones conservadas, con conteo de operaciones,
+ * importe sumado y porcentaje sobre el total de su moneda. Las
+ * filas se ordenan por moneda (la moneda desconocida, al final) y
+ * luego por clave.
+ *
+ * - Conteo: todas las operaciones del grupo, tengan importe o no
+ *   (una operación sin importe cuenta como operación, igual que en
+ *   los KPI del Paso 1).
+ * - Importe: suma exacta en centavos de los importes del grupo;
+ *   un importe sin dato no se suma.
+ * - Porcentaje: importe dividido por el total de su moneda (el
+ *   mismo denominador de `totalPagadoPorMoneda`), por 100,
+ *   redondeado a dos decimales con la regla de `normalize.js`.
+ *   Nunca se ajusta para que las filas sumen 100: tres tercios
+ *   de 33.33 suman 99.99 y así se quedan (plan, Paso 2).
+ * - Moneda desconocida: la fila lleva su importe y porcentaje
+ *   null (sin denominador no hay porcentaje que calcular; no se
+ *   inventa que es de la moneda de los demás).
+ * - Total de la moneda en cero: porcentaje null (sin denominador).
+ * - Sin clave de forma de pago: la operación no tiene fila (la
+ *   distribución agrupa por clave presente); su importe sí sigue
+ *   en los totales por moneda.
+ * - Una clave fuera del catálogo SAT agrupa igual: la distribución
+ *   cuenta lo que hay, no lo que debería haber (juzgar la clave
+ *   es V4, no aggregate.js).
+ *
+ * @param {{ complementos: Array, operaciones: Array,
+ *   documentos: Array }} modelo el modelo Pagos.
+ * @returns {Array<{ formaPago: string, moneda: string | null,
+ *   operaciones: number, importe: number,
+ *   porcentaje: number | null }>} las filas de la distribución
+ *   ([] con el modelo vacío).
+ * @throws {TypeError} si `modelo` no es un objeto o no trae las
+ *   tres tablas como listas.
+ */
+export function distribucionPorFormaPago(modelo) {
+  const { modelo: sinDuplicados } = excluirDuplicados(modelo);
+  const totales = totalPagadoPorMoneda(modelo);
+  const grupos = new Map();
+  for (const operacion of sinDuplicados.operaciones) {
+    const formaPago = claveFormaPago(operacion?.formaPago);
+    if (formaPago === null) continue;
+    const moneda = claveMoneda(operacion?.moneda);
+    const claveGrupo = `${moneda ?? ""}\0${formaPago}`;
+    let grupo = grupos.get(claveGrupo);
+    if (!grupo) {
+      grupo = { formaPago, moneda, operaciones: 0, centavos: 0 };
+      grupos.set(claveGrupo, grupo);
+    }
+    grupo.operaciones += 1;
+    if (esImporte(operacion?.monto)) grupo.centavos += aCentavos(operacion.monto);
+  }
+  const filas = [];
+  for (const grupo of grupos.values()) {
+    const importe = deCentavos(grupo.centavos);
+    let porcentaje = null;
+    if (grupo.moneda !== null) {
+      const total = totales[grupo.moneda] ?? 0;
+      if (total !== 0) {
+        porcentaje = redondearADosDecimales((importe / total) * 100);
+      }
+    }
+    filas.push({
+      formaPago: grupo.formaPago,
+      moneda: grupo.moneda,
+      operaciones: grupo.operaciones,
+      importe,
+      porcentaje,
+    });
+  }
+  filas.sort(compararFilasDistribucion);
+  return filas;
+}
+
+/**
  * El Resumen de la sesión: los siete KPI del plan (Fase 4,
  * Paso 1) en un solo objeto, más los totales por moneda y el
  * conteo de duplicados excluidos para que la exclusión de V7 se
@@ -306,7 +396,10 @@ export function contarDocumentosConSaldo(modelo) {
  *   totalPagado: number | null,
  *   totalPagadoPorMoneda: { [moneda: string]: number },
  *   liquidados: number, conSaldo: number,
- *   duplicadosExcluidos: number }} Los KPI: conteos sobre los
+ *   duplicadosExcluidos: number,
+ *   distribucionPorFormaPago: Array<{ formaPago: string,
+ *   moneda: string | null, operaciones: number, importe: number,
+ *   porcentaje: number | null }> }} Los KPI: conteos sobre los
  *   datos conservados (sin duplicados), `totalPagado` en la única
  *   moneda o null si hay más de una (o un importe sin moneda), y
  *   `duplicadosExcluidos` con las copias posteriores que V7
@@ -326,6 +419,7 @@ export function resumenPagos(modelo) {
     liquidados: contarDocumentosLiquidados(modelo),
     conSaldo: contarDocumentosConSaldo(modelo),
     duplicadosExcluidos: excluidos.length,
+    distribucionPorFormaPago: distribucionPorFormaPago(modelo),
   };
 }
 
@@ -358,6 +452,29 @@ function aCentavos(monto) {
 // Centavos enteros a importe a dos decimales, sin -0.
 function deCentavos(centavos) {
   return redondearADosDecimales(centavos / 100);
+}
+
+// La clave de una forma de pago para agrupar la distribución:
+// exactamente como viene en el modelo, sin espacios alrededor
+// (el parser ya la deja recortada con normalizarClave; V4 juzga
+// la clave tal cual está en el XML, así que "3" no es "03" ni
+// aquí). null cuando no hay clave conocida: esa operación no
+// tiene fila en la distribución.
+function claveFormaPago(formaPago) {
+  if (typeof formaPago !== "string") return null;
+  const clave = formaPago.trim();
+  return clave === "" ? null : clave;
+}
+
+// Orden determinista de las filas de la distribución: por moneda
+// (la moneda desconocida, al final) y luego por clave de forma
+// de pago.
+function compararFilasDistribucion(a, b) {
+  if (a.moneda === null && b.moneda !== null) return 1;
+  if (a.moneda !== null && b.moneda === null) return -1;
+  if (a.moneda !== b.moneda) return a.moneda < b.moneda ? -1 : 1;
+  if (a.formaPago === b.formaPago) return 0;
+  return a.formaPago < b.formaPago ? -1 : 1;
 }
 
 // La forma mínima del modelo que aggregate.js necesita: las tres
