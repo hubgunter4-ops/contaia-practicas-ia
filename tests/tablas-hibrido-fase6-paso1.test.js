@@ -92,7 +92,10 @@ test("Fase 6 Paso 1: la definición de CFDI sigue, pero ya no se ofrece", () => 
   // demás funcionan), con Pólizas como plantilla de referencia.
   // Fase 6, Paso 3 — La lista perdió también "polizas"; la plantilla
   // de referencia pasa a ser Libro, que sigue ofrecida.
-  assert.deepEqual([...TEMPLATES_OFRECIDAS], ["libro", "vacia"]);
+  // Fase 6, Paso 4 — La lista perdió también "libro"; solo queda
+  // "vacia". La plantilla de referencia pasa a ser En blanco, que
+  // sigue ofrecida.
+  assert.deepEqual([...TEMPLATES_OFRECIDAS], ["vacia"]);
   assert.equal(TEMPLATES_OFRECIDAS.includes("cfdi"), false);
 });
 
@@ -102,21 +105,28 @@ test("Fase 6 Paso 1: el toolbar ya no ofrece CFDI y las demás siguen", async ()
   assert.equal(tablasHibridoState.template, "vacia");
   assert.deepEqual([...tablasHibridoState.columns], []);
   assert.equal(host.innerHTML.includes('data-th-tpl="cfdi"'), false);
-  for (const tpl of ["libro", "vacia"]) {
+  // Fase 6, Paso 4 — Libro ya no se dibuja como botón; la única
+  // plantilla que sigue ofreciéndose es En blanco.
+  for (const tpl of ["vacia"]) {
     assert.equal(host.innerHTML.includes(`data-th-tpl="${tpl}"`), true, `falta el botón ${tpl}`);
   }
   assert.deepEqual(await instance.destroy("navigation"), []);
   resetTablasHibridoWorkspace();
 });
 
-test("Fase 6 Paso 1: un clic en CFDI no aplica la plantilla; Libro sí", async () => {
+test("Fase 6 Paso 1: un clic en CFDI no aplica la plantilla; En blanco sí", async () => {
   const host = fakeHost();
   const instance = await mount(host, fakeStorage());
   dispatchClick(host, new FakeElement("tpl", "cfdi"));
   assert.equal(tablasHibridoState.template, "vacia");
+  // Fase 6, Paso 4 — Un clic en Libro ya no aplica la plantilla
+  // (retirada); el clic de referencia es En blanco, que sigue
+  // ofrecida y se aplica con sus columnas (vacías).
   dispatchClick(host, new FakeElement("tpl", "libro"));
-  assert.equal(tablasHibridoState.template, "libro");
-  assert.deepEqual([...tablasHibridoState.columns], [...TEMPLATES.libro]);
+  assert.equal(tablasHibridoState.template, "vacia");
+  dispatchClick(host, new FakeElement("tpl", "vacia"));
+  assert.equal(tablasHibridoState.template, "vacia");
+  assert.deepEqual([...tablasHibridoState.columns], []);
   assert.deepEqual(await instance.destroy("navigation"), []);
   resetTablasHibridoWorkspace();
 });
@@ -135,13 +145,17 @@ test("Fase 6 Paso 1: una propuesta de Nora para CFDI ya no es válida", () => {
   // (retirada): es Pólizas, con sus datos, que sigue siendo válida.
   // Fase 6, Paso 3 — La propuesta de referencia ya no es Pólizas
   // (retirada): es Libro, con sus datos, que sigue siendo válida.
+  // Fase 6, Paso 4 — La propuesta de referencia ya no es Libro
+  // (retirada): es En blanco, que no tiene requisitos y sigue siendo
+  // válida. La propuesta de Libro con todos sus datos pasa a inválida:
+  // la invalida el retiro, no la falta de datos.
   const derivedLibro = deriveTablasHibrido({
     sourceRows: {
       libro: [{ fecha: "2026-11-01", concepto: "X", cuenta: "C", debe: 1, haber: 1 }],
     },
   });
-  assert.equal(isNoraProposalValid({ tpl: "libro", cols: ["fecha", "saldo"] }, derivedLibro), true);
-  assert.equal(isNoraProposalValid({ tpl: "libro", cols: ["fecha", "saldo"] }, derived), false);
+  assert.equal(isNoraProposalValid({ tpl: "libro", cols: ["fecha", "saldo"] }, derivedLibro), false);
+  assert.equal(isNoraProposalValid({ tpl: "vacia", cols: [] }, derivedLibro), true);
 });
 
 test("Fase 6 Paso 1: un borrador guardado con CFDI se restaura igual", async () => {

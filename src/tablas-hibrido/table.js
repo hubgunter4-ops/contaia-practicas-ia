@@ -116,7 +116,14 @@ export const TPL_NAMES = Object.freeze({
 // Fase 6, Paso 3 — Pólizas deja de ofrecerse con el mismo cambio: fuera
 // del selector y del toolbar, sin borrar su código interno; sus datos ya
 // cargados se conservan igual que los de CFDI y Conciliación.
-export const TEMPLATES_OFRECIDAS = Object.freeze(["libro", "vacia"]);
+// Fase 6, Paso 4 — Libro diario deja de ofrecerse con el mismo cambio:
+// fuera del selector y del toolbar, sin borrar su código interno; sus
+// datos ya cargados se conservan igual que los de CFDI, Conciliación y
+// Pólizas. El concepto no desaparece: cambia de plantilla manual a tabla
+// derivada (Fase 3), y AVISO_LIBRO_DERIVADO dice a dónde fue. El aviso
+// no es una plantilla: no se puede aplicar ni crea ninguna tabla.
+export const AVISO_LIBRO_DERIVADO = "El libro diario ahora se genera solo, desde tus pagos, y se consulta por RFC y sesión dentro de Pagos 2.0";
+export const TEMPLATES_OFRECIDAS = Object.freeze(["vacia"]);
 
 export const TPL_SUBTITLES = Object.freeze({
   cfdi: "Ingresos y egresos",
