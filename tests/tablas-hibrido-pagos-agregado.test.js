@@ -227,6 +227,39 @@ test("aggregate: una clave fuera del catálogo agrupa igual: la distribución cu
   ]);
 });
 
+// Fase 4, Paso 9 — Una clave como número se agrupa con su forma
+// canónica de dos dígitos, como el workbook la escribe en Registro
+// (Paso 8): sin esto, el agregado agruparía un 3 numérico bajo el
+// número mientras Registro lo mostraría como "03" y el COUNTIFS del
+// Resumen lo contaría en la fila "03". Una clave de texto de un
+// dígito se respeta tal cual ("3" no es "03": V4 la juzga así).
+test("aggregate: una clave numérica agrupa bajo su forma canónica de dos dígitos", () => {
+  const pagoNumerico = operacion(0, 0, { formaPago: 3, monto: 100 });
+  const pagoTexto = operacion(1, 1, { formaPago: "03", monto: 100 });
+  const pagoUnDigito = operacion(2, 2, { formaPago: "3", monto: 50 });
+  const modelo = modeloDe(
+    [
+      complemento(0, { operaciones: [pagoNumerico] }),
+      complemento(1, { operaciones: [pagoTexto] }),
+      complemento(2, { operaciones: [pagoUnDigito] }),
+    ],
+    [pagoNumerico, pagoTexto, pagoUnDigito],
+    [],
+  );
+  assert.deepEqual(distribucionPorFormaPago(modelo), [
+    { formaPago: "03", moneda: "MXN", operaciones: 2, importe: 200, porcentaje: 80 },
+    { formaPago: "3", moneda: "MXN", operaciones: 1, importe: 50, porcentaje: 20 },
+  ]);
+  // Y un número fuera de 1–99 o no entero no es clave: no tiene fila.
+  const pagoInvalido = operacion(0, 0, { formaPago: 0, monto: 100 });
+  const modeloInvalido = modeloDe(
+    [complemento(0, { operaciones: [pagoInvalido] })],
+    [pagoInvalido],
+    [],
+  );
+  assert.deepEqual(distribucionPorFormaPago(modeloInvalido), []);
+});
+
 test("aggregate: una operación sin forma de pago no tiene fila en la distribución", () => {
   const pagoSinForma = operacion(0, 0, { formaPago: null, monto: 100 });
   const pagoConForma = operacion(1, 1, { formaPago: "03", monto: 100 });
