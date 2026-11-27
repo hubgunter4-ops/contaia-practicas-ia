@@ -1,8 +1,8 @@
 // Sección 0, Función 3, Paso 4 — Catálogo cerrado de fórmulas permitidas.
 //
-// El motor solo puede generar estas seis fórmulas, cada una como función
+// El motor solo puede generar estas siete fórmulas, cada una como función
 // que recibe celdas y devuelve la cadena de fórmula: SUMA, COUNTIF,
-// SUMIF, SI, porcentaje y promedio. Toda fórmula generada es visible y
+// SUMIF, SI, porcentaje, promedio y resta. Toda fórmula generada es visible y
 // editable en la celda: la cadena siempre empieza por "=" y nunca se
 // genera un valor pegado disfrazado de fórmula.
 //
@@ -15,7 +15,7 @@
 // así que el catálogo se lee en español y el archivo se escribe en la
 // forma que Excel entiende.
 //
-// El catálogo es cerrado: estas seis exportaciones son todas las
+// El catálogo es cerrado: estas siete exportaciones son todas las
 // fórmulas que el motor puede generar. La Fase 4 lo conecta con la
 // exportación (`excel.js`): ninguna fórmula puede aparecer en el libro
 // si no sale de aquí. Este paso no toca `excel.js` ni construye ningún
@@ -110,4 +110,18 @@ export function porcentaje(parte, total) {
 // PROMEDIO sobre un rango: `promedio("A2:A12")` → `=AVERAGE(A2:A12)`.
 export function promedio(rango) {
   return `=AVERAGE(${exigirRango(rango, "promedio")})`;
+}
+
+// Resta entre dos celdas: `resta("D3", "E3")` → `=D3-E3`. La resta es
+// un operador, no una función con nombre: la forma almacenada es la
+// expresión con el guion, sin nombre de función. La añadió la Fase 4,
+// Paso 7: el plan ordena el insoluto de Detalle "como fórmula de
+// resta, tomada del catálogo de fórmulas de la Sección 0", pero el
+// catálogo de la Sección 0 listaba solo seis funciones y ninguna
+// podía emitir una resta — sin `resta`, el paso solo podía escribir
+// la fórmula a mano, que es justo lo que el catálogo existe para
+// evitar. La resta vive aquí, con la misma validación de celdas que
+// el resto del catálogo, y el contrato de exportación la incluye.
+export function resta(celdaA, celdaB) {
+  return `=${exigirCelda(celdaA, "resta")}-${exigirCelda(celdaB, "resta")}`;
 }

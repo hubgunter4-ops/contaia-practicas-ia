@@ -51,6 +51,7 @@ import {
   si,
   porcentaje,
   promedio,
+  resta,
 } from "../core/formulas.js";
 
 // Único formato admitido por la exportación.
@@ -97,9 +98,11 @@ export const HOJAS_EXPORTACION = Object.freeze([
 ]);
 
 // El catálogo cerrado de fórmulas que la exportación puede usar: las
-// seis funciones de `core/formulas.js`, sin más. La Fase 4 construye
+// siete funciones de `core/formulas.js`, sin más. La Fase 4 construye
 // todas sus fórmulas con este catálogo; ninguna otra cadena de
-// fórmula puede aparecer en el libro.
+// fórmula puede aparecer en el libro. La séptima es `resta` (Fase 4,
+// Paso 7): el plan ordena el insoluto de Detalle como resta "tomada
+// del catálogo", y el catálogo de seis no podía emitirla.
 const FORMULAS = Object.freeze({
   suma,
   contarSi,
@@ -107,6 +110,7 @@ const FORMULAS = Object.freeze({
   si,
   porcentaje,
   promedio,
+  resta,
 });
 
 const TABLAS_MODELO = ["complementos", "operaciones", "documentos"];

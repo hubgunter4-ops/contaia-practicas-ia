@@ -1,20 +1,25 @@
 // Fase 4, Paso 6 — Esqueleto del libro de Excel de Pagos 2.0.
+// Fase 4, Paso 7 — El insoluto de Detalle es una fórmula de resta
+// viva de su misma fila (el resto de columnas y de hojas siguen
+// como valores: Pasos 8–9).
 //
 // El libro tiene exactamente las cuatro hojas del contrato, en
-// orden fijo, con los datos del fixture como valores (sin fórmulas
-// todavía: Pasos 7–9). Los números esperados se leen SIEMPRE de
-// `pagos-demo.esperado.json`, nunca se escriben a mano. La salida
-// se verifica con SheetJS de verdad: se escribe el libro y se
-// vuelve a leer, como lo abriría Excel.
+// orden fijo, con los datos del fixture como valores (salvo el
+// insoluto de Detalle, que es fórmula desde el Paso 7). Los números
+// esperados se leen SIEMPRE de `pagos-demo.esperado.json`, nunca se
+// escriben a mano. La salida se verifica con SheetJS de verdad: se
+// escribe el libro y se vuelve a leer, como lo abriría Excel.
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { inflateRawSync } from "node:zlib";
 import XLSX from "xlsx";
 import { extractXmlEntries } from "../src/tablas-hibrido/pagos/core/zip.js";
 import { parsePagosLote } from "../src/tablas-hibrido/pagos/core/parser.js";
 import { buildPagosModel } from "../src/tablas-hibrido/pagos/core/model.js";
 import { PAGOS_DEFAULTS } from "../src/tablas-hibrido/pagos/core/defaults.js";
+import { resta } from "../src/tablas-hibrido/pagos/core/formulas.js";
 import { HOJAS_EXPORTACION } from "../src/tablas-hibrido/pagos/adapters/export-contract.js";
 import {
   buildPagosWorkbookSpec,
@@ -52,19 +57,43 @@ function hojaPorNombre(spec, nombre) {
   return spec.sheets.find((hoja) => hoja.name === nombre);
 }
 
-// Ninguna celda del libro es una fórmula en el esqueleto: los
-// valores van como valores y las fórmulas llegan en los Pasos 7–9.
-function afirmarSinFormulas(spec) {
-  for (const hoja of spec.sheets) {
+// Ninguna celda de estas hojas es una fórmula: los valores van
+// como valores. Detalle queda fuera desde el Paso 7 (su insoluto
+// es una fórmula de resta); las fórmulas del Resumen llegan en el
+// Paso 9.
+function afirmarSinFormulas(hojas) {
+  for (const hoja of hojas) {
     for (const fila of hoja.rows) {
       for (const celda of fila) {
         assert.ok(
           !(celda && typeof celda === "object" && "f" in celda),
-          `la hoja ${hoja.name} no lleva fórmulas en el esqueleto`,
+          `la hoja ${hoja.name} no lleva fórmulas todavía`,
         );
       }
     }
   }
+}
+
+// El .xlsx es un zip: para afirmar que una fórmula llega al archivo
+// (y no solo a la especificación en memoria) se descomprimen sus
+// entradas y se busca la fórmula en el XML. SheetJS al leer
+// descarta las celdas de fórmula sin valor en caché, así que el
+// viaje de vuelta no puede afirmarlas: el XML sí.
+function xmlDelLibro(bytes) {
+  const buf = Buffer.from(bytes);
+  const textos = [];
+  let offset = 0;
+  while (offset + 30 <= buf.length && buf.readUInt32LE(offset) === 0x04034b50) {
+    const metodo = buf.readUInt16LE(offset + 8);
+    const tamComprimido = buf.readUInt32LE(offset + 18);
+    const tamNombre = buf.readUInt16LE(offset + 26);
+    const tamExtra = buf.readUInt16LE(offset + 28);
+    const inicio = offset + 30 + tamNombre + tamExtra;
+    const datos = buf.subarray(inicio, inicio + tamComprimido);
+    textos.push(metodo === 8 ? inflateRawSync(datos).toString("utf8") : datos.toString("utf8"));
+    offset = inicio + tamComprimido;
+  }
+  return textos.join("\n");
 }
 
 test("workbook: las cuatro hojas van en el orden del contrato, con sus nombres", async () => {
@@ -98,7 +127,7 @@ test("workbook: Catalogo_Escenarios nace solo con su título y la nota de en con
   );
 });
 
-test("workbook: Detalle lleva una fila por documento, con los valores del modelo y el insoluto como valor", async () => {
+test("workbook: Detalle lleva una fila por documento, con el insoluto como fórmula de resta", async () => {
   const modelo = await modeloDelFixture();
   const spec = buildPagosWorkbookSpec(modelo, configEfectiva());
   const detalle = hojaPorNombre(spec, HOJA_DETALLE);
@@ -118,28 +147,69 @@ test("workbook: Detalle lleva una fila por documento, con los valores del modelo
   }
   // La primera fila es el primer documento del modelo (complemento
   // 0, parcialidad 1): factura con su Serie-Folio, UUID del
-  // complemento y saldos del XML.
+  // complemento y saldos del XML. El insoluto es la fórmula de
+  // resta de su misma fila (D3-E3), no el valor del XML.
   assert.deepEqual(filas[0], [
     "20000000-0000-4000-8000-000000000001 (A-1001)",
     "10000000-0000-4000-8000-000000000001",
     1,
     683.45,
     683.45,
-    0,
+    { f: "D3-E3" },
     "liquidado",
   ]);
-  // El insoluto es un valor numérico, no una fórmula (el Paso 7 lo
-  // convierte en resta).
-  const insolutos = filas.map((fila) => fila[COLUMNAS_DETALLE.SALDO_INSOLUTO]);
-  assert.ok(insolutos.every((valor) => typeof valor === "number"));
-  // Los importes pagados suman lo que el modelo trae, sin inventar
-  // ni perder nada.
+  // Cada fila lleva su insoluto como fórmula viva, con las celdas
+  // de su misma fila y las columnas de COLUMNAS_DETALLE (saldo
+  // anterior D, importe pagado E): la cadena es la del catálogo
+  // (`resta`), sin el "=" que SheetJS no escribe en `f`.
+  for (const [indice, fila] of filas.entries()) {
+    const filaExcel = indice + 3;
+    const celdaInsoluto = fila[COLUMNAS_DETALLE.SALDO_INSOLUTO];
+    assert.deepEqual(celdaInsoluto, {
+      f: resta(`D${filaExcel}`, `E${filaExcel}`).slice(1),
+    });
+    assert.equal(celdaInsoluto.f, `D${filaExcel}-E${filaExcel}`);
+  }
+  // Las demás columnas de Detalle siguen como valores fieles al
+  // modelo: los importes pagados suman lo que el modelo trae, sin
+  // inventar ni perder nada.
   const sumaPagado = filas
     .map((fila) => fila[COLUMNAS_DETALLE.IMPORTE_PAGADO])
     .reduce((a, b) => a + b, 0);
   const sumaModelo = modelo.documentos.reduce((a, d) => a + (d.impPagado ?? 0), 0);
   assert.equal(Math.round(sumaPagado * 100), Math.round(sumaModelo * 100));
-  afirmarSinFormulas(spec);
+  // Las demás hojas siguen sin fórmulas en este paso (el Resumen
+  // las lleva en el Paso 9).
+  afirmarSinFormulas(
+    spec.sheets.filter((hoja) => hoja.name !== HOJA_DETALLE),
+  );
+});
+
+test("workbook: con un operando ausente el insoluto es '—' y no una fórmula sobre texto", async () => {
+  const modelo = await modeloDelFixture();
+  const clon = structuredClone(modelo);
+  // Un documento sin saldo anterior y otro sin importe pagado: el
+  // XML no trae el dato y no hay insoluto que calcular.
+  clon.documentos[0].impSaldoAnt = null;
+  clon.documentos[1].impPagado = null;
+  const spec = buildPagosWorkbookSpec(clon, configEfectiva());
+  const filas = hojaPorNombre(spec, HOJA_DETALLE).rows.slice(2);
+  assert.equal(filas.length, ESPERADO.documentos);
+  // Las filas con un operando ausente llevan "—" (el marcador de
+  // valor ausente del libro), no una fórmula que Excel mostraría
+  // como #VALUE!.
+  assert.equal(filas[0][COLUMNAS_DETALLE.SALDO_INSOLUTO], "—");
+  assert.equal(filas[0][COLUMNAS_DETALLE.SALDO_ANTERIOR], "—");
+  assert.equal(filas[1][COLUMNAS_DETALLE.SALDO_INSOLUTO], "—");
+  assert.equal(filas[1][COLUMNAS_DETALLE.IMPORTE_PAGADO], "—");
+  // El resto de filas sigue con su fórmula de resta.
+  for (const [indice, fila] of filas.entries()) {
+    if (indice === 0 || indice === 1) continue;
+    const filaExcel = indice + 3;
+    assert.deepEqual(fila[COLUMNAS_DETALLE.SALDO_INSOLUTO], {
+      f: `D${filaExcel}-E${filaExcel}`,
+    });
+  }
 });
 
 test("workbook: Registro lleva una fila por operación, por fecha descendente, con la clave como texto", async () => {
@@ -223,6 +293,25 @@ test("workbook: el libro se escribe y se vuelve a leer con las cuatro hojas en o
   const { bytes, fileName } = buildTablasHibridoWorkbookDownload(XLSX, spec);
   assert.equal(fileName, "pagos.xlsx");
   assert.ok(bytes.byteLength > 1000);
+  // En el libro en memoria, el insoluto es la fórmula de su misma
+  // fila (D3-E3 en la primera, D12-E12 en la última).
+  const enMemoria = buildTablasHibridoWorkbook(XLSX, spec);
+  assert.equal(enMemoria.Sheets[HOJA_DETALLE]["F3"].f, "D3-E3");
+  assert.equal(
+    enMemoria.Sheets[HOJA_DETALLE][`F${2 + ESPERADO.documentos}`].f,
+    `D${2 + ESPERADO.documentos}-E${2 + ESPERADO.documentos}`,
+  );
+  // Y la fórmula llega al archivo: el XML del .xlsx la lleva
+  // (`<f>D3-E3</f>`). Al leerlo de vuelta con SheetJS la celda de
+  // fórmula sin valor en caché no aparece (la librería la descarta
+  // al leer), así que el viaje de vuelta no puede afirmar su `v`:
+  // el XML sí, y LibreOffice la calcula al abrir (ver PARCHE).
+  const xml = xmlDelLibro(bytes);
+  assert.ok(xml.includes("<f>D3-E3</f>"), "el archivo lleva la fórmula de la primera fila");
+  assert.ok(
+    xml.includes(`<f>D${2 + ESPERADO.documentos}-E${2 + ESPERADO.documentos}</f>`),
+    "el archivo lleva la fórmula de la última fila",
+  );
   const libro = XLSX.read(bytes, { type: "array" });
   assert.deepEqual(libro.SheetNames, NOMBRES_HOJAS);
   const resumen = libro.Sheets[HOJA_RESUMEN];
@@ -230,7 +319,6 @@ test("workbook: el libro se escribe y se vuelve a leer con las cuatro hojas en o
   assert.equal(resumen["B7"].v, ESPERADO.totalPagado);
   const detalle = libro.Sheets[HOJA_DETALLE];
   assert.equal(detalle["A3"].v, "20000000-0000-4000-8000-000000000001 (A-1001)");
-  assert.equal(detalle["F3"].v, 0);
   const registro = libro.Sheets[HOJA_REGISTRO];
   // La clave "03" sobrevive al viaje como texto, con su cero.
   const formas = [];

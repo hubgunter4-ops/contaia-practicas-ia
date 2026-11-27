@@ -17,14 +17,13 @@
 // escriben a mano aquí: una sola fuente para el orden y el nombre.
 //
 // Este paso es el ESQUELETO: primero valores, después fórmulas
-// (plan, Paso 6). Ninguna fórmula se escribe todavía: el insoluto
-// va como el valor del XML (el Paso 7 lo convierte en la resta de
-// su misma fila) y los KPI del Resumen van como los valores de
-// `aggregate.js` (el Paso 9 los convierte en COUNTIF/SUMIF y
-// referencias cruzadas). La puerta de la fase — ningún número del
-// Resumen como valor pegado en el Excel — se cumple en el Paso 9,
-// no en el esqueleto: estos valores son el andamio que el Paso 9
-// sustituye, no el libro final.
+// (plan, Paso 6). El Paso 7 convirtió el insoluto de Detalle en la
+// resta de su misma fila (con el catálogo de fórmulas, nunca a mano)
+// y los KPI del Resumen van como los valores de `aggregate.js` (el
+// Paso 9 los convierte en COUNTIF/SUMIF y referencias cruzadas). La
+// puerta de la fase — ningún número del Resumen como valor pegado en
+// el Excel — se cumple en el Paso 9, no en el esqueleto: estos
+// valores son el andamio que el Paso 9 sustituye, no el libro final.
 //
 // El libro nace solo de los datos del modelo que recibe (la sesión
 // activa): las hojas Detalle y Registro listan todas las filas del
@@ -46,6 +45,7 @@
 
 import { crearContratoExportacion, HOJAS_EXPORTACION } from "./export-contract.js";
 import { resumenPagos } from "../core/aggregate.js";
+import { resta } from "../core/formulas.js";
 import { MONEY_FORMAT } from "../../excel.js";
 
 // Los nombres de las cuatro hojas, en el orden del spec §8: del
@@ -169,11 +169,66 @@ const KPI_RESUMEN = [
 ];
 
 // Un valor que falta en el modelo se escribe como "—", igual que
-// en las vistas: nunca se inventa un cero ni un texto. (En el
-// Paso 7, la fórmula del insoluto sustituye el valor de esa
-// columna; el caso de un operando ausente es de ese paso.)
+// en las vistas: nunca se inventa un cero ni un texto.
 function celda(valor) {
   return valor ?? "—";
+}
+
+// La letra de columna de Excel de un índice de base cero (0 → A,
+// 25 → Z, 26 → AA): la misma conversión que `columnName` de
+// `excel.js`, aquí porque las fórmulas se construyen desde las
+// constantes de columna y no desde el exportador.
+function letraColumna(indice) {
+  let n = indice + 1;
+  let letra = "";
+  while (n > 0) {
+    const resto = (n - 1) % 26;
+    letra = String.fromCharCode(65 + resto) + letra;
+    n = Math.floor((n - 1) / 26);
+  }
+  return letra;
+}
+
+// La referencia de una celda de Detalle ("D3"): la letra sale de
+// `COLUMNAS_DETALLE`, nunca se escribe a mano, y el número es la
+// fila de Excel (título en la 1, encabezados en la 2, datos desde
+// la 3).
+function celdaDetalle(columna, filaExcel) {
+  return `${letraColumna(columna)}${filaExcel}`;
+}
+
+// La celda de fórmula de SheetJS a partir de una cadena del
+// catálogo: el catálogo devuelve la cadena con "=" (`=D3-E3`) y
+// SheetJS escribe `f` sin él (`<f>D3-E3</f>`); con el "=" el
+// archivo llevaría `<f>=D3-E3</f>` y Excel no lo reconocería como
+// fórmula. Sin valor en caché (`v`): el exportador genérico de la
+// isla escribe sus SUMA igual, sin caché, y Excel y LibreOffice
+// calculan al abrir.
+function celdaFormula(cadenaCatalogo) {
+  return { f: cadenaCatalogo.slice(1) };
+}
+
+// El saldo insoluto de una fila de Detalle (Fase 4, Paso 7): la
+// fórmula de resta de su misma fila — saldo anterior menos importe
+// pagado — emitida por el catálogo (`resta`), con las celdas de
+// `COLUMNAS_DETALLE`. Solo cuando ambos operandos son números
+// finitos: si falta uno, la celda es "—" (el marcador de valor
+// ausente del libro) y no una fórmula sobre texto, que Excel
+// mostraría como #VALUE!. La regla "no se escribe el insoluto como
+// valor" del plan prohíbe pegar el resultado calculado; "—" no es
+// un resultado: es la misma marca de ausencia que lleva cualquier
+// otra columna cuando el XML no trae el dato.
+function celdaInsoluto(saldoAnt, pagado, filaExcel) {
+  if (
+    typeof saldoAnt !== "number" || !Number.isFinite(saldoAnt)
+    || typeof pagado !== "number" || !Number.isFinite(pagado)
+  ) {
+    return "—";
+  }
+  return celdaFormula(resta(
+    celdaDetalle(COLUMNAS_DETALLE.SALDO_ANTERIOR, filaExcel),
+    celdaDetalle(COLUMNAS_DETALLE.IMPORTE_PAGADO, filaExcel),
+  ));
 }
 
 // La factura de un documento, como la muestra la vista Detalle:
@@ -192,7 +247,9 @@ function textoFactura(documento) {
 // por parcialidad; los documentos sin parcialidad van al final de
 // su complemento. `Array.prototype.sort` es estable: dos
 // documentos del mismo complemento con la misma parcialidad
-// mantienen el orden del modelo (el del XML).
+// mantienen el orden del modelo (el del XML). El insoluto se
+// escribe DESPUÉS de ordenar, porque su fórmula lleva el número de
+// fila de Excel de su propia fila (datos desde la fila 3).
 function filasDetalle(modelo) {
   const complementoPorId = new Map(
     modelo.complementos.map((complemento) => [complemento?.id, complemento ?? null]),
@@ -208,15 +265,17 @@ function filasDetalle(modelo) {
     return {
       complementoId,
       numParcialidad: documento?.numParcialidad ?? null,
+      saldoAnt: documento?.impSaldoAnt ?? null,
+      pagado: documento?.impPagado ?? null,
       fila: [
         textoFactura(documento),
         celda(complemento?.uuid),
         celda(documento?.numParcialidad),
         celda(documento?.impSaldoAnt),
         celda(documento?.impPagado),
-        // Esqueleto: el insoluto es el valor del XML. El Paso 7 lo
-        // escribe como fórmula de resta de su misma fila.
-        celda(documento?.impSaldoInsoluto),
+        // El insoluto se escribe tras ordenar (Paso 7): su fórmula
+        // lleva la fila de Excel de su propia fila.
+        null,
         celda(documento?.estado),
       ],
     };
@@ -228,7 +287,10 @@ function filasDetalle(modelo) {
     if (b.numParcialidad == null) return -1;
     return a.numParcialidad - b.numParcialidad;
   });
-  return filas.map(({ fila }) => fila);
+  return filas.map(({ fila, saldoAnt, pagado }, indice) => {
+    fila[COLUMNAS_DETALLE.SALDO_INSOLUTO] = celdaInsoluto(saldoAnt, pagado, indice + 3);
+    return fila;
+  });
 }
 
 // Las filas de Registro, en el mismo orden que la vista
@@ -313,8 +375,9 @@ function hoja(nombre, filas) {
 /**
  * Construye la especificación del libro de Excel de Pagos 2.0 a
  * partir del contrato de exportación: las cuatro hojas en orden
- * fijo, con los valores del modelo como esqueleto (sin fórmulas
- * todavía: Pasos 7–9).
+ * fijo, con los valores del modelo como esqueleto y la fórmula del
+ * insoluto en Detalle (Paso 7; el Resumen sigue como valores hasta
+ * el Paso 9).
  *
  * @param {{ complementos: Array, operaciones: Array, documentos: Array,
  *   errores?: Array, noAplica?: Array }} modelo el modelo Pagos de
@@ -330,7 +393,8 @@ function hoja(nombre, filas) {
  * @returns {{ sheets: Array, fileName: string }} la especificación
  *   del libro, lista para `buildTablasHibridoWorkbookDownload`:
  *   cuatro hojas en el orden del contrato, cada una con su título,
- *   sus encabezados y sus filas de valores.
+ *   sus encabezados y sus filas: Detalle lleva el insoluto como
+ *   fórmula de resta viva, el resto son valores del modelo.
  * @throws {TypeError} si el modelo no trae las tres tablas como
  *   listas, si la configuración no es un objeto o le falta
  *   `tolerancia` o `resumenGraficoMedida`, o si `fileName` no es un
