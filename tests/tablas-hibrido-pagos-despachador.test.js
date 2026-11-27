@@ -9,7 +9,7 @@
 // Lo que fija este test, contra el despachador (no contra cada
 // handler por separado: eso ya lo fijan los tests de ruta de los
 // Pasos 12-18, que siguen pasando sin cambios):
-// - Cada uno de los 7 paths llega a su handler: mismo path, mismo
+// - Cada uno de los 8 paths llega a su handler: mismo path, mismo
 //   método, mismo estado y mismo envelope que antes.
 // - Ruta desconocida bajo /api/pagos/* → 404 "No encontrado", sin
 //   tocar la base ni gastar límite.
@@ -181,6 +181,7 @@ const RUTAS_LECTURA = [
   { url: `/api/pagos/sesiones?rfc=${RFC}`, nombre: "sesiones" },
   { url: `/api/pagos/detalle?rfc=${RFC}&sesion_id=${SESION_ID}`, nombre: "detalle" },
   { url: `/api/pagos/registro?rfc=${RFC}&sesion_id=${SESION_ID}`, nombre: "registro" },
+  { url: `/api/pagos/resumen?rfc=${RFC}&sesion_id=${SESION_ID}`, nombre: "resumen" },
   { url: `/api/pagos/libro-diario?rfc=${RFC}&sesion_id=${SESION_ID}`, nombre: "libro-diario" },
   { url: `/api/pagos/borrador?rfc=${RFC}&sesion_id=${SESION_ID}`, nombre: "borrador" },
 ];
@@ -223,6 +224,23 @@ test("GET /api/pagos/registro llega a su handler: 200 con lista vacía en sesió
   assert.deepEqual(json.data, []);
 });
 
+test("GET /api/pagos/resumen llega a su handler: 200 con el resumen en ceros en sesión sin datos", async () => {
+  const { response, json } = await llamar({ url: `/api/pagos/resumen?rfc=${RFC}&sesion_id=${SESION_ID}` });
+  assert.equal(response.status, 200);
+  assert.deepEqual(json.data, {
+    complementos: 0,
+    cfdiRelacionados: 0,
+    operaciones: 0,
+    documentos: 0,
+    totalPagado: 0,
+    totalPagadoPorMoneda: {},
+    liquidados: 0,
+    conSaldo: 0,
+    duplicadosExcluidos: 0,
+    distribucionPorFormaPago: [],
+  });
+});
+
 test("GET /api/pagos/libro-diario llega a su handler: 200 con libro vacío y balanceado", async () => {
   const { response, json } = await llamar({ url: `/api/pagos/libro-diario?rfc=${RFC}&sesion_id=${SESION_ID}` });
   assert.equal(response.status, 200);
@@ -238,7 +256,7 @@ test("GET /api/pagos/borrador llega a su handler: 200 con { data: null } sin bor
   assert.deepEqual(json, { data: null });
 });
 
-test("sin token, cada uno de los 7 paths responde 401: el despachador los enruta, no los rechaza él", async () => {
+test("sin token, cada uno de los 8 paths responde 401: el despachador los enruta, no los rechaza él", async () => {
   const casos = [
     ...RUTAS_LECTURA.map((ruta) => ({ ...ruta, method: "GET" })),
     { url: "/api/pagos/uploads", nombre: "uploads", method: "POST", body: {} },

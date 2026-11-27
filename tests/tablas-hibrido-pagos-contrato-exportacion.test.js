@@ -149,18 +149,30 @@ test("contrato: el catálogo de fórmulas va dentro y funciona", async () => {
   const contrato = await contratoDelFixture();
   assert.deepEqual(Object.keys(contrato.formulas).sort(), [
     "contarSi",
+    "contarSiConjunto",
     "porcentaje",
     "promedio",
+    "resta",
     "si",
     "suma",
     "sumarSi",
+    "sumarSiConjunto",
   ]);
   assert.equal(contrato.formulas.suma("A2:A12"), "=SUM(A2:A12)");
   assert.equal(
     contrato.formulas.contarSi("Registro!C2:C12", "03"),
     '=COUNTIF(Registro!C2:C12,"03")',
   );
+  assert.equal(
+    contrato.formulas.contarSiConjunto("Registro!B2:B12", "03", "Registro!C2:C12", "MXN"),
+    '=COUNTIFS(Registro!B2:B12,"03",Registro!C2:C12,"MXN")',
+  );
+  assert.equal(
+    contrato.formulas.sumarSiConjunto("Registro!D2:D12", "Registro!B2:B12", "03", "Registro!C2:C12", "MXN"),
+    '=SUMIFS(Registro!D2:D12,Registro!B2:B12,"03",Registro!C2:C12,"MXN")',
+  );
   assert.equal(contrato.formulas.porcentaje("B2", "B7"), "=B2/B7*100");
+  assert.equal(contrato.formulas.resta("D3", "E3"), "=D3-E3");
 });
 
 test("contrato: el objeto y sus declaraciones están congelados", async () => {

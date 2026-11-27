@@ -10,11 +10,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   contarSi,
+  contarSiConjunto,
   porcentaje,
   promedio,
+  resta,
   si,
   suma,
   sumarSi,
+  sumarSiConjunto,
 } from "../src/tablas-hibrido/pagos/core/formulas.js";
 
 test("suma: un rango produce la cadena SUMA con comas", () => {
@@ -48,6 +51,30 @@ test("sumarSi: el criterio numérico va sin comillas", () => {
   assert.equal(sumarSi("A2:A12", 1, "B2:B12"), "=SUMIF(A2:A12,1,B2:B12)");
 });
 
+// Fase 4, Paso 9 — COUNTIFS y SUMIFS para la distribución por
+// (moneda, clave): dos pares rango-criterio, con el rango de suma
+// primero en SUMIFS, como en Excel.
+test("contarSiConjunto: dos pares rango-criterio producen la cadena COUNTIFS", () => {
+  assert.equal(
+    contarSiConjunto("Registro!B2:B12", "03", "Registro!C2:C12", "MXN"),
+    '=COUNTIFS(Registro!B2:B12,"03",Registro!C2:C12,"MXN")',
+  );
+});
+
+test("contarSiConjunto: el criterio numérico va sin comillas", () => {
+  assert.equal(
+    contarSiConjunto("A2:A12", 2, "B2:B12", "MXN"),
+    '=COUNTIFS(A2:A12,2,B2:B12,"MXN")',
+  );
+});
+
+test("sumarSiConjunto: el rango de suma va primero y luego los dos pares", () => {
+  assert.equal(
+    sumarSiConjunto("Registro!D2:D12", "Registro!B2:B12", "03", "Registro!C2:C12", "MXN"),
+    '=SUMIFS(Registro!D2:D12,Registro!B2:B12,"03",Registro!C2:C12,"MXN")',
+  );
+});
+
 test("si: la condición es un fragmento y los valores de texto van entre comillas", () => {
   assert.equal(si("A2>0", "Sí", "No"), '=IF(A2>0,"Sí","No")');
 });
@@ -68,16 +95,33 @@ test("promedio: un rango produce la cadena PROMEDIO", () => {
   assert.equal(promedio("A2:A12"), "=AVERAGE(A2:A12)");
 });
 
+test("resta: dos celdas producen la expresión con el guion", () => {
+  assert.equal(resta("D3", "E3"), "=D3-E3");
+});
+
+test("resta: admite celdas con prefijo de hoja", () => {
+  assert.equal(resta("Detalle!D3", "Detalle!E3"), "=Detalle!D3-Detalle!E3");
+});
+
+test("resta: es un operador entre celdas, no una función con nombre", () => {
+  const cadena = resta("D3", "E3");
+  assert.ok(!cadena.includes("("), "la resta no lleva paréntesis ni nombre de función");
+  assert.ok(cadena.startsWith("="));
+});
+
 test("toda fórmula del catálogo empieza por '=': nunca es un valor pegado", () => {
   const formulas = [
     suma("A2:A12"),
     contarSi("A2:A12", "03"),
+    contarSiConjunto("A2:A12", "03", "B2:B12", "MXN"),
     sumarSi("A2:A12", "03", "B2:B12"),
+    sumarSiConjunto("C2:C12", "A2:A12", "03", "B2:B12", "MXN"),
     si("A2>0", "Sí", "No"),
     porcentaje("B2", "B7"),
     promedio("A2:A12"),
+    resta("D3", "E3"),
   ];
-  assert.equal(formulas.length, 6);
+  assert.equal(formulas.length, 9);
   for (const formula of formulas) {
     assert.ok(formula.startsWith("="), `la fórmula debe empezar por "=": ${formula}`);
   }
@@ -112,4 +156,27 @@ test("porcentaje rechaza lo que no es una celda", () => {
   assert.throws(() => porcentaje("B2:B7", "B7"), TypeError);
   assert.throws(() => porcentaje("", "B7"), TypeError);
   assert.throws(() => porcentaje("B2", 7), TypeError);
+});
+
+test("resta rechaza lo que no es una celda", () => {
+  assert.throws(() => resta("D3:E3", "E3"), TypeError);
+  assert.throws(() => resta("", "E3"), TypeError);
+  assert.throws(() => resta("D3", 3), TypeError);
+  assert.throws(() => resta("d3", "e3"), TypeError);
+  assert.throws(() => resta("Hoja con espacios!D3", "E3"), TypeError);
+});
+
+test("contarSiConjunto y sumarSiConjunto rechazan rangos y criterios no válidos", () => {
+  assert.throws(() => contarSiConjunto("A2:", "03", "B2:B12", "MXN"), TypeError);
+  assert.throws(() => contarSiConjunto("A2:A12", "03", "B2:", "MXN"), TypeError);
+  assert.throws(() => contarSiConjunto("A2:A12", true, "B2:B12", "MXN"), TypeError);
+  assert.throws(() => contarSiConjunto("A2:A12", "03", "B2:B12", null), TypeError);
+  assert.throws(
+    () => sumarSiConjunto("C2:", "A2:A12", "03", "B2:B12", "MXN"),
+    TypeError,
+  );
+  assert.throws(
+    () => sumarSiConjunto("C2:C12", "A2:A12", "03", "B2:B12", {}),
+    TypeError,
+  );
 });

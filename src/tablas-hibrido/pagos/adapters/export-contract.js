@@ -47,10 +47,13 @@
 import {
   suma,
   contarSi,
+  contarSiConjunto,
   sumarSi,
+  sumarSiConjunto,
   si,
   porcentaje,
   promedio,
+  resta,
 } from "../core/formulas.js";
 
 // Único formato admitido por la exportación.
@@ -97,16 +100,24 @@ export const HOJAS_EXPORTACION = Object.freeze([
 ]);
 
 // El catálogo cerrado de fórmulas que la exportación puede usar: las
-// seis funciones de `core/formulas.js`, sin más. La Fase 4 construye
+// nueve funciones de `core/formulas.js`, sin más. La Fase 4 construye
 // todas sus fórmulas con este catálogo; ninguna otra cadena de
-// fórmula puede aparecer en el libro.
+// fórmula puede aparecer en el libro. La séptima es `resta` (Fase 4,
+// Paso 7): el plan ordena el insoluto de Detalle como resta "tomada
+// del catálogo", y el catálogo de seis no podía emitirla. La octava
+// y la novena son `contarSiConjunto` y `sumarSiConjunto` (Fase 4,
+// Paso 9): la distribución agrupa por (moneda, clave) y un solo
+// COUNTIF/SUMIF no puede filtrar por las dos a la vez.
 const FORMULAS = Object.freeze({
   suma,
   contarSi,
+  contarSiConjunto,
   sumarSi,
+  sumarSiConjunto,
   si,
   porcentaje,
   promedio,
+  resta,
 });
 
 const TABLAS_MODELO = ["complementos", "operaciones", "documentos"];

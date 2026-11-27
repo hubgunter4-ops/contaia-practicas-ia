@@ -1,8 +1,8 @@
 // Sección 0, Función 3, Paso 4 — Catálogo cerrado de fórmulas permitidas.
 //
-// El motor solo puede generar estas seis fórmulas, cada una como función
+// El motor solo puede generar estas nueve fórmulas, cada una como función
 // que recibe celdas y devuelve la cadena de fórmula: SUMA, COUNTIF,
-// SUMIF, SI, porcentaje y promedio. Toda fórmula generada es visible y
+// COUNTIFS, SUMIF, SUMIFS, SI, porcentaje, promedio y resta. Toda fórmula generada es visible y
 // editable en la celda: la cadena siempre empieza por "=" y nunca se
 // genera un valor pegado disfrazado de fórmula.
 //
@@ -15,7 +15,7 @@
 // así que el catálogo se lee en español y el archivo se escribe en la
 // forma que Excel entiende.
 //
-// El catálogo es cerrado: estas seis exportaciones son todas las
+// El catálogo es cerrado: estas nueve exportaciones son todas las
 // fórmulas que el motor puede generar. La Fase 4 lo conecta con la
 // exportación (`excel.js`): ninguna fórmula puede aparecer en el libro
 // si no sale de aquí. Este paso no toca `excel.js` ni construye ningún
@@ -79,11 +79,34 @@ export function contarSi(rango, criterio) {
   return `=COUNTIF(${exigirRango(rango, "contarSi")},${valorFormula(criterio, "El criterio de contarSi")})`;
 }
 
+// COUNTIFS sobre dos rangos con un criterio cada uno:
+// `contarSiConjunto("Registro!B2:B12", "03", "Registro!C2:C12", "MXN")` →
+// `=COUNTIFS(Registro!B2:B12,"03",Registro!C2:C12,"MXN")`. La añadió la
+// Fase 4, Paso 9: la distribución del Resumen agrupa por (moneda,
+// clave) y un solo COUNTIF no puede filtrar por las dos a la vez —
+// con dos monedas, COUNTIF por clave contaría las operaciones de la
+// otra moneda. Dos pares es lo que el Paso 9 necesita; un tercer
+// criterio no existe en el libro y no se añade por si acaso.
+export function contarSiConjunto(rangoCriterio1, criterio1, rangoCriterio2, criterio2) {
+  return `=COUNTIFS(${exigirRango(rangoCriterio1, "contarSiConjunto")},${valorFormula(criterio1, "El primer criterio de contarSiConjunto")},${exigirRango(rangoCriterio2, "contarSiConjunto")},${valorFormula(criterio2, "El segundo criterio de contarSiConjunto")})`;
+}
+
 // SUMIF sobre un rango de criterio y un rango de suma:
 // `sumarSi("Registro!C2:C12", "03", "Registro!B2:B12")` →
 // `=SUMIF(Registro!C2:C12,"03",Registro!B2:B12)`.
 export function sumarSi(rangoCriterio, criterio, rangoSuma) {
   return `=SUMIF(${exigirRango(rangoCriterio, "sumarSi")},${valorFormula(criterio, "El criterio de sumarSi")},${exigirRango(rangoSuma, "sumarSi")})`;
+}
+
+// SUMIFS: el rango de suma va primero, como en Excel, y luego los
+// dos pares rango-criterio:
+// `sumarSiConjunto("Registro!D2:D12", "Registro!B2:B12", "03", "Registro!C2:C12", "MXN")` →
+// `=SUMIFS(Registro!D2:D12,Registro!B2:B12,"03",Registro!C2:C12,"MXN")`.
+// La añadió la Fase 4, Paso 9, por la misma razón que
+// `contarSiConjunto`: el importe de una fila de la distribución es
+// la suma de su (moneda, clave), no de su clave en todas las monedas.
+export function sumarSiConjunto(rangoSuma, rangoCriterio1, criterio1, rangoCriterio2, criterio2) {
+  return `=SUMIFS(${exigirRango(rangoSuma, "sumarSiConjunto")},${exigirRango(rangoCriterio1, "sumarSiConjunto")},${valorFormula(criterio1, "El primer criterio de sumarSiConjunto")},${exigirRango(rangoCriterio2, "sumarSiConjunto")},${valorFormula(criterio2, "El segundo criterio de sumarSiConjunto")})`;
 }
 
 // SI con la condición como fragmento de fórmula (`"A2>0"`): los valores
@@ -110,4 +133,18 @@ export function porcentaje(parte, total) {
 // PROMEDIO sobre un rango: `promedio("A2:A12")` → `=AVERAGE(A2:A12)`.
 export function promedio(rango) {
   return `=AVERAGE(${exigirRango(rango, "promedio")})`;
+}
+
+// Resta entre dos celdas: `resta("D3", "E3")` → `=D3-E3`. La resta es
+// un operador, no una función con nombre: la forma almacenada es la
+// expresión con el guion, sin nombre de función. La añadió la Fase 4,
+// Paso 7: el plan ordena el insoluto de Detalle "como fórmula de
+// resta, tomada del catálogo de fórmulas de la Sección 0", pero el
+// catálogo de la Sección 0 listaba solo seis funciones y ninguna
+// podía emitir una resta — sin `resta`, el paso solo podía escribir
+// la fórmula a mano, que es justo lo que el catálogo existe para
+// evitar. La resta vive aquí, con la misma validación de celdas que
+// el resto del catálogo, y el contrato de exportación la incluye.
+export function resta(celdaA, celdaB) {
+  return `=${exigirCelda(celdaA, "resta")}-${exigirCelda(celdaB, "resta")}`;
 }

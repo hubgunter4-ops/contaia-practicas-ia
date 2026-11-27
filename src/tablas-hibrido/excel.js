@@ -5,7 +5,7 @@
 import { FIELDS, TPL_NAMES } from "./table.js";
 
 const PETROL = "123B43";
-const MONEY_FORMAT = "#,##0.00";
+export const MONEY_FORMAT = "#,##0.00";
 
 function columnName(index) {
   let n = index + 1;
@@ -67,7 +67,15 @@ function decorateSheet(worksheet, sheet) {
   const titleRow = sheet.titleRow || 1;
   const colCount = sheet.cols?.length || 0;
   const lastColLetter = columnName(Math.max(0, colCount - 1));
-  worksheet["!merges"] = [{ s: { r: titleRow - 1, c: 0 }, e: { r: titleRow - 1, c: Math.max(0, colCount - 1) } }];
+// Fase 4, Paso 11 — `sheet.merges` (combinaciones de la fila de
+// temas de la ventana de Excel) se añaden a `!merges` junto con la
+// combinación del título: antes se sobrescribían y solo quedaba el
+// título. Sin merges en la especificación, el libro queda igual que
+// antes.
+  worksheet["!merges"] = [
+    { s: { r: titleRow - 1, c: 0 }, e: { r: titleRow - 1, c: Math.max(0, colCount - 1) } },
+    ...((sheet.merges ?? []).filter((merge) => merge && merge.s && merge.e)),
+  ];
   const titleCell = worksheet[`A${titleRow}`];
   if (titleCell) {
     titleCell.s = {
@@ -90,12 +98,32 @@ function decorateSheet(worksheet, sheet) {
   worksheet["!cols"] = sheet.cols || [];
 }
 
+// Fase 4, Paso 6 — Una hoja puede declarar sus columnas de
+// moneda (`moneyCols`, índices de base cero): solo esas columnas
+// llevan el formato de importe. Sin la lista se mantiene el
+// comportamiento anterior (todas las celdas numéricas o con
+// fórmula), para que la exportación de una sola hoja no cambie. La
+// lista existe porque las hojas del libro de Pagos mezclan números
+// que no son importes (la Parcialidad de Detalle, los conteos del
+// Resumen) con importes: sin ella, una parcialidad se vería
+// "1.00".
+// Fase 4, Paso 9 — Y una hoja puede declarar celdas sueltas de
+// moneda (`moneyCells`, pares [fila, columna] en índices de base
+// cero sobre `rows`): solo esas celdas llevan el formato. La
+// necesita el Resumen, que mezcla conteos e importes en la misma
+// columna Valor: la columna entera no se puede formatear (los
+// conteos se verían "15.00") y celda a celda sí (el total pagado
+// y los importes de la distribución llevan el formato; los
+// conteos y los porcentajes, no). Como `moneyCols`, solo se aplica
+// a celdas con número o con fórmula.
 function applyMoneyFormats(worksheet, sheet) {
   const rows = sheet.rows || [];
   const colCount = sheet.cols?.length || 0;
+  const moneyCols = Array.isArray(sheet.moneyCols) ? new Set(sheet.moneyCols) : null;
   rows.forEach((row, rowIndex) => {
     const excelRow = rowIndex + 1;
     for (let col = 0; col < colCount; col += 1) {
+      if (moneyCols !== null && !moneyCols.has(col)) continue;
       const cell = worksheet[`${columnName(col)}${excelRow}`];
       if (!cell) continue;
       const value = row[col];
@@ -104,9 +132,46 @@ function applyMoneyFormats(worksheet, sheet) {
       }
     }
   });
+  if (Array.isArray(sheet.moneyCells)) {
+    for (const [rowIndex, col] of sheet.moneyCells) {
+      const cell = worksheet[`${columnName(col)}${rowIndex + 1}`];
+      if (!cell) continue;
+      const value = rows[rowIndex]?.[col];
+      if (typeof value === "number" || (value && typeof value === "object" && "f" in value)) {
+        cell.z = sheet.moneyFormat || MONEY_FORMAT;
+      }
+    }
+  }
 }
 
+// Fase 4, Paso 6 — El libro multi-hoja: la especificación trae
+// sus hojas ya construidas (el libro de Pagos trae cuatro, en
+// orden fijo) y el escritor las acepta tal cual. Una
+// especificación sin hojas, con una hoja sin nombre o con dos
+// hojas del mismo nombre es un error de uso del llamador
+// (TypeError), no un libro vacío o roto que Excel tenga que
+// reparar al abrirlo: la especificación de una sola hoja que
+// construye `buildTablasHibridoWorkbookSpec` sigue pasando igual.
 export function buildTablasHibridoWorkbook(xlsx, spec) {
+  if (!spec || !Array.isArray(spec.sheets) || spec.sheets.length === 0) {
+    throw new TypeError(
+      "buildTablasHibridoWorkbook espera una especificación con al menos una hoja (spec.sheets como lista no vacía).",
+    );
+  }
+  const nombres = new Set();
+  for (const sheet of spec.sheets) {
+    if (!sheet || typeof sheet.name !== "string" || sheet.name === "") {
+      throw new TypeError(
+        "buildTablasHibridoWorkbook espera cada hoja con un nombre no vacío.",
+      );
+    }
+    if (nombres.has(sheet.name)) {
+      throw new TypeError(
+        `buildTablasHibridoWorkbook espera nombres de hoja únicos: "${sheet.name}" está repetido.`,
+      );
+    }
+    nombres.add(sheet.name);
+  }
   const workbook = xlsx.utils.book_new();
   for (const sheet of spec.sheets || []) {
     const worksheet = xlsx.utils.aoa_to_sheet(sheet.rows || []);
