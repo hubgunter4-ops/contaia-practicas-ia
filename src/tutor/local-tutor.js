@@ -16,10 +16,12 @@ import { boostByModule } from "../knowledge/aprende-signals.js";
 import {
   buscarFacturasEnContexto, citarFila, distribucionConCitas,
   documentosConSaldoEnContexto, esPreguntaConSaldo,
-  esPreguntaDePagos, esPreguntaFormaPago, formasMencionadas,
+  esPreguntaDePagos, esPreguntaFormaPago, esPreguntaLibroDiario,
+  extraerPeriodoLibro, formasMencionadas, libroDiarioEnContexto,
   extraerReferenciaFactura, respuestaFueraDeAlcance,
-  respuestaSinFormaPago, respuestaSinPagos, respuestaSinSaldo,
-  respuestaSinSesionPagos,
+  respuestaLibroAmbiguo, respuestaSinAsientosLibro,
+  respuestaSinAsientosPeriodo, respuestaSinFormaPago, respuestaSinPagos,
+  respuestaSinSaldo, respuestaSinSesionPagos,
 } from "../tablas-hibrido/pagos/core/nora-context.js";
 import { nombreFormaPago } from "../tablas-hibrido/pagos/core/formas-pago.js";
 
@@ -425,6 +427,20 @@ function textoTotalResumen(resumen) {
 // como vacío, sin inventar una fila en cero. Los números salen del
 // resumen que ya calculó `resumenPagos`: la pantalla, el Excel y
 // Nora leen el mismo módulo.
+//
+// Fase 5, Paso 7 — Tercer prompt: qué dice el libro diario de
+// esta sesión y este periodo.
+// Sin referencia a una factura concreta y sin ser pregunta de
+// saldos ni de forma de pago, una pregunta por el libro diario se
+// responde desde el libro derivado del contexto (`libroDiarioEn-
+// Contexto`): cada asiento con su fecha, sus dos filas (Bancos
+// Debe y Clientes Haber por el mismo monto) y el pago que lo
+// origina citado por su operación de Registro. Los totales Debe y
+// Haber salen de la derivación, no se suman en el prompt. Sin
+// asientos en el periodo pedido, el vacío se responde como vacío
+// con la frase del plan; sin operaciones, no hay pagos que
+// asentar; si el mes pedido tiene asientos en varios años, se
+// pregunta de qué año en vez de inventarlo.
 function responderPagosDesdeContexto(text, pagosContext, noraMode) {
   const filas = Array.isArray(pagosContext?.documentos) ? pagosContext.documentos : [];
   const referencia = extraerReferenciaFactura(text);
@@ -508,6 +524,49 @@ function responderPagosDesdeContexto(text, pagosContext, noraMode) {
         return `${textoFormaPago(fila.formaPago)}${cita}: ${conteo} · ${importe} · ${porcentaje}.`;
       });
       return { text: [encabezado, ...lineas].join("\n") + sufijo, intent: "pagos_forma_pago" };
+    }
+    if (esPreguntaLibroDiario(text)) {
+      const rfc = pagosContext.sesion?.rfc ?? "";
+      const sesion = pagosContext.sesion?.nombre ?? "";
+      const donde = rfc && sesion
+        ? `en la sesión «${sesion}» del RFC ${rfc}`
+        : "en la sesión activa de Pagos 2.0";
+      const periodo = extraerPeriodoLibro(text, pagosContext);
+      const libro = libroDiarioEnContexto(pagosContext, periodo);
+      if (libro.ambiguo) {
+        return {
+          text: respuestaLibroAmbiguo(libro) + sufijo,
+          intent: "pagos_libro_diario_ambiguo",
+        };
+      }
+      if (!libro.asientos.length) {
+        // Sin operaciones no hay pagos que asentar; con operaciones
+        // pero sin importe no hay asiento que listar; con periodo
+        // pedido y nada en él, la frase del plan.
+        const vacio = periodo
+          ? respuestaSinAsientosPeriodo()
+          : (!Array.isArray(pagosContext?.operaciones) || !pagosContext.operaciones.length
+            ? respuestaSinPagos({ rfc, sesion })
+            : respuestaSinAsientosLibro({ rfc, sesion }));
+        return { text: vacio + sufijo, intent: "pagos_libro_diario_vacio" };
+      }
+      const conteo = libro.asientos.length === 1 ? "1 asiento" : `${libro.asientos.length} asientos`;
+      const totales = `(Debe ${importeTexto(libro.totales.debe)} · Haber ${importeTexto(libro.totales.haber)})`;
+      const encabezado = periodo
+        ? `Libro diario de ${periodo.etiqueta} ${donde} — ${conteo} ${totales}:`
+        : rfc && sesion
+          ? `Libro diario de la sesión «${sesion}» del RFC ${rfc} — ${conteo} ${totales}:`
+          : `Libro diario de la sesión activa de Pagos 2.0 — ${conteo} ${totales}:`;
+      const lineas = libro.asientos.map((asiento) => {
+        const documentos = asiento.documentos
+          .map((doc) => `folio ${doc.folio} parcialidad ${doc.parcialidad ?? "—"}`)
+          .join(", ");
+        const cita = documentos
+          ? ` (Registro, operación ${asiento.operacionId}, ${documentos})`
+          : ` (Registro, operación ${asiento.operacionId})`;
+        return `${asiento.fecha ?? "sin fecha"} — Bancos Debe ${importeTexto(asiento.monto)} · Clientes Haber ${importeTexto(asiento.monto)}${cita}.`;
+      });
+      return { text: [encabezado, ...lineas].join("\n") + sufijo, intent: "pagos_libro_diario" };
     }
     return null;
   }
