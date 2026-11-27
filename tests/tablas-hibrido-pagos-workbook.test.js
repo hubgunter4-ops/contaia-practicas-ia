@@ -47,6 +47,7 @@ import {
   buildPagosWorkbookSpec,
   COLUMNAS_BLOQUE_CFDI,
   COLUMNAS_BLOQUE_COMPLEMENTOS,
+  COLUMNAS_CATALOGO,
   COLUMNAS_DETALLE,
   COLUMNAS_DISTRIBUCION,
   COLUMNAS_REGISTRO,
@@ -57,8 +58,11 @@ import {
   HOJA_RESUMEN,
   NOMBRES_HOJAS,
   NOMBRE_ARCHIVO_PAGOS,
-  NOTA_CATALOGO_EN_CONSTRUCCION,
 } from "../src/tablas-hibrido/pagos/adapters/workbook.js";
+import {
+  ESCENARIOS_PAGOS,
+  REGLAS_CATALOGO,
+} from "../src/tablas-hibrido/pagos/core/catalogo.js";
 import {
   buildTablasHibridoWorkbook,
   buildTablasHibridoWorkbookDownload,
@@ -140,18 +144,52 @@ test("workbook: las cuatro hojas van en el orden del contrato, con sus nombres",
   assert.equal(spec.fileName, "pagos.xlsx");
 });
 
-test("workbook: Catalogo_Escenarios nace solo con su título y la nota de en construcción", async () => {
+test("workbook: Catalogo_Escenarios trae la matriz de 15 escenarios desde catalogo.js", async () => {
   const modelo = await modeloDelFixture();
   const spec = buildPagosWorkbookSpec(modelo, configEfectiva());
   const catalogo = hojaPorNombre(spec, HOJA_CATALOGO);
-  assert.deepEqual(catalogo.rows, [
-    ["Catálogo de Escenarios"],
-    [NOTA_CATALOGO_EN_CONSTRUCCION],
+  assert.deepEqual(catalogo.rows[0], ["Catálogo de Escenarios"]);
+  assert.deepEqual(catalogo.rows[1], [
+    "Escenario",
+    "Nombre",
+    "Descripción",
+    "Qué debería pasar",
+    ...REGLAS_CATALOGO,
   ]);
-  assert.equal(
-    NOTA_CATALOGO_EN_CONSTRUCCION,
-    "En construcción: la Fase 5 rellena esta hoja con la matriz de 15 escenarios.",
+  assert.equal(catalogo.rows.length, 2 + ESCENARIOS_PAGOS.length, "título + encabezado + una fila por escenario");
+  assert.equal(ESCENARIOS_PAGOS.length, 15, "la matriz tiene 15 escenarios");
+  // Las filas son la matriz tal cual, en su orden, con el veredicto
+  // esperado de cada regla en su columna: la hoja no resume ni
+  // traduce nada, y no lleva la nota de en construcción.
+  for (let i = 0; i < ESCENARIOS_PAGOS.length; i += 1) {
+    const escenario = ESCENARIOS_PAGOS[i];
+    const fila = catalogo.rows[2 + i];
+    assert.equal(fila[COLUMNAS_CATALOGO.ESCENARIO], escenario.id);
+    assert.equal(fila[COLUMNAS_CATALOGO.NOMBRE], escenario.nombre);
+    assert.equal(fila[COLUMNAS_CATALOGO.DESCRIPCION], escenario.descripcion);
+    assert.equal(fila[COLUMNAS_CATALOGO.DEBERIA_PASAR], escenario.deberiaPasar);
+    for (const regla of REGLAS_CATALOGO) {
+      assert.equal(
+        fila[COLUMNAS_CATALOGO[regla]],
+        escenario.validaciones[regla],
+        `${escenario.id} lleva en ${regla} el veredicto de la matriz`,
+      );
+    }
+  }
+  assert.ok(
+    !catalogo.rows.flat().some((celda) => typeof celda === "string" && celda.includes("En construcción")),
+    "la nota de en construcción ya no está en la hoja",
   );
+});
+
+test("workbook: la hoja de catálogo es la misma desde cualquier sesión (sin datos del modelo)", async () => {
+  const delFixture = hojaPorNombre(
+    buildPagosWorkbookSpec(await modeloDelFixture(), configEfectiva()),
+    HOJA_CATALOGO,
+  );
+  const vacio = { complementos: [], operaciones: [], documentos: [], errores: [], noAplica: [] };
+  const delVacio = hojaPorNombre(buildPagosWorkbookSpec(vacio, configEfectiva()), HOJA_CATALOGO);
+  assert.deepEqual(delVacio.rows, delFixture.rows, "exportar desde cualquier sesión produce la misma hoja de catálogo");
 });
 
 test("workbook: Detalle lleva una fila por documento, con el insoluto como fórmula de resta", async () => {
@@ -684,7 +722,10 @@ test("workbook: el libro se escribe y se vuelve a leer con las cuatro hojas en o
   }
   assert.deepEqual([...new Set(formas)].sort(), ["01", "02", "03"]);
   const catalogo = libro.Sheets[HOJA_CATALOGO];
-  assert.equal(catalogo["A2"].v, NOTA_CATALOGO_EN_CONSTRUCCION);
+  // Título en la 1, encabezado en la 2, la matriz desde la 3.
+  assert.equal(catalogo["A2"].v, "Escenario");
+  assert.equal(catalogo["A3"].v, "ESC-01");
+  assert.equal(catalogo["L3"].v, "correcta", "el veredicto de V8 del primer escenario viaja al archivo");
 });
 
 test("workbook: con el modelo vacío las cuatro hojas existen, con encabezados y sin filas", async () => {
@@ -710,6 +751,9 @@ test("workbook: con el modelo vacío las cuatro hojas existen, con encabezados y
   assert.equal(resumen.rows.length, 17);
   assert.deepEqual(hojaPorNombre(spec, HOJA_DETALLE).rows.length, 2);
   assert.deepEqual(hojaPorNombre(spec, HOJA_REGISTRO).rows.length, 2);
+  // El Catálogo no depende del modelo: con el modelo vacío trae
+  // igual sus 15 escenarios (título + encabezado + 15 filas).
+  assert.deepEqual(hojaPorNombre(spec, HOJA_CATALOGO).rows.length, 17);
   const { bytes } = buildTablasHibridoWorkbookDownload(XLSX, spec);
   const libro = XLSX.read(bytes, { type: "array" });
   assert.deepEqual(libro.SheetNames, NOMBRES_HOJAS);
