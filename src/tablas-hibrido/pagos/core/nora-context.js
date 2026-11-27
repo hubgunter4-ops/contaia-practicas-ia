@@ -42,6 +42,7 @@
 
 import { aplicarAlcance } from "./scope.js";
 import { resumenPagos } from "./aggregate.js";
+import { analizarPagos } from "./analyze.js";
 import { NOMBRES_FORMA_PAGO, nombreFormaPago } from "./formas-pago.js";
 
 export const PAGOS_CONTEXT_VERSION = "pagos-context-v1";
@@ -86,24 +87,29 @@ function normalizarAlcance(alcance) {
  * @param {{ rfc?: string, sesion?: string, alcance?: { tipo: "sesion" } |
  *   { tipo: "factura", idDocumento: string } |
  *   { tipo: "filas", tabla: "complementos" | "operaciones" | "documentos",
- *   desde: number, hasta: number } }} opciones la identidad del alcance
- *   (RFC y nombre de la sesión activa; vacíos si no hay sesión) y el
- *   alcance a aplicar (por defecto toda la sesión).
+ *   desde: number, hasta: number }, hallazgos?: boolean,
+ *   validacionesActivas?: Record<string, boolean> }} opciones la identidad del alcance
+ *   (RFC y nombre de la sesión activa; vacíos si no hay sesión), el
+ *   alcance a aplicar (por defecto toda la sesión) y si se adjuntan
+ *   los hallazgos de V1–V8 (`hallazgos: true`, Paso 8: solo se
+ *   adjuntan cuando la pregunta es por una anomalía, como el libro
+ *   del Paso 7) con la configuración de validaciones activas de la
+ *   sesión (la misma del panel; sin ella, todas activas).
  * @returns {{ schemaVersion: "pagos-context-v1",
  *   sesion: { rfc: string, nombre: string }, alcance: object,
  *   resumen: object, documentos: Array, operaciones: Array,
- *   complementos: Array }} el contexto congelado: solo las filas del
+ *   complementos: Array, hallazgos?: Array }} el contexto congelado: solo las filas del
  *   alcance, con sus citas `{ tabla, id }`, sin cuentas bancarias.
  * @throws {TypeError} si el modelo no trae las tres tablas como listas,
  *   si el alcance está mal formado, o si `rfc`/`sesion` no son texto.
  */
-export function buildNoraPagosContext(modelo, { rfc = "", sesion = "", alcance = { tipo: "sesion" } } = {}) {
+export function buildNoraPagosContext(modelo, { rfc = "", sesion = "", alcance = { tipo: "sesion" }, hallazgos = false, validacionesActivas } = {}) {
   const rfcTexto = exigirTexto(rfc, "`rfc`");
   const sesionTexto = exigirTexto(sesion, "`sesion`");
   // `aplicarAlcance` valida el modelo y el alcance (TypeError si
   // están mal formados): un alcance con errata nunca parece vacío.
   const recortado = aplicarAlcance(modelo, alcance);
-  return Object.freeze({
+  const contexto = {
     schemaVersion: PAGOS_CONTEXT_VERSION,
     sesion: Object.freeze({ rfc: rfcTexto, nombre: sesionTexto }),
     alcance: normalizarAlcance(alcance),
@@ -146,7 +152,25 @@ export function buildNoraPagosContext(modelo, { rfc = "", sesion = "", alcance =
         total: complemento.total ?? null,
       }),
     ),
-  });
+  };
+  // Fase 5, Paso 8 — Los hallazgos de V1–V8 viajan en el contexto
+  // solo cuando se piden: `analizarPagos` corre sobre el modelo ya
+  // recortado por el alcance, así que un hallazgo fuera del alcance
+  // nunca entra en el contexto. La configuración es la misma del
+  // panel: una regla desactivada en la sesión no produce hallazgos
+  // aquí ni marca en el panel.
+  if (hallazgos) {
+    contexto.hallazgos = Object.freeze(
+      analizarPagos(recortado, { validacionesActivas }).map((hallazgo) =>
+        Object.freeze({
+          regla: hallazgo.regla,
+          fila: Object.freeze({ ...hallazgo.fila }),
+          mensaje: hallazgo.mensaje,
+        }),
+      ),
+    );
+  }
+  return Object.freeze(contexto);
 }
 
 /**
@@ -294,6 +318,30 @@ export function citarFila(fila) {
     return `complemento ${fila.id}${fila.uuid ? ` (UUID ${fila.uuid})` : ""}`;
   }
   return `fila ${fila.tabla ?? "?"} ${fila.id ?? "?"}`;
+}
+
+/**
+ * La cita de un hallazgo de `analizarPagos`: la fila del hallazgo
+ * es solo `{ tabla, id }`, y `citarFila` necesita la fila completa
+ * para nombrar el folio del documento o el UUID del complemento.
+ * Se resuelve contra las filas del contexto (las mismas que ya
+ * llevan serie/folio y UUID): si la fila no está en el contexto,
+ * la cita cae a la forma corta de `citarFila`.
+ */
+export function citarHallazgo(contexto, hallazgo) {
+  if (!hallazgo || typeof hallazgo !== "object") return "hallazgo sin referencia";
+  const fila = hallazgo.fila;
+  if (!fila || typeof fila !== "object") return "hallazgo sin referencia";
+  const tabla =
+    fila.tabla === "documentos"
+      ? contexto?.documentos
+      : fila.tabla === "operaciones"
+        ? contexto?.operaciones
+        : fila.tabla === "complementos"
+          ? contexto?.complementos
+          : null;
+  const completa = Array.isArray(tabla) ? tabla.find((otra) => otra?.id === fila.id) : undefined;
+  return citarFila(completa ?? fila);
 }
 
 /**
@@ -1039,4 +1087,322 @@ export function respuestaLibroAmbiguo({ mes = "", anos = [] } = {}) {
   const ultimo = lista[lista.length - 1];
   const resto = lista.slice(0, -1).join(", ");
   return `¿De qué año? En esta sesión hay asientos en ${resto} y en ${ultimo}. Dime el año para listar el libro diario de ese mes.`;
+}
+
+// Fase 5, Paso 8 — Prompt: explica esta anomalía (edición enfocada).
+//
+// Con una fila o un rango seleccionado, Nora explica los hallazgos de
+// V1–V8 de esa selección, desde `analizarPagos` (la misma salida que
+// lee el panel de validaciones): cada hallazgo con su regla, su
+// severidad, su fila citada y su cifra exacta. La explicación y la
+// validación dicen lo mismo porque leen la misma salida.
+//
+// De dónde sale la selección: las vistas de Detalle y Registro no
+// tienen hoy un estado de selección de filas (las filas solo se
+// marcan con su validación y se saltan con el panel), así que la
+// selección se nombra en la pregunta: la factura (serie-folio, UUID
+// o "factura N", como en el Paso 4), la operación de Registro (por
+// su id o por su número visible, "operación OP-2026-009"), el
+// documento de Detalle ("documento 1", "fila 1 de Detalle"), el
+// complemento ("complemento 2") o un rango ("operaciones 3 a 5",
+// "documentos 1 a 3", "filas 2 a 4 de Registro"). "Esta fila" o
+// "esta anomalía" sin nombrar nada no es una selección: Nora
+// pregunta qué fila revisar, no adivina. La fila se nombra por su
+// id interno (el mismo número que muestra la cita: "Registro,
+// operación 1", "Detalle, documento 1"), no por su posición visible
+// bajo un filtro: el filtro rápido de Detalle cambia qué filas se
+// ven, pero el id no se mueve.
+//
+// La selección se expande a sus filas enlazadas (el mismo enlace del
+// Paso 4: el documento con su operación y su complemento; la
+// operación con sus documentos y su complemento; el complemento con
+// sus operaciones y sus documentos): un hallazgo de V2 en el
+// documento de un pago es un hallazgo de ese pago, y un descuadre
+// de V5 en su complemento también. Cada hallazgo cita su propia
+// fila, así que la respuesta muestra exactamente a qué fila
+// pertenece cada uno; si la pregunta usa datos fuera de la
+// selección, eso no pasa: fuera de la selección no se explica nada
+// (plan, NO SE TOCA).
+
+// Una pregunta de definición ("¿qué es una anomalía?", "¿qué es un
+// error de validación?") habla del término, no pide explicar una
+// fila: sigue su camino normal. Una pregunta de procedimiento
+// ("¿cómo se corrige un error?") tampoco: este prompt explica, no
+// enseña a corregir.
+const DEFINICION_ANOMALIA_RE = /^(que es|que significa|que se entiende por|como se define) (?!lo que\b)(el |la |un |una |los |las |unos |unas )?\S/;
+const PROCEDIMIENTO_ANOMALIA_RE = /^(como se (corrige|arregla|soluciona)|como (corregir|arreglar|solucionar|evitar))\b/;
+
+// ¿La pregunta pide explicar una anomalía? Dispara con la palabra
+// ("anomalía", "error", "aviso", "advertencia", "marcada"), con
+// "qué le pasa" o con "explica / por qué" sobre una fila. "¿qué
+// errores hay en esta sesión?" dispara pero no nombra ninguna fila:
+// el tutor pregunta cuál, no lista los hallazgos de toda la sesión
+// (eso sería ampliar el alcance sin decirlo).
+export function esPreguntaAnomalia(mensaje) {
+  const normalizado = normalizarPregunta(mensaje);
+  if (DEFINICION_ANOMALIA_RE.test(normalizado)) return false;
+  if (PROCEDIMIENTO_ANOMALIA_RE.test(normalizado)) return false;
+  const conEspacios = ` ${normalizado} `;
+  if (/\banomali\w*\b/.test(normalizado)) return true;
+  if (/\berror(es)?\b/.test(normalizado)) return true;
+  if (/\bavisos?\b/.test(normalizado) || conEspacios.includes(" advertencia ")) return true;
+  if (/\bmarcad\w*\b/.test(normalizado)) return true;
+  if (
+    conEspacios.includes(" que le pasa ") ||
+    conEspacios.includes(" que tiene de malo ") ||
+    conEspacios.includes(" que esta mal ")
+  ) {
+    return true;
+  }
+  if (/^(explica|explicame)\b/.test(normalizado)) {
+    return (
+      /\banomali\w*\b/.test(normalizado) ||
+      /\berror(es)?\b/.test(normalizado) ||
+      /\bavisos?\b/.test(normalizado) ||
+      /\bmarcad\w*\b/.test(normalizado) ||
+      /\b(esta|este|esto)\b/.test(normalizado) ||
+      /\bv[1-8]\b/.test(normalizado) ||
+      conEspacios.includes(" por que ")
+    );
+  }
+  if (conEspacios.includes(" por que ")) {
+    return (
+      /\b(esta|este|esto)\b/.test(normalizado) ||
+      /\bmarcad\w*\b/.test(normalizado) ||
+      /\berror(es)?\b/.test(normalizado) ||
+      /\bavisos?\b/.test(normalizado) ||
+      /\banomali\w*\b/.test(normalizado) ||
+      /\b(fila|operacion|documento|factura|complemento)\b/.test(normalizado)
+    );
+  }
+  return false;
+}
+
+// La regla que la pregunta nombra ("explica la V1 de la operación
+// 1"), si nombra alguna: los hallazgos se filtran a esa regla
+// dentro de la selección. Nombrar solo la regla no es una selección.
+export function extraerReglaAnomalia(mensaje) {
+  const coincidencia = /\bv([1-8])\b/.exec(normalizarPregunta(mensaje));
+  return coincidencia ? `V${coincidencia[1]}` : null;
+}
+
+const RANGO_ANOMALIA_RE = /\b(operaciones|documentos|complementos|filas)\s+(\d+)\s+a\s+(\d+)(?:\s+de\s+(registro|detalle))?\b/;
+const OPERACION_NUMERO_RE = /\boperacion\s+([A-Za-z]+-\d{4}-\d+[A-Za-z]?)\b/;
+const FILA_ANOMALIA_RE = /\bfila\s+(\d+)\s+de\s+(registro|detalle)\b/;
+const OPERACION_ID_RE = /\b(?:operacion|pago)\s+(\d+)\b/;
+const DOCUMENTO_ID_RE = /\bdocumento\s+(\d+)\b/;
+const COMPLEMENTO_ID_RE = /\bcomplemento\s+(\d+)\b/;
+
+// La selección que la pregunta nombra, si nombra alguna: primero
+// las referencias explícitas a fila o rango (la operación por su
+// número visible se mira antes que la factura, porque "OP-2026-009"
+// también casa con el patrón serie-folio), y luego la factura. Sin
+// referencia no hay selección que explicar.
+export function extraerSeleccionAnomalia(mensaje) {
+  const normalizado = normalizarPregunta(mensaje);
+  const rango = RANGO_ANOMALIA_RE.exec(normalizado);
+  if (rango) {
+    let tabla = rango[1];
+    if (tabla === "filas") {
+      if (rango[4] === "registro") tabla = "operaciones";
+      else if (rango[4] === "detalle") tabla = "documentos";
+      else return null;
+    }
+    const desde = Math.min(Number(rango[2]), Number(rango[3]));
+    const hasta = Math.max(Number(rango[2]), Number(rango[3]));
+    return { tipo: "filas", tabla, desde, hasta };
+  }
+  const numero = OPERACION_NUMERO_RE.exec(normalizado);
+  if (numero) return { tipo: "operacion-numero", numOperacion: numero[1].toUpperCase() };
+  const fila = FILA_ANOMALIA_RE.exec(normalizado);
+  if (fila) {
+    return {
+      tipo: "filas",
+      tabla: fila[2] === "registro" ? "operaciones" : "documentos",
+      desde: Number(fila[1]),
+      hasta: Number(fila[1]),
+    };
+  }
+  const operacion = OPERACION_ID_RE.exec(normalizado);
+  if (operacion) {
+    return { tipo: "filas", tabla: "operaciones", desde: Number(operacion[1]), hasta: Number(operacion[1]) };
+  }
+  const documento = DOCUMENTO_ID_RE.exec(normalizado);
+  if (documento) {
+    return { tipo: "filas", tabla: "documentos", desde: Number(documento[1]), hasta: Number(documento[1]) };
+  }
+  const complemento = COMPLEMENTO_ID_RE.exec(normalizado);
+  if (complemento) {
+    return { tipo: "filas", tabla: "complementos", desde: Number(complemento[1]), hasta: Number(complemento[1]) };
+  }
+  const referencia = extraerReferenciaFactura(mensaje);
+  if (referencia) return { tipo: "factura", referencia };
+  return null;
+}
+
+// Cómo se nombra la selección en la respuesta, con su artículo
+// ("la operación 1 de Registro", "las operaciones 3 a 5 de
+// Registro", "la factura A-1002", "el documento 1 de Detalle").
+export function descripcionSeleccion(seleccion) {
+  if (!seleccion || typeof seleccion !== "object") return "la fila";
+  if (seleccion.tipo === "factura") return `la factura ${seleccion.referencia?.texto ?? "?"}`;
+  if (seleccion.tipo === "operacion-numero") return `la operación ${seleccion.numOperacion}`;
+  if (seleccion.tipo === "filas") {
+    const { tabla, desde, hasta } = seleccion;
+    if (tabla === "operaciones") {
+      return desde === hasta
+        ? `la operación ${desde} de Registro`
+        : `las operaciones ${desde} a ${hasta} de Registro`;
+    }
+    if (tabla === "documentos") {
+      return desde === hasta
+        ? `el documento ${desde} de Detalle`
+        : `los documentos ${desde} a ${hasta} de Detalle`;
+    }
+    return desde === hasta
+      ? `el complemento ${desde}`
+      : `los complementos ${desde} a ${hasta}`;
+  }
+  return "la fila";
+}
+
+function capitalizar(texto) {
+  return texto ? texto[0].toUpperCase() + texto.slice(1) : texto;
+}
+
+function esSeleccionPlural(seleccion) {
+  return seleccion?.tipo === "filas" && seleccion.desde !== seleccion.hasta;
+}
+
+// Las filas de la selección, con sus filas enlazadas, como claves
+// "tabla:id": el documento con su operación y su complemento; la
+// operación con sus documentos y su complemento; el complemento con
+// sus operaciones y sus documentos. Una fila nombrada que no está en
+// el contexto no aporta ninguna clave: la selección no existe en la
+// sesión.
+export function filasDeSeleccion(contexto, seleccion) {
+  exigirContexto(contexto);
+  const claves = new Set();
+  if (!seleccion || typeof seleccion !== "object") return claves;
+  const operacionesPorId = new Map(contexto.operaciones.map((fila) => [fila?.id, fila]));
+  const documentosPorId = new Map(contexto.documentos.map((fila) => [fila?.id, fila]));
+  const complementosPorId = new Map(contexto.complementos.map((fila) => [fila?.id, fila]));
+  const operacionesPorComplemento = new Map();
+  for (const operacion of contexto.operaciones) {
+    if (operacion?.complementoId == null) continue;
+    if (!operacionesPorComplemento.has(operacion.complementoId)) {
+      operacionesPorComplemento.set(operacion.complementoId, []);
+    }
+    operacionesPorComplemento.get(operacion.complementoId).push(operacion);
+  }
+  const agregarOperacion = (id) => {
+    const operacion = operacionesPorId.get(id);
+    if (!operacion) return;
+    claves.add(`operaciones:${id}`);
+    for (const documentoId of operacion.documentoIds ?? []) {
+      claves.add(`documentos:${documentoId}`);
+    }
+    if (operacion.complementoId != null) claves.add(`complementos:${operacion.complementoId}`);
+  };
+  const agregarDocumento = (id) => {
+    const documento = documentosPorId.get(id);
+    if (!documento) return;
+    claves.add(`documentos:${id}`);
+    if (documento.operacionId != null) agregarOperacion(documento.operacionId);
+  };
+  const agregarComplemento = (id) => {
+    if (!complementosPorId.has(id)) return;
+    claves.add(`complementos:${id}`);
+    for (const operacion of operacionesPorComplemento.get(id) ?? []) {
+      agregarOperacion(operacion.id);
+    }
+  };
+  if (seleccion.tipo === "factura") {
+    for (const { documento, operacion, complemento } of buscarFacturasEnContexto(contexto, seleccion.referencia)) {
+      if (documento) agregarDocumento(documento.id);
+      if (operacion) agregarOperacion(operacion.id);
+      if (complemento) agregarComplemento(complemento.id);
+    }
+    return claves;
+  }
+  if (seleccion.tipo === "operacion-numero") {
+    const operacion = contexto.operaciones.find(
+      (fila) =>
+        typeof fila?.numOperacion === "string" &&
+        fila.numOperacion.toUpperCase() === String(seleccion.numOperacion).toUpperCase(),
+    );
+    if (operacion) agregarOperacion(operacion.id);
+    return claves;
+  }
+  if (seleccion.tipo === "filas") {
+    for (let id = seleccion.desde; id <= seleccion.hasta; id += 1) {
+      if (seleccion.tabla === "operaciones") agregarOperacion(id);
+      else if (seleccion.tabla === "documentos") agregarDocumento(id);
+      else if (seleccion.tabla === "complementos") agregarComplemento(id);
+    }
+    return claves;
+  }
+  return claves;
+}
+
+// Los hallazgos de la selección, en el orden en que los produce
+// `analizarPagos` (reglas V1–V8, y dentro de cada regla fallos y
+// luego avisos): el mismo orden en que el panel presenta las
+// validaciones. Con `regla`, solo los de esa regla. Un hallazgo sin
+// fila no pertenece a ninguna selección.
+export function hallazgosDeSeleccion(contexto, seleccion, regla = null) {
+  exigirContexto(contexto);
+  if (!Array.isArray(contexto.hallazgos)) {
+    throw new TypeError(
+      "hallazgosDeSeleccion espera un contexto de Pagos con sus hallazgos (buildNoraPagosContext con hallazgos: true).",
+    );
+  }
+  const claves = filasDeSeleccion(contexto, seleccion);
+  return contexto.hallazgos.filter((hallazgo) => {
+    if (regla && hallazgo?.regla !== regla) return false;
+    if (!hallazgo?.fila) return false;
+    return claves.has(`${hallazgo.fila.tabla}:${hallazgo.fila.id}`);
+  });
+}
+
+// El encabezado de la respuesta: la selección, cuántos hallazgos
+// tiene (y de qué regla, si se pidió una) y la sesión activa.
+export function encabezadoAnomalia(seleccion, cantidad, { rfc = "", sesion = "", regla = null } = {}) {
+  const descripcion = capitalizar(descripcionSeleccion(seleccion));
+  const conteo = cantidad === 1 ? "1 hallazgo" : `${cantidad} hallazgos`;
+  const deRegla = regla ? ` de ${regla}` : "";
+  const donde = rfc && sesion
+    ? `en la sesión «${sesion}» del RFC ${rfc}`
+    : "en la sesión activa de Pagos 2.0";
+  return `${descripcion} — ${conteo}${deRegla} ${donde}:`;
+}
+
+// La respuesta cuando la selección no tiene ningún hallazgo: el
+// vacío se responde como vacío, sin ir a buscar anomalías a otra
+// parte de la sesión.
+export function respuestaSinAnomaliasSeleccion(seleccion, { rfc = "", sesion = "" } = {}) {
+  const descripcion = capitalizar(descripcionSeleccion(seleccion));
+  const verbo = esSeleccionPlural(seleccion) ? "no tienen" : "no tiene";
+  const donde = rfc && sesion
+    ? `en la sesión «${sesion}» del RFC ${rfc}`
+    : "en la sesión activa de Pagos 2.0";
+  return `${descripcion} ${verbo} anomalías ${donde}.`;
+}
+
+// La respuesta cuando la fila nombrada no está en la sesión: como
+// la de fuera de alcance del Paso 4, pero con la fila nombrada (no
+// siempre es una factura).
+export function respuestaSeleccionFueraDeAlcance(seleccion, { rfc = "", sesion = "" } = {}) {
+  const descripcion = capitalizar(descripcionSeleccion(seleccion));
+  const verbo = esSeleccionPlural(seleccion) ? "no están" : "no está";
+  const donde = rfc && sesion
+    ? `en la sesión «${sesion}» del RFC ${rfc}`
+    : "en la sesión activa de Pagos 2.0";
+  return `${descripcion} ${verbo} ${donde}.`;
+}
+
+// La respuesta cuando la pregunta es por una anomalía pero no nombra
+// ninguna fila: Nora pregunta cuál revisar, no adivina.
+export function respuestaSinSeleccionAnomalia() {
+  return "Dime qué fila revisar: la factura (por ejemplo A-1002), la operación de Registro (por ejemplo la operación 1) o el documento de Detalle (por ejemplo el documento 1).";
 }

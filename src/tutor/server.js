@@ -256,6 +256,22 @@ function sanitizeLibroDiarioPagos(libro) {
     balanceado: libro.balanceado === true,
   };
 }
+function sanitizeHallazgosPagos(hallazgos) {
+  if (!Array.isArray(hallazgos)) return null;
+  const reglas = new Set(["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8"]);
+  const tablas = new Set(["complementos", "operaciones", "documentos"]);
+  return hallazgos.slice(0, 50).flatMap((hallazgo) => {
+    if (!hallazgo || typeof hallazgo !== "object" || Array.isArray(hallazgo)) return [];
+    if (!reglas.has(hallazgo.regla)) return [];
+    const fila = hallazgo.fila && typeof hallazgo.fila === "object" ? hallazgo.fila : null;
+    if (!fila || !tablas.has(fila.tabla)) return [];
+    return [{
+      regla: hallazgo.regla,
+      fila: { tabla: fila.tabla, id: boundedCount(fila.id) },
+      mensaje: safeTexto(hallazgo.mensaje, 400),
+    }];
+  });
+}
 function sanitizePagosContext(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.schemaVersion !== "pagos-context-v1") throw fail("El contexto de Pagos no tiene un formato admitido.");
   let encoded;
@@ -275,6 +291,7 @@ function sanitizePagosContext(raw) {
     alcance: sanitizeAlcancePagos(raw.alcance),
     resumen: resumen ? sanitizeResumenPagos(resumen) : null,
     libroDiario: sanitizeLibroDiarioPagos(raw.libroDiario),
+    hallazgos: sanitizeHallazgosPagos(raw.hallazgos),
     documentos: documentos.map((item) => ({
       tabla: "documentos",
       id: boundedCount(item?.id),
@@ -659,7 +676,12 @@ function buildTutorMessages(input) {
   // y filtrados por el periodo pedido en `libroDiario` (lo adjunta
   // el cliente solo para esa pregunta); el modelo los lee, no los
   // compone ni los suma: los totales son los de `libroDiario`.
-  const pagosContextInstruction = input.pagosContext ? " La persona compartió los datos de su sesión activa de Pagos 2.0 (solo esa sesión y ese RFC): responde solo con esas filas y cítalas por vista y folio; si preguntan por una factura que no está en esos datos, di que no está en el ZIP cargado para esa sesión de ese RFC; si preguntan qué facturas quedan con saldo, lista solo las de estado \"con saldo\" con su factura, parcialidad e insoluto, y si no hay ninguna dilo; si preguntan por el resumen por forma de pago, lista cada clave con su nombre SAT, conteo de operaciones, importe y porcentaje, tal como vienen en la distribución del resumen, y si preguntan por una forma concreta responde solo esa; no calcules ninguna distribución ni inventes formas sin operaciones; si preguntan por el libro diario, lee los asientos de `libroDiario` (ya filtrados por el periodo pedido): lista cada asiento con su fecha, sus dos filas (Bancos Debe y Clientes Haber por el mismo monto) y el pago que lo origina (su operación de Registro); los totales Debe y Haber son los de `libroDiario.totales`; si `libroDiario` es nulo, no hay sesión activa: dilo; si no trae asientos, di que no hay asientos en ese periodo para esta sesión; si trae `ambiguo`, pregunta de qué año; no compongas asientos que no estén en `libroDiario`; no inventes cifras, saldos ni facturas." : "";
+  // Fase 5, Paso 8 — El prompt de la anomalía también vale en
+  // remoto: los hallazgos de V1–V8 viajan en `hallazgos` (los
+  // adjunta el cliente solo cuando la pregunta es por una anomalía,
+  // como el libro del Paso 7); la instrucción los lee por la fila
+  // que nombra la pregunta, sin salir de la selección.
+  const pagosContextInstruction = input.pagosContext ? " La persona compartió los datos de su sesión activa de Pagos 2.0 (solo esa sesión y ese RFC): responde solo con esas filas y cítalas por vista y folio; si preguntan por una factura que no está en esos datos, di que no está en el ZIP cargado para esa sesión de ese RFC; si preguntan qué facturas quedan con saldo, lista solo las de estado \"con saldo\" con su factura, parcialidad e insoluto, y si no hay ninguna dilo; si preguntan por el resumen por forma de pago, lista cada clave con su nombre SAT, conteo de operaciones, importe y porcentaje, tal como vienen en la distribución del resumen, y si preguntan por una forma concreta responde solo esa; no calcules ninguna distribución ni inventes formas sin operaciones; si preguntan por el libro diario, lee los asientos de `libroDiario` (ya filtrados por el periodo pedido): lista cada asiento con su fecha, sus dos filas (Bancos Debe y Clientes Haber por el mismo monto) y el pago que lo origina (su operación de Registro); los totales Debe y Haber son los de `libroDiario.totales`; si `libroDiario` es nulo, no hay sesión activa: dilo; si no trae asientos, di que no hay asientos en ese periodo para esta sesión; si trae `ambiguo`, pregunta de qué año; no compongas asientos que no estén en `libroDiario`; si preguntan por una anomalía, explica solo los hallazgos de `hallazgos` cuya fila sea la de la selección que nombra la pregunta (la factura, la operación de Registro o el documento de Detalle, con sus filas enlazadas): cada uno con su regla, su severidad y su cifra exacta, citando su fila; si la pregunta no nombra ninguna fila, pide que digan cuál; si la selección no tiene hallazgos, dilo; no expliques hallazgos fuera de la selección ni compongas causas; no inventes cifras, saldos ni facturas." : "";
   const noraMode = input.noraMode || resolveNoraMode({ section: input.section, context: input });
   const cfg = modeConfig(noraMode);
   const isHerramientas = noraMode === "herramientas";
