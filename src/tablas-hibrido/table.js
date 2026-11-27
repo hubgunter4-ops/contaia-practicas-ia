@@ -110,7 +110,83 @@ export const TPL_NAMES = Object.freeze({
 // selector). La lista es la única fuente de lo ofrecible: el toolbar,
 // la propuesta de Nora y el clic de plantilla la consultan, así que un
 // retiro no deja ningún camino de creación abierto.
-export const TEMPLATES_OFRECIDAS = Object.freeze(["conciliacion", "polizas", "libro", "vacia"]);
+// Fase 6, Paso 2 — Conciliación deja de ofrecerse con el mismo cambio:
+// fuera del selector y del toolbar, sin borrar su código interno; sus
+// datos ya cargados se conservan igual que los de CFDI.
+// Fase 6, Paso 3 — Pólizas deja de ofrecerse con el mismo cambio: fuera
+// del selector y del toolbar, sin borrar su código interno; sus datos ya
+// cargados se conservan igual que los de CFDI y Conciliación.
+// Fase 6, Paso 4 — Libro diario deja de ofrecerse con el mismo cambio:
+// fuera del selector y del toolbar, sin borrar su código interno; sus
+// datos ya cargados se conservan igual que los de CFDI, Conciliación y
+// Pólizas. El concepto no desaparece: cambia de plantilla manual a tabla
+// derivada (Fase 3), y AVISO_LIBRO_DERIVADO dice a dónde fue. El aviso
+// no es una plantilla: no se puede aplicar ni crea ninguna tabla.
+export const AVISO_LIBRO_DERIVADO = "El libro diario ahora se genera solo, desde tus pagos, y se consulta por RFC y sesión dentro de Pagos 2.0";
+// Fase 6, Paso 5 — En blanco deja de ofrecerse y el selector se
+// cierra: TEMPLATES_OFRECIDAS queda vacía, así que ya no se ofrece
+// ninguna plantilla. La lista se conserva (vacía) como única fuente
+// de lo ofrecible: el gate isNoraProposalValid la sigue consultando
+// como respaldo y el clic de plantilla también, así que cualquier
+// propuesta o clic programático se rechaza. "vacia" sigue existiendo
+// en TEMPLATES como estado interno "sin plantilla" (la plantilla
+// inicial y la de un borrador guardado con En blanco), pero ya no es
+// una acción: no hay botón que la aplique ni propuesta que la pida.
+export const TEMPLATES_OFRECIDAS = Object.freeze([]);
+// Fase 6, Paso 5 — Aviso de retirada de las plantillas: lo que ve el
+// usuario cuando pide una tabla a Nora y la propuesta no puede
+// existir. Con la lista ofrecida vacía, toda propuesta inválida lo es
+// por el retiro, así que el mensaje genérico de antes ("no coincide
+// con los campos…") se sustituye por este: dice que se retiraron y a
+// dónde ir (Pagos 2.0). Es el mismo texto que usa propose() cuando
+// noraPropose no devuelve nada y el que muestra la rama inválida del
+// panel de Nora.
+export const AVISO_PLANTILLAS_RETIRADAS = "Las plantillas de tabla se retiraron: el Creador ahora abre directo en Pagos 2.0. Elige un RFC y una sesión y sube el ZIP con los complementos.";
+// Fase 6, Paso 6 — Aviso de borrador retirado: lo que ve el usuario
+// cuando el Creador abre con un borrador guardado de una plantilla
+// retirada que todavía tiene columnas. El aviso de la Fase 5 anuncia
+// el retiro de las plantillas, pero no dice que las tablas guardadas
+// con ellas se pierdan, y "el aviso del Paso 8" del plan no existe (el
+// Paso 8 es la verificación en incógnito): sin este aviso, el usuario
+// descubriría la pérdida cuando la tabla ya no estuviera. El aviso no
+// se muestra antes del corte (no hay ningún despliegue previo al
+// corte en el proceso), sino en el momento en que el borrador todavía
+// está delante del usuario y se puede exportar: esa es la mejor
+// opción disponible. Por eso el texto depende de si la hoja tiene
+// filas que exportar: la exportación ("Exportar a Excel (.xlsx)" y
+// "Descargar CSV") solo funciona con filas cargadas — el borrador
+// guarda plantilla y columnas, no filas; las filas vienen de los
+// datos de origen cargados en la pestaña. Si la hoja está vacía, el
+// aviso dice dónde volver a cargar esos datos (títulos de
+// src/tools/catalog.js) en vez de prometer una exportación que el
+// botón no puede cumplir en silencio. "vacia" no tiene herramienta de
+// origen ni filas nunca (activeRows siempre es []): su variante no
+// promete exportación. El texto nombra la plantilla (TPL_NAMES) para
+// que el usuario sepa de qué tabla se trata. No lleva fechas ni
+// promete que el borrador se borrará un día concreto: solo que
+// dejará de verse.
+export const HERRAMIENTA_ORIGEN_POR_PLANTILLA = Object.freeze({
+  cfdi: "CFDI 4.0",
+  conciliacion: "Conciliación bancaria",
+  polizas: "Pólizas sugeridas",
+  libro: "Libro diario",
+  vacia: "",
+});
+export function avisoBorradorRetirado(template, tieneFilas) {
+  const nombre = TPL_NAMES[template];
+  if (!nombre) return "";
+  const herramienta = HERRAMIENTA_ORIGEN_POR_PLANTILLA[template] || "";
+  if (tieneFilas && herramienta) {
+    return `Esta tabla (${nombre}) es de una plantilla retirada y dejará de verse. Expórtala a Excel (.xlsx) o CSV antes de cerrar la pestaña.`;
+  }
+  if (herramienta) {
+    return `Esta tabla (${nombre}) es de una plantilla retirada y dejará de verse. La hoja está vacía porque no hay datos de origen cargados: vuelve a cargar los datos en ${herramienta} y la tabla volverá a verse para exportarla a Excel o CSV antes de cerrar la pestaña.`;
+  }
+  // "vacia" nunca tiene filas (activeRows siempre es []), así que su
+  // variante es siempre la de sin filas, tenga o no el llamador filas:
+  // no promete una exportación que no puede existir.
+  return `Esta tabla (${nombre}) es de una plantilla retirada y dejará de verse. No tiene filas que exportar.`;
+}
 
 export const TPL_SUBTITLES = Object.freeze({
   cfdi: "Ingresos y egresos",
@@ -517,61 +593,48 @@ export function fmtCell(value) {
 
 // ---------- Nora: propuesta por palabras clave (puerto del Space) ----------
 
+// Fase 6, Paso 5 — Nora ya no puede proponer tablas: las cinco
+// plantillas se retiraron y no queda ninguna ofrecida (la lista
+// TEMPLATES_OFRECIDAS está vacía), así que no hay plantilla a la que
+// pueda apuntar ninguna propuesta. Devolver cualquier tpl — incluida
+// "vacia" — mantendría viva una plantilla retirada sin mantenimiento,
+// y devolver una propuesta con columnas y sin plantilla sería mentir
+// sobre lo que se puede aplicar. Por eso noraPropose devuelve null:
+// "no hay propuesta". El llamador (propose, en workspace.js) lo trata
+// como aviso de retirada, no como error; el gate isNoraProposalValid
+// queda como respaldo para la ruta del asistente real, que valida
+// cualquier JSON que devuelva con la misma lista vacía. La función se
+// conserva (misma firma) para no borrar el camino en este paso: su
+// borrado es el Paso 9.
 export function noraPropose(text = "", periodLabel = "") {
-  const t = String(text || "").toLowerCase();
-  const period = periodLabel || "el periodo";
-  if (t.includes("poliza") || t.includes("póliza")) {
-    return {
-      tpl: "polizas",
-      cols: [...TEMPLATES.polizas],
-      why: [`Detecté «póliza» en tu mensaje: propongo la plantilla de Pólizas con Debe y Haber.`, `El periodo queda como «${period}».`],
-    };
-  }
-  if (t.includes("concil") || t.includes("banco")) {
-    return {
-      tpl: "conciliacion",
-      cols: [...TEMPLATES.conciliacion],
-      why: [`Detecté conciliación/banco: propongo comparar Banco contra CFDI con su Diferencia.`, `El periodo queda como «${period}».`],
-    };
-  }
-  if (t.includes("libro")) {
-    return {
-      tpl: "libro",
-      cols: [...TEMPLATES.libro],
-      why: [`Detecté «libro»: propongo Libro diario con saldo corrido.`, `El periodo queda como «${period}».`],
-    };
-  }
-  const cols = ["fecha"];
-  if (t.includes("pago") || t.includes("rfc")) cols.push("receptor");
-  if (t.includes("pago")) cols.push("formaPago");
-  if (t.includes("iva") || t.includes("desglose")) cols.push("subtotal", "iva");
-  if (t.includes("rfc")) cols.push("emisor");
-  if (t.includes("uuid") || t.includes("folio")) cols.push("uuid");
-  if (t.includes("concepto")) cols.push("concepto");
-  cols.push("total");
-  const unique = [...new Set(cols)];
-  const why = [
-    `Armé columnas a partir de tu mensaje: ${unique.map((key) => FIELDS[key].label).join(", ")}.`,
-    `El periodo queda como «${period}» y el cliente activo se usa para el título y el RFC.`,
-  ];
-  if (t.includes("pago") || t.includes("iva") || t.includes("rfc")) {
-    why.push("Plantilla de apoyo: CFDI (conserva la estructura para revisión).");
-  }
-  return { tpl: "cfdi", cols: unique, why };
+  void text;
+  void periodLabel;
+  return null;
 }
 
 // ---------- Nora: propuesta vía asistente real (JSON revisable) ----------
 
+// Fase 6, Paso 5 — El asistente real ya no propone tablas: las cinco
+// plantillas se retiraron y el enum "<cfdi|conciliacion|polizas|libro|
+// vacia>" con la forma JSON exacta era el camino por el que Nora podía
+// devolver una plantilla retirada. El prompt ahora dice que no proponga
+// ninguna tabla ni devuelva JSON con plantillas, y que responda solo
+// con texto claro orientando al flujo de Pagos 2.0 o a la pregunta del
+// usuario sobre sus datos. La firma se conserva (availableFields y
+// rowCount ya no se usan en el cuerpo: el prompt ya no pide una tabla
+// y no necesita ni claves ni conteos) para no tocar al llamador; si el
+// asistente devolviera JSON con una plantilla de todos modos,
+// parseNoraProposal lo extraería igual, pero syncPendingProposal lo
+// validaría con isNoraProposalValid y el gate (lista ofrecida vacía)
+// lo rechazaría. La función se conserva: su borrado es el Paso 9.
 export function buildNoraProposalPrompt({ text = "", availableFields = [], rowCount = 0, periodLabel = "" } = {}) {
-  const fields = availableFields.map((key) => `${key} (${FIELDS[key]?.label || key})`).join(", ");
+  void availableFields;
+  void rowCount;
   return [
-    "Eres Nora, asistente fiscal de ContaIA. El usuario quiere armar una tabla a partir de su mensaje.",
+    "Eres Nora, asistente fiscal de ContaIA. Las plantillas de tabla del Creador se retiraron: el Creador ahora abre directo en Pagos 2.0 (elegir un RFC y una sesión y subir el ZIP con los complementos).",
     `Mensaje del usuario: «${String(text || "").trim()}»`,
-    `Filas disponibles en la fuente activa: ${rowCount}. Periodo: ${periodLabel || "Ejercicio"}.`,
-    `Claves de campo disponibles: ${fields || "ninguna"}.`,
-    "Responde SOLO con un objeto JSON con esta forma exacta:",
-    '{"tpl": "<cfdi|conciliacion|polizas|libro|vacia>", "cols": ["<clave>", ...], "why": ["<motivo breve>"]}',
-    "Reglas: usa únicamente claves de la lista de campos disponibles; cols debe incluir fecha cuando haya datos; no inventes importes ni RFC; sin texto fuera del JSON.",
+    `Periodo: ${periodLabel || "Ejercicio"}.`,
+    "No propongas ninguna tabla ni devuelvas JSON con plantillas: responde solo con texto claro, orientando al usuario al flujo de Pagos 2.0 o respondiendo su pregunta sobre sus datos.",
   ].join("\n");
 }
 
