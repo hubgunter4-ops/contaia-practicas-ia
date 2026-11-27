@@ -303,20 +303,18 @@ test("cellValue acumula saldo corrido cuando la fila no trae saldo", () => {
 
 // ---------- Nora: propuesta ----------
 
-test("noraPropose por palabras clave (puerto del Space)", () => {
-  const poliza = noraPropose("arma las pólizas del mes", "Noviembre 2026");
-  assert.equal(poliza.tpl, "polizas");
-  assert.deepEqual(poliza.cols, [...TEMPLATES.polizas]);
-  const concilia = noraPropose("conciliar banco contra CFDI", "Noviembre 2026");
-  assert.equal(concilia.tpl, "conciliacion");
-  const libro = noraPropose("libro diario del mes", "Noviembre 2026");
-  assert.equal(libro.tpl, "libro");
-  const pagos = noraPropose("tabla de pagos con RFC y monto", "Noviembre 2026");
-  assert.equal(pagos.tpl, "cfdi");
-  assert.ok(pagos.cols.includes("fecha"));
-  assert.ok(pagos.cols.includes("receptor"));
-  assert.ok(pagos.cols.includes("formaPago"));
-  assert.ok(pagos.cols.includes("total"));
+// Fase 6, Paso 5 — Nora ya no puede proponer tablas: las cinco
+// plantillas se retiraron y noraPropose devuelve null para cualquier
+// mensaje (por palabras clave o por defecto). No devuelve ninguna
+// plantilla retirada ni una propuesta con columnas y sin plantilla.
+// El gate isNoraProposalValid queda como respaldo para la ruta del
+// asistente real; aquí se fija solo que el camino por palabras clave
+// ya no genera propuesta.
+test("noraPropose ya no propone tablas (Fase 6, Paso 5)", () => {
+  assert.equal(noraPropose("arma las pólizas del mes", "Noviembre 2026"), null);
+  assert.equal(noraPropose("conciliar banco contra CFDI", "Noviembre 2026"), null);
+  assert.equal(noraPropose("libro diario del mes", "Noviembre 2026"), null);
+  assert.equal(noraPropose("tabla de pagos con RFC y monto", "Noviembre 2026"), null);
 });
 
 test("parseNoraProposal extrae JSON de fence o texto plano y valida claves", () => {
@@ -333,16 +331,23 @@ test("parseNoraProposal extrae JSON de fence o texto plano y valida claves", () 
   assert.equal(parseNoraProposal('{"tpl":"cfdi","cols":[]}'), null);
 });
 
-test("buildNoraProposalPrompt no incluye datos sensibles, solo claves y conteos", () => {
+// Fase 6, Paso 5 — El prompt del asistente real ya no pide un JSON
+// con plantillas: dice que las plantillas se retiraron y que responda
+// solo con texto orientando a Pagos 2.0. Ya no trae el enum de
+// plantillas ni la forma JSON, y sigue sin incluir datos sensibles.
+test("buildNoraProposalPrompt ya no pide JSON de plantillas (Fase 6, Paso 5)", () => {
   const prompt = buildNoraProposalPrompt({
     text: "tabla de pagos",
     availableFields: ["fecha", "total"],
     rowCount: 3,
     periodLabel: "Noviembre 2026",
   });
-  assert.match(prompt, /fecha \(Fecha\)/);
-  assert.match(prompt, /total \(Total\)/);
-  assert.match(prompt, /Filas disponibles en la fuente activa: 3/);
+  assert.match(prompt, /tabla de pagos/);
+  assert.match(prompt, /se retiraron/);
+  assert.match(prompt, /Pagos 2\.0/);
+  assert.match(prompt, /Noviembre 2026/);
+  assert.doesNotMatch(prompt, /\{"tpl"/);
+  assert.doesNotMatch(prompt, /cfdi\|conciliacion\|polizas\|libro\|vacia/);
   assert.doesNotMatch(prompt, /[A-Z]{3,4}\d{6}[A-Z0-9]{3}/);
 });
 
@@ -544,7 +549,10 @@ test("botones del Space presentes con las mismas etiquetas en workspace", () => 
   for (const label of [
     "Convertir selección en columnas",
     "Limpiar",
-    "Proponer tabla",
+    // Fase 6, Paso 5 — El botón ya no propone tablas (no queda
+    // ninguna plantilla que proponer): el formulario es una caja de
+    // preguntas para Nora.
+    "Preguntar a Nora",
     "Aplicar propuesta",
     "Descartar",
     "Exportar a Excel (.xlsx)",
