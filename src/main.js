@@ -5226,6 +5226,19 @@ document.addEventListener("contaia:auth-updated", (event) => {
   if (!getAuthDestination() && !preserveAppliedDestination) restoreViewState(activeStorageScope);
   if (!userId) resetToolsWorkspace();
   else if (state.section === "tools") void loadToolsWorkspace();
+  // Reparación D (Paso 8, recarga): al resolverse la sesión, los
+  // perfiles se recargan también en el Creador cuando no cargaron.
+  // El primer render() del arranque corre antes de
+  // initializeAuthClient, así que la carga de syncHibridoIsland
+  // falla sin cliente ("La sesión segura todavía no está
+  // disponible") y nada la reintentaba: este manejador solo
+  // recargaba perfiles en "tools" y el repintado posterior solo
+  // releía unos perfiles que seguían vacíos. Sin este reintento el
+  // Creador se queda en "Sin perfil fiscal" tras recargar aunque el
+  // usuario ya esté identificado. Solo cuando no cargaron: una
+  // renovación de token no debe volver a pedirlos ni parpadear el
+  // estado vacío.
+  else if (state.section === "hibrido" && !toolsWorkspace.loaded) void loadToolsWorkspace();
   const restored = loadProgress(scopedStorage);
   state.completedModules = new Set(restored.completedModules);
   state.completed = new Set(restored.completedExercises);
