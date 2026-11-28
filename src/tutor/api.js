@@ -77,13 +77,19 @@ export async function requestTutorReply({ message, context, history = [], provid
     onMode(LOCAL_PROVIDER.id);
     return text;
   }
-  // Bloque 20: si el gateway falla antes de entregar ningún fragmento
-  // (403, sin clave, sin red, límite), responde el tutor local por reglas
-  // y se avisa con onMode("local", { fallback: true }). Si ya llegó algún
-  // fragmento remoto, no se mezcla: el error se propaga como antes. La
-  // cancelación del usuario nunca dispara el fallback. Solo el proveedor
-  // de gateway usa este fallback; openai/anthropic mantienen el error.
-  const useGatewayFallback = provider === GATEWAY_PROVIDER_ID;
+  // Bloque 20 + Reparación G (Problema 2): si el proveedor remoto
+  // elegido falla antes de entregar ningún fragmento (403, 503 de
+  // modelo no aprobado, sin clave, sin red, límite), responde el tutor
+  // local por reglas y se avisa con onMode("local", { fallback: true }).
+  // Si ya llegó algún fragmento remoto, no se mezcla: el error se
+  // propaga como antes. La cancelación del usuario nunca dispara el
+  // fallback. Antes solo el proveedor de gateway usaba este repliegue
+  // y openai/anthropic mantenían el error: en vivo el proveedor por
+  // defecto es openai sin aprobar, así que Nora se quedaba sin
+  // responder ("Revisa la conexión de Nora") aunque el tutor local
+  // supiera responder desde el contexto de la sesión. Sin proveedor
+  // elegido no hay remoto del que replegar: el error se mantiene.
+  const useLocalFallback = typeof provider === "string" && provider !== "" && provider !== LOCAL_PROVIDER.id;
   let streamed = false;
   const trackingOnToken = (token) => {
     if (typeof token === "string" && token) streamed = true;
@@ -94,7 +100,7 @@ export async function requestTutorReply({ message, context, history = [], provid
     onMode(provider);
     return reply;
   } catch (error) {
-    if (!useGatewayFallback || error?.name === "AbortError" || streamed) throw error;
+    if (!useLocalFallback || error?.name === "AbortError" || streamed) throw error;
     const localText = await requestLocalTutorReply({ message, context, pagosContext, onToken });
     onMode(LOCAL_PROVIDER.id, { fallback: true, error: error?.message || "" });
     return localText;

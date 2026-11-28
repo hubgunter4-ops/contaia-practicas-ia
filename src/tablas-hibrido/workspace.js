@@ -11,7 +11,6 @@ import {
   TPL_NAMES,
   TPL_REQUIRES,
   avisoBorradorRetirado,
-  buildNoraProposalPrompt,
   buildTableAoa,
   buildTableCsv,
   cellValue,
@@ -481,6 +480,27 @@ function renderSelbar(derived) {
 }
 
 function renderNoraPanel(derived) {
+  // Reparación G — El panel pintaba solo el formulario (y la caja de
+  // propuesta): los mensajes del asistente nunca se dibujaban, así que
+  // una respuesta generada — por el repliegue local o por el remoto —
+  // era invisible en el Creador. Se dibuja la conversación (pregunta
+  // del usuario y respuesta de Nora, con su estado de streaming y su
+  // error) encima del formulario; el último mensaje en streaming lleva
+  // data-hibrido-assistant-stream para que onTokenHibrido lo actualice
+  // en vivo sin repintar todo el panel.
+  const assistant = tablasHibridoState.assistant || { messages: [], error: "" };
+  const messages = Array.isArray(assistant.messages) ? assistant.messages : [];
+  const messagesHtml = messages.map((message, index) => {
+    const isAssistant = message?.role === "assistant";
+    const text = String(message?.text ?? "");
+    if (!text && !message?.streaming) return "";
+    const streaming = isAssistant && message?.streaming && index === messages.length - 1;
+    const streamAttr = streaming ? " data-hibrido-assistant-stream" : "";
+    return `<div class="th-nora-message${isAssistant ? " th-nora-message-assistant" : " th-nora-message-user"}"><p><strong>${isAssistant ? "Nora" : "Tú"}</strong></p><p${streamAttr}>${escapeHtml(text)}${streaming ? "…" : ""}</p></div>`;
+  }).join("");
+  const errorHtml = assistant.error
+    ? `<p class="th-nora-error">${escapeHtml(assistant.error)}</p>`
+    : "";
   const proposal = tablasHibridoState.pendingProposal;
   let proposalHtml = "";
   if (proposal) {
@@ -529,6 +549,8 @@ function renderNoraPanel(derived) {
   return `
     <div class="th-panel">
       <div class="th-panel-head"><h2>Pídesela a Nora</h2></div>
+      ${messagesHtml ? `<div class="th-nora-messages" data-th-nora-messages>${messagesHtml}</div>` : ""}
+      ${errorHtml}
       <form class="th-nora-form" data-th-nora-form>
         <input type="text" data-th-nora-input placeholder="Ej.: ¿qué pagos tienen saldo en esta sesión?" value="${escapeHtml(tablasHibridoState.noraText)}" autocomplete="off">
         <button type="submit" class="th-btn" data-th-nora-go>Preguntar a Nora</button>
@@ -2597,13 +2619,16 @@ export function bindTablasHibridoWorkspace(host, {
     if (!value) return;
     tablasHibridoState.noraText = value;
     if (typeof onAssistantSend === "function") {
-      const prompt = buildNoraProposalPrompt({
-        text: value,
-        availableFields: Object.keys(derived.uploaded),
-        rowCount: derived.activeRows.length,
-        periodLabel: derived.periodLabel,
-      });
-      onAssistantSend(prompt);
+      // Reparación G — La pregunta viaja tal cual, sin envolverla en
+      // buildNoraProposalPrompt: el envoltorio ("elegir un RFC y una
+      // sesión y subir el ZIP…") disparaba el límite real-data del
+      // tutor local (/(curp|rfc|cuenta).{0,30}(subo|subir|…)/) y la
+      // respuesta era un rechazo en vez de la respuesta de Pagos;
+      // además el envoltorio quedaba como mensaje del usuario en el
+      // panel. El servidor ya instruye al modelo remoto sobre los 4
+      // prompts de Pagos (pagosContextInstruction en tutor/server.js),
+      // así que el envoltorio no aporta nada en ninguna vía.
+      onAssistantSend(value);
     } else {
       // Fase 6, Paso 5 — Sin asistente real, la propuesta local ya no
       // existe: noraPropose devuelve null porque no queda ninguna
