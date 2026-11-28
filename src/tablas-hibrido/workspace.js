@@ -912,6 +912,26 @@ export function renderBreadcrumbPagos(breadcrumb) {
     </nav>`;
 }
 
+// Reparación H (el chat de Nora filtra entre sesiones): al cambiar
+// de RFC o de sesión, la conversación pertenece a la sesión anterior
+// — sus respuestas citan sus datos — y se vacía con la carga, no se
+// queda visible mientras las vistas muestran "Sin carga". Se aborta
+// la petición en vuelo y se sube requestId, el mismo patrón que
+// `cancelHibridoAssistant` (src/main.js): así una respuesta tardía
+// de la sesión anterior se descarta por los guardas de
+// `sendHibridoAssistantMessage` y nunca aterriza en la sesión nueva.
+// El borrador (lo que el usuario está escribiendo) no es dato de la
+// sesión y se conserva; el panel sigue abierto si lo estaba.
+function limpiarAsistentePagos() {
+  const assistant = tablasHibridoState.assistant;
+  assistant.requestId = (assistant.requestId || 0) + 1;
+  assistant.abortController?.abort();
+  assistant.abortController = null;
+  assistant.pending = false;
+  assistant.error = "";
+  assistant.messages = [];
+}
+
 // Fase 2, Paso 4 — Selector de RFC que cambia la empresa entera.
 //
 // Cambiar de RFC limpia el estado de Pagos del RFC anterior antes de
@@ -932,6 +952,9 @@ export function cambiarRfcPagos(nuevoClientId) {
   if (id === tablasHibridoState.clientId) return false;
   // 1. Sesión activa del RFC anterior.
   tablasHibridoState.pagosSesion = null;
+  // Reparación H — El chat de Nora pertenece a la sesión anterior:
+  // se vacía con ella (ver limpiarAsistentePagos).
+  limpiarAsistentePagos();
   // Fase 2, Paso 5 — El error de creación de sesión pertenece al RFC
   // anterior, así que también se limpia al cambiar de RFC.
   tablasHibridoState.pagosSesionError = "";
@@ -1023,6 +1046,9 @@ export function crearSesionPagos(nombre, { tipo } = {}) {
   tablasHibridoState.pagosSesiones[tablasHibridoState.clientId] = [...sesiones, sesion];
   tablasHibridoState.pagosSesion = sesion;
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  // Reparación H — La sesión nueva no hereda el chat de la anterior:
+  // se vacía con la carga (ver limpiarAsistentePagos).
+  limpiarAsistentePagos();
   // Fase 2, Paso 10 — El salto de Registro a Detalle apuntaba a los
   // ids del modelo de la sesión anterior: se limpia con la carga.
   tablasHibridoState.pagosOperacionDetalle = null;
@@ -1053,6 +1079,9 @@ export function cambiarSesionPagos(id) {
   if (!sesion) return false;
   tablasHibridoState.pagosSesion = sesion;
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+  // Reparación H — El chat de Nora pertenece a la sesión anterior:
+  // se vacía con la carga (ver limpiarAsistentePagos).
+  limpiarAsistentePagos();
   // Fase 2, Paso 10 — El salto de Registro a Detalle apuntaba a los
   // ids del modelo de la sesión anterior: se limpia con la carga.
   tablasHibridoState.pagosOperacionDetalle = null;
