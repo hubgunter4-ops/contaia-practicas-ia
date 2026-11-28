@@ -49,7 +49,7 @@ import { clearPagosTablaSession } from "./pagos-tabla/session-persistence.js";
 import { tablasHibridoState, resetTablasHibridoWorkspace } from "./tablas-hibrido/workspace.js";
 import { buildNoraPagosContext, contextoPagosVacio, esPreguntaAnomalia, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto } from "./tablas-hibrido/pagos/core/nora-context.js";
 import { clearTablasHibridoSession } from "./tablas-hibrido/session-persistence.js";
-import { clearPagosRemotoSession } from "./tablas-hibrido/pagos-borrador-remoto.js";
+import { clearPagosRemotoSession, resolverRfcPagos } from "./tablas-hibrido/pagos-borrador-remoto.js";
 import { deleteToolState, getToolStateClient } from "./app/tool-state-store.js";
 import { readToolsTheme, toggleToolsTheme } from "./app/tools-theme.js";
 import { renderDownloadsSection } from "./downloads/downloads.js";
@@ -2090,7 +2090,20 @@ function buildPagosContextForNora({ section = "", openMode = false, returnSectio
   const desdePagos = section === "pagos" || (openMode && returnSection === "pagos") || desdeIsla;
   if (!desdePagos) return undefined;
   const sesion = tablasHibridoState.pagosSesion;
-  const rfc = typeof sesion?.rfc === "string" ? sesion.rfc : "";
+  // Reparación H (Nora cita el UUID como RFC): el `rfc` guardado
+  // en la sesión de Pagos es el id del perfil fiscal (UUID), no el
+  // RFC — las sesiones se crean con `rfc: clientId`. Pasar el UUID
+  // tal cual hacía que Nora lo citara como RFC en cada respuesta
+  // ("sesión ... del RFC 9aea21fd-..."). `resolverRfcPagos` devuelve
+  // el RFC de la sesión cuando es válido y, si no, el del perfil;
+  // sin sesión el RFC sigue siendo "" como hasta ahora.
+  const rfc = sesion
+    ? resolverRfcPagos({
+      sesion,
+      clientId: toolsWorkspace.selectedProfileId,
+      profiles: toolsWorkspace.profiles,
+    })
+    : "";
   const nombre = typeof sesion?.nombre === "string" ? sesion.nombre : "";
   const carga = tablasHibridoState.pagosCarga;
   if (carga?.estado !== "lista" || !carga?.modelo) return contextoPagosVacio({ rfc, sesion: nombre });
