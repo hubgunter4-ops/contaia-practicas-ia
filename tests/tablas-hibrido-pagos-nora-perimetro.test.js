@@ -295,10 +295,10 @@ test("perímetro por requestTutorReply (proveedor local): el contexto llega al t
 test("contraparte: preguntar por una factura de la sesión activa responde con sus filas citadas", () => {
   const respuesta = preguntar("¿qué saldo tiene la factura A-1002?", contextoA());
   assert.equal(respuesta.intent, "pagos_factura");
-  assert.ok(respuesta.text.includes("Factura A-1002 (Detalle, documento 0 (folio A-1002))"));
+  assert.ok(respuesta.text.includes("Factura A-1002 (Detalle, documento 1 (folio A-1002))"));
   assert.ok(respuesta.text.includes("Parcialidad 1 · estado con saldo"));
   assert.ok(respuesta.text.includes("$400.00"));
-  assert.ok(respuesta.text.includes("Registro, operación 0"));
+  assert.ok(respuesta.text.includes("Registro, operación 1"));
   assert.ok(respuesta.text.includes(`complemento 0 (UUID ${UUID_COMPLEMENTO_A1})`));
   assert.ok(respuesta.text.includes("Revisión humana requerida"));
   // La misma pregunta por UUID llega a la misma fila.

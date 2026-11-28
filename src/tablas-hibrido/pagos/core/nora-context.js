@@ -299,20 +299,30 @@ export function buscarFacturasEnContexto(contexto, referencia) {
   });
 }
 
-// Cómo se cita una fila en la respuesta: la vista y el id interno,
-// que es la referencia estable (`{ tabla, id }`, igual que en los
-// hallazgos de `analyze.js`).
-export function citarFila(fila) {
+// Cómo se cita una fila en la respuesta: la vista y su posición
+// 1-based en ella, que es la fila que el usuario cuenta (`{ tabla,
+// id }` sigue siendo la referencia estable, igual que en los
+// hallazgos de `analyze.js`). `posiciones` es el resultado de
+// `posicionesCita(contexto)`; sin él (o sin la fila en el mapa) la
+// cita cae al id interno, que es lo único que hay.
+//
+// Reparación I (citas de Nora en base 0): sin posiciones, Detalle
+// nombraba "documento 0" y Registro "operación 0" — el id interno
+// del modelo, no la fila de la vista. Con posiciones, la cita usa
+// la posición en la vista, igual que `filasRegistro` (Reparación H).
+export function citarFila(fila, posiciones = null) {
   if (!fila || typeof fila !== "object") return "fila sin referencia";
   if (fila.tabla === "documentos") {
     const folio =
       fila.folio == null
         ? "sin folio"
         : `${fila.serie ? `${fila.serie}-` : ""}${fila.folio}`;
-    return `Detalle, documento ${fila.id} (folio ${folio})`;
+    const numero = posiciones?.detalle?.get(fila.id) ?? fila.id;
+    return `Detalle, documento ${numero} (folio ${folio})`;
   }
   if (fila.tabla === "operaciones") {
-    return `Registro, operación ${fila.id}`;
+    const numero = posiciones?.registro?.get(fila.id) ?? fila.id;
+    return `Registro, operación ${numero}`;
   }
   if (fila.tabla === "complementos") {
     return `complemento ${fila.id}${fila.uuid ? ` (UUID ${fila.uuid})` : ""}`;
@@ -341,7 +351,7 @@ export function citarHallazgo(contexto, hallazgo) {
           ? contexto?.complementos
           : null;
   const completa = Array.isArray(tabla) ? tabla.find((otra) => otra?.id === fila.id) : undefined;
-  return citarFila(completa ?? fila);
+  return citarFila(completa ?? fila, posicionesCita(contexto));
 }
 
 /**
@@ -670,6 +680,53 @@ function posicionesRegistro(operaciones) {
     if (operacion && typeof operacion.id === "number") posicion.set(operacion.id, indice + 1);
   });
   return posicion;
+}
+
+// La posición (1-based) de cada documento en Detalle con su orden
+// por defecto: por complemento y parcialidad, la misma de la vista
+// (src/tablas-hibrido/workspace.js: el complemento se resuelve por
+// la operación del documento, la parcialidad nula va al final).
+// El mismo aviso que en `posicionesRegistro`: el id del modelo no
+// es la fila que el usuario cuenta en Detalle — el modelo va en
+// orden de llegada y Detalle ordena por complemento y parcialidad;
+// en el fixture A-1002 es el documento id 1 pero la fila 2 de
+// Detalle, así que el id + 1 apuntaría a otra fila. La cita usa la
+// posición en la vista. Array.prototype.sort es estable, igual que
+// en la vista.
+function posicionesDetalle(documentos, operaciones) {
+  const complementoPorOperacion = new Map(
+    (Array.isArray(operaciones) ? operaciones : []).map((operacion) => [
+      operacion?.id,
+      typeof operacion?.complementoId === "number" ? operacion.complementoId : -1,
+    ]),
+  );
+  const ordenados = [...(Array.isArray(documentos) ? documentos : [])].sort((a, b) => {
+    const complementoA = complementoPorOperacion.get(a?.operacionId) ?? -1;
+    const complementoB = complementoPorOperacion.get(b?.operacionId) ?? -1;
+    if (complementoA !== complementoB) return complementoA - complementoB;
+    if (a?.parcialidad == null && b?.parcialidad == null) return 0;
+    if (a?.parcialidad == null) return 1;
+    if (b?.parcialidad == null) return -1;
+    return a.parcialidad - b.parcialidad;
+  });
+  const posicion = new Map();
+  ordenados.forEach((documento, indice) => {
+    if (documento && typeof documento.id === "number") posicion.set(documento.id, indice + 1);
+  });
+  return posicion;
+}
+
+// Las posiciones (1-based) de cada fila en la vista que el usuario
+// lee, para citarlas: Registro por operación y Detalle por
+// documento. Los complementos no tienen vista propia, así que no
+// llevan posición: su cita sigue siendo el id con el UUID.
+export function posicionesCita(contexto) {
+  const operaciones = Array.isArray(contexto?.operaciones) ? contexto.operaciones : [];
+  const documentos = Array.isArray(contexto?.documentos) ? contexto.documentos : [];
+  return {
+    registro: posicionesRegistro(operaciones),
+    detalle: posicionesDetalle(documentos, operaciones),
+  };
 }
 
 // Las filas de la distribución del resumen, con las operaciones de
@@ -1056,6 +1113,7 @@ export function libroDiarioEnContexto(contexto, periodo = null) {
     if (typeof periodo.mes === "number") return Number(fecha.slice(5, 7)) === periodo.mes;
     return true;
   };
+  const posicionRegistro = posicionesRegistro(contexto.operaciones);
   const asientos = operacionesConAsiento(contexto)
     .map((operacion) => {
       const fecha = fechaAsientoLibro(operacion.fechaPago);
@@ -1069,7 +1127,17 @@ export function libroDiarioEnContexto(contexto, periodo = null) {
               : `${documento.serie ? `${documento.serie}-` : ""}${documento.folio}`,
           parcialidad: documento.parcialidad ?? null,
         }));
-      return { operacionId: operacion.id, fecha, monto: operacion.monto, documentos };
+      // Reparación I (citas del libro en base 0): el asiento cita
+      // su operación por su posición 1-based en Registro (la fila
+      // que el usuario cuenta), no por su id interno; `operacionId`
+      // sigue siendo la referencia estable.
+      return {
+        operacionId: operacion.id,
+        filaRegistro: posicionRegistro.get(operacion.id) ?? null,
+        fecha,
+        monto: operacion.monto,
+        documentos,
+      };
     })
     .filter((asiento) => enPeriodo(asiento.fecha));
   const porFecha = (asiento) => asiento.fecha ?? "9999-12-31";
