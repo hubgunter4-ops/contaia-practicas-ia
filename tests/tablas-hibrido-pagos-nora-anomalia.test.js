@@ -304,7 +304,7 @@ test("citarHallazgo resuelve el folio del documento y el UUID del complemento co
   const contexto = contextoA();
   const hallazgos = contexto.hallazgos;
   const v3 = hallazgos.find((hallazgo) => hallazgo.regla === "V3");
-  assert.equal(citarHallazgo(contexto, v3), "Detalle, documento 1 (folio A-1002)");
+  assert.equal(citarHallazgo(contexto, v3), "Detalle, documento 2 (folio A-1002)");
   const v1 = hallazgos.find((hallazgo) => hallazgo.regla === "V1");
   assert.equal(citarHallazgo(contexto, v1), "Registro, operación 2");
   const contextoB2 = contextoB();
@@ -351,7 +351,7 @@ test("hallazgosDeSeleccion filtra por la selección y por la regla, en el orden 
   assert.equal(deLaOperacion2.length, 1);
   assert.equal(deLaOperacion2[0].regla, "V1");
   // El rango trae los hallazgos de sus dos filas, en orden de regla
-  // (V1 de la operación 2 antes que V3 del documento 1).
+  // (V1 de la operación 2 antes que V3 del documento A-1002).
   const delRango = hallazgosDeSeleccion(contexto, { tipo: "filas", tabla: "operaciones", desde: 1, hasta: 2 });
   assert.deepEqual(delRango.map((hallazgo) => hallazgo.regla), ["V1", "V3"]);
   // Con regla nombrada, solo los de esa regla dentro de la selección.
@@ -375,7 +375,7 @@ test("la factura A-1002 se explica con su aviso V3 y su fila citada", () => {
   const respuesta = preguntar("¿por qué está marcada la factura A-1002?", contextoA());
   assert.equal(respuesta.intent, "pagos_anomalia");
   assert.ok(respuesta.text.startsWith("La factura A-1002 — 1 hallazgo en la sesión «Cobranza enero» del RFC AAA010101AAA:"), respuesta.text);
-  assert.ok(respuesta.text.includes("V3 (Detalle, documento 1 (folio A-1002)): Aviso — la secuencia empieza en la parcialidad 2; la 1 puede estar en otra sesión."), respuesta.text);
+  assert.ok(respuesta.text.includes("V3 (Detalle, documento 2 (folio A-1002)): Aviso — la secuencia empieza en la parcialidad 2; la 1 puede estar en otra sesión."), respuesta.text);
   assert.ok(!respuesta.text.includes("V1"), "la explicación no menciona hallazgos fuera de la selección");
   assert.ok(!respuesta.text.includes("V4"), "la explicación no menciona hallazgos fuera de la selección");
 });
@@ -409,7 +409,7 @@ test("el rango explica los hallazgos de todas sus filas, en orden de regla", () 
   assert.ok(respuesta.text.startsWith("Las operaciones 1 a 2 de Registro — 2 hallazgos en la sesión «Cobranza enero» del RFC AAA010101AAA:"), respuesta.text);
   const lineas = respuesta.text.split("\n");
   assert.ok(lineas[1].startsWith("V1 (Registro, operación 2):"), lineas[1]);
-  assert.ok(lineas[2].startsWith("V3 (Detalle, documento 1 (folio A-1002)):"), lineas[2]);
+  assert.ok(lineas[2].startsWith("V3 (Detalle, documento 2 (folio A-1002)):"), lineas[2]);
 });
 
 test("la selección sin hallazgos se responde como vacía, sin ir a buscarlos a otra parte", () => {
@@ -466,7 +466,7 @@ test("verificación del plan con el fixture: la A-1002 se explica con su aviso V
   assert.equal(contexto.hallazgos.length, 1, "el fixture trae un solo hallazgo");
   const respuesta = preguntar("¿por qué está marcada la factura A-1002?", contexto);
   assert.equal(respuesta.intent, "pagos_anomalia");
-  assert.ok(respuesta.text.includes("V3 (Detalle, documento 1 (folio A-1002)): Aviso — la secuencia empieza en la parcialidad 2; la 1 puede estar en otra sesión."), respuesta.text);
+  assert.ok(respuesta.text.includes("V3 (Detalle, documento 2 (folio A-1002)): Aviso — la secuencia empieza en la parcialidad 2; la 1 puede estar en otra sesión."), respuesta.text);
   assert.ok(!respuesta.text.includes("V1"), "el fixture no tiene hallazgos V1 que explicar");
 });
 
@@ -502,7 +502,7 @@ test("verificación del plan con el ZIP manipulado: la operación con V1 se expl
   });
   const respuesta = preguntar("explica la anomalía de la operación OP-2026-009", contexto);
   assert.equal(respuesta.intent, "pagos_anomalia");
-  assert.ok(respuesta.text.includes("V1 (Registro, operación 1): Error — el monto del pago ($490.00) no cuadra con la suma de sus documentos ($489.98): diferencia -$0.02."), respuesta.text);
+  assert.ok(respuesta.text.includes("V1 (Registro, operación 2): Error — el monto del pago ($490.00) no cuadra con la suma de sus documentos ($489.98): diferencia -$0.02."), respuesta.text);
   // La operación sana no tiene nada que explicar.
   const sana = preguntar("explica la anomalía de la operación OP-2026-008", contexto);
   assert.equal(sana.intent, "pagos_anomalia_sin_hallazgos");

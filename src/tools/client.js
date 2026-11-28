@@ -8,6 +8,12 @@ export async function requestTools(resource, {
   body,
   fetchImpl = globalThis.fetch,
   client = globalThis.window?.__contaiaAuth?.client,
+  // Reparación I — Ninguna petición a /api/tools puede quedarse colgada
+  // para siempre: sin tiempo límite, una petición que no resuelve deja
+  // la carga de perfiles atascada (el perro guardián arranca cargas en
+  // paralelo, pero la primera nunca completa ni falla). 20 s cubre con
+  // margen un arranque en frío; el reintento lo decide quien llama.
+  timeoutMs = 20000,
 } = {}) {
   if (!RESOURCES.has(resource)) throw new Error("El recurso de herramientas no es válido.");
   if (!client?.auth?.getSession) throw new Error("La sesión segura todavía no está disponible.");
@@ -32,13 +38,37 @@ export async function requestTools(resource, {
     options.body = JSON.stringify(body);
   }
 
-  const response = await fetchImpl(`/api/tools?${query}`, options);
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const message = typeof payload.error === "string" && payload.error.length <= 240
-      ? payload.error
-      : "No se pudo completar la operación. Inténtalo nuevamente.";
-    throw new Error(message);
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  if (controller) options.signal = controller.signal;
+  let timeoutTimer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutTimer = setTimeout(() => {
+      if (controller) controller.abort();
+      reject(Object.assign(new Error("La petición a Herramientas tardó demasiado. Inténtalo nuevamente."), { code: "tools_timeout" }));
+    }, timeoutMs);
+    if (typeof timeoutTimer?.unref === "function") timeoutTimer.unref();
+  });
+  try {
+    const response = await Promise.race([fetchImpl(`/api/tools?${query}`, options), timeoutPromise]);
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = typeof payload.error === "string" && payload.error.length <= 240
+        ? payload.error
+        : "No se pudo completar la operación. Inténtalo nuevamente.";
+      const thrown = new Error(message);
+      thrown.status = response.status;
+      // Reparación I — El 429 trae Retry-After (segundos hasta que la
+      // ventana rueda); quien reintenta lo necesita para esperar en vez
+      // de quemar los peldaños contra la ventana.
+      const retryAfter = response.headers?.get?.("Retry-After");
+      const retryAfterSeconds = Number.parseInt(String(retryAfter ?? ""), 10);
+      if (response.status === 429 && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+        thrown.retryAfterSeconds = retryAfterSeconds;
+      }
+      throw thrown;
+    }
+    return payload;
+  } finally {
+    if (timeoutTimer) clearTimeout(timeoutTimer);
   }
-  return payload;
 }

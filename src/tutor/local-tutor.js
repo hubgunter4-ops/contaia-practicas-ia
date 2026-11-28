@@ -19,7 +19,7 @@ import {
   esPreguntaConSaldo, esPreguntaDePagos, esPreguntaFormaPago, esPreguntaLibroDiario,
   extraerPeriodoLibro, extraerReferenciaFactura, extraerReglaAnomalia,
   extraerSeleccionAnomalia, filasDeSeleccion, formasMencionadas,
-  hallazgosDeSeleccion, libroDiarioEnContexto,
+  hallazgosDeSeleccion, libroDiarioEnContexto, posicionesCita,
   respuestaFueraDeAlcance, respuestaLibroAmbiguo,
   respuestaSeleccionFueraDeAlcance, respuestaSinAnomaliasSeleccion,
   respuestaSinAsientosLibro, respuestaSinAsientosPeriodo,
@@ -519,7 +519,9 @@ function responderPagosDesdeContexto(text, pagosContext, noraMode) {
         const folio = documento.folio == null
           ? "sin folio"
           : `${documento.serie ? `${documento.serie}-` : ""}${documento.folio}`;
-        return `Factura ${folio} (${citarFila(documento)}): parcialidad ${documento.parcialidad ?? "—"} · insoluto ${importeTexto(documento.insoluto)}.`;
+        // Reparación I — La cita usa la posición en Detalle, no el
+        // id interno (ver `posicionesCita`).
+        return `Factura ${folio} (${citarFila(documento, posicionesCita(pagosContext))}): parcialidad ${documento.parcialidad ?? "—"} · insoluto ${importeTexto(documento.insoluto)}.`;
       });
       return { text: [encabezado, ...lineas].join("\n") + sufijo, intent: "pagos_con_saldo" };
     }
@@ -610,9 +612,14 @@ function responderPagosDesdeContexto(text, pagosContext, noraMode) {
         const documentos = asiento.documentos
           .map((doc) => `folio ${doc.folio} parcialidad ${doc.parcialidad ?? "—"}`)
           .join(", ");
+        // Reparación I — El asiento cita su operación por su
+        // posición en Registro (`filaRegistro`), no por su id
+        // interno: "operación 0" era la primera fila del modelo,
+        // no la primera de la vista.
+        const numero = asiento.filaRegistro ?? asiento.operacionId;
         const cita = documentos
-          ? ` (Registro, operación ${asiento.operacionId}, ${documentos})`
-          : ` (Registro, operación ${asiento.operacionId})`;
+          ? ` (Registro, operación ${numero}, ${documentos})`
+          : ` (Registro, operación ${numero})`;
         return `${asiento.fecha ?? "sin fecha"} — Bancos Debe ${importeTexto(asiento.monto)} · Clientes Haber ${importeTexto(asiento.monto)}${cita}.`;
       });
       return { text: [encabezado, ...lineas].join("\n") + sufijo, intent: "pagos_libro_diario" };
@@ -634,13 +641,17 @@ function responderPagosDesdeContexto(text, pagosContext, noraMode) {
     const folio = documento.folio == null
       ? "sin folio"
       : `${documento.serie ? `${documento.serie}-` : ""}${documento.folio}`;
+    // Reparación I — Las citas usan la posición en la vista, no el
+    // id interno (ver `posicionesCita`); el complemento no tiene
+    // vista propia y sigue citándose por id y UUID.
+    const posiciones = posicionesCita(pagosContext);
     const lineas = [
-      `Factura ${folio} (${citarFila(documento)}):`,
+      `Factura ${folio} (${citarFila(documento, posiciones)}):`,
       `- Parcialidad ${documento.parcialidad ?? "—"} · estado ${documento.estado ?? "—"} · saldo anterior ${importeTexto(documento.saldoAnterior)} · pagado ${importeTexto(documento.impPagado)} · insoluto ${importeTexto(documento.insoluto)}.`,
     ];
     if (operacion) {
       const monto = `${operacion.moneda ? `${operacion.moneda} ` : ""}${importeTexto(operacion.monto)}`;
-      lineas.push(`- Pago (${citarFila(operacion)}): ${operacion.fechaPago ?? "sin fecha"} · forma ${operacion.formaPago ?? "—"} · ${monto}.`);
+      lineas.push(`- Pago (${citarFila(operacion, posiciones)}): ${operacion.fechaPago ?? "sin fecha"} · forma ${operacion.formaPago ?? "—"} · ${monto}.`);
     }
     if (complemento) {
       lineas.push(`- Complemento (${citarFila(complemento)}): ${complemento.fecha ?? "sin fecha"} · total ${importeTexto(complemento.total)}.`);

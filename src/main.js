@@ -58,7 +58,8 @@ import { renderToolFeatureSheet, renderToolTechSheet, renderToolsPanel } from ".
 import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, formatToolCounts, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, resetToolsWorkspace, saveFiscalProfile, toolsWorkspace } from "./tools/workspace.js";
 import { downloadDocumentArtifact, processDocumentFile } from "./documents/client.js";
-import { authInitErrorHTML, authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, retryAuthInit, updatePassword, signIn, signUp, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
+import { authInitErrorHTML, authState, currentUser, getAuthDestination, getAuthDestinationTarget, initializeAuthClient, isAuthCloseClick, renderAuthControls, renderRegistrationGate, renderEmailConfirmationGate, renderAuthPanel, resetPassword, retryAuthInit, updateAuthUser, updatePassword, signIn, signUp, signOut, syncAuthCaptchaWidgets } from "./auth/client.js";
+import { verificarSesionViva } from "./auth/verificar-sesion.js";
 import { captchaMarkup } from "./auth/captcha.js";
 import { createIslandManager } from "./app/island-manager.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
@@ -5166,14 +5167,29 @@ document.addEventListener("contaia:auth-updated", (event) => {
   if (!event.detail?.user && !event.detail?.explicitSignOut && app.querySelector(".app-shell")) {
     pendingAuthLossTimer = window.setTimeout(() => {
       pendingAuthLossTimer = null;
-      if (!currentUser()) {
-        // Bloque 37: sin usuario previo (ámbito "anonymous") no hay
-        // sesión que perder: el trabajo anónimo se conserva y no se
-        // dispara el cierre. Solo una sesión real perdida cierra.
-        if (activeStorageScope !== "anonymous") {
-          document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: null, explicitSignOut: true } }));
+      // Reparación I — Antes de declarar la pérdida, verificar la sesión
+      // en vivo (ver src/auth/verificar-sesion.js): un evento sin usuario
+      // TARDÍO puede llegar con la sesión viva; declarar la pérdida ahí
+      // cancelaba la cadena de reintentos y la guarda de secuencia
+      // descartaba la carga en vuelo, sin más eventos detrás (la app
+      // quedaba en "Sin perfil fiscal" hasta navegar). Si la sesión vive,
+      // se reinyecta como evento con usuario y el manejador recarga los
+      // perfiles; si no vive, la pérdida se declara como antes.
+      void (async () => {
+        const usuarioVivo = await verificarSesionViva();
+        if (usuarioVivo) {
+          updateAuthUser(usuarioVivo);
+          return;
         }
-      }
+        if (!currentUser()) {
+          // Bloque 37: sin usuario previo (ámbito "anonymous") no hay
+          // sesión que perder: el trabajo anónimo se conserva y no se
+          // dispara el cierre. Solo una sesión real perdida cierra.
+          if (activeStorageScope !== "anonymous") {
+            document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: null, explicitSignOut: true } }));
+          }
+        }
+      })();
     }, 1500);
     return;
   }
