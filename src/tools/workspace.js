@@ -30,6 +30,50 @@ export const toolsWorkspace = {
 let loadSequence = 0;
 let profileSequence = 0;
 
+// Reparación E (Paso 8, recarga): reintento de la carga de perfiles
+// cuando falla.
+//
+// En la recarga, todas las cargas de perfiles ocurren en la ventana
+// de arranque — el primer render corre antes de initializeAuthClient,
+// los reintentos del manejador de auth y de syncHibridoIsland corren
+// mientras la sesión se resuelve o el token se renueva — y si todas
+// fallan (sin cliente, sesión aún sin verificar, 429 por la ráfaga
+// de peticiones concurrentes o red móvil lenta), nada volvía a
+// intentarlo: el manejador solo reintenta ante un evento de auth y
+// syncHibridoIsland solo al repintar, y tras el arranque la app queda
+// quieta con loaded=false y la isla montada en "Sin perfil fiscal"
+// para siempre, aunque la sesión sea válida y una carga posterior
+// (navegar a Herramientas) funcione. Por eso el Creador perdía el
+// perfil y la sesión en cada recarga mientras Herramientas sí los
+// mostraba.
+//
+// Un solo reintento con retraso tras el fallo, solo si los perfiles
+// siguen sin cargar: a los 2 s la sesión ya está resuelta y la carga
+// tiene las mismas condiciones que la de Herramientas. Acotado: un
+// reintento por episodio de fallo (sin bucle si el fallo persiste) y
+// se resetea al cargar con éxito, para que un fallo posterior pueda
+// reintentar de nuevo. El cierre de sesión lo cancela.
+const REINTENTO_CARGA_PERFILES_MS = 2000;
+let reintentoCargaPerfilesTimer = null;
+let reintentoCargaPerfilesConsumido = false;
+
+function programarReintentoCargaPerfiles() {
+  if (reintentoCargaPerfilesTimer || reintentoCargaPerfilesConsumido) return;
+  reintentoCargaPerfilesConsumido = true;
+  reintentoCargaPerfilesTimer = setTimeout(() => {
+    reintentoCargaPerfilesTimer = null;
+    if (!toolsWorkspace.loaded) void loadToolsWorkspace();
+  }, REINTENTO_CARGA_PERFILES_MS);
+  if (typeof reintentoCargaPerfilesTimer?.unref === "function") reintentoCargaPerfilesTimer.unref();
+}
+
+function cancelarReintentoCargaPerfiles() {
+  if (reintentoCargaPerfilesTimer) {
+    clearTimeout(reintentoCargaPerfilesTimer);
+    reintentoCargaPerfilesTimer = null;
+  }
+}
+
 function notify() {
   if (typeof document !== "undefined") document.dispatchEvent(new CustomEvent("contaia:tools-updated"));
 }
@@ -120,6 +164,10 @@ export async function loadToolsWorkspace() {
     toolsWorkspace.profiles = Array.isArray(result.data) ? result.data : [];
     toolsWorkspace.selectedProfileId = resolveSelectedProfileId(toolsWorkspace.profiles, await savedSelection);
     toolsWorkspace.loaded = true;
+    // La carga salió: el reintento ya no hace falta y un fallo
+    // posterior vuelve a tener derecho a uno.
+    cancelarReintentoCargaPerfiles();
+    reintentoCargaPerfilesConsumido = false;
     await loadProfileConnections(toolsWorkspace.selectedProfileId);
   } catch (error) {
     if (sequence === loadSequence) {
@@ -131,6 +179,9 @@ export async function loadToolsWorkspace() {
       toolsWorkspace.signalsError = "";
       toolsWorkspace.error = error instanceof Error ? error.message : "No se pudieron cargar tus perfiles.";
       toolsWorkspace.loaded = false;
+      // Reparación E: sin este reintento, un fallo en la ventana de
+      // arranque dejaba la isla en "Sin perfil fiscal" para siempre.
+      programarReintentoCargaPerfiles();
     }
   } finally {
     if (sequence === loadSequence) {
@@ -243,6 +294,10 @@ export async function saveFiscalProfile(input = {}) {
 export function resetToolsWorkspace() {
   loadSequence += 1;
   profileSequence += 1;
+  // Reparación E: al cerrar sesión o cambiar de ámbito no debe
+  // dispararse el reintento de una carga vieja.
+  cancelarReintentoCargaPerfiles();
+  reintentoCargaPerfilesConsumido = false;
   Object.assign(toolsWorkspace, {
     profiles: [], alerts: [], deadlines: [], selectedProfileId: "", loading: false,
     signalsLoading: false, signalsError: "", saving: false, loaded: false,
@@ -250,4 +305,10 @@ export function resetToolsWorkspace() {
   });
   notify();
 }
+
+export const __test = {
+  cancelarReintentoCargaPerfiles,
+  reintentoCargaPendiente: () => reintentoCargaPerfilesTimer !== null,
+  retrasoReintentoCargaMs: () => REINTENTO_CARGA_PERFILES_MS,
+};
 
