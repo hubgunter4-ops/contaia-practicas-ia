@@ -30,6 +30,12 @@ export const toolsWorkspace = {
 let loadSequence = 0;
 let profileSequence = 0;
 
+// Reparación I — Contador de resets (cierre de sesión o pérdida
+// declarada): la guarda tras la espera de la selección lo usa para
+// descartar solo las cargas invalidadas por un reset, no las
+// invalidadas por otra carga que aplicó después (ver loadToolsWorkspace).
+let reiniciosWorkspace = 0;
+
 // Reparación G (Paso 8, recarga con v109): la secuencia de la última
 // carga que APLICÓ sus perfiles. El guarda de la Reparación F
 // comparaba contra la última carga que ARRANCÓ: con peticiones
@@ -128,9 +134,101 @@ let pausaReanudacionCadenaMs = PAUSA_REANUDACION_CADENA_MS;
 let reanudacionCadenaTimer = null;
 let reanudacionesCadena = 0;
 
+// Reparación I (Paso 8, recarga con v116): el presupuesto de H se agota
+// dentro de la ventana que lo causó.
+//
+// El repro (tests/zz-repro-recarga-i.test.js, borrado antes de entregar)
+// aisló tres regímenes con los módulos reales, todos con el mismo
+// síntoma en vivo (recarga: "Sin perfil fiscal" 6 min; navegación: el
+// perfil aparece) y todos fuera del alcance de H:
+//   R1. La ventana 429 (10 min, límite de /api/tools) es más larga que
+//       el presupuesto (cadena + 3 reanudaciones ≈ 6 min): el cliente
+//       ignora el Retry-After que el servidor sí envía y quema los
+//       peldaños a 2/7/17/37/67 s; agotado el presupuesto no queda
+//       ningún temporizador vivo aunque el servidor volvería a aceptar
+//       peticiones al rodar la ventana. Por eso el 429 se espera (con
+//       su Retry-After) en vez de reintentarse, sin gastar presupuesto.
+//   R2. La lectura de la selección guardada (PostgREST directo) se
+//       cuelga DESPUÉS de que lleguen los perfiles pero ANTES de
+//       loaded=true: los perfiles ya están en el store y la isla no los
+//       ve, y cada carga nueva se atasca en el mismo punto. Por eso los
+//       perfiles se aplican sin esperar la selección (carrera de 500 ms
+//       y refinado tardío), y la petición lleva tiempo límite.
+//   R3b. Un evento sin usuario TARDÍO (INITIAL_SESSION nulo tras un
+//       getSession con usuario) hace que el temporizador de pérdida de
+//       1,5 s declare una pérdida falsa: el reset cancela la cadena y
+//       la guarda de secuencia descarta la carga en vuelo, sin más
+//       eventos detrás. La verificación en vivo antes de declarar la
+//       pérdida vive en main.js; aquí la cola larga cubre además
+//       cualquier parada más larga que el presupuesto: tras agotar las
+//       3 reanudaciones, se reintenta cada 60 s (1 petición/min, muy
+//       por debajo del límite 60/10 min) mientras falten los perfiles
+//       y haya sesión. El éxito y el cierre la cancelan.
+const PAUSA_COLA_LARGA_MS = 60000;
+let colaLargaMs = PAUSA_COLA_LARGA_MS;
+let colaLargaTimer = null;
+let limiteTasaHastaMs = 0;
+let limiteTasaTimer = null;
+
+// Reparación I — Tiempo límite de la petición de perfiles (la de
+// requestTools, 20 s, no cubre un cuelgue de la lectura de la selección
+// guardada, que va por PostgREST directo y no pasa por requestTools).
+const TIEMPO_LIMITE_CARGA_PERFILES_MS = 20000;
+let tiempoLimiteCargaPerfilesMs = TIEMPO_LIMITE_CARGA_PERFILES_MS;
+
+function programarColaLarga() {
+  if (colaLargaTimer) return;
+  if (!getToolStateClient() || !getToolStateUserId()) return;
+  colaLargaTimer = setTimeout(() => {
+    colaLargaTimer = null;
+    if (toolsWorkspace.loaded) return;
+    if (!getToolStateClient() || !getToolStateUserId()) return;
+    reintentoCargaPerfilesIndice = 0;
+    reanudacionesCadena = 0;
+    programarReintentoCargaPerfiles();
+  }, colaLargaMs);
+  if (typeof colaLargaTimer?.unref === "function") colaLargaTimer.unref();
+}
+
+function programarEsperaLimiteTasa(segundos) {
+  // 429 con Retry-After: esperar la ventana en vez de quemar peldaños.
+  // Se cancelan el peldaño y la reanudación pendientes (la carga que
+  // falló ya armó el siguiente al arrancar) y al expirar la espera la
+  // cadena vuelve a empezar desde el primer peldaño, con el
+  // presupuesto de reanudaciones intacto: el 429 no es un fallo de la
+  // cadena, es una espera ordenada por el servidor.
+  if (reintentoCargaPerfilesTimer) {
+    clearTimeout(reintentoCargaPerfilesTimer);
+    reintentoCargaPerfilesTimer = null;
+  }
+  if (reanudacionCadenaTimer) {
+    clearTimeout(reanudacionCadenaTimer);
+    reanudacionCadenaTimer = null;
+  }
+  const esperaMs = Math.max(1000, segundos * 1000) + 2000;
+  limiteTasaHastaMs = Date.now() + esperaMs;
+  if (limiteTasaTimer) return;
+  limiteTasaTimer = setTimeout(() => {
+    limiteTasaTimer = null;
+    limiteTasaHastaMs = 0;
+    if (toolsWorkspace.loaded) return;
+    if (!getToolStateClient() || !getToolStateUserId()) return;
+    reintentoCargaPerfilesIndice = 0;
+    reanudacionesCadena = 0;
+    programarReintentoCargaPerfiles();
+  }, esperaMs);
+  if (typeof limiteTasaTimer?.unref === "function") limiteTasaTimer.unref();
+}
+
 function programarReanudacionCadena() {
   if (reanudacionCadenaTimer) return;
-  if (reanudacionesCadena >= MAX_REANUDACIONES_CADENA) return;
+  if (reanudacionesCadena >= MAX_REANUDACIONES_CADENA) {
+    // Reparación I — Presupuesto agotado: no dar la app por terminada.
+    // La cola larga (60 s) es el último recurso mientras falten los
+    // perfiles y haya sesión; sin sesión no se programa nada.
+    programarColaLarga();
+    return;
+  }
   if (!getToolStateClient() || !getToolStateUserId()) return;
   reanudacionCadenaTimer = setTimeout(() => {
     reanudacionCadenaTimer = null;
@@ -148,6 +246,10 @@ function programarReanudacionCadena() {
 
 function programarReintentoCargaPerfiles() {
   if (reintentoCargaPerfilesTimer) return;
+  // Reparación I — En espera por 429: el temporizador de la espera ya
+  // está armado y es el que reinicia la cadena al expirar; no armar
+  // peldaños contra la ventana.
+  if (Date.now() < limiteTasaHastaMs) return;
   if (reintentoCargaPerfilesIndice >= escalonReintentoCargaPerfilesMs.length) {
     // Reparación H — La cadena se agotó sin cargar: no darla por
     // terminada mientras falten los perfiles y haya sesión; la
@@ -184,6 +286,17 @@ function cancelarReintentoCargaPerfiles() {
   if (reanudacionCadenaTimer) {
     clearTimeout(reanudacionCadenaTimer);
     reanudacionCadenaTimer = null;
+  }
+  // Reparación I — El éxito y el cierre cancelan también la espera
+  // por 429 y la cola larga, por el mismo motivo.
+  if (limiteTasaTimer) {
+    clearTimeout(limiteTasaTimer);
+    limiteTasaTimer = null;
+  }
+  limiteTasaHastaMs = 0;
+  if (colaLargaTimer) {
+    clearTimeout(colaLargaTimer);
+    colaLargaTimer = null;
   }
 }
 
@@ -272,6 +385,9 @@ export async function loadToolsWorkspace() {
   // (el fallo es de una actualización en vuelo, no de la carga que
   // puso los datos en pantalla).
   const aplicadaAlEmpezar = ultimaCargaPerfilesAplicada;
+  // Reparación I — Resets vistos al arrancar (ver la guarda tras la
+  // espera de la selección).
+  const reiniciosAlEmpezar = reiniciosWorkspace;
   toolsWorkspace.loading = true;
   toolsWorkspace.error = "";
   // Reparación G — No vaciar los perfiles ya cargados al empezar un
@@ -285,7 +401,7 @@ export async function loadToolsWorkspace() {
     // alargar la carga: al volver a Herramientas (o recargar) el perfil
     // elegido se restaura desde la nube, no desde la memoria.
     const savedSelection = loadSavedSelectedProfileId();
-    const result = await requestTools("profiles");
+    const result = await requestTools("profiles", { timeoutMs: tiempoLimiteCargaPerfilesMs });
     // Reparación G — El éxito nunca se descarta por haber arrancado
     // una carga más nueva mientras esta volaba: con peticiones lentas
     // cada peldaño descartaba el éxito anterior. Solo se descarta una
@@ -294,7 +410,36 @@ export async function loadToolsWorkspace() {
     if (sequence < ultimaCargaPerfilesAplicada) return;
     ultimaCargaPerfilesAplicada = sequence;
     toolsWorkspace.profiles = Array.isArray(result.data) ? result.data : [];
-    toolsWorkspace.selectedProfileId = resolveSelectedProfileId(toolsWorkspace.profiles, await savedSelection);
+    // Reparación I — La selección guardada no bloquea los perfiles: se
+    // espera como mucho 500 ms (lleva corriendo en paralelo desde que
+    // arrancó la carga); si no llegó, se aplica el primer perfil activo
+    // y la guardada se adopta cuando aterrice, solo si la selección no
+    // cambió entretanto (un cambio manual del usuario no se pisa).
+    const seleccionRapida = await Promise.race([
+      savedSelection,
+      new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(""), 500);
+        if (typeof timer?.unref === "function") timer.unref();
+      }),
+    ]);
+    // Reparación I — Revalidar tras la espera: un reset (cierre de
+    // sesión o pérdida declarada) durante la espera vacía los perfiles;
+    // sin esta guarda, la carga reanudaría marcando loaded=true con la
+    // lista vacía y la app quedaría en "Sin perfil fiscal" sin
+    // reintento vivo (loaded=true apaga la cadena, el manejador de auth
+    // y el montaje). Es el mismo hueco que tenía el `await
+    // savedSelection` de v116: la espera era el único punto entre
+    // asignar los perfiles y marcar loaded. La guarda es precisa: solo
+    // descarta si hubo un reset durante la espera o si una carga más
+    // nueva ya completó (su selección es más fresca). Descartar por el
+    // mero hecho de que otra carga aplicara después (sequence <
+    // ultimaCargaPerfilesAplicada) dejaría la app en un bloqueo
+    // transitorio: con cargas solapadas cada aplicación nueva
+    // invalidaría la anterior y ninguna llegaría a completar.
+    if (reiniciosWorkspace !== reiniciosAlEmpezar) return;
+    if (toolsWorkspace.loaded && ultimaCargaPerfilesAplicada > sequence) return;
+    toolsWorkspace.selectedProfileId = resolveSelectedProfileId(toolsWorkspace.profiles, seleccionRapida);
+    const seleccionAplicada = toolsWorkspace.selectedProfileId;
     toolsWorkspace.loaded = true;
     toolsWorkspace.loading = false;
     // La carga salió: la cadena de reintentos ya no hace falta y un
@@ -309,6 +454,13 @@ export async function loadToolsWorkspace() {
     // alertas y los vencimientos: la isla adopta el perfil y la sesión
     // con una sola petición lenta, no con dos en serie.
     notify();
+    void savedSelection.then((tarde) => {
+      if (!tarde || tarde === toolsWorkspace.selectedProfileId) return;
+      if (!toolsWorkspace.loaded) return;
+      if (toolsWorkspace.selectedProfileId !== seleccionAplicada) return;
+      if (!toolsWorkspace.profiles.some((profile) => profile.id === tarde)) return;
+      void loadProfileConnections(tarde);
+    }).catch(() => { /* la selección tardía es best-effort */ });
     await loadProfileConnections(toolsWorkspace.selectedProfileId);
   } catch (error) {
     // Reparación G — Un fallo solo vacía y rearma cuando ninguna otra
@@ -325,9 +477,11 @@ export async function loadToolsWorkspace() {
       toolsWorkspace.signalsError = "";
       toolsWorkspace.error = error instanceof Error ? error.message : "No se pudieron cargar tus perfiles.";
       toolsWorkspace.loaded = false;
-      // Reparación E: sin este reintento, un fallo en la ventana de
-      // arranque dejaba la isla en "Sin perfil fiscal" para siempre.
-      programarReintentoCargaPerfiles();
+      // Reparación I — 429: esperar la ventana (Retry-After) en vez de
+      // quemar peldaños contra ella; cualquier otro fallo rearma la
+      // cadena como antes.
+      if (error?.retryAfterSeconds > 0) programarEsperaLimiteTasa(error.retryAfterSeconds);
+      else programarReintentoCargaPerfiles();
     }
   } finally {
     if (sequence === loadSequence) {
@@ -440,6 +594,9 @@ export async function saveFiscalProfile(input = {}) {
 export function resetToolsWorkspace() {
   loadSequence += 1;
   profileSequence += 1;
+  // Reparación I — Un reset invalida las cargas en vuelo (ver la guarda
+  // tras la espera de la selección en loadToolsWorkspace).
+  reiniciosWorkspace += 1;
   // Reparación G — El reset invalida las cargas en vuelo del episodio
   // anterior (cierre de sesión o cambio de ámbito): su secuencia queda
   // por debajo de la última aplicada y ya no pueden aplicar sus
@@ -475,6 +632,26 @@ export const __test = {
   },
   restablecerPausaReanudacionCadenaMs: () => {
     pausaReanudacionCadenaMs = PAUSA_REANUDACION_CADENA_MS;
+  },
+  // Reparación I — Cola larga y espera por 429.
+  colaLargaPendiente: () => colaLargaTimer !== null,
+  limiteTasaPendiente: () => limiteTasaTimer !== null,
+  limiteTasaHastaMs: () => limiteTasaHastaMs,
+  // Solo para tests: acortar la pausa de la cola larga para comprobar
+  // la recuperación sin esperar 60 s. No tocar en producción.
+  establecerPausaColaLargaMs: (ms) => {
+    colaLargaMs = ms;
+  },
+  restablecerPausaColaLargaMs: () => {
+    colaLargaMs = PAUSA_COLA_LARGA_MS;
+  },
+  // Solo para tests: acortar el tiempo límite de la petición de
+  // perfiles para comprobar el timeout sin esperar 20 s.
+  establecerTiempoLimiteCargaPerfilesMs: (ms) => {
+    tiempoLimiteCargaPerfilesMs = ms;
+  },
+  restablecerTiempoLimiteCargaPerfilesMs: () => {
+    tiempoLimiteCargaPerfilesMs = TIEMPO_LIMITE_CARGA_PERFILES_MS;
   },
   // Primer peldaño de la cadena (compatibilidad con los tests del PR #149).
   retrasoReintentoCargaMs: () => escalonReintentoCargaPerfilesMs[0],
