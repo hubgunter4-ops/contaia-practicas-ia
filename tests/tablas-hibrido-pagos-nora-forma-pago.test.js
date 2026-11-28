@@ -39,7 +39,7 @@ function xmlPago(uuid, total, pagos) {
   const pagosXml = pagos
     .map(
       (p) =>
-        `<pago20:Pago FechaPago="2026-01-14T09:00:00"${p.forma == null ? "" : ` FormaDePagoP="${p.forma}"`} MonedaP="${p.moneda ?? "MXN"}" Monto="${p.monto}">` +
+        `<pago20:Pago FechaPago="${p.fecha ?? "2026-01-14T09:00:00"}"${p.forma == null ? "" : ` FormaDePagoP="${p.forma}"`} MonedaP="${p.moneda ?? "MXN"}" Monto="${p.monto}">` +
         (p.doctos || [])
           .map(
             (d) =>
@@ -67,6 +67,7 @@ const RFC = "AAA010101AAA";
 const ID_A1002 = "aaaaaaaa-1111-2222-3333-444444444444";
 const ID_A1003 = "bbbbbbbb-1111-2222-3333-444444444444";
 const ID_B2001 = "cccccccc-1111-2222-3333-444444444444";
+const ID_C3001 = "dddddddd-1111-2222-3333-444444444444";
 
 const LOTE_C = [
   {
@@ -166,6 +167,58 @@ const LOTE_DUP = [
   },
 ];
 
+// Lote con fechas de pago distintas: el Efectivo son las dos
+// operaciones más antiguas (ids 0 y 1) y la Transferencia las dos más
+// recientes (ids 2 y 3). En Registro (fecha descendente) el Efectivo
+// son las filas 3 y 4 y la Transferencia las 1 y 2: la posición no es
+// el id + 1.
+const LOTE_FECHAS = [
+  {
+    name: "pago-G1.xml",
+    text: xmlPago("88888888-1111-8888-1111-888888888888", "100.00", [
+      {
+        forma: "01", fecha: "2026-01-05T09:00:00", monto: "100.00",
+        doctos: [
+          { id: ID_A1003, serie: "A", folio: "1003", parcialidad: "1", ant: "100.00", pagado: "100.00", insoluto: "0.00" },
+        ],
+      },
+    ]),
+  },
+  {
+    name: "pago-G2.xml",
+    text: xmlPago("99999999-2222-9999-2222-999999999999", "200.00", [
+      {
+        forma: "01", fecha: "2026-01-06T09:00:00", monto: "200.00",
+        doctos: [
+          { id: ID_A1002, serie: "A", folio: "1002", parcialidad: "1", ant: "200.00", pagado: "200.00", insoluto: "0.00" },
+        ],
+      },
+    ]),
+  },
+  {
+    name: "pago-G3.xml",
+    text: xmlPago("aaaaaaaa-3333-aaaa-3333-aaaaaaaaaaaa", "400.00", [
+      {
+        forma: "03", fecha: "2026-01-07T09:00:00", monto: "400.00",
+        doctos: [
+          { id: ID_B2001, serie: "B", folio: "2001", parcialidad: "1", ant: "400.00", pagado: "400.00", insoluto: "0.00" },
+        ],
+      },
+    ]),
+  },
+  {
+    name: "pago-G4.xml",
+    text: xmlPago("bbbbbbbb-4444-bbbb-4444-bbbbbbbbbbbb", "500.00", [
+      {
+        forma: "03", fecha: "2026-01-08T09:00:00", monto: "500.00",
+        doctos: [
+          { id: ID_C3001, serie: "C", folio: "3001", parcialidad: "1", ant: "500.00", pagado: "500.00", insoluto: "0.00" },
+        ],
+      },
+    ]),
+  },
+];
+
 const LOTE_SIN_FORMA = [
   {
     name: "pago-F1.xml",
@@ -191,6 +244,10 @@ function contextoD() {
 
 function contextoDup() {
   return buildNoraPagosContext(buildPagosModel(parsePagosLote(LOTE_DUP)), { rfc: RFC, sesion: "Cobranza enero" });
+}
+
+function contextoFechas() {
+  return buildNoraPagosContext(buildPagosModel(parsePagosLote(LOTE_FECHAS)), { rfc: RFC, sesion: "Cobranza enero" });
 }
 
 function contextoSinForma() {
@@ -263,13 +320,13 @@ test("distribucionConCitas lee los números del resumen y cita las operaciones d
   const filas = distribucionConCitas(contextoC());
   assert.equal(filas.length, 3);
   assert.deepEqual(filas[0], {
-    formaPago: "01", moneda: "MXN", operaciones: 1, importe: 500, porcentaje: 16.13, operacionIds: [0],
+    formaPago: "01", moneda: "MXN", operaciones: 1, importe: 500, porcentaje: 16.13, operacionIds: [0], filasRegistro: [1],
   });
   assert.deepEqual(filas[1], {
-    formaPago: "02", moneda: "MXN", operaciones: 1, importe: 2000, porcentaje: 64.52, operacionIds: [1],
+    formaPago: "02", moneda: "MXN", operaciones: 1, importe: 2000, porcentaje: 64.52, operacionIds: [1], filasRegistro: [2],
   });
   assert.deepEqual(filas[2], {
-    formaPago: "03", moneda: "MXN", operaciones: 1, importe: 600, porcentaje: 19.35, operacionIds: [2],
+    formaPago: "03", moneda: "MXN", operaciones: 1, importe: 600, porcentaje: 19.35, operacionIds: [2], filasRegistro: [3],
   });
   // La misma forma en dos monedas son dos renglones, cada uno con su
   // porcentaje sobre el total de su propia moneda (V8).
@@ -278,9 +335,11 @@ test("distribucionConCitas lee los números del resumen y cita las operaciones d
   assert.equal(filasD[0].moneda, "MXN");
   assert.equal(filasD[0].porcentaje, 100);
   assert.deepEqual(filasD[0].operacionIds, [0]);
+  assert.deepEqual(filasD[0].filasRegistro, [1]);
   assert.equal(filasD[1].moneda, "USD");
   assert.equal(filasD[1].porcentaje, 100);
   assert.deepEqual(filasD[1].operacionIds, [1]);
+  assert.deepEqual(filasD[1].filasRegistro, [2]);
   assert.throws(() => distribucionConCitas(null), TypeError);
 });
 
@@ -297,6 +356,24 @@ test("distribucionConCitas no cita las operaciones de la copia duplicada que V7 
   assert.equal(filas.length, 1);
   assert.equal(filas[0].operaciones, 1);
   assert.deepEqual(filas[0].operacionIds, [0]);
+  assert.deepEqual(filas[0].filasRegistro, [1]);
+});
+
+// Reparación H (resumen por forma en base 0): con fechas distintas
+// la posición en Registro no es el id + 1. El Efectivo (ids 0 y 1,
+// los pagos más antiguos) son las filas 3 y 4 de Registro; la
+// Transferencia (ids 2 y 3, los más recientes) son las filas 1 y 2.
+test("distribucionConCitas cita la fila de Registro, no el id del modelo", () => {
+  const filas = distribucionConCitas(contextoFechas());
+  assert.equal(filas.length, 2);
+  assert.deepEqual(filas[0].operacionIds, [0, 1]);
+  assert.deepEqual(filas[0].filasRegistro, [3, 4]);
+  assert.deepEqual(filas[1].operacionIds, [2, 3]);
+  assert.deepEqual(filas[1].filasRegistro, [1, 2]);
+  const respuesta = preguntar("¿cuál es el resumen por forma de pago?", contextoFechas());
+  assert.equal(respuesta.intent, "pagos_forma_pago");
+  assert.ok(respuesta.text.includes("01 — Efectivo (Registro, operaciones 3, 4): 2 operaciones · MXN $300.00 · 25.00%."));
+  assert.ok(respuesta.text.includes("03 — Transferencia electrónica de fondos (Registro, operaciones 1, 2): 2 operaciones · MXN $900.00 · 75.00%."));
 });
 
 // ---------------------------------------------------------------------------
@@ -307,9 +384,9 @@ test("la respuesta lista cada forma con clave, nombre SAT, conteo, importe y por
   const respuesta = preguntar("¿cuál es el resumen por forma de pago?", contextoC());
   assert.equal(respuesta.intent, "pagos_forma_pago");
   assert.ok(respuesta.text.startsWith("Resumen por forma de pago en la sesión «Cobranza enero» del RFC AAA010101AAA (total MXN $3,100.00):"));
-  assert.ok(respuesta.text.includes("01 — Efectivo (Registro, operación 0): 1 operación · MXN $500.00 · 16.13%."));
-  assert.ok(respuesta.text.includes("02 — Cheque nominativo (Registro, operación 1): 1 operación · MXN $2,000.00 · 64.52%."));
-  assert.ok(respuesta.text.includes("03 — Transferencia electrónica de fondos (Registro, operación 2): 1 operación · MXN $600.00 · 19.35%."));
+  assert.ok(respuesta.text.includes("01 — Efectivo (Registro, operación 1): 1 operación · MXN $500.00 · 16.13%."));
+  assert.ok(respuesta.text.includes("02 — Cheque nominativo (Registro, operación 2): 1 operación · MXN $2,000.00 · 64.52%."));
+  assert.ok(respuesta.text.includes("03 — Transferencia electrónica de fondos (Registro, operación 3): 1 operación · MXN $600.00 · 19.35%."));
   assert.ok(respuesta.text.includes("Revisión humana requerida"));
 });
 
@@ -331,8 +408,8 @@ test("con varias monedas, el encabezado lleva los totales por moneda y cada reng
   const respuesta = preguntar("resumen por forma de pago", contextoD());
   assert.equal(respuesta.intent, "pagos_forma_pago");
   assert.ok(respuesta.text.startsWith("Resumen por forma de pago en la sesión «Cobranza enero» del RFC AAA010101AAA (totales por moneda: MXN $500.00, USD $100.00):"));
-  assert.ok(respuesta.text.includes("01 — Efectivo (Registro, operación 0): 1 operación · MXN $500.00 · 100.00%."));
-  assert.ok(respuesta.text.includes("01 — Efectivo (Registro, operación 1): 1 operación · USD $100.00 · 100.00%."));
+  assert.ok(respuesta.text.includes("01 — Efectivo (Registro, operación 1): 1 operación · MXN $500.00 · 100.00%."));
+  assert.ok(respuesta.text.includes("01 — Efectivo (Registro, operación 2): 1 operación · USD $100.00 · 100.00%."));
 });
 
 // ---------------------------------------------------------------------------
@@ -343,7 +420,7 @@ test("la pregunta por una forma concreta responde solo esa forma", () => {
   const respuesta = preguntar("¿cuánto se pagó en efectivo?", contextoC());
   assert.equal(respuesta.intent, "pagos_forma_pago");
   assert.ok(respuesta.text.startsWith("Pagos con 01 — Efectivo en la sesión «Cobranza enero» del RFC AAA010101AAA:"));
-  assert.ok(respuesta.text.includes("01 — Efectivo (Registro, operación 0): 1 operación · MXN $500.00 · 16.13%."));
+  assert.ok(respuesta.text.includes("01 — Efectivo (Registro, operación 1): 1 operación · MXN $500.00 · 16.13%."));
   assert.ok(!respuesta.text.includes("02 — Cheque nominativo"));
   assert.ok(!respuesta.text.includes("03 — Transferencia electrónica de fondos"));
   const porClave = preguntar("¿cuánto se pagó con la forma 03?", contextoC());
@@ -455,17 +532,23 @@ test("fixture: los tres renglones coinciden con el Paso 2 de la Fase 4 al centav
   assert.deepEqual(filas[0].operacionIds, [0, 1]);
   assert.deepEqual(filas[1].operacionIds, [2]);
   assert.deepEqual(filas[2].operacionIds, [3, 4, 5, 6, 7, 8, 9, 10]);
+  // Las citas son las filas de Registro (fecha de pago descendente),
+  // no los ids del modelo (fecha ascendente): el Efectivo son las
+  // filas 10 y 11, el Cheque la 9 y la Transferencia las 1–8.
+  assert.deepEqual(filas[0].filasRegistro, [10, 11]);
+  assert.deepEqual(filas[1].filasRegistro, [9]);
+  assert.deepEqual(filas[2].filasRegistro, [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.equal(contexto.resumen.totalPagado, ESPERADO.totalPagado);
   const respuesta = preguntar("¿cuál es el resumen por forma de pago?", contexto);
   assert.equal(respuesta.intent, "pagos_forma_pago");
   assert.ok(respuesta.text.startsWith("Resumen por forma de pago en la sesión «Cobranza enero» del RFC AAA010101AAA (total MXN $7,703.45):"));
-  assert.ok(respuesta.text.includes("01 — Efectivo (Registro, operaciones 0, 1): 2 operaciones · MXN $1,283.45 · 16.66%."));
-  assert.ok(respuesta.text.includes("02 — Cheque nominativo (Registro, operación 2): 1 operación · MXN $2,500.00 · 32.45%."));
-  assert.ok(respuesta.text.includes("03 — Transferencia electrónica de fondos (Registro, operaciones 3, 4, 5, 6, 7, 8, 9, 10): 8 operaciones · MXN $3,920.00 · 50.89%."));
+  assert.ok(respuesta.text.includes("01 — Efectivo (Registro, operaciones 10, 11): 2 operaciones · MXN $1,283.45 · 16.66%."));
+  assert.ok(respuesta.text.includes("02 — Cheque nominativo (Registro, operación 9): 1 operación · MXN $2,500.00 · 32.45%."));
+  assert.ok(respuesta.text.includes("03 — Transferencia electrónica de fondos (Registro, operaciones 1, 2, 3, 4, 5, 6, 7, 8): 8 operaciones · MXN $3,920.00 · 50.89%."));
   // La forma concreta del fixture responde solo su renglón.
   const efectivo = preguntar("¿cuánto se pagó en efectivo?", contexto);
   assert.equal(efectivo.intent, "pagos_forma_pago");
-  assert.ok(efectivo.text.includes("01 — Efectivo (Registro, operaciones 0, 1): 2 operaciones · MXN $1,283.45 · 16.66%."));
+  assert.ok(efectivo.text.includes("01 — Efectivo (Registro, operaciones 10, 11): 2 operaciones · MXN $1,283.45 · 16.66%."));
   assert.ok(!efectivo.text.includes("02 — Cheque nominativo"));
 });
 
