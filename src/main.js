@@ -851,7 +851,12 @@ async function syncHibridoIsland() {
       storage: getSessionStorage(),
       hasSession: Boolean(state.session),
     },
-    capabilities: {
+    // La clave es capabilitiesFor (función): el IslandManager solo lee
+    // esa clave; una capabilities: suelta se ignora en silencio y la isla
+    // monta sin perfiles ni selección (fallo del Paso 8: el Creador se
+    // quedaba en "Sin perfil fiscal" aunque Herramientas marcara el
+    // perfil seleccionado). Todas las demás islas usan capabilitiesFor.
+    capabilitiesFor: () => ({
       getAnalysis: () => cfdiState.analysis,
       getJournalDrafts: () => journalState.drafts,
       getLedgerEntries: () => ledgerState.savedEntries,
@@ -896,7 +901,7 @@ async function syncHibridoIsland() {
           return "";
         }
       },
-    },
+    }),
   });
   hibridoIslandManager = manager;
   // Como en Pólizas: si los perfiles aún no se cargaron (entrada directa
