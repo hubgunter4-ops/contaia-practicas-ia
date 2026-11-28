@@ -177,11 +177,19 @@ function installFakesCliente() {
   };
 }
 
-// --- 2. El reintento no se repite si también falla (acotado) ---
+// --- 2. La cadena es acotada: tras agotar los peldaños no se programa otro (sin bucle) ---
+//
+// Reparación F: el contrato del PR #149 cambió — el reintento ya no es
+// de un solo disparo. Tras fallar un intento, la cadena arma el
+// siguiente peldaño; solo al agotarse la cadena no queda otro
+// pendiente. Con cadena corta (solo para este test) se comprueba el
+// tope sin esperar ~67 s.
 
-test("reintento de perfiles: si el reintento también falla, no se programa otro (sin bucle)", async () => {
+test("reintento de perfiles: la cadena es acotada — tras agotar los peldaños no se programa otro", async () => {
   const estado = { falla: true };
   installFakes({ estado });
+  // Cadena corta solo para este test: 3 peldaños de 100 ms.
+  workspaceTest.establecerEscalonReintentoCargaMs([100, 100, 100]);
   try {
     resetToolsWorkspace();
     workspaceTest.cancelarReintentoCargaPerfiles();
@@ -189,15 +197,18 @@ test("reintento de perfiles: si el reintento también falla, no se programa otro
 
     await loadToolsWorkspace();
     assert.equal(workspaceTest.reintentoCargaPendiente(), true, "el primer fallo debió programar el reintento");
-    // El reintento corre con el fallo todavía activo: también falla.
-    await sleep(workspaceTest.retrasoReintentoCargaMs() + 500);
+    // La cadena avanza por sus peldaños aunque cada intento falle...
+    await sleep(150);
+    assert.equal(workspaceTest.reintentoCargaPendiente(), true, "tras fallar el primer intento debe quedar el siguiente peldaño");
+    // ...y al agotarse no queda otro pendiente: sin bucle.
+    await sleep(500);
     assert.equal(toolsWorkspace.loaded, false, "con el fallo persistente no debió cargar");
-    assert.equal(workspaceTest.reintentoCargaPendiente(), false, "tras fallar el reintento no debe quedar otro pendiente");
-    // Y sin más reintentos: sigue sin cargar pasado otro ciclo.
-    await sleep(workspaceTest.retrasoReintentoCargaMs() + 500);
-    assert.equal(toolsWorkspace.loaded, false, "no debe reintentar en bucle");
+    assert.equal(workspaceTest.reintentoCargaPendiente(), false, "tras agotar la cadena no debe quedar otro pendiente");
+    await sleep(400);
+    assert.equal(workspaceTest.reintentoCargaPendiente(), false, "no debe reintentar en bucle");
   } finally {
     workspaceTest.cancelarReintentoCargaPerfiles();
+    workspaceTest.restablecerEscalonReintentoCargaMs();
     resetToolsWorkspace();
     delete globalThis.document;
     delete globalThis.window;
