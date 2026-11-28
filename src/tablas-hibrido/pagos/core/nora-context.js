@@ -648,6 +648,30 @@ function claveMonedaDistribucion(moneda) {
   return clave === "" ? null : clave;
 }
 
+// La posición (1-based) de cada operación en Registro con su orden
+// por defecto: fechaPago descendente, la misma de `filasRegistro`
+// (src/tablas-hibrido/workspace.js). El id del modelo no es la fila
+// que el usuario cuenta en Registro — el modelo va en orden de
+// llegada y Registro ordena por fecha de pago descendente; en el
+// fixture el modelo va en fecha ascendente, así que el id + 1
+// apuntaría a otra fila. La cita usa la posición en la vista.
+// Array.prototype.sort es estable: dos operaciones con la misma fecha
+// mantienen el orden del modelo, igual que en la vista.
+function posicionesRegistro(operaciones) {
+  const ordenadas = [...operaciones].sort((a, b) => {
+    if (a?.fechaPago == null && b?.fechaPago == null) return 0;
+    if (a?.fechaPago == null) return 1;
+    if (b?.fechaPago == null) return -1;
+    if (a.fechaPago === b.fechaPago) return 0;
+    return a.fechaPago < b.fechaPago ? 1 : -1;
+  });
+  const posicion = new Map();
+  ordenadas.forEach((operacion, indice) => {
+    if (operacion && typeof operacion.id === "number") posicion.set(operacion.id, indice + 1);
+  });
+  return posicion;
+}
+
 // Las filas de la distribución del resumen, con las operaciones de
 // Registro que compone cada renglón para citarlas. Los números
 // (operaciones, importe, porcentaje) salen tal cual del resumen que
@@ -655,6 +679,12 @@ function claveMonedaDistribucion(moneda) {
 // agrupadas por (moneda, formaPago) como la distribución. No
 // recalcula nada: si una fila del resumen no trae su conteo, se usa
 // el de las operaciones citadas.
+//
+// Reparación H (resumen por forma en base 0): cada renglón lleva
+// además `filasRegistro`, la posición 1-based de sus operaciones en
+// Registro (ver `posicionesRegistro`). `operacionIds` sigue siendo el
+// id interno del modelo (0-based, referencia estable); la cita que
+// lee el usuario usa `filasRegistro`, no el id.
 export function distribucionConCitas(contexto) {
   exigirContexto(contexto);
   const filas = Array.isArray(contexto.resumen?.distribucionPorFormaPago)
@@ -676,6 +706,7 @@ export function distribucionConCitas(contexto) {
     vistos.add(clave);
     conservados.add(complemento?.id);
   }
+  const posicion = posicionesRegistro(contexto.operaciones);
   return filas.map((fila) => {
     const moneda = claveMonedaDistribucion(fila?.moneda);
     const operacionIds = contexto.operaciones
@@ -686,6 +717,12 @@ export function distribucionConCitas(contexto) {
           claveMonedaDistribucion(operacion?.moneda) === moneda,
       )
       .map((operacion) => operacion.id);
+    // La posición en Registro de cada operación citada, ordenada de
+    // menor a mayor para leerla de arriba a abajo en la vista.
+    const filasRegistro = operacionIds
+      .map((id) => posicion.get(id))
+      .filter((numero) => typeof numero === "number")
+      .sort((a, b) => a - b);
     return {
       formaPago: fila?.formaPago ?? null,
       moneda,
@@ -694,6 +731,7 @@ export function distribucionConCitas(contexto) {
       importe: typeof fila?.importe === "number" ? fila.importe : null,
       porcentaje: typeof fila?.porcentaje === "number" ? fila.porcentaje : null,
       operacionIds,
+      filasRegistro,
     };
   });
 }

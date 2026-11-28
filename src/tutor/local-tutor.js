@@ -557,11 +557,18 @@ function responderPagosDesdeContexto(text, pagosContext, noraMode) {
           typeof fila.porcentaje === "number" && Number.isFinite(fila.porcentaje)
             ? `${fila.porcentaje.toFixed(2)}%`
             : "—";
+        // Reparación H (resumen por forma en base 0): la cita usa la
+        // posición de la operación en Registro (1-based, orden por
+        // fecha de pago descendente), no su id interno del modelo
+        // (0-based y en orden de llegada: en el fixture el modelo va
+        // en fecha ascendente y Registro al revés, así que el id + 1
+        // apuntaría a otra fila).
+        const citas = Array.isArray(fila.filasRegistro) ? fila.filasRegistro : [];
         const cita =
-          fila.operacionIds.length === 1
-            ? ` (Registro, operación ${fila.operacionIds[0]})`
-            : fila.operacionIds.length > 1
-              ? ` (Registro, operaciones ${fila.operacionIds.join(", ")})`
+          citas.length === 1
+            ? ` (Registro, operación ${citas[0]})`
+            : citas.length > 1
+              ? ` (Registro, operaciones ${citas.join(", ")})`
               : "";
         return `${textoFormaPago(fila.formaPago)}${cita}: ${conteo} · ${importe} · ${porcentaje}.`;
       });
