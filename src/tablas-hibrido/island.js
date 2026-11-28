@@ -211,7 +211,14 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
   // sesión anterior en silencio. Sin sesión activa no hay nada que
   // guardar. Se dispara desde los dos caminos de cambio de RFC del
   // workspace (selector de Pagos y del toolbar).
-  const guardarBorradorAntesDeCambiarRfc = () => {
+  // Reparación B — La subida se devuelve como promesa para que
+  // destroy() pueda esperarla antes de limpiar (antes era void: el
+  // cambio de cliente la dispara y sigue). Quien la llama como hook
+  // (cambio de RFC o de sesión) ignora el valor devuelto.
+  // escribirPendiente solo es false en destroy(): ahí el borrador
+  // local ya guarda el estado y el pendiente sería una escritura
+  // redundante (ver guardarBorradorPagosAntesDeCambiarRfc).
+  const guardarBorradorAntesDeCambiarRfc = ({ escribirPendiente = true } = {}) => {
     const pagos = pickPagosDraftState({
       sesion: tablasHibridoState.pagosSesion,
       sesiones: tablasHibridoState.pagosSesiones,
@@ -221,14 +228,14 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       validacionesActivas: tablasHibridoState.pagosValidacionesActivas,
       carga: tablasHibridoState.pagosCarga,
     });
-    if (!pagos?.sesion) return;
+    if (!pagos?.sesion) return undefined;
     const rfc = resolverRfcPagos({
       sesion: pagos.sesion,
       clientId: tablasHibridoState.clientId,
       profiles: ctx.profiles,
     });
-    if (!rfc) return;
-    void guardarBorradorPagosAntesDeCambiarRfc({
+    if (!rfc) return undefined;
+    return guardarBorradorPagosAntesDeCambiarRfc({
       storage,
       fetchImpl: capabilities.fetchPagos,
       getAccessToken: capabilities.getAccessToken,
@@ -237,13 +244,39 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       razonSocial: resolverRazonSocialPagos({ rfc, clientId: tablasHibridoState.clientId, profiles: ctx.profiles }),
       profiles: ctx.profiles,
       clientId: tablasHibridoState.clientId,
+      escribirPendiente,
     });
+  };
+
+  // Reparación B — Flush remoto al salir: sube el estado vigente de
+  // Pagos a su sesión remota vía PUT antes de ejecutar la limpieza
+  // (la misma subida que el cambio de cliente; si el borrador no
+  // cambió desde la última migración, el hash evita la llamada).
+  // Con 5 s de tope: un PUT colgado no puede frenar la navegación.
+  // Si el PUT falla o no hay sesión, el estado queda en el borrador
+  // local (que flushSave() acaba de escribir) y la migración del
+  // próximo arranque lo reintenta desde ahí: por eso no se escribe
+  // pendiente en este camino. Sin sesión activa no se llama a
+  // ninguna ruta.
+  const flushRemotoAntesDeLimpiar = async () => {
+    try {
+      await Promise.race([
+        Promise.resolve(guardarBorradorAntesDeCambiarRfc({ escribirPendiente: false })),
+        new Promise((resolve) => setTimeout(resolve, 5000)),
+      ]);
+    } catch {
+      // El PUT fallido deja el estado en el borrador local; la salida sigue.
+    }
   };
 
   render();
   bindTablasHibridoWorkspace(host, {
     onUpdate,
     onAntesDeCambiarRfc: guardarBorradorAntesDeCambiarRfc,
+    // Reparación B — El cambio de sesión (mismo RFC) usa el mismo
+    // cierre que el cambio de cliente: guarda el estado de la
+    // sesión que se deja antes de limpiar su carga.
+    onAntesDeCambiarSesion: guardarBorradorAntesDeCambiarRfc,
     onAssistantSend: capabilities.onAssistantSend,
     onAssistantCancel: capabilities.onAssistantCancel,
     onAddFiscalProfile: capabilities.onAddFiscalProfile,
@@ -269,6 +302,12 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
     // destroy() sale por la guarda de arriba, así que nunca guarda dos
     // veces.
     flushSave();
+    // Reparación B — Flush remoto antes de limpiar: si hay sesión de
+    // Pagos activa, su estado se sube a su sesión remota vía PUT
+    // antes de ejecutar la limpieza (con 5 s de tope, sin bloquear
+    // la navegación si falla). El IslandManager espera a destroy(),
+    // así que el PUT completa antes de montar la siguiente isla.
+    await flushRemotoAntesDeLimpiar();
     const errors = await cleanupScope.run(reason);
     host.innerHTML = "";
     return errors;

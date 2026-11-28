@@ -2565,6 +2565,7 @@ export function renderTablasHibridoWorkspace(ctx = {}) {
 export function bindTablasHibridoWorkspace(host, {
   onUpdate,
   onAntesDeCambiarRfc,
+  onAntesDeCambiarSesion,
   onAssistantSend,
   onAssistantCancel,
   onAddFiscalProfile,
@@ -2920,6 +2921,13 @@ export function bindTablasHibridoWorkspace(host, {
     // sesión anterior (cambiarSesionPagos): dos sesiones del mismo
     // RFC no comparten ni una fila.
     if (target.matches("[data-th-pagos-sesion]")) {
+      // Reparación B — Autoguardado remoto al cambiar de sesión
+      // (mismo RFC): antes de limpiar, el estado de Pagos de la
+      // sesión anterior se sube a su sesión remota (o queda en el
+      // pendiente local si el PUT falla). Sin sesión activa no hay
+      // nada que guardar. Es el mismo cierre que el cambio de
+      // cliente (onAntesDeCambiarRfc).
+      if (typeof onAntesDeCambiarSesion === "function") onAntesDeCambiarSesion();
       cambiarSesionPagos(target.value);
       onUpdate?.();
       return;
