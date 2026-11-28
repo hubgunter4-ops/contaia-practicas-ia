@@ -243,9 +243,10 @@ export function deriveTablasHibrido(ctx = {}) {
     profile,
     clientCtx,
     // Fase 2, Paso 3 — El usuario dueño lo aporta el contexto interno
-    // de ContaIA (en servidor, Fase 3); en cliente no hay login ni
-    // identidad de usuario, así que sin ctx.usuario el nivel queda
-    // pendiente en el breadcrumb y nunca se inventa.
+    // de ContaIA: la isla lo lee de la sesión de Supabase Auth
+    // (capability getCurrentUser, Reparación C) y lo trae en
+    // ctx.usuario. Sin él, el nivel queda pendiente en el breadcrumb
+    // y nunca se inventa.
     usuario: typeof ctx.usuario === "string" ? ctx.usuario : "",
     template,
     activeRows,
@@ -2565,7 +2566,9 @@ export function renderTablasHibridoWorkspace(ctx = {}) {
 export function bindTablasHibridoWorkspace(host, {
   onUpdate,
   onAntesDeCambiarRfc,
+  onDespuesDeCambiarRfc,
   onAntesDeCambiarSesion,
+  onDespuesDeCambiarSesion,
   onAssistantSend,
   onAssistantCancel,
   onAddFiscalProfile,
@@ -2914,6 +2917,11 @@ export function bindTablasHibridoWorkspace(host, {
       if (typeof onAntesDeCambiarRfc === "function") onAntesDeCambiarRfc();
       const rfcCambiado = cambiarRfcPagos(target.value);
       if (rfcCambiado && typeof onSelectFiscalProfile === "function") onSelectFiscalProfile(tablasHibridoState.clientId);
+      // Reparación C — Al cambiar de RFC, las sesiones remotas del
+      // nuevo RFC se listan (sin activar ninguna): si no, el selector
+      // quedaba vacío hasta el próximo repintado aunque el servidor
+      // tuviera sesiones de ese RFC.
+      if (rfcCambiado && typeof onDespuesDeCambiarRfc === "function") onDespuesDeCambiarRfc();
       onUpdate?.();
       return;
     }
@@ -2929,6 +2937,11 @@ export function bindTablasHibridoWorkspace(host, {
       // cliente (onAntesDeCambiarRfc).
       if (typeof onAntesDeCambiarSesion === "function") onAntesDeCambiarSesion();
       cambiarSesionPagos(target.value);
+      // Reparación C — Al activar una sesión remota (de la lista
+      // fusionada con el servidor), su borrador se descarga y se
+      // aplica; sin este paso la sesión quedaba vacía aunque su
+      // carga ya estuviera guardada en el servidor.
+      if (typeof onDespuesDeCambiarSesion === "function") onDespuesDeCambiarSesion();
       onUpdate?.();
       return;
     }
@@ -2944,6 +2957,9 @@ export function bindTablasHibridoWorkspace(host, {
       if (typeof onAntesDeCambiarRfc === "function") onAntesDeCambiarRfc();
       const rfcCambiado = cambiarRfcPagos(target.value);
       if (rfcCambiado && typeof onSelectFiscalProfile === "function") onSelectFiscalProfile(tablasHibridoState.clientId);
+      // Reparación C — Igual que en el selector de Pagos: al cambiar
+      // de cliente se listan las sesiones remotas del nuevo RFC.
+      if (rfcCambiado && typeof onDespuesDeCambiarRfc === "function") onDespuesDeCambiarRfc();
       onUpdate?.();
       return;
     }
