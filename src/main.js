@@ -8,7 +8,7 @@ import { buildSrt, checkLabPieces, defaultClassroomLessonId, flattenClassroomLes
 import { courseExamUnlocked, createPortfolioMarkdown, loadProgress, normalizeProgress, resolveContinueCard, saveProgress } from "./progress.js";
 import { chooseNewestProgress, fetchAccountProgress, upsertAccountProgress } from "./progress-sync.js";
 import { recordFunnelEvent } from "./usage/funnel.js";
-import { loadTutorConfig, requestTutorReply, withLocalProvider, LOCAL_PROVIDER, GATEWAY_PROVIDER_ID, tutorModeLabel, tutorModeBadgeHTML } from "./tutor/api.js";
+import { loadTutorConfig, requestLocalTutorReply, requestTutorReply, withLocalProvider, LOCAL_PROVIDER, GATEWAY_PROVIDER_ID, tutorModeLabel, tutorModeBadgeHTML } from "./tutor/api.js";
 import { resolveNoraMode } from "./knowledge/modes.js";
 import { createSpeechSpeaker } from "./tutor/speech.js";
 import { GLOSSARY, findGlossaryEntry } from "./glossary.js";
@@ -49,6 +49,7 @@ import { clearPagosTablaSession } from "./pagos-tabla/session-persistence.js";
 import { tablasHibridoState, resetTablasHibridoWorkspace } from "./tablas-hibrido/workspace.js";
 import { buildNoraPagosContext, contextoPagosVacio, esPreguntaAnomalia, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto } from "./tablas-hibrido/pagos/core/nora-context.js";
 import { clearTablasHibridoSession } from "./tablas-hibrido/session-persistence.js";
+import { clearPagosRemotoSession } from "./tablas-hibrido/pagos-borrador-remoto.js";
 import { deleteToolState, getToolStateClient } from "./app/tool-state-store.js";
 import { readToolsTheme, toggleToolsTheme } from "./app/tools-theme.js";
 import { renderDownloadsSection } from "./downloads/downloads.js";
@@ -868,6 +869,13 @@ async function syncHibridoIsland() {
         regimen: profile.tax_regime,
       })),
       getSelectedProfileId: () => toolsWorkspace.selectedProfileId,
+      // Reparación C (Paso 8, "Usuario: pendiente"): la identidad del
+      // usuario dueño para el breadcrumb de Pagos (Usuario > RFC >
+      // Sesión). Es el mismo usuario de Supabase Auth que muestra la
+      // cabecera; sin esta capacidad la isla nunca recibía ctx.usuario
+      // y el nivel quedaba pendiente para siempre, con Detalle,
+      // Resumen y Registro vacíos aunque hubiera una carga lista.
+      getCurrentUser: () => currentUser(),
       getAccountLabel: accountLabel,
       onAssistantSend: (message) => {
         void sendHibridoAssistantMessage(message);
@@ -2073,8 +2081,13 @@ function recordTutorReplyMode(mode, info = {}) {
   state.tutor.lastFallback = Boolean(info?.fallback);
 }
 
-function buildPagosContextForNora({ section = "", openMode = false, returnSection = "", pregunta = "" } = {}) {
-  const desdePagos = section === "pagos" || (openMode && returnSection === "pagos");
+function buildPagosContextForNora({ section = "", openMode = false, returnSection = "", pregunta = "", desdeIsla = false } = {}) {
+  // Reparación C: el asistente de la isla híbrida (el Creador) es
+  // superficie de Pagos aunque state.section sea "hibrido": sus
+  // preguntas son consultas sobre la sesión activa, no propuestas de
+  // tabla. El perímetro no cambia: el contexto se construye solo
+  // desde la sesión activa y su modelo cargado en memoria.
+  const desdePagos = section === "pagos" || (openMode && returnSection === "pagos") || desdeIsla;
   if (!desdePagos) return undefined;
   const sesion = tablasHibridoState.pagosSesion;
   const rfc = typeof sesion?.rfc === "string" ? sesion.rfc : "";
@@ -2477,27 +2490,61 @@ async function sendHibridoAssistantMessage(text) {
   refreshHibridoIsland();
   const responseMessage = assistant.messages.at(-1);
   const history = assistant.messages.slice(-10, -1).map(({ role, text: content }) => ({ role, content }));
+  // Reparación C — Nora en el Creador preguntaba sin contexto de
+  // Pagos: el asistente de la isla no recibía pagosContext (sus
+  // preguntas se tomaban por propuestas de tabla), así que el tutor
+  // local respondía con conocimiento genérico y el remoto sin los
+  // datos de la sesión. El contexto se construye desde la sesión
+  // activa y su modelo cargado, como en el Asistente principal; el
+  // token viaja para que el registro de uso y la exención de límite
+  // puedan resolver la cuenta.
+  const pagosContext = buildPagosContextForNora({ pregunta: question, desdeIsla: true });
+  const remoteCredentials = await getAiRemoteCredentials().catch(() => ({}));
+  const noraContext = { section: "advisor", mode: "herramientas", origin: "herramientas", toolKey: "tablas-hibrido", returnSection: "hibrido" };
+  const onTokenHibrido = (token) => {
+    if (tablasHibridoState.assistant.requestId !== requestId) return;
+    responseMessage.text += token;
+    const streamed = app.querySelector("[data-hibrido-assistant-stream]");
+    if (streamed) streamed.textContent = responseMessage.text;
+  };
   try {
     await requestTutorReply({
       message: question,
-      context: { section: "advisor", mode: "herramientas", origin: "herramientas", toolKey: "tablas-hibrido", returnSection: "hibrido" },
+      context: noraContext,
       history,
+      pagosContext,
       provider: state.tutor.provider || state.tutor.defaultProvider,
       signal: controller.signal,
+      ...remoteCredentials,
       onMode: recordTutorReplyMode,
-      onToken: (token) => {
-        if (tablasHibridoState.assistant.requestId !== requestId) return;
-        responseMessage.text += token;
-        const streamed = app.querySelector("[data-hibrido-assistant-stream]");
-        if (streamed) streamed.textContent = responseMessage.text;
-      },
+      onToken: onTokenHibrido,
     });
     if (tablasHibridoState.assistant.requestId === requestId) responseMessage.streaming = false;
   } catch (error) {
     if (tablasHibridoState.assistant.requestId !== requestId) return;
+    // Reparación C — Si la vía remota falla antes de entregar nada,
+    // la pregunta de Pagos se responde con el tutor local y el mismo
+    // contexto de la sesión (las preguntas del Paso 8 se responden
+    // por reglas desde el modelo cargado). Sin este repliegue, un
+    // proveedor remoto sin fallback propio dejaba el chat sin
+    // ninguna respuesta ("Revisa la conexión"). La cancelación del
+    // usuario nunca dispara el repliegue.
+    let respondidoLocal = false;
+    if (error?.name !== "AbortError" && !responseMessage.text) {
+      try {
+        await requestLocalTutorReply({ message: question, context: noraContext, pagosContext, onToken: onTokenHibrido });
+        respondidoLocal = true;
+      } catch {
+        respondidoLocal = false;
+      }
+    }
     responseMessage.streaming = false;
-    responseMessage.text = error?.name === "AbortError" ? "Respuesta detenida. Puedes continuar cuando quieras." : "No pude obtener respuesta de Nora. Revisa la conexión o vuelve a intentarlo.";
-    assistant.error = error?.name === "AbortError" ? "" : (error?.message || "No se pudo consultar a Nora.");
+    if (respondidoLocal) {
+      recordTutorReplyMode(LOCAL_PROVIDER.id, { fallback: true });
+    } else {
+      responseMessage.text = error?.name === "AbortError" ? "Respuesta detenida. Puedes continuar cuando quieras." : "No pude obtener respuesta de Nora. Revisa la conexión o vuelve a intentarlo.";
+      assistant.error = error?.name === "AbortError" ? "" : (error?.message || "No se pudo consultar a Nora.");
+    }
   } finally {
     if (tablasHibridoState.assistant.requestId === requestId) {
       assistant.pending = false;
@@ -5151,6 +5198,13 @@ document.addEventListener("contaia:auth-updated", (event) => {
     clearLedgerSession(getSessionStorage());
     clearPagosTablaSession(getSessionStorage());
     clearTablasHibridoSession(getSessionStorage());
+    // Reparación C — El registro de migración y el pendiente de
+    // Pagos son claves de sessionStorage del mismo ámbito que el
+    // borrador: se borran con él para que nada se restaure en la
+    // sesión de otro usuario (el pendiente, resuelto por nombre,
+    // podría subir el borrador de un usuario a la sesión homónima
+    // de otro).
+    clearPagosRemotoSession(getSessionStorage());
     clearWorkpaperBook();
     clearAllMonitorSignals();
     // Fase 5d: aquí NO se borra la foto del Monitor en el servidor: a
@@ -5196,6 +5250,13 @@ document.addEventListener("contaia:auth-updated", (event) => {
   }
   if (authState.status === "success-visible") return;
   render();
+  // Reparación C — Al resolverse la sesión (o al cerrarla), la isla
+  // híbrida se repinta con la identidad del usuario: render() llama
+  // a syncHibridoIsland, pero el gestor ya existe y no vuelve a
+  // montar, así que sin este repintado el nivel Usuario del
+  // breadcrumb se quedaba pendiente hasta el próximo repintado por
+  // otro motivo.
+  if (state.section === "hibrido") refreshHibridoIsland();
 });
 // Bloque 56: red de seguridad de navegación. La app solo usa
 // replaceState (persistViewInUrl), que no dispara estos eventos, y toda

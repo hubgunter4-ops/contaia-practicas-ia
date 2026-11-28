@@ -11,7 +11,11 @@ import {
   saveTablasHibridoSession,
 } from "./session-persistence.js";
 import {
+  descargarBorradorPagosRemoto,
+  fusionarSesionesPagosRemotas,
   guardarBorradorPagosAntesDeCambiarRfc,
+  idRemotoSesion,
+  listarSesionesPagosRemotas,
   migrarBorradorPagos,
   resolverRazonSocialPagos,
   resolverRfcPagos,
@@ -55,10 +59,25 @@ function buildContext(capabilities = {}, session = {}) {
   const selectedProfileId = typeof capabilities.getSelectedProfileId === "function"
     ? capabilities.getSelectedProfileId()
     : "";
+  // Reparación C (Paso 8, "Usuario: pendiente"): la identidad del
+  // usuario dueño la aporta getCurrentUser (main.js lee el usuario
+  // de Supabase Auth, el mismo que muestra la cabecera). Sin ella,
+  // deriveTablasHibrido dejaba el nivel Usuario pendiente para
+  // siempre y el breadcrumb incompleto vaciaba Detalle, Resumen y
+  // Registro aunque hubiera una carga lista. Se lee en vivo en cada
+  // repintado: al resolver la sesión tras el montaje, el siguiente
+  // update() ya trae al usuario.
+  const usuarioAuth = typeof capabilities.getCurrentUser === "function"
+    ? capabilities.getCurrentUser()
+    : null;
+  const usuario = typeof usuarioAuth?.email === "string" && usuarioAuth.email.trim()
+    ? usuarioAuth.email.trim()
+    : (typeof usuarioAuth?.id === "string" && usuarioAuth.id.trim() ? usuarioAuth.id.trim() : "");
   return {
     sourceRows: buildSourceRows(capabilities),
     profiles: Array.isArray(profiles) ? profiles : [],
     selectedProfileId: selectedProfileId || "",
+    usuario,
     hasSession: Boolean(session?.hasSession),
   };
 }
@@ -144,9 +163,67 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       tablasHibridoState.savedAt = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
     }
   };
+  // Reparación C — Autoguardado remoto por debounce (pendiente
+  // desde la Fase 3, Paso 18): el guardado por debounce era solo
+  // local, así que tras subir el ZIP nada subía el estado al
+  // servidor y al cerrar sesión se perdía con el borrador local
+  // (Bloque 37). El mismo timer que guarda en local sube ahora el
+  // estado a su sesión remota; el hash de migración evita el PUT
+  // cuando nada cambió y sin sesión, sin RFC o sin token no se
+  // llama a ninguna ruta. Si el PUT falla, el borrador local sigue
+  // intacto y la migración del próximo arranque lo reintenta.
+  const guardarRemotoDebounce = () => {
+    const pagos = pickPagosDraftState({
+      sesion: tablasHibridoState.pagosSesion,
+      sesiones: tablasHibridoState.pagosSesiones,
+      pestana: tablasHibridoState.pagosPestana,
+      filtro: tablasHibridoState.pagosFiltroDetalle,
+      operacionDetalle: tablasHibridoState.pagosOperacionDetalle,
+      validacionesActivas: tablasHibridoState.pagosValidacionesActivas,
+      carga: tablasHibridoState.pagosCarga,
+    });
+    if (!pagos?.sesion) return;
+    const rfc = resolverRfcPagos({
+      sesion: pagos.sesion,
+      clientId: tablasHibridoState.clientId,
+      profiles: ctx.profiles,
+    });
+    if (!rfc) return;
+    void guardarBorradorPagosAntesDeCambiarRfc({
+      storage,
+      fetchImpl: capabilities.fetchPagos,
+      getAccessToken: capabilities.getAccessToken,
+      pagos,
+      rfc,
+      razonSocial: resolverRazonSocialPagos({ rfc, clientId: tablasHibridoState.clientId, profiles: ctx.profiles }),
+      profiles: ctx.profiles,
+      clientId: tablasHibridoState.clientId,
+      escribirPendiente: false,
+    }).then((resultado) => {
+      // La sesión ya tiene id remoto: se anota en el estado vivo
+      // para que al activarla se pueda descargar su borrador sin
+      // resolverla de nuevo. No se repinta: el id remoto no se
+      // muestra en pantalla.
+      const remotaId = resultado?.sesionRemotaId || "";
+      if (!remotaId) return;
+      const activa = tablasHibridoState.pagosSesion;
+      if (activa && activa.id === pagos.sesion.id) activa.remotaId = remotaId;
+      const lista = tablasHibridoState.pagosSesiones[tablasHibridoState.clientId];
+      if (Array.isArray(lista)) {
+        const entrada = lista.find((item) => item?.id === pagos.sesion.id);
+        if (entrada) entrada.remotaId = remotaId;
+      }
+    }).catch(() => {
+      // El PUT fallido deja el estado en el borrador local; la
+      // migración del próximo arranque lo reintenta.
+    });
+  };
   const scheduleSave = () => {
     if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(flushSave, 600);
+    saveTimer = setTimeout(() => {
+      flushSave();
+      guardarRemotoDebounce();
+    }, 600);
   };
 
   let ctx = buildContext(capabilities, session);
@@ -248,6 +325,148 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
     });
   };
 
+  // Reparación C — Restauración desde el servidor al abrir el
+  // Creador. Al cerrar sesión el borrador local se borra por diseño
+  // (Bloque 37): sin esta lectura, la sesión y su carga solo
+  // existían en sessionStorage aunque el PUT remoto ya las hubiera
+  // subido, y había que recrear la sesión y volver a subir el ZIP.
+  // La lista remota del RFC se fusiona con la local (por nombre,
+  // sin duplicar) y la carga de una sesión remota se descarga al
+  // activarla. No se activa ninguna sesión por defecto: sin borrador
+  // local no se sabe cuál quiere el usuario; el selector muestra
+  // las del servidor y al elegir una se restaura su borrador.
+  // Corre en segundo plano, sin bloquear el montaje ni el repintado.
+  let restauracionEnCurso = false;
+  let restauracionPendiente = false;
+  let ultimoRfcRestaurado = "";
+  const intentarRestauracionRemota = () => {
+    if (destroyed) return;
+    // Si llega un cambio de RFC mientras la lista anterior vuela,
+    // no se pierde: al terminar se reintenta con el RFC actual.
+    if (restauracionEnCurso) {
+      restauracionPendiente = true;
+      return;
+    }
+    const clientId = tablasHibridoState.clientId;
+    if (!clientId) return;
+    const listaLocal = tablasHibridoState.pagosSesiones[clientId];
+    const listaVacia = !Array.isArray(listaLocal) || !listaLocal.length;
+    const sinRemotaId = Array.isArray(listaLocal) && !listaLocal.some((item) => idRemotoSesion(item));
+    if (ultimoRfcRestaurado === clientId && !listaVacia && !sinRemotaId) return;
+    const rfc = resolverRfcPagos({ sesion: tablasHibridoState.pagosSesion, clientId, profiles: ctx.profiles });
+    if (!rfc) return;
+    restauracionEnCurso = true;
+    void (async () => {
+      try {
+        const token = typeof capabilities.getAccessToken === "function"
+          ? await capabilities.getAccessToken().catch(() => "")
+          : "";
+        if (typeof token !== "string" || !token.trim()) return;
+        const remotas = await listarSesionesPagosRemotas({ fetchImpl: capabilities.fetchPagos, token, rfc });
+        if (!remotas.ok) return;
+        if (destroyed) return;
+        ultimoRfcRestaurado = clientId;
+        const fusionadas = fusionarSesionesPagosRemotas(
+          tablasHibridoState.pagosSesiones[clientId],
+          remotas.sesiones,
+          clientId,
+        );
+        tablasHibridoState.pagosSesiones[clientId] = fusionadas;
+        // La fusión copia las sesiones locales: la activa es otro
+        // objeto y no recibiría su remotaId. Se sincroniza por id o
+        // por nombre para que la descarga de su borrador la encuentre.
+        const activa = tablasHibridoState.pagosSesion;
+        if (activa) {
+          const entrada = fusionadas.find((item) => item?.id === activa.id)
+            || fusionadas.find((item) => typeof item?.nombre === "string" && typeof activa.nombre === "string" && item.nombre.trim().toLowerCase() === activa.nombre.trim().toLowerCase());
+          if (entrada?.remotaId) activa.remotaId = entrada.remotaId;
+        }
+        onUpdate();
+      } finally {
+        restauracionEnCurso = false;
+        if (restauracionPendiente && !destroyed) {
+          restauracionPendiente = false;
+          intentarRestauracionRemota();
+        }
+      }
+    })();
+  };
+
+  // Aplica el estado de un borrador descargado sobre la sesión
+  // activa, sin tocar la lista de sesiones (la fusionada con el
+  // servidor manda: es más fresca que la del borrador) ni la
+  // identidad de la sesión activa (su id y su remotaId ya son los
+  // del servidor). El estado viene saneado con pickPagosDraftState,
+  // la misma forma que el borrador local.
+  const aplicarEstadoPagosRemoto = (estado) => {
+    const picked = pickPagosDraftState(estado || {});
+    if (!picked) return false;
+    tablasHibridoState.pagosPestana = picked.pestana;
+    tablasHibridoState.pagosFiltroDetalle = picked.filtro;
+    tablasHibridoState.pagosValidacionesActivas = picked.validacionesActivas;
+    tablasHibridoState.pagosCarga = picked.carga;
+    tablasHibridoState.pagosOperacionDetalle = picked.carga?.modelo ? picked.operacionDetalle : null;
+    return true;
+  };
+
+  // Descarga del borrador al activar una sesión remota. La lista
+  // fusionada trae sesiones del servidor sin carga local: al elegir
+  // una, su borrador se descarga y se aplica (pestaña, filtro,
+  // validaciones y carga con su modelo). Sin borrador (sesión nueva
+  // en el servidor) no hay nada que restaurar y la sesión nace
+  // vacía, lista para subir el ZIP. Sin token o con el GET fallido,
+  // la sesión sigue activa y vacía: no se pierde nada, solo falta
+  // restaurar. Se intenta también desde update(): al recargar, el
+  // borrador local puede traer la sesión sin el modelo (tope de
+  // 2 MB) y la descarga lo repone. Para no pegar al servidor en
+  // cada repintado, una sesión ya aplicada o ya comprobada sin
+  // borrador no se reintenta hasta que el usuario la vuelva a
+  // elegir (forzar: true).
+  let descargaBorradorEnCurso = false;
+  let ultimoBorradorAplicado = "";
+  let ultimoBorradorSinEstado = "";
+  const descargarBorradorSesionActiva = ({ forzar = false } = {}) => {
+    if (destroyed || descargaBorradorEnCurso) return;
+    const sesion = tablasHibridoState.pagosSesion;
+    const remotaId = idRemotoSesion(sesion);
+    const carga = tablasHibridoState.pagosCarga;
+    if (!remotaId) return;
+    if (carga?.estado === "lista" && carga?.modelo) return;
+    if (!forzar && (ultimoBorradorAplicado === remotaId || ultimoBorradorSinEstado === remotaId)) return;
+    const rfc = resolverRfcPagos({ sesion, clientId: tablasHibridoState.clientId, profiles: ctx.profiles });
+    if (!rfc) return;
+    descargaBorradorEnCurso = true;
+    void (async () => {
+      try {
+        const token = typeof capabilities.getAccessToken === "function"
+          ? await capabilities.getAccessToken().catch(() => "")
+          : "";
+        if (typeof token !== "string" || !token.trim()) return;
+        const descargado = await descargarBorradorPagosRemoto({
+          fetchImpl: capabilities.fetchPagos,
+          token,
+          rfc,
+          sesionId: remotaId,
+        });
+        if (!descargado.ok) return;
+        if (!descargado.estado) {
+          ultimoBorradorSinEstado = remotaId;
+          return;
+        }
+        if (destroyed) return;
+        // La sesión pudo cambiar mientras descargaba: solo se aplica
+        // si la activa sigue siendo la del borrador.
+        const activaAhora = tablasHibridoState.pagosSesion;
+        if (!activaAhora || idRemotoSesion(activaAhora) !== remotaId) return;
+        aplicarEstadoPagosRemoto(descargado.estado);
+        ultimoBorradorAplicado = remotaId;
+        onUpdate();
+      } finally {
+        descargaBorradorEnCurso = false;
+      }
+    })();
+  };
+
   // Reparación B — Flush remoto al salir: sube el estado vigente de
   // Pagos a su sesión remota vía PUT antes de ejecutar la limpieza
   // (la misma subida que el cambio de cliente; si el borrador no
@@ -273,10 +492,19 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
   bindTablasHibridoWorkspace(host, {
     onUpdate,
     onAntesDeCambiarRfc: guardarBorradorAntesDeCambiarRfc,
+    // Reparación C — Al cambiar de RFC/cliente, las sesiones remotas
+    // del nuevo RFC se listan para el selector (sin activar ninguna).
+    onDespuesDeCambiarRfc: () => { void intentarRestauracionRemota(); },
     // Reparación B — El cambio de sesión (mismo RFC) usa el mismo
     // cierre que el cambio de cliente: guarda el estado de la
     // sesión que se deja antes de limpiar su carga.
     onAntesDeCambiarSesion: guardarBorradorAntesDeCambiarRfc,
+    // Reparación C — Al activar una sesión remota (de la lista
+    // fusionada con el servidor), su borrador se descarga y se
+    // aplica; sin él la sesión quedaría vacía aunque su carga ya
+    // estuviera guardada. La elección explícita fuerza un intento
+    // nuevo aunque esa sesión ya se hubiera comprobado sin borrador.
+    onDespuesDeCambiarSesion: () => descargarBorradorSesionActiva({ forzar: true }),
     onAssistantSend: capabilities.onAssistantSend,
     onAssistantCancel: capabilities.onAssistantCancel,
     onAddFiscalProfile: capabilities.onAddFiscalProfile,
@@ -288,6 +516,10 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
   // Fase 6, Paso 6 — Migración de borradores al abrir el Creador
   // (en segundo plano, sin bloquear el montaje).
   intentarMigracion();
+  // Reparación C — La lista de sesiones del servidor se fusiona al
+  // abrir (los perfiles fiscales, que aportan el RFC, pueden llegar
+  // después del montaje; update() lo reintenta).
+  intentarRestauracionRemota();
 
   // El IslandManager exige destroy(): sin él rechaza el montaje con
   // "La isla hibrido debe devolver destroy()". La limpieza vive en
@@ -321,6 +553,12 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       // después del montaje (update() se llama al cargarlos): si la
       // migración no pudo resolver el RFC al abrir, se reintenta aquí.
       intentarMigracion();
+      // Reparación C — Igual que la migración: si la restauración no
+      // pudo resolver el RFC al abrir, se reintenta aquí. Y si la
+      // sesión activa es remota y su carga está vacía (borrador local
+      // sin modelo por el tope), su borrador se descarga.
+      intentarRestauracionRemota();
+      descargarBorradorSesionActiva();
     },
     destroy,
     unmount: destroy,

@@ -595,7 +595,7 @@ test("Fase 6 Paso 6: cambiar de cliente sube el borrador de la sesión anterior 
   resetTablasHibridoWorkspace();
 });
 
-test("Fase 6 Paso 6: cambiar de cliente sin sesión activa no llama a ninguna ruta", async () => {
+test("Fase 6 Paso 6: cambiar de cliente sin sesión activa no sube ni crea nada", async () => {
   const storage = fakeStorage();
   const servidor = new FakePagosServer();
   const host = fakeHost();
@@ -603,7 +603,13 @@ test("Fase 6 Paso 6: cambiar de cliente sin sesión activa no llama a ninguna ru
   assert.equal(tablasHibridoState.pagosSesion, null);
   dispatchChange(host, new FakeSelect(RFC2), FakeSelect);
   await sleep(100);
-  assert.equal(servidor.llamadas.length, 0);
+  // Reparación C — La isla sí lee la lista de sesiones remotas del
+  // RFC (GET /sesiones) para mostrarla en el selector; lo que no
+  // hace sin sesión activa es subir (PUT) ni crear nada (POST).
+  assert.equal(servidor.llamadasDe("PUT", "/api/pagos/borrador").length, 0);
+  assert.equal(servidor.llamadasDe("POST", "/api/pagos/sesiones").length, 0);
+  assert.equal(servidor.llamadasDe("POST", "/api/pagos/empresas").length, 0);
+  assert.ok(servidor.llamadas.every((llamada) => llamada.method === "GET" && llamada.ruta === "/api/pagos/sesiones"));
   assert.equal(tablasHibridoState.clientId, RFC2);
   assert.deepEqual(await instance.destroy("navigation"), []);
   resetTablasHibridoWorkspace();
@@ -669,14 +675,20 @@ test("Fase 6 Paso 6: al abrir el Creador, el borrador de Pagos sembrado migra en
   resetTablasHibridoWorkspace();
 });
 
-test("Fase 6 Paso 6: abrir el Creador con borrador de plantilla retirada no llama a ninguna ruta", async () => {
+test("Fase 6 Paso 6: abrir el Creador con borrador de plantilla retirada no sube nada", async () => {
   const storage = fakeStorage();
   const servidor = new FakePagosServer();
   sembrarBorrador(storage, { template: "cfdi", columns: ["fecha", "total"], pagos: null });
   const host = fakeHost();
   const instance = await mount(host, storage, servidor);
   await sleep(100);
-  assert.equal(servidor.llamadas.length, 0);
+  // Reparación C — La isla sí lee la lista de sesiones remotas del
+  // RFC (GET /sesiones) para mostrarla en el selector; el borrador
+  // retirado no se migra: ni PUT ni POST.
+  assert.equal(servidor.llamadasDe("PUT", "/api/pagos/borrador").length, 0);
+  assert.equal(servidor.llamadasDe("POST", "/api/pagos/sesiones").length, 0);
+  assert.equal(servidor.llamadasDe("POST", "/api/pagos/empresas").length, 0);
+  assert.ok(servidor.llamadas.every((llamada) => llamada.method === "GET" && llamada.ruta === "/api/pagos/sesiones"));
   // Y el borrador local sigue ahí: la migración no borra nada.
   assert.equal(loadTablasHibridoSession(storage).template, "cfdi");
   assert.deepEqual(await instance.destroy("navigation"), []);

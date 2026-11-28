@@ -356,6 +356,122 @@ export async function resolverSesionPagosRemota({ fetchImpl, token, rfc, razonSo
   return { ok: true, sesionRemotaId: String(creada.data.id), creado: true };
 }
 
+// Reparación C (Paso 8, "Usuario: pendiente") — Lectura desde el
+// servidor: la migración y el autoguardado ya subían el borrador,
+// pero nada lo leía de vuelta. Al cerrar sesión, main.js borra el
+// borrador local por diseño (Bloque 37) y la sesión con su carga
+// desaparecían aunque ya estuvieran en el servidor: había que
+// recrear la sesión y volver a subir el ZIP. Estas tres funciones
+// cierran el arco: listar las sesiones del RFC, descargar el
+// borrador de una sesión y fusionar la lista remota con la local.
+
+// Lista las sesiones y clasificaciones de un RFC en el servidor
+// (GET /api/pagos/sesiones?rfc=...). Devuelve { ok: true, sesiones }
+// con { id, nombre, tipo, rfc } saneados, o { ok: false, error }.
+// Sin token no se llama a la ruta. No crea nada.
+export async function listarSesionesPagosRemotas({ fetchImpl, token, rfc } = {}) {
+  const rfcNormalizado = String(rfc || "").trim().toUpperCase();
+  if (!esRfcValido(rfcNormalizado)) return { ok: false, error: "El RFC no tiene un formato válido.", sesiones: [] };
+  const respuesta = await llamarRutaPagos({
+    fetchImpl,
+    token,
+    method: "GET",
+    ruta: `/sesiones?rfc=${encodeURIComponent(rfcNormalizado)}`,
+  });
+  if (!respuesta.ok) return { ok: false, error: respuesta.error, sesiones: [] };
+  const lista = Array.isArray(respuesta.data) ? respuesta.data : [];
+  const sesiones = lista
+    .filter((item) => isPlainObject(item) && typeof item?.id === "string" && item.id.trim())
+    .map((item) => ({
+      id: String(item.id).trim(),
+      nombre: typeof item.nombre === "string" ? item.nombre.trim() : "",
+      tipo: item.tipo === "clasificacion" ? "clasificacion" : "sesion",
+      rfc: typeof item.rfc === "string" && esRfcValido(item.rfc) ? item.rfc.trim().toUpperCase() : rfcNormalizado,
+    }))
+    .filter((item) => item.nombre);
+  return { ok: true, sesiones };
+}
+
+// Descarga el borrador persistente de una sesión (GET
+// /api/pagos/borrador?rfc=...&sesion_id=...). Devuelve
+// { ok: true, estado } con el estado tal cual lo guarda el cliente
+// (o estado: null cuando la sesión aún no tiene borrador: el
+// servidor responde 200 con { data: null }), o { ok: false, error }.
+// Sin token no se llama a la ruta.
+export async function descargarBorradorPagosRemoto({ fetchImpl, token, rfc, sesionId } = {}) {
+  const rfcNormalizado = String(rfc || "").trim().toUpperCase();
+  if (!esRfcValido(rfcNormalizado)) return { ok: false, error: "El RFC no tiene un formato válido.", estado: null };
+  if (typeof sesionId !== "string" || !sesionId.trim()) {
+    return { ok: false, error: "La sesión es obligatoria para descargar el borrador.", estado: null };
+  }
+  const respuesta = await llamarRutaPagos({
+    fetchImpl,
+    token,
+    method: "GET",
+    ruta: `/borrador?rfc=${encodeURIComponent(rfcNormalizado)}&sesion_id=${encodeURIComponent(sesionId.trim())}`,
+  });
+  if (!respuesta.ok) return { ok: false, error: respuesta.error, estado: null };
+  const estado = isPlainObject(respuesta.data?.estado) ? respuesta.data.estado : null;
+  return { ok: true, estado };
+}
+
+// Id remoto de una sesión del Creador: el remotaId que la migración
+// o la fusión le hayan puesto, o su propio id cuando ya es el UUID
+// del servidor (las sesiones remotas entran a la lista local con su
+// id remoto). "" cuando la sesión solo existe en cliente.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function idRemotoSesion(sesion = null) {
+  if (!isPlainObject(sesion)) return "";
+  if (typeof sesion.remotaId === "string" && sesion.remotaId.trim()) return sesion.remotaId.trim();
+  if (typeof sesion.id === "string" && UUID_RE.test(sesion.id.trim())) return sesion.id.trim();
+  return "";
+}
+
+// Fusiona la lista remota de sesiones con la local del RFC, sin
+// mutar ninguna de las dos. Función pura.
+// - Una sesión remota con el mismo nombre que una local (sin
+//   distinguir caja, como el cliente y la ruta) es la misma sesión:
+//   se conserva la local y se le pone su remotaId.
+// - Una sesión remota sin homónima local entra a la lista con su id
+//   remoto como id local y su remotaId: así la restauración del
+//   borrador local (que exige sesion.rfc === clientId) sigue
+//   valiendo, porque su rfc es el clientId del perfil, la misma
+//   convención que crearSesionPagos; el RFC verdadero se resuelve
+//   por el perfil cuando hace falta (resolverRfcPagos).
+// - El orden es el local primero y luego las remotas nuevas, en el
+//   orden del servidor.
+export function fusionarSesionesPagosRemotas(locales = [], remotas = [], clientId = "") {
+  const listaLocal = Array.isArray(locales) ? locales : [];
+  const listaRemota = Array.isArray(remotas) ? remotas : [];
+  const porNombre = new Map();
+  for (const sesion of listaLocal) {
+    if (!isPlainObject(sesion) || typeof sesion?.nombre !== "string") continue;
+    const clave = sesion.nombre.trim().toLowerCase();
+    if (clave && !porNombre.has(clave)) porNombre.set(clave, sesion);
+  }
+  const fusionadas = listaLocal.map((sesion) => {
+    if (!isPlainObject(sesion)) return sesion;
+    const clave = typeof sesion.nombre === "string" ? sesion.nombre.trim().toLowerCase() : "";
+    const remota = clave ? listaRemota.find((item) => isPlainObject(item) && typeof item?.nombre === "string" && item.nombre.trim().toLowerCase() === clave) : null;
+    if (!remota?.id) return { ...sesion };
+    return { ...sesion, remotaId: String(remota.id).trim() };
+  });
+  for (const remota of listaRemota) {
+    if (!isPlainObject(remota) || typeof remota?.nombre !== "string" || !remota.nombre.trim()) continue;
+    const clave = remota.nombre.trim().toLowerCase();
+    if (porNombre.has(clave)) continue;
+    if (typeof remota.id !== "string" || !remota.id.trim()) continue;
+    fusionadas.push({
+      id: String(remota.id).trim(),
+      nombre: remota.nombre.trim(),
+      tipo: remota.tipo === "clasificacion" ? "clasificacion" : "sesion",
+      rfc: typeof clientId === "string" ? clientId : "",
+      remotaId: String(remota.id).trim(),
+    });
+  }
+  return fusionadas;
+}
+
 // Sube un estado de Pagos ya saneado a su sesión remota: resuelve
 // la sesión, construye el estado (sin modelo si no cabe) y hace el
 // PUT. No inventa sesión: sin sesión local o sin RFC válido no hay
@@ -544,6 +660,30 @@ export async function guardarBorradorPagosAntesDeCambiarRfc({
     quitarBorradorPendientePagosSiCoincide(storage, rfcNormalizado, picked.sesion.id);
   }
   return subido;
+}
+
+// Reparación C — Al cerrar sesión se borra el borrador local por
+// diseño (Bloque 37: nada debe restaurarse en la sesión de otro
+// usuario). El registro de migración y el pendiente son claves de
+// sessionStorage del mismo ámbito y deben borrarse con él: el
+// pendiente guarda el estado de una sesión por su nombre y la
+// migración del próximo arranque lo resolvería por nombre bajo el
+// usuario que haya iniciado sesión, así que conservarlo podría subir
+// el borrador de un usuario a la sesión homónima de otro. El
+// registro, sin el pendiente, solo haría un PUT fallido (la
+// jerarquía del servidor rechaza la sesión ajena), pero se borra
+// con el mismo criterio: la resolución por nombre lo re-deriva
+// para el mismo usuario sin él.
+export function clearPagosRemotoSession(storage) {
+  if (!storage) return false;
+  let borrado = false;
+  try {
+    borrado = quitarStorage(storage, PAGOS_MIGRACION_KEY) || borrado;
+    borrado = quitarStorage(storage, PAGOS_BORRADOR_PENDIENTE_KEY) || borrado;
+  } catch {
+    return false;
+  }
+  return borrado;
 }
 
 export const __test = {
