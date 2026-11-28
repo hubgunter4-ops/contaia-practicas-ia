@@ -427,6 +427,34 @@ export function idRemotoSesion(sesion = null) {
   return "";
 }
 
+// Reparación G (Problema 3) — Libro diario guardado de una sesión:
+// GET /api/pagos/libro-diario?rfc=…&sesion_id=… devuelve los asientos
+// que el servidor generó al ingerir el ZIP de esa sesión, con sus
+// folios, totales y balanceado. El Creador parsea el ZIP en local y
+// nunca ingiere en el servidor, así que para sus sesiones la ruta
+// devuelve asientos vacíos: la pestaña del libro usa entonces la
+// derivación local del modelo cargado (misma regla: Bancos Debe /
+// Clientes Haber por operación) y solo prefiere las filas remotas
+// cuando cuadran en número con la carga en pantalla.
+export async function listarLibroDiarioPagosRemoto({ fetchImpl, token, rfc, sesionId }) {
+  if (typeof token !== "string" || !token.trim()) return { ok: false, error: "Sin sesión" };
+  if (typeof rfc !== "string" || !rfc.trim()) return { ok: false, error: "Falta el RFC" };
+  if (typeof sesionId !== "string" || !sesionId.trim()) return { ok: false, error: "Falta la sesión" };
+  const ruta = `/libro-diario?rfc=${encodeURIComponent(rfc.trim())}&sesion_id=${encodeURIComponent(sesionId.trim())}`;
+  const resultado = await llamarRutaPagos({ fetchImpl, token, method: "GET", ruta });
+  if (!resultado.ok) return { ok: false, error: resultado.error || "No se pudo consultar el libro diario" };
+  const datos = resultado.data || {};
+  return {
+    ok: true,
+    asientos: Array.isArray(datos.asientos) ? datos.asientos : [],
+    totales: datos.totales && typeof datos.totales.debe === "number" && typeof datos.totales.haber === "number"
+      ? { debe: datos.totales.debe, haber: datos.totales.haber }
+      : null,
+    balanceado: typeof datos.balanceado === "boolean" ? datos.balanceado : null,
+    periodo: typeof datos.periodo === "string" ? datos.periodo : null,
+  };
+}
+
 // Fusiona la lista remota de sesiones con la local del RFC, sin
 // mutar ninguna de las dos. Función pura.
 // - Una sesión remota con el mismo nombre que una local (sin
