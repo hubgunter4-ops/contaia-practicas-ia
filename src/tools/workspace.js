@@ -215,7 +215,17 @@ export async function saveFiscalProfile(input = {}) {
     // cliente viejo al volver. La selección se persiste en la nube con
     // loadProfileConnections, como cualquier cambio de perfil.
     if (!editingId) {
-      const created = toolsWorkspace.profiles.find((item) => item.rfc === profile.rfc);
+      // Reparación A (hipótesis 2 del Paso 8): la comparación del RFC
+      // es normalizada (trim + mayúsculas en ambos lados). El RFC que
+      // se guarda va en mayúsculas, pero si la lista recargada lo
+      // devuelve en otro caso, la igualdad exacta no encontraba el
+      // perfil creado, loadProfileConnections nunca se llamaba y la
+      // selección quedaba vacía aunque el perfil existía. La ruta de
+      // edición no cambia: editar nunca re-selecciona.
+      const rfcCreado = String(profile.rfc ?? "").trim().toUpperCase();
+      const created = toolsWorkspace.profiles.find(
+        (item) => String(item.rfc ?? "").trim().toUpperCase() === rfcCreado,
+      );
       if (created?.id && created.id !== toolsWorkspace.selectedProfileId) {
         await loadProfileConnections(created.id);
       }
