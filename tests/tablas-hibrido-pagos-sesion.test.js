@@ -372,3 +372,114 @@ test("sesion: el botón de creación crea la sesión con el nombre escrito y rep
     resetTablasHibridoWorkspace();
   }
 });
+
+// ---------------------------------------------------------------------------
+// Reparación H (el chat de Nora filtra entre sesiones): la conversación
+// pertenece a la sesión anterior y se vacía al cambiar de RFC o de
+// sesión, como la carga. Si quedara, las respuestas citando los datos
+// de la sesión anterior seguirían visibles mientras las vistas
+// muestran "Sin carga".
+// ---------------------------------------------------------------------------
+
+function conChatPrevio() {
+  conRfc();
+  crearSesionPagos("Prueba Paso 8");
+  tablasHibridoState.assistant.messages = [
+    { role: "user", text: "¿qué facturas quedan con saldo?" },
+    { role: "assistant", text: "Factura A-1002 (Detalle, documento 1 (folio A-1002)): parcialidad 2 · insoluto $150.00." },
+  ];
+  tablasHibridoState.assistant.open = true;
+  tablasHibridoState.assistant.draft = "¿cuánto se pagó en efectivo?";
+}
+
+test("sesion: cambiar de sesión vacía el chat de Nora de la sesión anterior", () => {
+  conChatPrevio();
+  try {
+    crearSesionPagos("Prueba Aislamiento");
+    // La creación ya vacía el chat; se simula una conversación en
+    // la sesión nueva para probar el cambio en sí.
+    tablasHibridoState.assistant.messages = [
+      { role: "user", text: "¿qué facturas quedan con saldo?" },
+      { role: "assistant", text: "Factura A-1002 (Detalle, documento 1 (folio A-1002)): parcialidad 2 · insoluto $150.00." },
+    ];
+    const htmlAntes = renderTablasHibridoWorkspace({});
+    assert.ok(htmlAntes.includes("insoluto $150.00"), "antes del cambio el chat se ve");
+    const requestIdAntes = tablasHibridoState.assistant.requestId;
+    assert.equal(cambiarSesionPagos("sesion-1"), true);
+    assert.deepEqual(tablasHibridoState.assistant.messages, []);
+    assert.equal(tablasHibridoState.assistant.pending, false);
+    assert.equal(tablasHibridoState.assistant.error, "");
+    assert.equal(tablasHibridoState.assistant.requestId, requestIdAntes + 1);
+    assert.equal(tablasHibridoState.assistant.open, true, "el panel sigue abierto, vacío");
+    assert.equal(tablasHibridoState.assistant.draft, "¿cuánto se pagó en efectivo?", "el borrador no es dato de la sesión");
+    const htmlDespues = renderTablasHibridoWorkspace({});
+    assert.ok(!htmlDespues.includes("insoluto $150.00"), "tras el cambio el chat ya no se ve");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("sesion: cambiar de RFC vacía el chat de Nora del RFC anterior", () => {
+  conChatPrevio();
+  try {
+    assert.equal(cambiarRfcPagos(RFC_B), true);
+    assert.deepEqual(tablasHibridoState.assistant.messages, []);
+    assert.equal(tablasHibridoState.assistant.pending, false);
+    assert.equal(tablasHibridoState.assistant.error, "");
+    assert.equal(tablasHibridoState.pagosSesion, null);
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("sesion: crear una sesión nueva no hereda el chat de la anterior", () => {
+  conChatPrevio();
+  try {
+    const resultado = crearSesionPagos("Prueba Aislamiento");
+    assert.equal(resultado.ok, true);
+    assert.deepEqual(tablasHibridoState.assistant.messages, []);
+    assert.equal(tablasHibridoState.pagosSesion.nombre, "Prueba Aislamiento");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("sesion: una petición en vuelo se aborta al cambiar de sesión y su respuesta tardía no aterriza", () => {
+  conChatPrevio();
+  try {
+    const controller = new AbortController();
+    tablasHibridoState.assistant.pending = true;
+    tablasHibridoState.assistant.requestId = 5;
+    tablasHibridoState.assistant.abortController = controller;
+    // La creación de la sesión nueva ya aborta la petición en vuelo.
+    crearSesionPagos("Prueba Aislamiento");
+    assert.equal(controller.signal.aborted, true, "la creación aborta la petición en vuelo");
+    assert.equal(tablasHibridoState.assistant.abortController, null);
+    assert.equal(tablasHibridoState.assistant.pending, false);
+    // Una segunda petición en vuelo, en la sesión nueva, se aborta
+    // al volver a la primera sesión.
+    const controller2 = new AbortController();
+    tablasHibridoState.assistant.pending = true;
+    tablasHibridoState.assistant.requestId = 5;
+    tablasHibridoState.assistant.abortController = controller2;
+    assert.equal(cambiarSesionPagos("sesion-1"), true);
+    assert.equal(controller2.signal.aborted, true, "la petición se aborta");
+    assert.equal(tablasHibridoState.assistant.abortController, null);
+    assert.equal(tablasHibridoState.assistant.pending, false);
+    assert.equal(tablasHibridoState.assistant.requestId, 6, "el requestId sube y descarta la respuesta tardía");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("sesion: elegir el mismo RFC o la misma sesión no vacía el chat", () => {
+  conChatPrevio();
+  try {
+    assert.equal(cambiarRfcPagos(RFC_A), false);
+    assert.equal(tablasHibridoState.assistant.messages.length, 2, "el mismo RFC no limpia nada");
+    assert.equal(cambiarSesionPagos("sesion-1"), false);
+    assert.equal(tablasHibridoState.assistant.messages.length, 2, "la misma sesión no limpia nada");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
