@@ -60,6 +60,7 @@ import {
 import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { resolvePagosConfig } from "./pagos/core/resolve-config.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
+import { buildNoraPagosContext, libroDiarioEnContexto } from "./pagos/core/nora-context.js";
 
 export const tablasHibridoState = {
   // Fase 6, Paso 1 — La plantilla inicial es "vacia": CFDI ya no se
@@ -99,10 +100,19 @@ export const tablasHibridoState = {
   pagosSesiones: {},
   pagosSesionError: "",
   // Fase 2, Paso 6 — Pestaña activa de Pagos ("detalle", "registro",
-  // "resumen" o "catalogo"; Catálogo se activa en la Fase 5,
-  // Paso 3). La activa la cambia cambiarPestanaPagos y el
-  // contenido lo dibuja renderContenidoPestanaPagos.
+  // "resumen", "catalogo" o "libro"; Catálogo se activa en la Fase 5,
+  // Paso 3; Libro diario en la Reparación G, Problema 3). La activa
+  // la cambia cambiarPestanaPagos y el contenido lo dibuja
+  // renderContenidoPestanaPagos.
   pagosPestana: "detalle",
+  // Reparación G (Problema 3) — Libro diario guardado en el servidor
+  // para la sesión activa, cuando la isla lo consultó: null sin
+  // consultar; { clave: "rfc|sesionRemotaId", estado: "lista" |
+  // "vacio" | "error", asientos, totales, balanceado, error } tras la
+  // consulta. La pestaña prefiere esas filas (traen folio) solo si
+  // cuadran en número con la carga en pantalla; sin ellas, deriva el
+  // libro del modelo cargado.
+  pagosLibroDiarioRemoto: null,
   // Fase 2, Paso 8 — Filtro rápido de Detalle por estado ("todas",
   // "liquidadas" o "con saldo"). Filtra por el estado ya derivado
   // del modelo (Fase 1, Paso 9), sin recalcular nada en la vista.
@@ -173,6 +183,7 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.pagosSesiones = {};
   tablasHibridoState.pagosSesionError = "";
   tablasHibridoState.pagosPestana = "detalle";
+  tablasHibridoState.pagosLibroDiarioRemoto = null;
   tablasHibridoState.pagosFiltroDetalle = "todas";
   tablasHibridoState.pagosOperacionDetalle = null;
   tablasHibridoState.pagosValidacionesActivas = { ...PAGOS_DEFAULTS.validacionesActivas };
@@ -1058,11 +1069,13 @@ export function cambiarSesionPagos(id) {
 }
 
 // Fase 2, Paso 6 — Pestañas Detalle y Registro (Catálogo llega
-// después). Las cuatro pestañas se ven siempre (spec §8: las
-// cuatro replican las hojas del Excel, en el mismo orden: Resumen,
-// Detalle, Registro, Catálogo); Detalle, Registro y Resumen están
-// activas en esta fase (Resumen se activa en la Fase 4, Paso 4), y
-// Catálogo se activa en la Fase 5, Paso 3 (Arreglo B de la Fase 0:
+// después). Las cinco pestañas se ven siempre (spec §8: las cuatro
+// primeras replican las hojas del Excel, en el mismo orden: Resumen,
+// Detalle, Registro, Catálogo; Libro diario llega en la Reparación
+// G, Problema 3, como quinta vista del libro derivado de la sesión);
+// Detalle, Registro y Resumen están activas en esta fase (Resumen se
+// activa en la Fase 4, Paso 4), Catálogo se activa en la Fase 5,
+// Paso 3 y Libro diario en la Reparación G (Arreglo B de la Fase 0:
 // nunca oculto en silencio). La pestaña activa vive en
 // `pagosPestana`. Las tablas de Detalle y Registro se construyen en
 // los Pasos 7 y 9, así que en este paso el contenido de la pestaña
@@ -1074,7 +1087,7 @@ export function cambiarSesionPagos(id) {
 // sesión, así que su contenido no depende del breadcrumb ni de la
 // carga y se dibuja siempre.
 
-// Las cuatro pestañas de Pagos, en el orden del spec §8. `llega`
+// Las cinco pestañas de Pagos, en el orden del spec §8. `llega`
 // vacío significa activa en esta fase; con texto, la pestaña está
 // deshabilitada y explica cuándo llega.
 const PESTANAS_PAGOS = [
@@ -1082,25 +1095,26 @@ const PESTANAS_PAGOS = [
   { clave: "detalle", etiqueta: "Detalle", llega: "" },
   { clave: "registro", etiqueta: "Registro", llega: "" },
   { clave: "catalogo", etiqueta: "Catálogo", llega: "" },
+  { clave: "libro", etiqueta: "Libro diario", llega: "" },
 ];
 
-// Cambia la pestaña activa de Pagos. Las cuatro pueden ser la
-// activa (Catálogo se activa en la Fase 5, Paso 3); cualquier otro
-// valor devuelve false sin cambiar nada. Devuelve true solo cuando
-// cambia.
+// Cambia la pestaña activa de Pagos. Las cinco pueden ser la
+// activa (Catálogo se activa en la Fase 5, Paso 3; Libro diario en
+// la Reparación G, Problema 3); cualquier otro valor devuelve false
+// sin cambiar nada. Devuelve true solo cuando cambia.
 export function cambiarPestanaPagos(pestana) {
-  if (pestana !== "detalle" && pestana !== "registro" && pestana !== "resumen" && pestana !== "catalogo") return false;
+  if (pestana !== "detalle" && pestana !== "registro" && pestana !== "resumen" && pestana !== "catalogo" && pestana !== "libro") return false;
   if (tablasHibridoState.pagosPestana === pestana) return false;
   tablasHibridoState.pagosPestana = pestana;
   return true;
 }
 
-// Dibuja la barra de pestañas: las cuatro se ven, en el orden del
+// Dibuja la barra de pestañas: las cinco se ven, en el orden del
 // spec; la activa lleva `is-activa` y `aria-selected="true"`, y las
 // que llegan después van deshabilitadas con su motivo visible.
 // Función pura: sin estado.
 export function renderPestanasPagos(pestanaActiva = "detalle") {
-  const activa = pestanaActiva === "registro" || pestanaActiva === "resumen" || pestanaActiva === "catalogo" ? pestanaActiva : "detalle";
+  const activa = pestanaActiva === "registro" || pestanaActiva === "resumen" || pestanaActiva === "catalogo" || pestanaActiva === "libro" ? pestanaActiva : "detalle";
   const botones = PESTANAS_PAGOS.map((pestana) => {
     if (pestana.llega) {
       return `<button type="button" class="th-pagos-pestana" role="tab" data-th-pagos-pestana="${pestana.clave}" disabled title="${escapeHtml(pestana.llega)}" aria-selected="false">${escapeHtml(pestana.etiqueta)} <small class="th-pagos-pestana-motivo">${escapeHtml(pestana.llega)}</small></button>`;
@@ -1407,6 +1421,92 @@ export function filasRegistroPagos(modelo) {
     return a.fechaPago < b.fechaPago ? 1 : -1;
   });
   return filas;
+}
+
+// Reparación G (Problema 3) — Libro diario derivado del modelo
+// cargado, con la misma regla que la derivación del servidor
+// (generarAsientosLibroDiario, src/pagos/server.js) y que la que
+// cita Nora (libroDiarioEnContexto, nora-context.js): un asiento por
+// operación, Debe a Bancos y Haber a Clientes por el mismo monto, con
+// el concepto "Pago de {rfcReceptor} — {folio} parcialidad {n}". Las
+// filas locales no llevan folio (el folio lo asigna el servidor al
+// ingerir); los totales son la suma de sus filas y balanceado es
+// Debe = Haber. Función pura: sin estado.
+export function libroDiarioPagosDesdeModelo(modelo, { rfc = "", sesion = "" } = {}) {
+  const vacio = { fuente: "local", asientos: [], totales: { debe: 0, haber: 0 }, balanceado: true };
+  if (!modelo) return vacio;
+  const libro = libroDiarioEnContexto(buildNoraPagosContext(modelo, { rfc, sesion }));
+  const complementos = new Map((Array.isArray(modelo.complementos) ? modelo.complementos : []).map((c) => [c.id, c]));
+  const operaciones = new Map((Array.isArray(modelo.operaciones) ? modelo.operaciones : []).map((o) => [o.id, o]));
+  const filas = [];
+  for (const asiento of libro.asientos) {
+    const operacion = operaciones.get(asiento.operacionId) || null;
+    const complemento = operacion ? complementos.get(operacion.complementoId) : null;
+    const receptor = complemento?.rfcReceptor || "cliente";
+    const partes = (Array.isArray(asiento.documentos) ? asiento.documentos : []).map(
+      (doc) => `${doc.folio ?? "sin folio"} parcialidad ${doc.parcialidad ?? "—"}`,
+    );
+    const concepto = partes.length ? `Pago de ${receptor} — ${partes.join(", ")}` : `Pago de ${receptor}`;
+    filas.push(
+      { fecha: asiento.fecha ?? null, folio: "", cuenta: "Bancos", concepto, debe: asiento.monto, haber: null, operacionId: asiento.operacionId },
+      { fecha: asiento.fecha ?? null, folio: "", cuenta: "Clientes", concepto, debe: null, haber: asiento.monto, operacionId: asiento.operacionId },
+    );
+  }
+  return { fuente: "local", asientos: filas, totales: { debe: libro.totales.debe, haber: libro.totales.haber }, balanceado: libro.balanceado };
+}
+
+// Normaliza la respuesta de GET /api/pagos/libro-diario (o el estado
+// pagosLibroDiarioRemoto que guarda la isla) a la misma forma que el
+// libro local: filas con fecha, folio, cuenta, concepto, debe y
+// haber; totales sumados de las filas y balanceado Debe = Haber.
+// Sin asientos devuelve el libro vacío. Función pura.
+export function normalizarLibroDiarioRemoto(data) {
+  const filas = (Array.isArray(data?.asientos) ? data.asientos : []).map((asiento) => ({
+    fecha: asiento?.fecha ?? null,
+    folio: typeof asiento?.folio === "string" ? asiento.folio : "",
+    cuenta: asiento?.cuenta ?? "",
+    concepto: asiento?.concepto ?? "",
+    debe: typeof asiento?.debe === "number" ? asiento.debe : null,
+    haber: typeof asiento?.haber === "number" ? asiento.haber : null,
+    operacionId: null,
+  }));
+  const debe = filas.reduce((suma, fila) => suma + (fila.debe ?? 0), 0);
+  const haber = filas.reduce((suma, fila) => suma + (fila.haber ?? 0), 0);
+  return {
+    fuente: "servidor",
+    asientos: filas,
+    totales: { debe, haber },
+    balanceado: Math.round(debe * 100) === Math.round(haber * 100),
+  };
+}
+
+// Dibuja el libro diario de la sesión: una tabla con Fecha, Folio,
+// Cuenta, Concepto, Debe y Haber; dos filas por asiento (Bancos
+// Debe, Clientes Haber); fila de totales y el aviso de cuadre
+// (Debe = Haber). La nota dice la fuente: el libro guardado en el
+// servidor cuando trae folios, o el derivado de la carga en
+// pantalla. Sin asientos, el motivo en vez de la tabla. Función
+// pura: sin estado.
+export function renderLibroDiarioPagos(libro) {
+  const filas = Array.isArray(libro?.asientos) ? libro.asientos : [];
+  const totales = libro?.totales ?? { debe: 0, haber: 0 };
+  const balanceado = typeof libro?.balanceado === "boolean"
+    ? libro.balanceado
+    : Math.round((totales.debe || 0) * 100) === Math.round((totales.haber || 0) * 100);
+  const fuente = libro?.fuente === "servidor"
+    ? "Libro diario guardado en el servidor para esta sesión, con sus folios."
+    : "Libro diario derivado de la carga de esta sesión: un asiento por pago, Debe a Bancos y Haber a Clientes por el mismo monto.";
+  if (!filas.length) {
+    return `<p class="th-pagos-motivo">No hay asientos en el libro diario de esta sesión.</p><p class="th-pagos-motivo">${escapeHtml(fuente)}</p>`;
+  }
+  const encabezados = ["Fecha", "Folio", "Cuenta", "Concepto", "Debe", "Haber"];
+  const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
+  const cuerpo = filas.map((fila) => `<tr><td>${escapeHtml(fila.fecha ?? "—")}</td><td>${escapeHtml(fila.folio || "—")}</td><td>${escapeHtml(fila.cuenta ?? "—")}</td><td>${escapeHtml(fila.concepto ?? "—")}</td><td>${fila.debe == null ? "—" : escapeHtml(money(fila.debe))}</td><td>${fila.haber == null ? "—" : escapeHtml(money(fila.haber))}</td></tr>`).join("");
+  const totalesHtml = `<tr><td colspan="4"><strong>Total</strong></td><td><strong>${escapeHtml(money(totales.debe))}</strong></td><td><strong>${escapeHtml(money(totales.haber))}</strong></td></tr>`;
+  const cuadre = balanceado
+    ? `<p class="th-pagos-motivo">Cuadrado: Debe = Haber (${escapeHtml(money(totales.debe))}).</p>`
+    : `<p class="th-pagos-motivo">Descuadre: Debe ${escapeHtml(money(totales.debe))} ≠ Haber ${escapeHtml(money(totales.haber))}.</p>`;
+  return `<div class="th-pagos-libro" data-th-pagos-libro><p class="th-pagos-motivo">${escapeHtml(fuente)}</p><table class="th-pagos-libro-tabla">${head}<tbody>${cuerpo}${totalesHtml}</tbody></table>${cuadre}</div>`;
 }
 
 // Dibuja la tabla de Registro: una fila por operación, con las ocho
@@ -2017,6 +2117,7 @@ export function confirmarRestablecerPagos() {
   };
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
   tablasHibridoState.pagosPestana = "detalle";
+  tablasHibridoState.pagosLibroDiarioRemoto = null;
   tablasHibridoState.pagosFiltroDetalle = "todas";
   tablasHibridoState.pagosOperacionDetalle = null;
   tablasHibridoState.pagosRestablecerPendiente = false;
@@ -2308,13 +2409,16 @@ export function renderCatalogoPagos() {
 // barra del filtro rápido (Paso 8) y, cuando hay un salto activo
 // (Paso 10, `operacion` es el id interno de la operación elegida),
 // solo los documentos de esa operación con su breadcrumb interno;
-// Registro muestra la suya (Paso 9), sin inventar filas. La
-// excepción es Catálogo (Fase 5, Paso 3): no se filtra por usuario,
-// RFC ni sesión, así que se dibuja sin mirar el breadcrumb ni la
-// carga.
+// Registro muestra la suya (Paso 9), sin inventar filas; Libro diario
+// (Reparación G, Problema 3) muestra el libro derivado de la sesión,
+// con la derivación local del modelo como fuente principal y las
+// filas de GET /api/pagos/libro-diario (`libroRemoto`) solo cuando
+// cuadran en número con la carga en pantalla. La excepción es
+// Catálogo (Fase 5, Paso 3): no se filtra por usuario, RFC ni sesión,
+// así que se dibuja sin mirar el breadcrumb ni la carga.
 // Función pura: sin estado.
-export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null, resumen = null, config = null } = {}) {
-  const activa = pestana === "registro" || pestana === "resumen" || pestana === "catalogo" ? pestana : "detalle";
+export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null, resumen = null, config = null, libroRemoto = null } = {}) {
+  const activa = pestana === "registro" || pestana === "resumen" || pestana === "catalogo" || pestana === "libro" ? pestana : "detalle";
   const ruta = breadcrumb || breadcrumbPagos({});
   let contenido = "";
   if (activa === "catalogo") {
@@ -2324,7 +2428,7 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
   } else if (!ruta.completo) {
     contenido = `<p class="th-pagos-motivo">${escapeHtml(ruta.motivo)}</p>`;
   } else if (!carga || carga.estado !== "lista" || !carga.modelo) {
-    contenido = `<p class="th-pagos-motivo">Sin carga todavía: sube un ZIP de Pagos en esta sesión para ver ${activa === "resumen" ? "el resumen" : activa === "registro" ? "las operaciones de pago" : "los documentos relacionados"}.</p>`;
+    contenido = `<p class="th-pagos-motivo">Sin carga todavía: sube un ZIP de Pagos en esta sesión para ver ${activa === "resumen" ? "el resumen" : activa === "registro" ? "las operaciones de pago" : activa === "libro" ? "el libro diario" : "los documentos relacionados"}.</p>`;
   } else if (activa === "resumen") {
     // Fase 4, Paso 4 — El tablero se alimenta de `resumenPagos`
     // sobre el modelo cargado (mismo cálculo que la ruta del Paso
@@ -2371,6 +2475,22 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // ventana flotante con la tabla de esta pestaña. Va antes de
     // la tabla, junto al filtro rápido.
     contenido = renderBotonExcelModal({ breadcrumb: ruta, carga }) + renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderValidacionV3Pagos(v3) + renderValidacionV8Pagos(v8) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro), { v2, v3, v8 });
+  } else if (activa === "libro") {
+    // Reparación G (Problema 3) — El libro diario derivado de la
+    // sesión: la fuente principal es la derivación local del modelo
+    // cargado, la misma que cita Nora (libroDiarioPagosDesdeModelo),
+    // porque el Creador parsea el ZIP en local y nunca ingiere en el
+    // servidor, así que libro_diario está vacío para sus sesiones.
+    // Cuando la isla consultó GET /api/pagos/libro-diario y la ruta
+    // trajo filas (sesión ingerida en el servidor), se prefieren
+    // esas filas —traen el folio del asiento— solo si cuadran en
+    // número con la carga en pantalla: una re-subida posterior a la
+    // ingesta dejaría el libro guardado desactualizado.
+    const libroLocal = libroDiarioPagosDesdeModelo(carga.modelo, { rfc: tablasHibridoState.clientId || "", sesion: nombreSesionPagos(tablasHibridoState.pagosSesion) });
+    const remoto = normalizarLibroDiarioRemoto(libroRemoto);
+    const operaciones = Array.isArray(carga.modelo.operaciones) ? carga.modelo.operaciones.length : 0;
+    const libro = remoto.asientos.length && remoto.asientos.length === operaciones * 2 ? remoto : libroLocal;
+    contenido = renderLibroDiarioPagos(libro);
   } else {
     const filas = filasRegistroPagos(carga.modelo);
     // Fase 2, Paso 20 — Igual que en Detalle: las validaciones se
@@ -2511,7 +2631,7 @@ function renderPagosUpload(derived = {}) {
     ? computeValidationsPagos(carga.modelo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas })
     : null;
   const panelHtml = validaciones ? renderPanelValidacionesPagos(validaciones, carga.modelo) : "";
-  // Fase 2, Paso 6 — Las cuatro pestañas de Pagos y el contenido de
+  // Fase 2, Paso 6 — Las cinco pestañas de Pagos y el contenido de
   // la activa: con la jerarquía incompleta quedan vacías con el
   // motivo del breadcrumb (ya calculado arriba, no se recalcula); sin
   // carga, vacías con su motivo; con carga, Detalle muestra su tabla
@@ -2534,7 +2654,7 @@ function renderPagosUpload(derived = {}) {
   const resumen = carga.estado === "lista" && carga.modelo ? resumenPagos(carga.modelo) : null;
   const config = resolvePagosConfig({ sistema: PAGOS_DEFAULTS });
   const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
-  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones, resumen, config });
+  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones, resumen, config, libroRemoto: tablasHibridoState.pagosLibroDiarioRemoto });
   // Fase 4, Paso 11 — La ventana flotante con Excel se dibuja
   // aquí, al final del área de Pagos: es un diálogo sobre el
   // contenido, no una pestaña. Solo hay HTML cuando está abierta.
@@ -2710,9 +2830,10 @@ export function bindTablasHibridoWorkspace(host, {
       onUpdate?.();
       return;
     }
-    // Fase 2, Paso 6 — Las cuatro pestañas cambian la pestaña
-    // activa (Catálogo se activa en la Fase 5, Paso 3); el clic
-    // en una deshabilitada se ignora.
+    // Fase 2, Paso 6 — Las cinco pestañas cambian la pestaña
+    // activa (Catálogo se activa en la Fase 5, Paso 3; Libro diario
+    // en la Reparación G, Problema 3); el clic en una deshabilitada
+    // se ignora.
     const pestanaPagos = target.closest("[data-th-pagos-pestana]");
     if (pestanaPagos) {
       if (pestanaPagos.disabled) return;

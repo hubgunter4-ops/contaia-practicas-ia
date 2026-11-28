@@ -15,6 +15,7 @@ import {
   fusionarSesionesPagosRemotas,
   guardarBorradorPagosAntesDeCambiarRfc,
   idRemotoSesion,
+  listarLibroDiarioPagosRemoto,
   listarSesionesPagosRemotas,
   migrarBorradorPagos,
   resolverRazonSocialPagos,
@@ -267,6 +268,11 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
   const onUpdate = () => {
     render();
     scheduleSave();
+    // Reparación G (Problema 3) — Al cambiar a la pestaña del libro,
+    // la consulta al servidor arranca con el propio cambio de vista
+    // (update() del manager no la ve: el cambio de pestaña pasa por
+    // aquí, no por el manager).
+    actualizarLibroDiarioRemoto();
   };
 
   // Fase 6, Paso 6 — Migración de borradores de Pagos al servidor:
@@ -433,6 +439,44 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
           restauracionPendiente = false;
           intentarRestauracionRemota();
         }
+      }
+    })();
+  };
+
+  // Reparación G (Problema 3) — Libro diario guardado de la sesión
+  // activa: GET /api/pagos/libro-diario para la sesión remota. Solo
+  // con la pestaña del libro activa y una sola vez por RFC+sesión
+  // remota (la clave queda en pagosLibroDiarioRemoto): la pestaña
+  // muestra esas filas cuando cuadran en número con la carga en
+  // pantalla y, si no hay filas o la consulta falla, deriva el libro
+  // del modelo cargado, así que el fallo no vacía la vista. Se
+  // intenta también desde update(), como la migración y la
+  // restauración: al recargar, la pestaña activa puede ser ya el
+  // libro y la consulta debe arrancar sin esperar un cambio de vista.
+  let libroDiarioEnCurso = false;
+  const actualizarLibroDiarioRemoto = () => {
+    if (destroyed || libroDiarioEnCurso) return;
+    if (tablasHibridoState.pagosPestana !== "libro") return;
+    const rfc = resolverRfcPagos({ sesion: tablasHibridoState.pagosSesion, clientId: tablasHibridoState.clientId, profiles: ctx.profiles });
+    const sesionRemotaId = idRemotoSesion(tablasHibridoState.pagosSesion);
+    if (!rfc || !sesionRemotaId) return;
+    const clave = `${rfc}|${sesionRemotaId}`;
+    if (tablasHibridoState.pagosLibroDiarioRemoto?.clave === clave) return;
+    libroDiarioEnCurso = true;
+    void (async () => {
+      try {
+        const token = typeof capabilities.getAccessToken === "function"
+          ? await capabilities.getAccessToken().catch(() => "")
+          : "";
+        if (typeof token !== "string" || !token.trim()) return;
+        const resultado = await listarLibroDiarioPagosRemoto({ fetchImpl: capabilities.fetchPagos, token, rfc, sesionId: sesionRemotaId });
+        if (destroyed) return;
+        tablasHibridoState.pagosLibroDiarioRemoto = resultado.ok
+          ? { clave, estado: resultado.asientos.length ? "lista" : "vacio", asientos: resultado.asientos, totales: resultado.totales, balanceado: resultado.balanceado, error: "" }
+          : { clave, estado: "error", asientos: [], totales: null, balanceado: null, error: resultado.error || "" };
+        onUpdate();
+      } finally {
+        libroDiarioEnCurso = false;
       }
     })();
   };
@@ -604,6 +648,10 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       // sin modelo por el tope), su borrador se descarga.
       intentarRestauracionRemota();
       descargarBorradorSesionActiva();
+      // Reparación G (Problema 3) — La pestaña del libro puede ser
+      // ya la activa al recargar: su consulta al servidor arranca
+      // aquí, sin esperar un cambio de vista.
+      actualizarLibroDiarioRemoto();
     },
     destroy,
     unmount: destroy,
