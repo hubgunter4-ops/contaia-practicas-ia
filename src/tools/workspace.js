@@ -53,17 +53,52 @@ let profileSequence = 0;
 // reintento por episodio de fallo (sin bucle si el fallo persiste) y
 // se resetea al cargar con éxito, para que un fallo posterior pueda
 // reintentar de nuevo. El cierre de sesión lo cancela.
-const REINTENTO_CARGA_PERFILES_MS = 2000;
+//
+// Reparación F (Paso 8, recarga con v108): el reintento ÚNICO no
+// bastaba, y un repro determinista con los módulos reales mostró
+// por qué. El primer fallo de cada recarga es el esperado "sin
+// cliente" (el primer render corre antes de initializeAuthClient) y
+// ESE fallo ya consumía el único reintento. Además el guarda de
+// secuencia (loadSequence) puede descartar una carga que SÍ tuvo
+// éxito cuando el reintento arranca otra mientras vuela: la única
+// carga que puede aplicar los perfiles es la del reintento, y si
+// esa falla una vez (red móvil) o se queda colgada (la petición no
+// resuelve nunca y el catch no corre), la app queda con loaded=false,
+// sin reintento pendiente y sin ningún otro disparador: "Sin perfil
+// fiscal" para siempre, aunque la sesión sea válida.
+// Por eso el reintento ya no es de un solo disparo: es una cadena
+// acotada con backoff (2 s, 5 s, 10 s, 20 s, 30 s; intentos a ~2 s,
+// ~7 s, ~17 s, ~37 s y ~67 s) y cada intento arma el siguiente como
+// perro guardián: si la carga de ese intento sigue sin resolver
+// (lenta o colgada) cuando llega el siguiente peldaño, arranca otra
+// carga que la sustituye por el guarda de secuencia. El éxito
+// cancela la cadena y resetea el peldaño; el cierre de sesión la
+// cancela. Acotada: cinco intentos como mucho por episodio, sin
+// bucle si el fallo persiste. La cadena cubre también el enfriado
+// de 60 s de Supabase Auth tras un refresco de token fallido: el
+// último peldaño (~67 s) cae después de que expire.
+const ESCALON_REINTENTO_CARGA_PERFILES_MS = [2000, 5000, 10000, 20000, 30000];
+let escalonReintentoCargaPerfilesMs = [...ESCALON_REINTENTO_CARGA_PERFILES_MS];
 let reintentoCargaPerfilesTimer = null;
-let reintentoCargaPerfilesConsumido = false;
+let reintentoCargaPerfilesIndice = 0;
 
 function programarReintentoCargaPerfiles() {
-  if (reintentoCargaPerfilesTimer || reintentoCargaPerfilesConsumido) return;
-  reintentoCargaPerfilesConsumido = true;
+  if (reintentoCargaPerfilesTimer) return;
+  if (reintentoCargaPerfilesIndice >= escalonReintentoCargaPerfilesMs.length) return;
+  const retraso = escalonReintentoCargaPerfilesMs[reintentoCargaPerfilesIndice];
+  reintentoCargaPerfilesIndice += 1;
   reintentoCargaPerfilesTimer = setTimeout(() => {
     reintentoCargaPerfilesTimer = null;
-    if (!toolsWorkspace.loaded) void loadToolsWorkspace();
-  }, REINTENTO_CARGA_PERFILES_MS);
+    if (toolsWorkspace.loaded) {
+      reintentoCargaPerfilesIndice = 0;
+      return;
+    }
+    void loadToolsWorkspace();
+    // Perro guardián: el siguiente peldaño ya queda armado aunque
+    // esta carga siga volando, falle o se cuelgue; si tiene éxito,
+    // la cancelación del éxito lo desarma.
+    programarReintentoCargaPerfiles();
+  }, retraso);
   if (typeof reintentoCargaPerfilesTimer?.unref === "function") reintentoCargaPerfilesTimer.unref();
 }
 
@@ -164,10 +199,10 @@ export async function loadToolsWorkspace() {
     toolsWorkspace.profiles = Array.isArray(result.data) ? result.data : [];
     toolsWorkspace.selectedProfileId = resolveSelectedProfileId(toolsWorkspace.profiles, await savedSelection);
     toolsWorkspace.loaded = true;
-    // La carga salió: el reintento ya no hace falta y un fallo
-    // posterior vuelve a tener derecho a uno.
+    // La carga salió: la cadena de reintentos ya no hace falta y un
+    // fallo posterior vuelve a empezar desde el primer peldaño.
     cancelarReintentoCargaPerfiles();
-    reintentoCargaPerfilesConsumido = false;
+    reintentoCargaPerfilesIndice = 0;
     await loadProfileConnections(toolsWorkspace.selectedProfileId);
   } catch (error) {
     if (sequence === loadSequence) {
@@ -297,7 +332,7 @@ export function resetToolsWorkspace() {
   // Reparación E: al cerrar sesión o cambiar de ámbito no debe
   // dispararse el reintento de una carga vieja.
   cancelarReintentoCargaPerfiles();
-  reintentoCargaPerfilesConsumido = false;
+  reintentoCargaPerfilesIndice = 0;
   Object.assign(toolsWorkspace, {
     profiles: [], alerts: [], deadlines: [], selectedProfileId: "", loading: false,
     signalsLoading: false, signalsError: "", saving: false, loaded: false,
@@ -309,6 +344,16 @@ export function resetToolsWorkspace() {
 export const __test = {
   cancelarReintentoCargaPerfiles,
   reintentoCargaPendiente: () => reintentoCargaPerfilesTimer !== null,
-  retrasoReintentoCargaMs: () => REINTENTO_CARGA_PERFILES_MS,
+  // Primer peldaño de la cadena (compatibilidad con los tests del PR #149).
+  retrasoReintentoCargaMs: () => escalonReintentoCargaPerfilesMs[0],
+  escalonReintentoCargaMs: () => [...escalonReintentoCargaPerfilesMs],
+  // Solo para tests: acortar la cadena para comprobar el tope sin
+  // esperar ~67 s. No tocar en producción.
+  establecerEscalonReintentoCargaMs: (lista) => {
+    escalonReintentoCargaPerfilesMs = [...lista];
+  },
+  restablecerEscalonReintentoCargaMs: () => {
+    escalonReintentoCargaPerfilesMs = [...ESCALON_REINTENTO_CARGA_PERFILES_MS];
+  },
 };
 
