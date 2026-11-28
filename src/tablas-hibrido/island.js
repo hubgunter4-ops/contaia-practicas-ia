@@ -153,6 +153,21 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
   const render = () => {
     if (destroyed || signal?.aborted) return;
     ctx = buildContext(capabilities, session);
+    // Reparación A (hipótesis 2 del Paso 8): si la isla montó mientras
+    // los perfiles aún cargaban, clientId quedó vacío y el repintado
+    // posterior actualizaba el toolbar pero dejaba Pagos deshabilitado
+    // (sinRfc, listarSesionesPagos y la creación de sesión leen
+    // tablasHibridoState.clientId directamente). Se adopta la selección
+    // global cuando el estado no tiene cliente y la selección existe
+    // en los perfiles. Solo se adopta una selección no vacía: una
+    // deselección deliberada (cliente "") nunca se pelea.
+    if (
+      !tablasHibridoState.clientId
+      && ctx.selectedProfileId
+      && ctx.profiles.some((profile) => profile.id === ctx.selectedProfileId)
+    ) {
+      tablasHibridoState.clientId = ctx.selectedProfileId;
+    }
     host.innerHTML = renderTablasHibridoWorkspace(ctx);
   };
 
