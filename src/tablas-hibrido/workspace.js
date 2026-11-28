@@ -2435,8 +2435,14 @@ function renderPagosUpload(derived = {}) {
   // formulario, nunca en silencio.
   const sesiones = listarSesionesPagos();
   const sesionActivaId = tablasHibridoState.pagosSesion?.id || "";
+  // Reparación D (Paso 8, recarga): sin sesión activa el selector no
+  // debe mostrar la primera de la lista como si estuviera activa: el
+  // navegador la enseña por defecto, la jerarquía dice "Sesión:
+  // pendiente" y la subida queda deshabilitada. Con varias sesiones
+  // y ninguna activa se muestra "Elige una sesión" y elige el
+  // usuario; con una sola, la restauración la activa sola.
   const sesionOptions = sesiones.length
-    ? sesiones.map((sesion) => `<option value="${escapeHtml(sesion.id)}"${sesion.id === sesionActivaId ? " selected" : ""}>${escapeHtml(sesion.nombre)}</option>`).join("")
+    ? `${sesionActivaId ? "" : `<option value="" selected>Elige una sesión</option>`}${sesiones.map((sesion) => `<option value="${escapeHtml(sesion.id)}"${sesion.id === sesionActivaId ? " selected" : ""}>${escapeHtml(sesion.nombre)}</option>`).join("")}`
     : `<option value="">Sin sesiones todavía</option>`;
   const sinRfc = !tablasHibridoState.clientId;
   const selectorSesionHtml = `

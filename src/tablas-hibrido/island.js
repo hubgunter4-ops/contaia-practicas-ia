@@ -244,6 +244,22 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       && ctx.profiles.some((profile) => profile.id === ctx.selectedProfileId)
     ) {
       tablasHibridoState.clientId = ctx.selectedProfileId;
+      // Reparación D (Paso 8, recarga): la sesión del borrador local
+      // se había descartado en mountIsland porque clientId aún era
+      // "" (los perfiles no habían llegado) y la condición pedía que
+      // la sesión perteneciera al RFC restaurado. Al adoptarse el
+      // cliente ahora, la sesión del borrador vuelve si es de ese
+      // cliente: sin esto, tras recargar con perfiles tardíos la
+      // carga quedaba huérfana ("Sesión: pendiente") aunque el
+      // modelo siguiera en memoria. La selección global manda: si
+      // la sesión del borrador es de otro cliente, no se adopta.
+      if (!tablasHibridoState.pagosSesion) {
+        const borrador = loadTablasHibridoSession(storage);
+        const sesionBorrador = borrador?.pagos?.sesion;
+        if (sesionBorrador?.rfc === tablasHibridoState.clientId) {
+          tablasHibridoState.pagosSesion = sesionBorrador;
+        }
+      }
     }
     host.innerHTML = renderTablasHibridoWorkspace(ctx);
   };
@@ -380,6 +396,35 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
           const entrada = fusionadas.find((item) => item?.id === activa.id)
             || fusionadas.find((item) => typeof item?.nombre === "string" && typeof activa.nombre === "string" && item.nombre.trim().toLowerCase() === activa.nombre.trim().toLowerCase());
           if (entrada?.remotaId) activa.remotaId = entrada.remotaId;
+        }
+        // Reparación D (Paso 8, recarga): si no hay sesión activa y
+        // la lista fusionada trae una sola sesión, se activa sola.
+        // Sin esto el selector enseña la primera opción por defecto
+        // mientras pagosSesion sigue null ("Sesión: pendiente", la
+        // subida deshabilitada) y con una sola opción el usuario ni
+        // siquiera puede activarla a mano: elegir el valor que ya se
+        // muestra no dispara ningún cambio, y crear una nueva con
+        // ese nombre se rechaza como duplicada. Es un callejón sin
+        // salida, no una elección pendiente. Con más de una sesión
+        // no se adivina: el selector muestra "Elige una sesión" y
+        // elige el usuario.
+        if (!tablasHibridoState.pagosSesion && fusionadas.length === 1) {
+          // La carga en memoria es del borrador local: si es de otra
+          // sesión (otro nombre), se limpia para no mezclarla con la
+          // sesión que se activa; su borrador se descarga después.
+          // Con el mismo nombre o sin borrador, la carga se queda.
+          const borradorLocal = loadTablasHibridoSession(storage);
+          const nombreBorrador = typeof borradorLocal?.pagos?.sesion?.nombre === "string"
+            ? borradorLocal.pagos.sesion.nombre.trim().toLowerCase()
+            : "";
+          if (nombreBorrador && nombreBorrador !== fusionadas[0].nombre.trim().toLowerCase()) {
+            tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+            tablasHibridoState.pagosOperacionDetalle = null;
+            tablasHibridoState.pagosRestablecerPendiente = false;
+            tablasHibridoState.pagosRestablecerCopia = null;
+          }
+          tablasHibridoState.pagosSesion = fusionadas[0];
+          descargarBorradorSesionActiva({ forzar: true });
         }
         onUpdate();
       } finally {

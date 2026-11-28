@@ -539,9 +539,12 @@ test("cierre de sesión: la sesión y su carga vuelven del servidor sin recrear 
   clearPagosRemotoSession(storage);
   assert.equal(tablasHibridoState.pagosSesion, null);
   assert.equal(loadTablasHibridoSession(storage), null);
-  // Al volver a entrar, la isla fusiona la lista del servidor: la
-  // sesión aparece en el selector sin crearla, y no se activa ninguna
-  // por defecto.
+  // Al volver a entrar, la isla fusiona la lista del servidor y,
+  // como trae una sola sesión (Reparación D), la activa sola: sin
+  // esto el selector enseñaba "Prueba Paso 8" mientras la jerarquía
+  // decía "Sesión: pendiente" y la subida quedaba deshabilitada, y
+  // con una sola opción ni siquiera se podía elegir a mano (elegir
+  // el valor que ya se muestra no dispara ningún cambio).
   await instance.update();
   await esperarCondicion(
     () => (tablasHibridoState.pagosSesiones[PERFIL.id] || []).some((item) => item.nombre === "Prueba Paso 8"),
@@ -550,11 +553,10 @@ test("cierre de sesión: la sesión y su carga vuelven del servidor sin recrear 
   const remota = tablasHibridoState.pagosSesiones[PERFIL.id].find((item) => item.nombre === "Prueba Paso 8");
   assert.equal(remota.id, sesionRemotaId);
   assert.equal(remota.remotaId, sesionRemotaId);
-  assert.equal(tablasHibridoState.pagosSesion, null);
+  assert.equal(tablasHibridoState.pagosSesion?.nombre, "Prueba Paso 8", "la sesión única se activa sola al restaurar");
   assert.match(host.innerHTML, /Prueba Paso 8/);
-  // Al elegirla, su borrador se descarga y la carga vuelve: el
-  // modelo, las vistas y el usuario, sin volver a subir el ZIP.
-  dispatchChange(host, new FakeSesionSelect(sesionRemotaId), FakeSesionSelect);
+  // Su borrador se descarga solo al activarse: el modelo, las vistas
+  // y el usuario vuelven sin volver a subir el ZIP.
   await esperarCondicion(
     () => tablasHibridoState.pagosCarga.estado === "lista",
     `la carga no se restauró: ${tablasHibridoState.pagosCarga.estado}`,
@@ -582,11 +584,17 @@ test("cierre de sesión: la sesión y su carga vuelven del servidor sin recrear 
   await instance.destroy();
 });
 
-test("cambiar de RFC lista las sesiones remotas del nuevo RFC sin activar ninguna", async () => {
+test("cambiar de RFC lista las sesiones remotas del nuevo RFC y con varias no activa ninguna por defecto", async () => {
   const storage = fakeStorage();
   const servidor = new FakePagosServer();
   const PERFIL2 = { id: "perfil-2", name: "Otra Empresa", rfc: "AAA010101AAA", regimen: "601" };
-  servidor.sesiones = [{ id: UUID_PRUEBA, rfc: PERFIL2.rfc, tipo: "sesion", nombre: "Cobranza febrero", descripcion: "", created_at: "" }];
+  // Reparación D: con una sola sesión remota se activaría sola, así
+  // que este caso usa dos: con varias no se adivina cuál quiere el
+  // usuario y el selector muestra "Elige una sesión".
+  servidor.sesiones = [
+    { id: UUID_PRUEBA, rfc: PERFIL2.rfc, tipo: "sesion", nombre: "Cobranza febrero", descripcion: "", created_at: "" },
+    { id: "22222222-3333-4444-5555-666666666666", rfc: PERFIL2.rfc, tipo: "sesion", nombre: "Cobranza marzo", descripcion: "", created_at: "" },
+  ];
   const { host, instance } = await montarConServidor(storage, servidor, {
     getFiscalProfiles: () => [{ ...PERFIL }, { ...PERFIL2 }],
   });
@@ -599,8 +607,10 @@ test("cambiar de RFC lista las sesiones remotas del nuevo RFC sin activar ningun
     () => (tablasHibridoState.pagosSesiones[PERFIL2.id] || []).some((item) => item.nombre === "Cobranza febrero"),
     "las sesiones remotas del nuevo RFC no se listaron",
   );
-  assert.equal(tablasHibridoState.pagosSesion, null, "no se activa ninguna sesión por defecto");
+  assert.equal(tablasHibridoState.pagosSesion, null, "con varias sesiones no se activa ninguna por defecto");
   assert.match(host.innerHTML, /Cobranza febrero/);
+  assert.match(host.innerHTML, /Cobranza marzo/);
+  assert.match(host.innerHTML, /Elige una sesión/, "sin activa el selector no enseña una sesión que no está activa");
   assert.match(host.innerHTML, /RFC: AAA010101AAA/);
   await instance.destroy();
 });
@@ -615,7 +625,14 @@ test("cierre de sesión: sin borrador remoto la sesión aparece vacía, lista pa
     () => (tablasHibridoState.pagosSesiones[PERFIL.id] || []).some((item) => item.nombre === "Prueba Paso 8"),
     "la lista remota no se fusionó",
   );
-  dispatchChange(host, new FakeSesionSelect(UUID_PRUEBA), FakeSesionSelect);
+  // Reparación D: con una sola sesión remota se activa sola, sin
+  // tener que elegirla a mano (con una sola opción no habría cambio
+  // que disparar). Sin borrador remoto nace vacía, lista para subir
+  // el ZIP.
+  await esperarCondicion(
+    () => tablasHibridoState.pagosSesion?.nombre === "Prueba Paso 8",
+    "la sesión única no se activó sola",
+  );
   await sleep(50);
   assert.equal(tablasHibridoState.pagosSesion?.nombre, "Prueba Paso 8");
   assert.equal(tablasHibridoState.pagosCarga.estado, "vacia");
