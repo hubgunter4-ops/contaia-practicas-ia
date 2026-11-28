@@ -30,6 +30,19 @@ export const toolsWorkspace = {
 let loadSequence = 0;
 let profileSequence = 0;
 
+// Reparación G (Paso 8, recarga con v109): la secuencia de la última
+// carga que APLICÓ sus perfiles. El guarda de la Reparación F
+// comparaba contra la última carga que ARRANCÓ: con peticiones
+// /api/tools lentas (T por recurso) cada peldaño de la cadena
+// descartaba el éxito de la carga anterior — la primera carga que
+// completaba no podía aplicar — y el perfil solo aparecía en el
+// peldaño cuyo hueco hasta el siguiente superara T (en vivo, entre
+// ~70 s y ~2 min tras recargar, fuera de la cadena declarada). Ahora
+// solo se descarta una carga más antigua que una que ya aplicó (su
+// selección guardada puede ser anterior a la vigente); el primer
+// éxito aplica y la isla adopta el perfil con una sola petición.
+let ultimaCargaPerfilesAplicada = 0;
+
 // Reparación E (Paso 8, recarga): reintento de la carga de perfiles
 // cuando falla.
 //
@@ -71,12 +84,16 @@ let profileSequence = 0;
 // ~7 s, ~17 s, ~37 s y ~67 s) y cada intento arma el siguiente como
 // perro guardián: si la carga de ese intento sigue sin resolver
 // (lenta o colgada) cuando llega el siguiente peldaño, arranca otra
-// carga que la sustituye por el guarda de secuencia. El éxito
-// cancela la cadena y resetea el peldaño; el cierre de sesión la
-// cancela. Acotada: cinco intentos como mucho por episodio, sin
-// bucle si el fallo persiste. La cadena cubre también el enfriado
-// de 60 s de Supabase Auth tras un refresco de token fallido: el
-// último peldaño (~67 s) cae después de que expire.
+// carga. El éxito cancela la cadena y resetea el peldaño; el cierre
+// de sesión la cancela. Acotada: cinco intentos como mucho por
+// episodio, sin bucle si el fallo persiste. La cadena cubre también
+// el enfriado de 60 s de Supabase Auth tras un refresco de token
+// fallido: el último peldaño (~67 s) cae después de que expire.
+// Reparación G: la cadena ya no descarta éxitos — una carga lenta
+// que completa aplica sus perfiles aunque un peldaño posterior haya
+// arrancado otra mientras volaba (ver ultimaCargaPerfilesAplicada);
+// la cadena queda como red de seguridad para fallos y cuelgues, no
+// como el camino que decide cuándo aparece el perfil.
 const ESCALON_REINTENTO_CARGA_PERFILES_MS = [2000, 5000, 10000, 20000, 30000];
 let escalonReintentoCargaPerfilesMs = [...ESCALON_REINTENTO_CARGA_PERFILES_MS];
 let reintentoCargaPerfilesTimer = null;
@@ -181,13 +198,18 @@ function persistSelectedProfileId() {
 
 export async function loadToolsWorkspace() {
   const sequence = ++loadSequence;
+  // Reparación G — Lo último que aplicó cuando esta carga arrancó:
+  // si otra carga aplica durante su vuelo, su fallo ya no vacía nada
+  // (el fallo es de una actualización en vuelo, no de la carga que
+  // puso los datos en pantalla).
+  const aplicadaAlEmpezar = ultimaCargaPerfilesAplicada;
   toolsWorkspace.loading = true;
   toolsWorkspace.error = "";
-  toolsWorkspace.profiles = [];
-  toolsWorkspace.alerts = [];
-  toolsWorkspace.deadlines = [];
-  toolsWorkspace.signalsLoading = false;
-  toolsWorkspace.signalsError = "";
+  // Reparación G — No vaciar los perfiles ya cargados al empezar un
+  // intento: cada reintento repintaba "Sin perfil fiscal" y el fallo
+  // tardío de una carga en vuelo desadoptaba un perfil bueno. Se
+  // conserva la última lista buena hasta que una carga nueva la
+  // sustituya con datos frescos.
   notify();
   try {
     // La selección guardada se lee en paralelo a los perfiles para no
@@ -195,17 +217,33 @@ export async function loadToolsWorkspace() {
     // elegido se restaura desde la nube, no desde la memoria.
     const savedSelection = loadSavedSelectedProfileId();
     const result = await requestTools("profiles");
-    if (sequence !== loadSequence) return;
+    // Reparación G — El éxito nunca se descarta por haber arrancado
+    // una carga más nueva mientras esta volaba: con peticiones lentas
+    // cada peldaño descartaba el éxito anterior. Solo se descarta una
+    // carga más antigua que una que ya aplicó (su selección guardada
+    // puede ser anterior a la vigente).
+    if (sequence < ultimaCargaPerfilesAplicada) return;
+    ultimaCargaPerfilesAplicada = sequence;
     toolsWorkspace.profiles = Array.isArray(result.data) ? result.data : [];
     toolsWorkspace.selectedProfileId = resolveSelectedProfileId(toolsWorkspace.profiles, await savedSelection);
     toolsWorkspace.loaded = true;
+    toolsWorkspace.loading = false;
     // La carga salió: la cadena de reintentos ya no hace falta y un
     // fallo posterior vuelve a empezar desde el primer peldaño.
     cancelarReintentoCargaPerfiles();
     reintentoCargaPerfilesIndice = 0;
+    // Reparación G — Avisar en cuanto hay perfiles, antes de las
+    // alertas y los vencimientos: la isla adopta el perfil y la sesión
+    // con una sola petición lenta, no con dos en serie.
+    notify();
     await loadProfileConnections(toolsWorkspace.selectedProfileId);
   } catch (error) {
-    if (sequence === loadSequence) {
+    // Reparación G — Un fallo solo vacía y rearma cuando ninguna otra
+    // carga aplicó durante su vuelo: si una sí aplicó, el fallo es de
+    // una actualización en vuelo y no desadopta nada. Sin esta guarda,
+    // una carga lenta que falla tras un éxito anterior borraría los
+    // perfiles buenos y rearmaría la cadena.
+    if (ultimaCargaPerfilesAplicada === aplicadaAlEmpezar) {
       toolsWorkspace.profiles = [];
       toolsWorkspace.alerts = [];
       toolsWorkspace.deadlines = [];
@@ -329,6 +367,12 @@ export async function saveFiscalProfile(input = {}) {
 export function resetToolsWorkspace() {
   loadSequence += 1;
   profileSequence += 1;
+  // Reparación G — El reset invalida las cargas en vuelo del episodio
+  // anterior (cierre de sesión o cambio de ámbito): su secuencia queda
+  // por debajo de la última aplicada y ya no pueden aplicar sus
+  // perfiles tras el reset. Sin esto, una carga lenta del usuario
+  // anterior reaparecería tras el cambio.
+  ultimaCargaPerfilesAplicada = loadSequence;
   // Reparación E: al cerrar sesión o cambiar de ámbito no debe
   // dispararse el reintento de una carga vieja.
   cancelarReintentoCargaPerfiles();
