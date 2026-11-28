@@ -99,9 +99,63 @@ let escalonReintentoCargaPerfilesMs = [...ESCALON_REINTENTO_CARGA_PERFILES_MS];
 let reintentoCargaPerfilesTimer = null;
 let reintentoCargaPerfilesIndice = 0;
 
+// Reparación H (Paso 8, recarga con v112): la cadena se agota y la
+// app se queda sin reintento vivo.
+//
+// El repro (tests/zz-repro-recarga-h.test.js, borrado antes de
+// entregar) muestra el régimen: si TODAS las peticiones a /api/tools
+// se quedan colgadas durante una ventana de parada, cada peldaño
+// arranca una carga que también se cuelga y, agotados los 5 peldaños,
+// no queda ningún reintento pendiente ni ningún otro disparador: la
+// app queda en "Sin perfil fiscal" con loaded=false para siempre
+// aunque la sesión sea válida, y solo una navegación (que dispara
+// loadToolsWorkspace() sin condición) la restaura. En vivo la
+// restauración tardaba 70 s–2 min (v109) y con v112 no llegaba ni a
+// +130 s; la cadena (2, 7, 17, 37, 67 s) ya estaba agotada mucho
+// antes y nada volvía a intentarlo.
+//
+// Por eso la cadena, al agotarse, se reanuda tras una pausa mientras
+// falten los perfiles y haya sesión: la parada (o el 429, o el
+// enfriado de un refresco de token fallido) despeja tarde o temprano
+// y la siguiente cadena lo recoge. Acotada: como mucho 3 reanudaciones
+// por episodio (la primera cadena + 3 ≈ 6 min de cobertura); el éxito
+// y el cierre de sesión la cancelan y resetean el contador. Sin
+// sesión no se reanuda: el manejador de auth dispara la carga cuando
+// la sesión se resuelve, y reintentar sin sesión sería un bucle.
+const PAUSA_REANUDACION_CADENA_MS = 30000;
+const MAX_REANUDACIONES_CADENA = 3;
+let pausaReanudacionCadenaMs = PAUSA_REANUDACION_CADENA_MS;
+let reanudacionCadenaTimer = null;
+let reanudacionesCadena = 0;
+
+function programarReanudacionCadena() {
+  if (reanudacionCadenaTimer) return;
+  if (reanudacionesCadena >= MAX_REANUDACIONES_CADENA) return;
+  if (!getToolStateClient() || !getToolStateUserId()) return;
+  reanudacionCadenaTimer = setTimeout(() => {
+    reanudacionCadenaTimer = null;
+    if (toolsWorkspace.loaded) {
+      reanudacionesCadena = 0;
+      return;
+    }
+    if (!getToolStateClient() || !getToolStateUserId()) return;
+    reanudacionesCadena += 1;
+    reintentoCargaPerfilesIndice = 0;
+    programarReintentoCargaPerfiles();
+  }, pausaReanudacionCadenaMs);
+  if (typeof reanudacionCadenaTimer?.unref === "function") reanudacionCadenaTimer.unref();
+}
+
 function programarReintentoCargaPerfiles() {
   if (reintentoCargaPerfilesTimer) return;
-  if (reintentoCargaPerfilesIndice >= escalonReintentoCargaPerfilesMs.length) return;
+  if (reintentoCargaPerfilesIndice >= escalonReintentoCargaPerfilesMs.length) {
+    // Reparación H — La cadena se agotó sin cargar: no darla por
+    // terminada mientras falten los perfiles y haya sesión; la
+    // reanudación (pausa + cadena nueva) es lo que recoge la carga
+    // cuando la parada despeja.
+    programarReanudacionCadena();
+    return;
+  }
   const retraso = escalonReintentoCargaPerfilesMs[reintentoCargaPerfilesIndice];
   reintentoCargaPerfilesIndice += 1;
   reintentoCargaPerfilesTimer = setTimeout(() => {
@@ -123,6 +177,13 @@ function cancelarReintentoCargaPerfiles() {
   if (reintentoCargaPerfilesTimer) {
     clearTimeout(reintentoCargaPerfilesTimer);
     reintentoCargaPerfilesTimer = null;
+  }
+  // Reparación H — El éxito y el cierre cancelan también la
+  // reanudación pendiente: sin ella, una reanudación armada
+  // resucitaría la cadena después de cargar o de cerrar sesión.
+  if (reanudacionCadenaTimer) {
+    clearTimeout(reanudacionCadenaTimer);
+    reanudacionCadenaTimer = null;
   }
 }
 
@@ -198,6 +259,14 @@ function persistSelectedProfileId() {
 
 export async function loadToolsWorkspace() {
   const sequence = ++loadSequence;
+  // Reparación H — Armar el reintento al ARRANCAR cada carga, no
+  // solo al fallar: una carga que nunca resuelve (petición colgada)
+  // no llega al catch y, sin este ancla, no deja ningún reintento
+  // vivo detrás. Es idempotente (si ya hay un peldaño pendiente no
+  // arma otro) y el éxito lo cancela; una carga que arranca fuera
+  // de la cadena (montaje, manejador de auth) queda así cubierta
+  // por el mismo perro guardián que las de la cadena.
+  programarReintentoCargaPerfiles();
   // Reparación G — Lo último que aplicó cuando esta carga arrancó:
   // si otra carga aplica durante su vuelo, su fallo ya no vacía nada
   // (el fallo es de una actualización en vuelo, no de la carga que
@@ -232,6 +301,10 @@ export async function loadToolsWorkspace() {
     // fallo posterior vuelve a empezar desde el primer peldaño.
     cancelarReintentoCargaPerfiles();
     reintentoCargaPerfilesIndice = 0;
+    // Reparación H — El éxito resetea también el contador de
+    // reanudaciones: el próximo episodio de fallo vuelve a tener
+    // sus 3 reanudaciones completas.
+    reanudacionesCadena = 0;
     // Reparación G — Avisar en cuanto hay perfiles, antes de las
     // alertas y los vencimientos: la isla adopta el perfil y la sesión
     // con una sola petición lenta, no con dos en serie.
@@ -377,6 +450,9 @@ export function resetToolsWorkspace() {
   // dispararse el reintento de una carga vieja.
   cancelarReintentoCargaPerfiles();
   reintentoCargaPerfilesIndice = 0;
+  // Reparación H — El cierre resetea también el contador de
+  // reanudaciones: el próximo inicio de sesión vuelve a tenerlas.
+  reanudacionesCadena = 0;
   Object.assign(toolsWorkspace, {
     profiles: [], alerts: [], deadlines: [], selectedProfileId: "", loading: false,
     signalsLoading: false, signalsError: "", saving: false, loaded: false,
@@ -388,6 +464,18 @@ export function resetToolsWorkspace() {
 export const __test = {
   cancelarReintentoCargaPerfiles,
   reintentoCargaPendiente: () => reintentoCargaPerfilesTimer !== null,
+  // Reparación H — Reanudación de la cadena tras agotarse.
+  reanudacionCadenaPendiente: () => reanudacionCadenaTimer !== null,
+  reanudacionesCadena: () => reanudacionesCadena,
+  pausaReanudacionCadenaMs: () => pausaReanudacionCadenaMs,
+  // Solo para tests: acortar la pausa para comprobar la reanudación
+  // sin esperar 30 s. No tocar en producción.
+  establecerPausaReanudacionCadenaMs: (ms) => {
+    pausaReanudacionCadenaMs = ms;
+  },
+  restablecerPausaReanudacionCadenaMs: () => {
+    pausaReanudacionCadenaMs = PAUSA_REANUDACION_CADENA_MS;
+  },
   // Primer peldaño de la cadena (compatibilidad con los tests del PR #149).
   retrasoReintentoCargaMs: () => escalonReintentoCargaPerfilesMs[0],
   escalonReintentoCargaMs: () => [...escalonReintentoCargaPerfilesMs],
