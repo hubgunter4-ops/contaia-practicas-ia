@@ -496,6 +496,16 @@ export async function migrarBorradorPagos({
 // pierde el trabajo de la sesión anterior en silencio. Si el
 // borrador ya estaba subido sin cambios, no se llama a la ruta.
 // Sin sesión activa no hay nada que guardar.
+//
+// El pendiente solo hace falta cuando el estado local se va a
+// limpiar (cambio de RFC o de sesión): si el PUT falla, el
+// borrador local ya no tendría ese estado. En destroy() el
+// borrador local se acaba de guardar con ese mismo estado y nadie
+// lo limpia después, así que el pendiente es redundante y la
+// migración del próximo arranque reintenta desde el borrador
+// local: destroy() llama con escribirPendiente: false para no
+// escribir de más (el flush local debe seguir siendo una sola
+// escritura del borrador).
 export async function guardarBorradorPagosAntesDeCambiarRfc({
   storage,
   fetchImpl,
@@ -505,6 +515,7 @@ export async function guardarBorradorPagosAntesDeCambiarRfc({
   razonSocial = "",
   profiles = [],
   clientId = "",
+  escribirPendiente = true,
 } = {}) {
   const picked = pickPagosDraftState(pagos || {});
   if (!picked?.sesion) return { resultado: "sin-pagos", sesionRemotaId: null };
@@ -513,11 +524,13 @@ export async function guardarBorradorPagosAntesDeCambiarRfc({
   const razon = razonSocial || resolverRazonSocialPagos({ rfc: rfcNormalizado, clientId, profiles });
   // El pendiente se escribe antes del PUT: si la pestaña se cierra
   // a mitad del guardado, el estado queda para el próximo arranque.
-  escribirBorradorPendientePagos(storage, {
-    rfc: rfcNormalizado,
-    sesion: picked.sesion,
-    estado: picked,
-  });
+  if (escribirPendiente) {
+    escribirBorradorPendientePagos(storage, {
+      rfc: rfcNormalizado,
+      sesion: picked.sesion,
+      estado: picked,
+    });
+  }
   const subido = await subirEstadoPagosARemoto({
     storage,
     fetchImpl,
@@ -527,7 +540,7 @@ export async function guardarBorradorPagosAntesDeCambiarRfc({
     sesion: picked.sesion,
     pagos: picked,
   });
-  if (subido.resultado === "migrada" || subido.resultado === "ya-migrada") {
+  if (escribirPendiente && (subido.resultado === "migrada" || subido.resultado === "ya-migrada")) {
     quitarBorradorPendientePagosSiCoincide(storage, rfcNormalizado, picked.sesion.id);
   }
   return subido;
