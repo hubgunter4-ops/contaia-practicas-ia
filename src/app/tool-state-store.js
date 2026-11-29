@@ -221,6 +221,13 @@ export async function flushToolStateSaves() {
   return results;
 }
 
+/** true si hay algún guardado en servidor pendiente (debounce sin disparar).
+ *  Lo usa el indicador de guardado del tablero único: mientras haya uno
+ *  pendiente se muestra "Guardando…", y al vaciarse, "Guardado". */
+export function hasPendingToolStateSaves() {
+  return pendingToolStateSaves.size > 0;
+}
+
 /** Cancela el guardado pendiente de una herramienta (o de todas). */
 export function cancelToolStateSaves(toolKey = null) {
   if (toolKey) {

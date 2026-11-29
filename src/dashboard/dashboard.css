@@ -1,0 +1,197 @@
+/* Dashboard único ContaIA — barra de contexto + pestañas Pasos 1–7.
+   Rama preview, no fusionar. La barra vive encima del contenido real de
+   cada herramienta (la isla la monta main.js); aquí solo va su presentación,
+   en escritorio y en móvil. Colores y tipos de src/design-tokens.css. */
+
+.app-shell[data-dashboard-mode="true"] .main-shell {
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard-bar {
+  background: var(--color-petrol);
+  color: #fff;
+  padding: var(--space-sm) var(--space-lg) var(--space-xs);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+
+.dashboard-context {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+}
+
+.dashboard-breadcrumb {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-xs);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dashboard-breadcrumb li {
+  align-items: baseline;
+  display: flex;
+  gap: 6px;
+}
+
+.dashboard-nivel-etiqueta {
+  color: var(--color-sand);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.dashboard-nivel-valor {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-nivel-pendiente {
+  color: var(--color-amber-pale);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.dashboard-nivel-separador {
+  color: var(--color-sand);
+}
+
+.dashboard-motivo {
+  color: var(--color-amber-pale);
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+
+.dashboard-save {
+  background: var(--color-jade-soft);
+  border-radius: 999px;
+  color: var(--color-jade-ink);
+  font-size: 12px;
+  font-weight: 700;
+  margin-left: auto;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+.dashboard-save.is-saving {
+  background: var(--color-amber-soft);
+  color: var(--color-amber-ink);
+}
+
+.dashboard-exit {
+  background: transparent;
+  border: 1px solid rgb(255 255 255 / 0.45);
+  border-radius: 999px;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+.dashboard-exit:hover,
+.dashboard-exit:focus-visible {
+  background: rgb(255 255 255 / 0.15);
+}
+
+.dashboard-tabs-wrap {
+  margin-top: var(--space-xs);
+}
+
+.dashboard-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dashboard-tabs li {
+  display: contents;
+}
+
+.dashboard-tab {
+  align-items: center;
+  background: rgb(255 255 255 / 0.08);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  gap: 6px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+
+.dashboard-tab:hover,
+.dashboard-tab:focus-visible {
+  background: rgb(255 255 255 / 0.18);
+}
+
+.dashboard-tab.is-active {
+  background: #fff;
+  color: var(--color-petrol);
+  font-weight: 700;
+}
+
+.dashboard-tab-paso {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+  text-transform: uppercase;
+}
+
+.dashboard-tab.is-active .dashboard-tab-paso {
+  color: var(--color-jade-ink);
+  opacity: 1;
+}
+
+/* Móvil: la barra se apila y las pestañas se desplazan en horizontal
+   sin romper el flujo (sin pestañas cortadas ni scroll de página). */
+@media (max-width: 760px) {
+  .dashboard-bar {
+    padding: var(--space-sm) var(--space-md) var(--space-xs);
+    position: sticky;
+  }
+
+  .dashboard-context {
+    gap: 6px var(--space-sm);
+  }
+
+  .dashboard-breadcrumb {
+    flex: 1 1 100%;
+  }
+
+  .dashboard-save {
+    margin-left: 0;
+  }
+
+  .dashboard-tabs-wrap {
+    margin-left: calc(var(--space-md) * -1);
+    margin-right: calc(var(--space-md) * -1);
+    overflow-x: auto;
+    padding: 0 var(--space-md) 4px;
+    scrollbar-width: thin;
+  }
+
+  .dashboard-tabs {
+    flex-wrap: nowrap;
+  }
+
+  .dashboard-tab {
+    scroll-snap-align: start;
+  }
+}

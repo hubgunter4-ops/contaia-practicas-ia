@@ -46,11 +46,11 @@ import { resetMonitorWorkspace } from "./monitor/workspace.js";
 import { clearAllMonitorSignals } from "./monitor/signals.js";
 import { pagosTablaState, resetPagosTablaWorkspace } from "./pagos-tabla/workspace.js";
 import { clearPagosTablaSession } from "./pagos-tabla/session-persistence.js";
-import { tablasHibridoState, resetTablasHibridoWorkspace } from "./tablas-hibrido/workspace.js";
+import { tablasHibridoState, breadcrumbPagos, nombreSesionPagos, resetTablasHibridoWorkspace } from "./tablas-hibrido/workspace.js";
 import { buildNoraPagosContext, contextoPagosVacio, esPreguntaAnomalia, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto } from "./tablas-hibrido/pagos/core/nora-context.js";
 import { clearTablasHibridoSession } from "./tablas-hibrido/session-persistence.js";
 import { clearPagosRemotoSession, resolverRfcPagos } from "./tablas-hibrido/pagos-borrador-remoto.js";
-import { deleteToolState, getToolStateClient } from "./app/tool-state-store.js";
+import { deleteToolState, getToolStateClient, hasPendingToolStateSaves } from "./app/tool-state-store.js";
 import { readToolsTheme, toggleToolsTheme } from "./app/tools-theme.js";
 import { renderDownloadsSection } from "./downloads/downloads.js";
 import { installButtonHTML, iosInstallHintHTML, isIOSDevice, registerServiceWorker, resolvePwaInstallState, shouldRegisterServiceWorker } from "./app/pwa.js";
@@ -76,6 +76,9 @@ import { renderInterestForm } from "./landing/signup-form.js";
 import { initPublicReveal } from "./landing/reveal.js";
 import { initPromoVideo, promoVideoHTML } from "./landing/promo-video.js";
 import { buildCfdiSourceSnapshot, CapabilityExpiredError, createSourceCapabilityBroker } from "./app/source-capabilities.js";
+// Dashboard único (rama preview): modo del SPA real con barra de contexto
+// Usuario → RFC → Sesión y pestañas Pasos 1–7 sobre las islas reales.
+import { isDashboardSection, renderDashboardBar, resolveDashboardEntry, startDashboardSaveIndicator } from "./dashboard/dashboard.js";
 
 const app = document.querySelector("#app");
 // PWA instalable: el evento beforeinstallprompt lo
@@ -1007,6 +1010,10 @@ async function syncLearningIsland() {
 }
 const state = {
   section: "course",
+  // Dashboard único (rama preview): true cuando se entró por #dashboard;
+  // la barra y las pestañas se mantienen mientras la sección sea de
+  // Herramientas. No es una sección: el contenido sigue siendo la isla real.
+  dashboardMode: false,
   current: "home",
   toolsNotice: "",
   attempted: new Set(),
@@ -1127,6 +1134,9 @@ function restoreViewState(scope = activeStorageScope) {
     state.current = typeof saved.current === "string" && (saved.current === "home" || exercises.some(({ id }) => id === saved.current))
       ? saved.current
       : "home";
+    // Dashboard único: el modo se restaura con la vista (una recarga en
+    // una pestaña del tablero vuelve al tablero, no al panel suelto).
+    state.dashboardMode = saved.dashboardMode === true && isDashboardSection(saved.section);
     return true;
   } catch { return false; }
 }
@@ -1135,10 +1145,21 @@ function restoreViewFromUrl() {
   if (location.pathname !== "/") return false;
   const hash = decodeURIComponent(location.hash.replace(/^#/, "")).trim().toLowerCase();
   const section = SECTION_BY_VIEW_HASH.get(hash);
-  if (!section) return false;
-  state.section = section;
-  if (section !== "lab") state.current = "home";
-  return true;
+  if (section) {
+    state.section = section;
+    if (section !== "lab") state.current = "home";
+    return true;
+  }
+  // Dashboard único: `#dashboard` enciende el modo y aterriza en la
+  // herramienta restaurada (o en CFDI, origen de la cadena).
+  const dashboardEntry = resolveDashboardEntry({ hash, section: state.section });
+  if (dashboardEntry.dashboardMode) {
+    state.dashboardMode = true;
+    state.section = dashboardEntry.section;
+    if (state.section !== "lab") state.current = "home";
+    return true;
+  }
+  return false;
 }
 
 function persistViewInUrl() {
@@ -1151,7 +1172,7 @@ function persistViewInUrl() {
 
 function persistViewState() {
   try {
-    viewStorage().setItem(VIEW_STATE_KEY, JSON.stringify({ section: state.section, current: state.current, updatedAt: new Date().toISOString() }));
+    viewStorage().setItem(VIEW_STATE_KEY, JSON.stringify({ section: state.section, current: state.current, dashboardMode: state.dashboardMode, updatedAt: new Date().toISOString() }));
   } catch { /* La vista se conserva durante la sesión aunque el almacenamiento esté bloqueado. */ }
 }
 
@@ -3600,6 +3621,9 @@ function render() {
   persistViewInUrl();
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   renderView();
+  // Dashboard único: el indicador de guardado vive en la barra y se
+  // actualiza solo mientras el modo está activo.
+  syncDashboardSaveIndicator();
   bindNavMenus(app);
   initNoraMascots(app);
   initNoraDemoCaptions(app);
@@ -3664,6 +3688,42 @@ function setPublicNavigationOpen(header, expanded) {
   header.classList.toggle("public-header-menu-open", expanded);
   toggle.setAttribute("aria-expanded", String(expanded));
   toggle.setAttribute("aria-label", expanded ? "Cerrar menú de navegación" : "Abrir menú de navegación");
+}
+
+// Dashboard único (rama preview): barra Usuario → RFC → Sesión con los
+// mismos valores del Creador (breadcrumbPagos: lo que falta se muestra
+// como pendiente, nunca inventado) y el indicador de guardado real
+// (guardados en servidor pendientes por el debounce de 1 s).
+function dashboardBarHTML() {
+  const user = currentUser();
+  const profile = toolsWorkspace.profiles.find((item) => item.id === toolsWorkspace.selectedProfileId) || null;
+  const breadcrumb = breadcrumbPagos({
+    usuario: user?.email || null,
+    rfc: profile?.rfc || null,
+    sesion: nombreSesionPagos(tablasHibridoState.pagosSesion),
+  });
+  const saveState = !user ? "sin-sesion" : hasPendingToolStateSaves() ? "guardando" : "guardado";
+  return renderDashboardBar({ breadcrumb, saveState, activeSection: state.section });
+}
+
+// Repinta solo la barra (sin remontar la isla): la usan los eventos de
+// perfil/sesión mientras el tablero está activo.
+function updateDashboardBar() {
+  if (!state.dashboardMode) return;
+  const bar = app.querySelector("[data-dashboard-bar]");
+  if (!bar) return;
+  const template = document.createElement("template");
+  template.innerHTML = dashboardBarHTML().trim();
+  const next = template.content.firstElementChild;
+  if (next) bar.replaceWith(next);
+}
+
+let stopDashboardSaveIndicator = null;
+function syncDashboardSaveIndicator() {
+  stopDashboardSaveIndicator?.();
+  stopDashboardSaveIndicator = null;
+  if (!state.dashboardMode) return;
+  stopDashboardSaveIndicator = startDashboardSaveIndicator(() => hasPendingToolStateSaves());
 }
 
 function renderView() {
@@ -3740,7 +3800,7 @@ function renderView() {
   const showSidebar = ["lab", "study"].includes(state.section);
   const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "pagos", "hibrido", "tools", "downloads"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
   const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "pagos", "hibrido", "downloads"].includes(state.section) ? "app-shell--fiscal" : "";
-  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}" data-tools-theme="${readToolsTheme()}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis), assistantOpen: isAssistantPanelOpen() })}${renderFloatingAssistant()}`;
+  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}"${state.dashboardMode ? ' data-dashboard-mode="true"' : ""} data-tools-theme="${readToolsTheme()}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${state.dashboardMode ? dashboardBarHTML() : ""}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis), assistantOpen: isAssistantPanelOpen() })}${renderFloatingAssistant()}`;
   if (persistentVideo) {
     const placeholder = app.querySelector("[data-anam-video]");
     if (placeholder) placeholder.replaceWith(persistentVideo);
@@ -4513,9 +4573,22 @@ app.addEventListener("click", (event) => {
     render();
     return;
   }
+  // Dashboard único: salir del tablero vuelve al panel de Herramientas.
+  const dashboardExit = event.target.closest("[data-action='dashboard-exit']");
+  if (dashboardExit) {
+    state.dashboardMode = false;
+    state.section = "tools";
+    state.toolsNotice = "";
+    render();
+    return;
+  }
   const section = event.target.closest("[data-section]");
   if (section) {
     state.section = ["course", "lab", "study", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "tools", "downloads"].includes(section.dataset.section) ? section.dataset.section : "course";
+    // Dashboard único: el modo solo vive en Herramientas; al navegar a
+    // Aprende, aula o estudio se apaga (las pestañas de pagos, hibrido
+    // y nómina llegan por data-tool-action y no pasan por aquí).
+    if (state.dashboardMode && !isDashboardSection(state.section)) state.dashboardMode = false;
     if (state.section === "advisor") {
       state.openAssistant.returnSection = "";
       // Bloque 56: al entrar en la página completa el panel flotante se
@@ -5075,6 +5148,9 @@ window.addEventListener("scroll", (event) => {
 }, { passive: true, capture: true });
 document.addEventListener("contaia:tools-updated", () => {
   if (state.section === "tools") render();
+  // Dashboard único: la barra muestra el perfil y la sesión en vivo; se
+  // repinta solo ella para no remontar la isla activa.
+  else if (state.dashboardMode) updateDashboardBar();
   // Si los perfiles o la selección cambian estando en hibrido (carga
   // inicial, creación o cambio de perfil), la isla se repinta con los
   // datos nuevos en vez de quedarse con el "Sin perfil fiscal" del
@@ -5330,6 +5406,18 @@ document.addEventListener("contaia:auth-updated", (event) => {
 function syncViewFromUrl() {
   if (!currentUser() || location.pathname !== "/") return;
   const hash = decodeURIComponent(location.hash.replace(/^#/, "")).trim().toLowerCase();
+  // Dashboard único: `#dashboard` no está en el mapa de secciones y
+  // enciende el modo sin perder la herramienta actual.
+  const dashboardEntry = resolveDashboardEntry({ hash, section: state.section });
+  if (dashboardEntry.dashboardMode) {
+    if (!state.dashboardMode || state.section !== dashboardEntry.section) {
+      state.dashboardMode = true;
+      state.section = dashboardEntry.section;
+      if (state.section !== "lab") state.current = "home";
+      render();
+    }
+    return;
+  }
   const section = SECTION_BY_VIEW_HASH.get(hash);
   if (!section || section === state.section) return;
   state.section = section;
