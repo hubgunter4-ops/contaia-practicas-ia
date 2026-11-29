@@ -1,6 +1,28 @@
 const RESOURCES = new Set(["profiles", "connections", "alerts", "deadlines"]);
 const FORBIDDEN_FIELDS = /secret|password|private[_-]?key|csd|certificate|credential|token|api[_-]?key/i;
 
+// Reparación J — Un await sin tiempo límite cuelga la carga para
+// siempre: client.auth.getSession() estaba fuera del timeout de 20 s
+// (que solo cubría el fetch, con AbortController). Si getSession se
+// queda colgado (un refresco de token en vuelo, un bloqueo interno
+// del cliente), la carga nunca resuelve ni falla, el perro guardián
+// arranca cargas nuevas que también se cuelgan ahí y loaded nunca
+// llega a true, aunque la cadena y la cola larga sigan vivas. La
+// misma espera cubre ahora getSession: al expirar, la carga falla y
+// la cadena reintenta, y la siguiente carga sale cuando el cuelgue
+// despeja.
+function conTiempoLimite(promesa, ms, mensaje) {
+  let timer = null;
+  const espera = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(mensaje)), ms);
+    if (typeof timer?.unref === "function") timer.unref();
+  });
+  return Promise.race([
+    Promise.resolve(promesa).finally(() => { if (timer) clearTimeout(timer); }),
+    espera,
+  ]);
+}
+
 export async function requestTools(resource, {
   method = "GET",
   id = "",
@@ -17,7 +39,14 @@ export async function requestTools(resource, {
 } = {}) {
   if (!RESOURCES.has(resource)) throw new Error("El recurso de herramientas no es válido.");
   if (!client?.auth?.getSession) throw new Error("La sesión segura todavía no está disponible.");
-  const { data, error } = await client.auth.getSession();
+  // Reparación J — getSession con el mismo tiempo límite que el
+  // fetch: sin él, un getSession colgado dejaba la carga atascada
+  // sin fallar y sin completar (ver conTiempoLimite arriba).
+  const { data, error } = await conTiempoLimite(
+    client.auth.getSession(),
+    timeoutMs,
+    `La sesión tardó demasiado en responder (${timeoutMs} ms).`,
+  );
   if (error) throw new Error("No se pudo verificar la sesión. Inicia sesión nuevamente.");
   const accessToken = data?.session?.access_token;
   if (!accessToken) throw new Error("Inicia sesión para consultar el Centro de herramientas.");

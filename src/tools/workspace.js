@@ -458,6 +458,23 @@ export async function loadToolsWorkspace() {
       if (!tarde || tarde === toolsWorkspace.selectedProfileId) return;
       if (!toolsWorkspace.loaded) return;
       if (toolsWorkspace.selectedProfileId !== seleccionAplicada) return;
+      // Reparación J — La lista llegó vacía pero la selección
+      // guardada nombra un perfil: la lista no trae el perfil que el
+      // usuario tenía elegido (lectura vacía transitoria del
+      // servidor). Asentarse en loaded=true con la lista vacía
+      // apagaría la cadena sin reintento vivo y la app quedaría en
+      // "Sin perfil fiscal" hasta navegar. Se rearma la cadena para
+      // releer la lista; la cadencia sigue siendo la de la cadena
+      // (acotada, por debajo del límite de /api/tools). Con lista no
+      // vacía y selección huérfana no se hace nada (selección vieja:
+      // se ignora, como antes).
+      if (toolsWorkspace.profiles.length === 0) {
+        toolsWorkspace.loaded = false;
+        toolsWorkspace.error = "No se pudo cargar tu perfil fiscal; reintentando.";
+        notify();
+        programarReintentoCargaPerfiles();
+        return;
+      }
       if (!toolsWorkspace.profiles.some((profile) => profile.id === tarde)) return;
       void loadProfileConnections(tarde);
     }).catch(() => { /* la selección tardía es best-effort */ });
