@@ -22,12 +22,18 @@
 // recuperación (en vivo: hasta el reporte de parseo en caché
 // desapareció tras la segunda recarga). Ahora:
 //   "viva" — hay sesión y usuario.
-//   "muerta" — getSession resolvió sin sesión, o lanzó (cliente roto):
-//     no hay sesión que perder, la pérdida se declara.
-//   "desconocida" — sin cliente, o getSession no resolvió en el tiempo
-//     límite: no se sabe; NO es una pérdida, main.js vuelve a
-//     comprobar en vez de declarar. Sin imports: este módulo no puede
-// fallar por dependencias.
+//   "muerta" — getSession resolvió sin sesión: no hay sesión que
+//     perder, la pérdida se declara.
+//   "desconocida" — sin cliente, getSession no resolvió en el tiempo
+//     límite, o getSession LANZÓ: no se sabe; NO es una pérdida,
+//     main.js vuelve a comprobar en vez de declarar. Un lanzamiento
+//     no prueba que no haya sesión (contención del refresco en la
+//     ventana de recarga); la versión K lo trataba como "muerta" y
+//     declaraba la pérdida por un error que no la atestigua. Sin
+//     imports: este módulo no puede fallar por dependencias.
+// Reparación L — El lanzamiento pasa de "muerta" a "desconocida"
+// (ver arriba); main.js acota las recomprobaciones (12 × 5 s = 60 s,
+// la ventana de caché de un refresco fallido) antes de declarar.
 
 export async function verificarSesionViva({ timeoutMs = 5000 } = {}) {
   try {
@@ -39,9 +45,9 @@ export async function verificarSesionViva({ timeoutMs = 5000 } = {}) {
           const usuario = respuesta?.data?.session?.user ?? null;
           return usuario ? { estado: "viva", usuario } : { estado: "muerta", usuario: null };
         })
-        .catch(() => ({ estado: "muerta", usuario: null })),
+        .catch(() => ({ estado: "desconocida", usuario: null })),
       new Promise((resolve) => setTimeout(() => resolve({ estado: "desconocida", usuario: null }), timeoutMs)),
     ]);
     return resultado;
-  } catch { return { estado: "muerta", usuario: null }; }
+  } catch { return { estado: "desconocida", usuario: null }; }
 }

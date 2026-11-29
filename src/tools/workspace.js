@@ -189,7 +189,12 @@ function programarColaLarga() {
   // rearma la cola (una comprobación por minuto, sin petición).
   colaLargaTimer = setTimeout(() => {
     colaLargaTimer = null;
-    if (toolsWorkspace.loaded) return;
+    // Reparación L — "loaded" con la lista vacía no es una carga
+    // completa: un 200 con [] puede ser una lectura transitoria (en
+    // vivo v122 la app se asentaba ahí y no volvía a preguntar en
+    // 10 min). La cola larga sigue vigilando mientras no haya
+    // perfiles; con perfiles sí se detiene como antes.
+    if (toolsWorkspace.loaded && toolsWorkspace.profiles.length > 0) return;
     if (!getToolStateClient() || !getToolStateUserId()) {
       programarColaLarga();
       return;
@@ -285,7 +290,12 @@ function programarReintentoCargaPerfiles() {
   reintentoCargaPerfilesIndice += 1;
   reintentoCargaPerfilesTimer = setTimeout(() => {
     reintentoCargaPerfilesTimer = null;
-    if (toolsWorkspace.loaded) {
+    // Reparación L — "loaded" con la lista vacía no es una carga
+    // completa: un 200 con [] puede ser una lectura transitoria (en
+    // vivo v122 la app se asentaba ahí y no volvía a preguntar en
+    // 10 min). El peldaño sigue cargando mientras no haya perfiles;
+    // con perfiles sí se detiene como antes.
+    if (toolsWorkspace.loaded && toolsWorkspace.profiles.length > 0) {
       reintentoCargaPerfilesIndice = 0;
       return;
     }
@@ -494,6 +504,16 @@ export async function loadToolsWorkspace() {
     // reanudaciones: el próximo episodio de fallo vuelve a tener
     // sus 3 reanudaciones completas.
     reanudacionesCadena = 0;
+    // Reparación L — Un 200 con la lista vacía se asienta como éxito
+    // (es el estado correcto de un usuario nuevo) pero no puede
+    // apagar la vigilancia: si el [] fue transitorio, nada volvería
+    // a preguntar (en vivo v122: silencio total 9 min 56 s tras las
+    // ráfagas iniciales de 200). La cola larga queda viva y relee
+    // cada 60 s (1 petición/min, muy por debajo del límite 60/10
+    // min) hasta que aparezcan perfiles; con perfiles no vacíos se
+    // cancela como antes. El refinado tardío (J1) sigue cubriendo el
+    // caso en que la selección guardada nombra un perfil.
+    if (toolsWorkspace.profiles.length === 0) programarColaLarga();
     // Reparación G — Avisar en cuanto hay perfiles, antes de las
     // alertas y los vencimientos: la isla adopta el perfil y la sesión
     // con una sola petición lenta, no con dos en serie.
@@ -671,6 +691,14 @@ export function resetToolsWorkspace() {
   // Reparación H — El cierre resetea también el contador de
   // reanudaciones: el próximo inicio de sesión vuelve a tenerlas.
   reanudacionesCadena = 0;
+  // Reparación L — El reset no debe dejar cero temporizadores vivos:
+  // tras un reset, si no llega ningún evento de auth detrás (el
+  // refresco no dispara otro), nada volvería a cargar hasta navegar
+  // (en vivo v122 la segunda ráfaga sugiere un reset sin rescate).
+  // La cola larga queda viva y su tick solo pide cuando hay cliente
+  // y usuario; sin ellos rearma sin petición, así que un cierre de
+  // sesión real no cuesta nada.
+  programarColaLarga();
   Object.assign(toolsWorkspace, {
     profiles: [], alerts: [], deadlines: [], selectedProfileId: "", loading: false,
     signalsLoading: false, signalsError: "", saving: false, loaded: false,
