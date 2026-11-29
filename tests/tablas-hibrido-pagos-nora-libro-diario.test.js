@@ -342,6 +342,11 @@ test("libroDiarioEnContexto deriva un asiento por operación, en orden de libro"
       [2, "2026-02-03", 250],
     ],
   );
+  // Reparación I — Cada asiento lleva su posición 1-based en
+  // Registro para citarla: el id interno es base 0 y en otro orden
+  // (el modelo va en fecha ascendente y Registro al revés), así que
+  // el asiento más antiguo es la operación 3 de Registro.
+  assert.deepEqual(libro.asientos.map((asiento) => asiento.filaRegistro), [3, 2, 1]);
   // Cada asiento cita los documentos de su pago, con folio y
   // parcialidad, para rastrearlo.
   assert.deepEqual(libro.asientos[0].documentos, [{ folio: "A-1001", parcialidad: 1 }]);
@@ -416,13 +421,13 @@ test("la respuesta lista los asientos de la sesión con sus totales y su pago ci
     "Libro diario de la sesión «Cobranza enero» del RFC AAA010101AAA — 3 asientos (Debe $1,533.45 · Haber $1,533.45):",
   ));
   assert.ok(respuesta.text.includes(
-    "2026-01-05 — Bancos Debe $683.45 · Clientes Haber $683.45 (Registro, operación 0, folio A-1001 parcialidad 1).",
+    "2026-01-05 — Bancos Debe $683.45 · Clientes Haber $683.45 (Registro, operación 3, folio A-1001 parcialidad 1).",
   ));
   assert.ok(respuesta.text.includes(
-    "2026-01-06 — Bancos Debe $600.00 · Clientes Haber $600.00 (Registro, operación 1, folio A-1002 parcialidad 2).",
+    "2026-01-06 — Bancos Debe $600.00 · Clientes Haber $600.00 (Registro, operación 2, folio A-1002 parcialidad 2).",
   ));
   assert.ok(respuesta.text.includes(
-    "2026-02-03 — Bancos Debe $250.00 · Clientes Haber $250.00 (Registro, operación 2, folio B-2001 parcialidad 1).",
+    "2026-02-03 — Bancos Debe $250.00 · Clientes Haber $250.00 (Registro, operación 1, folio B-2001 parcialidad 1).",
   ));
 });
 
@@ -435,7 +440,7 @@ test("la respuesta del periodo pedido lista solo sus asientos", () => {
   assert.ok(!enero.text.includes("2026-02-03"));
   const febrero = preguntar("el libro diario de febrero", contextoA());
   assert.equal(febrero.intent, "pagos_libro_diario");
-  assert.ok(febrero.text.includes("2026-02-03 — Bancos Debe $250.00 · Clientes Haber $250.00 (Registro, operación 2, folio B-2001 parcialidad 1)."));
+  assert.ok(febrero.text.includes("2026-02-03 — Bancos Debe $250.00 · Clientes Haber $250.00 (Registro, operación 1, folio B-2001 parcialidad 1)."));
   assert.ok(!febrero.text.includes("2026-01-05"));
 });
 
@@ -517,13 +522,13 @@ test("fixture: el periodo 2026-01 devuelve 11 asientos con Debe igual a Haber, c
     "Libro diario de enero de 2026 en la sesión «Cobranza enero» del RFC AAA010101AAA — 11 asientos (Debe $7,703.45 · Haber $7,703.45):",
   ));
   assert.ok(respuesta.text.includes(
-    "2026-01-05 — Bancos Debe $683.45 · Clientes Haber $683.45 (Registro, operación 0, folio A-1001 parcialidad 1).",
+    "2026-01-05 — Bancos Debe $683.45 · Clientes Haber $683.45 (Registro, operación 11, folio A-1001 parcialidad 1).",
   ));
   assert.ok(respuesta.text.includes(
-    "2026-01-14 — Bancos Debe $490.00 · Clientes Haber $490.00 (Registro, operación 9).",
+    "2026-01-14 — Bancos Debe $490.00 · Clientes Haber $490.00 (Registro, operación 2).",
   ));
   assert.ok(respuesta.text.includes(
-    "2026-01-14 — Bancos Debe $490.00 · Clientes Haber $490.00 (Registro, operación 10).",
+    "2026-01-14 — Bancos Debe $490.00 · Clientes Haber $490.00 (Registro, operación 1).",
   ));
 });
 

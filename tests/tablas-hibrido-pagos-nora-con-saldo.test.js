@@ -206,7 +206,7 @@ test("la respuesta lista exactamente los documentos con saldo, con factura, parc
   const respuesta = preguntar("¿qué facturas quedan con saldo?", contextoA());
   assert.equal(respuesta.intent, "pagos_con_saldo");
   assert.ok(respuesta.text.startsWith("Queda 1 factura con saldo en la sesión «Cobranza enero» del RFC AAA010101AAA:"));
-  assert.ok(respuesta.text.includes("Factura A-1002 (Detalle, documento 0 (folio A-1002)): parcialidad 1 · insoluto $400.00."));
+  assert.ok(respuesta.text.includes("Factura A-1002 (Detalle, documento 1 (folio A-1002)): parcialidad 1 · insoluto $400.00."));
   // La liquidada no se lista.
   assert.ok(!respuesta.text.includes("A-1003"));
   assert.ok(respuesta.text.includes("Revisión humana requerida"));
@@ -306,9 +306,9 @@ test("fixture: la respuesta lista exactamente los documentos con saldo del JSON 
   assert.equal(respuesta.intent, "pagos_con_saldo");
   assert.ok(respuesta.text.startsWith("Quedan 3 facturas con saldo en la sesión «Cobranza enero» del RFC AAA010101AAA:"));
   // Los tres, en el orden del modelo, con parcialidad e insoluto del XML.
-  assert.ok(respuesta.text.includes("Factura A-1002 (Detalle, documento 1 (folio A-1002)): parcialidad 2 · insoluto $150.00."));
-  assert.ok(respuesta.text.includes("Factura A-1004 (Detalle, documento 4 (folio A-1004)): parcialidad 1 · insoluto $100.00."));
-  assert.ok(respuesta.text.includes("Factura A-1005 (Detalle, documento 7 (folio A-1005)): parcialidad 1 · insoluto $250.50."));
+  assert.ok(respuesta.text.includes("Factura A-1002 (Detalle, documento 2 (folio A-1002)): parcialidad 2 · insoluto $150.00."));
+  assert.ok(respuesta.text.includes("Factura A-1004 (Detalle, documento 5 (folio A-1004)): parcialidad 1 · insoluto $100.00."));
+  assert.ok(respuesta.text.includes("Factura A-1005 (Detalle, documento 8 (folio A-1005)): parcialidad 1 · insoluto $250.50."));
   // Ninguna liquidada se cuela en la lista.
   for (const liquidada of ["A-1001", "A-1003", "B-2001", "C-3001", "A-1006", "A-1007"]) {
     assert.ok(!respuesta.text.includes(liquidada), liquidada);
