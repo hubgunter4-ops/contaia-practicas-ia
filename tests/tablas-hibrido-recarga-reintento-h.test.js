@@ -49,6 +49,17 @@ import { saveTablasHibridoSession } from "../src/tablas-hibrido/session-persiste
 import { __test as workspaceTest } from "../src/tools/workspace.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Espera por condición con tope (la suite en paralelo retrasa los
+// temporizadores; un sueño fijo queda justo). Reparación L.
+async function esperarCondicion(condicion, timeoutMs = 8000) {
+  const inicio = Date.now();
+  while (Date.now() - inicio < timeoutMs) {
+    if (condicion()) return true;
+    await sleep(50);
+  }
+  return condicion();
+}
 const RFC = "XAXX010101000";
 const PERFIL = { id: "perfil-paso8", legal_name: "Empresa Prueba Paso 8", rfc: RFC, tax_regime: "601", active: true };
 const USUARIO = { id: "00000000-0000-0000-0000-000000000001", email: "hubgunter4@gmail.com" };
@@ -332,9 +343,15 @@ test("recarga H: resetToolsWorkspace cancela la reanudación pendiente y no disp
   const sim = await simularRecargaReal({ fallarPerfiles: true });
   try {
     // Se deja agotar la primera cadena (1,5 s) y armarse la primera
-    // reanudación (pausa 0,5 s): a 2 s debe haber una pendiente.
-    await sleep(2000);
-    assert.equal(workspaceTest.reanudacionCadenaPendiente(), true, "la reanudación debe estar armada");
+    // reanudación (pausa 0,5 s). La espera es por condición, no por
+    // tiempo fijo: con la suite en paralelo los temporizadores se
+    // retrasan y el sueño fijo de 2 s quedaba justo (la reanudación
+    // se arma a ~1,65 s y el margen era de ~350 ms). Reparación L.
+    assert.equal(
+      await esperarCondicion(() => workspaceTest.reanudacionCadenaPendiente(), 8000),
+      true,
+      "la reanudación debe estar armada",
+    );
     const peticiones = sim.fakes.peticionesProfiles();
     resetToolsWorkspace();
     assert.equal(workspaceTest.reintentoCargaPendiente(), false);

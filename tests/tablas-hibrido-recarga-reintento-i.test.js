@@ -34,8 +34,10 @@
 // los perfiles, que la cola larga recupera paradas más largas que el
 // presupuesto, que el timeout hace fallar rápido una petición colgada,
 // que un reset durante la espera no corrompe el estado, que el cierre
-// cancela la espera y la cola larga, y que la verificación de sesión
-// distingue sesión viva de sesión perdida.
+// cancela la espera por 429 (la cola larga queda como red de
+// recuperación, pero sin usuario no dispara cargas — Reparación L),
+// y que la verificación de sesión distingue sesión viva de sesión
+// perdida.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -380,6 +382,7 @@ test("recarga I: resetToolsWorkspace cancela la espera por 429 y no dispara más
   const fakes = installFakes({ ventana429Ms: 30000, retryAfterSegundos: 3, toolsDelayMs: 50 });
   workspaceTest.establecerEscalonReintentoCargaMs([100, 200, 300, 400, 500]);
   workspaceTest.establecerPausaReanudacionCadenaMs(500);
+  workspaceTest.establecerPausaColaLargaMs(200);
   resetToolsWorkspace();
   workspaceTest.cancelarReintentoCargaPerfiles();
   fakes.setClient();
@@ -389,11 +392,20 @@ test("recarga I: resetToolsWorkspace cancela la espera por 429 y no dispara más
     await sleep(300);
     assert.equal(workspaceTest.limiteTasaPendiente(), true, "la espera por 429 debe estar armada");
     const peticiones = fakes.peticionesProfiles();
+    // Cierre real: sin usuario (setClient deja user null, como el
+    // cierre de sesión). La espera por 429, el peldaño y la
+    // reanudación se cancelan.
+    fakes.setClient();
     resetToolsWorkspace();
     assert.equal(workspaceTest.limiteTasaPendiente(), false);
     assert.equal(workspaceTest.reintentoCargaPendiente(), false);
     assert.equal(workspaceTest.reanudacionCadenaPendiente(), false);
-    assert.equal(workspaceTest.colaLargaPendiente(), false);
+    // Reparación L — El reset rearma la cola larga (red de
+    // recuperación tras una pérdida falsa); sin usuario su tick solo
+    // rearma sin petición, así que el cierre no dispara cargas. La
+    // pausa es de 200 ms en este test, así que el tick pasa varias
+    // veces durante la espera de 1 s.
+    assert.equal(workspaceTest.colaLargaPendiente(), true);
     await sleep(1000);
     assert.equal(fakes.peticionesProfiles(), peticiones, "tras el cierre no se dispara ninguna carga más");
   } finally {

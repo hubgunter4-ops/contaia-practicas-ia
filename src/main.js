@@ -5113,17 +5113,35 @@ let pendingAuthLossTimer = null;
 // carrera de 5 s contra getSession (auth-js deduplica el refresco en
 // vuelo, no hay tormenta de red).
 const PAUSA_RECOMPROBACION_PERDIDA_MS = 5000;
+// Reparación L — Tope de recomprobaciones con "desconocida": sin
+// tope, un getSession que lanza siempre (o un refresco atascado)
+// dejaría la app esperando para siempre sin declarar la pérdida ni
+// recuperarse. 12 recomprobaciones × 5 s = 60 s, la ventana de
+// caché de un refresco fallido de auth-js; pasado ese tope se
+// declara como antes y la cola larga de perfiles cubre la
+// recuperación en segundo plano. Cualquier evento de auth resetea
+// el contador (nuevo episodio).
+const MAX_RECOMPROBACIONES_PERDIDA = 12;
+let recomprobacionesPerdidaDesconocida = 0;
 function comprobarPerdidaSesion() {
   pendingAuthLossTimer = null;
   void (async () => {
     const resultado = await verificarSesionViva();
     if (resultado.estado === "viva" && resultado.usuario) {
       updateAuthUser(resultado.usuario);
+      recomprobacionesPerdidaDesconocida = 0;
       return;
     }
     if (resultado.estado === "desconocida") {
-      pendingAuthLossTimer = window.setTimeout(comprobarPerdidaSesion, PAUSA_RECOMPROBACION_PERDIDA_MS);
-      return;
+      recomprobacionesPerdidaDesconocida += 1;
+      if (recomprobacionesPerdidaDesconocida < MAX_RECOMPROBACIONES_PERDIDA) {
+        pendingAuthLossTimer = window.setTimeout(comprobarPerdidaSesion, PAUSA_RECOMPROBACION_PERDIDA_MS);
+        return;
+      }
+      // Tope alcanzado (12 × 5 s = 60 s sin poder comprobar): se
+      // declara como "muerta" y el contador se resetea para el
+      // próximo episodio.
+      recomprobacionesPerdidaDesconocida = 0;
     }
     if (!currentUser()) {
       // Bloque 37: sin usuario previo (ámbito "anonymous") no hay
@@ -5158,6 +5176,9 @@ function publicGateSnapshot() {
   ].join("|");
 }
 document.addEventListener("contaia:auth-updated", (event) => {
+  // Reparación L — Cualquier evento de auth abre un episodio nuevo:
+  // el contador de recomprobaciones "desconocida" se resetea.
+  recomprobacionesPerdidaDesconocida = 0;
   if (pendingAuthLossTimer) {
     window.clearTimeout(pendingAuthLossTimer);
     pendingAuthLossTimer = null;
