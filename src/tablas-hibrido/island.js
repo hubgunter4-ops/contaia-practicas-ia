@@ -376,7 +376,13 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
     const listaVacia = !Array.isArray(listaLocal) || !listaLocal.length;
     const sinRemotaId = Array.isArray(listaLocal) && !listaLocal.some((item) => idRemotoSesion(item));
     if (ultimoRfcRestaurado === clientId && !listaVacia && !sinRemotaId) return;
-    const rfc = resolverRfcPagos({ sesion: tablasHibridoState.pagosSesion, clientId, profiles: ctx.profiles });
+    // Reparación K — El RFC es el del PERFIL ACTUAL (clientId), nunca
+    // el de la sesión: la fusión trae las sesiones de ese perfil. Si
+    // la sesión es obsoleta (de otro RFC), resolver por ella traería
+    // la lista del RFC anterior y la escribiría bajo la clave actual.
+    // (El contexto de Nora sí resuelve por la sesión: allí la sesión
+    // ES el tema de la respuesta; aquí el destino es el perfil.)
+    const rfc = resolverRfcPagos({ sesion: null, clientId, profiles: ctx.profiles });
     if (!rfc) return;
     restauracionEnCurso = true;
     void (async () => {
@@ -388,6 +394,15 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
         const remotas = await listarSesionesPagosRemotas({ fetchImpl: capabilities.fetchPagos, token, rfc });
         if (!remotas.ok) return;
         if (destroyed) return;
+        // Reparación K — La fusión en vuelo es de OTRO RFC si el
+        // cliente cambió mientras volaba: descartarla. Antes se
+        // aplicaba igual y la auto-activación (una sola sesión)
+        // activaba la sesión del RFC anterior con el cliente ya
+        // cambiado; el reintento pendiente resolvía entonces el RFC
+        // por esa sesión obsoleta y escribía sesiones de XAXX bajo
+        // la clave AAA. El reintento (finally) trae la lista del
+        // RFC actual.
+        if (tablasHibridoState.clientId !== clientId) return;
         ultimoRfcRestaurado = clientId;
         const fusionadas = fusionarSesionesPagosRemotas(
           tablasHibridoState.pagosSesiones[clientId],

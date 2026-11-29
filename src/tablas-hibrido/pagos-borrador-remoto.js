@@ -471,13 +471,32 @@ export async function listarLibroDiarioPagosRemoto({ fetchImpl, token, rfc, sesi
 export function fusionarSesionesPagosRemotas(locales = [], remotas = [], clientId = "") {
   const listaLocal = Array.isArray(locales) ? locales : [];
   const listaRemota = Array.isArray(remotas) ? remotas : [];
+  // Reparación K — Soltar las locales de OTRO perfil antes de fusionar:
+  // la fusión en vuelo (antes de K) escribía sesiones de XAXX bajo la
+  // clave AAA y la fusión nunca eliminaba, así que la contaminación
+  // persistía en el mapa y en el borrador. Una local pertenece a este
+  // perfil si su rfc es el clientId, si no lleva marca (legado) o si
+  // lleva un RFC válido (sin la lista de perfiles no se puede atribuir
+  // a un perfil; la conserva el filtro de listarSesionesPagos). Un rfc
+  // que no es el clientId ni un RFC válido es el id de otro perfil:
+  // se suelta. El porNombre se construye con las conservadas para que
+  // la homónima remota de ESTE RFC (mismo nombre, otro id) entre con
+  // su propio id en vez de quedar fuera por el nombre de la soltada.
+  const conservadas = listaLocal.filter((sesion) => {
+    if (!isPlainObject(sesion)) return true;
+    const rfcSesion = typeof sesion.rfc === "string" ? sesion.rfc : "";
+    if (!rfcSesion) return true;
+    if (rfcSesion === clientId) return true;
+    if (esRfcValido(rfcSesion)) return true;
+    return false;
+  });
   const porNombre = new Map();
-  for (const sesion of listaLocal) {
+  for (const sesion of conservadas) {
     if (!isPlainObject(sesion) || typeof sesion?.nombre !== "string") continue;
     const clave = sesion.nombre.trim().toLowerCase();
     if (clave && !porNombre.has(clave)) porNombre.set(clave, sesion);
   }
-  const fusionadas = listaLocal.map((sesion) => {
+  const fusionadas = conservadas.map((sesion) => {
     if (!isPlainObject(sesion)) return sesion;
     const clave = typeof sesion.nombre === "string" ? sesion.nombre.trim().toLowerCase() : "";
     const remota = clave ? listaRemota.find((item) => isPlainObject(item) && typeof item?.nombre === "string" && item.nombre.trim().toLowerCase() === clave) : null;
