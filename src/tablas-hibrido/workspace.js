@@ -1007,7 +1007,21 @@ export function normalizarNombreSesion(nombre) {
 // nadie reordene la lista del estado desde fuera.
 export function listarSesionesPagos() {
   const lista = tablasHibridoState.pagosSesiones[tablasHibridoState.clientId];
-  return Array.isArray(lista) ? [...lista] : [];
+  if (!Array.isArray(lista)) return [];
+  // Reparación K — Filtrar por pertenencia: el mapa puede traer
+  // sesiones de otro RFC (contaminación histórica: la fusión en vuelo
+  // escribía sesiones de XAXX bajo la clave AAA y la fusión nunca
+  // eliminaba, así que persistían en el mapa y en el borrador). Solo
+  // se ofrecen las del cliente activo: rfc igual al clientId, o sin
+  // marca de pertenencia (legado: no se esconde lo que no se puede
+  // atribuir). Un rfc que es un RFC válido y no el clientId se
+  // conserva aquí (no se puede resolver a qué perfil pertenece sin la
+  // lista de perfiles); lo suelta la fusión al releer el servidor.
+  return lista.filter((sesion) => {
+    if (!sesion || typeof sesion !== "object") return false;
+    if (typeof sesion.rfc !== "string" || !sesion.rfc) return true;
+    return sesion.rfc === tablasHibridoState.clientId;
+  });
 }
 
 // Crea una sesión nueva pidiendo solo un nombre y la deja vacía y
