@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Dashboard único ContaIA</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <style>
+      :root{
+        --bg:#f2eee3;
+        --surface:#fffdf7;
+        --surface-2:#faf6ec;
+        --ink:#16302c;
+        --ink-soft:#41554f;
+        --muted:#71827b;
+        --line:#ddd4bf;
+        --line-soft:#e8e1cf;
+        --teal:#0c6b5c;
+        --teal-strong:#084f45;
+        --teal-deep:#07332e;
+        --teal-tint:#e3efe9;
+        --amber:#a96f0d;
+        --amber-bg:#fbf0d7;
+        --red:#b23a2e;
+        --red-bg:#faeae6;
+        --ok:#0c6b5c;
+        --ok-bg:#e3efe9;
+        --chip:#efe9d8;
+        --shadow:0 1px 2px rgba(22,48,44,.06),0 4px 14px rgba(22,48,44,.05);
+        --radius:10px;
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --bg:#0f1715;
+          --surface:#182320;
+          --surface-2:#1d2a26;
+          --ink:#e9f0ea;
+          --ink-soft:#bccbc2;
+          --muted:#8fa298;
+          --line:#33443d;
+          --line-soft:#2a3833;
+          --teal:#3cb79f;
+          --teal-strong:#57c9ae;
+          --teal-deep:#0a2723;
+          --teal-tint:#1d322c;
+          --amber:#e0aa4e;
+          --amber-bg:#3a2f18;
+          --red:#e07a6b;
+          --red-bg:#3d2320;
+          --ok:#3cb79f;
+          --ok-bg:#1d322c;
+          --chip:#24332e;
+          --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25);
+        }
+      }
+      *{box-sizing:border-box}
+      html{scroll-behavior:smooth}
+      body{
+        margin:0;background:var(--bg);color:var(--ink);
+        font-family:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+        font-size:15px;line-height:1.45;
+        -webkit-font-smoothing:antialiased;
+      }
+      button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+      button{font:inherit;cursor:pointer}
+      .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+      .num{font-family:"IBM Plex Mono",ui-monospace,monospace;text-align:right;font-variant-numeric:tabular-nums}
+
+      /* ---------- Barra de contexto (cascarón) ---------- */
+      .shellbar{
+        position:sticky;top:0;z-index:40;
+        background:var(--teal-deep);color:#eef5f0;
+        border-bottom:3px solid var(--teal);
+      }
+      .shellbar-in{
+        max-width:1180px;margin:0 auto;padding:10px 16px;
+        display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;
+      }
+      .brand{font-weight:800;letter-spacing:.02em;font-size:15px;white-space:nowrap}
+      .brand small{display:block;font-weight:500;font-size:11px;color:#9fc4b8;letter-spacing:.06em;text-transform:uppercase}
+      .crumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:1;min-width:260px}
+      .crumb{display:flex;align-items:center;gap:7px}
+      .crumb label{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:#9fc4b8;font-weight:600}
+      .crumb select{
+        background:#0d423b;color:#eef5f0;border:1px solid #2a6a5e;border-radius:7px;
+        padding:5px 8px;font:inherit;font-size:13.5px;font-weight:600;max-width:350px;
+      }
+      .crumb-arrow{color:#5f9384;font-weight:700}
+      .savestate{
+        display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;
+        background:#0d423b;border:1px solid #2a6a5e;border-radius:999px;padding:6px 13px;white-space:nowrap;
+      }
+      .savestate .dot{width:9px;height:9px;border-radius:50%;background:#4ade80;flex:none}
+      .savestate.saving .dot{background:#f5c04e;animation:pulse 0.9s ease-in-out infinite}
+      @keyframes pulse{50%{opacity:.35}}
+      @media (prefers-reduced-motion: reduce){.savestate.saving .dot{animation:none} html{scroll-behavior:auto}}
+
+      .wrap{max-width:1180px;margin:0 auto;padding:14px 16px 40px}
+
+      /* ---------- Cadena de flujo ---------- */
+      .chain{
+        background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+        padding:10px 14px;margin-bottom:12px;box-shadow:var(--shadow);
+        font-size:12.5px;color:var(--ink-soft);
+        display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;
+      }
+      .chain b{color:var(--ink)}
+      .chain .step{
+        background:var(--chip);border-radius:6px;padding:3px 8px;font-weight:600;color:var(--ink);
+        border:1px solid var(--line-soft);cursor:pointer;font-size:12.5px;
+      }
+      .chain .step:hover{border-color:var(--teal);color:var(--teal-strong)}
+      .chain .arr{color:var(--muted);font-weight:700}
+      .chain .note{width:100%;color:var(--muted);font-size:12px}
+
+      /* ---------- Pestañas ---------- */
+      .tabs{
+        display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;
+        position:sticky;top:64px;z-index:30;background:var(--bg);padding:8px 0 4px;
+      }
+      .tab{
+        display:inline-flex;align-items:center;gap:7px;
+        background:var(--surface);border:1px solid var(--line);border-radius:999px;
+        padding:7px 13px;font-size:13.5px;font-weight:600;color:var(--ink-soft);
+        box-shadow:var(--shadow);
+      }
+      .tab .paso{font-size:10px;font-weight:800;letter-spacing:.05em;color:var(--muted)}
+      .tab[aria-selected="true"]{background:var(--teal);border-color:var(--teal);color:#fff}
+      .tab[aria-selected="true"] .paso{color:#bfe3d8}
+      .badge{
+        min-width:20px;height:20px;padding:0 6px;border-radius:999px;
+        background:var(--amber-bg);color:var(--amber);border:1px solid currentColor;
+        font-size:11.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;
+        font-family:"IBM Plex Mono",monospace;
+      }
+      .badge.red{background:var(--red-bg);color:var(--red)}
+      .badge.ok{background:var(--ok-bg);color:var(--ok)}
+      .badge:empty{display:none}
+      .tab[aria-selected="true"] .badge{background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.4)}
+
+      /* ---------- Paneles y tarjetas ---------- */
+      .panel{display:none}
+      .panel.active{display:block}
+      .panel-head{margin:2px 0 12px}
+      .panel-head h2{margin:0 0 3px;font-size:21px;font-weight:800;letter-spacing:-.01em}
+      .panel-head p{margin:0;color:var(--ink-soft);font-size:13.5px;max-width:72ch}
+      .pattern{
+        display:inline-block;margin-top:7px;font-size:11px;font-weight:700;letter-spacing:.05em;
+        text-transform:uppercase;color:var(--teal-strong);background:var(--teal-tint);
+        border-radius:5px;padding:3px 8px;
+      }
+      .card{
+        background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+        box-shadow:var(--shadow);padding:16px;margin-bottom:12px;
+      }
+      .card h3{margin:0 0 4px;font-size:15.5px;font-weight:700}
+      .card .sub{color:var(--muted);font-size:12.5px;margin:0 0 10px}
+      .grid{display:grid;gap:12px}
+      .grid.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+      .grid.two{grid-template-columns:1fr}
+      @media(min-width:860px){.grid.two{grid-template-columns:1fr 1fr}}
+      .kpi{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:8px;padding:12px 14px}
+      .kpi .k-label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
+      .kpi .k-value{font-size:22px;font-weight:800;font-family:"IBM Plex Mono",monospace;margin-top:2px}
+      .kpi .k-note{font-size:12px;color:var(--ink-soft)}
+      .kpi.warn{border-color:var(--amber);background:var(--amber-bg)}
+      .kpi.warn .k-value{color:var(--amber)}
+
+      table{width:100%;border-collapse:collapse;font-size:13.5px}
+      th{ text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);
+        padding:7px 8px;border-bottom:2px solid var(--line)}
+      td{padding:8px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+      tr:last-child td{border-bottom:none}
+      th.num,td.num{text-align:right}
+      .table-scroll{overflow-x:auto}
+      @media(max-width:640px){
+        .stack-table thead{display:none}
+        .stack-table,.stack-table tbody,.stack-table tr,.stack-table td{display:block;width:100%}
+        .stack-table tr{border:1px solid var(--line-soft);border-radius:8px;margin-bottom:8px;padding:6px 4px;background:var(--surface-2)}
+        .stack-table td{border:none;padding:4px 10px;display:flex;justify-content:space-between;gap:12px}
+        .stack-table td::before{content:attr(data-l);font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;padding-top:2px}
+        .stack-table td.num{justify-content:space-between}
+      }
+
+      .tag{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;border:1px solid}
+      .tag.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok)}
+      .tag.warn{color:var(--amber);background:var(--amber-bg);border-color:var(--amber)}
+      .tag.red{color:var(--red);background:var(--red-bg);border-color:var(--red)}
+      .tag.flat{color:var(--ink-soft);background:var(--chip);border-color:var(--line)}
+
+      .btn{
+        display:inline-flex;align-items:center;gap:7px;border-radius:8px;border:1px solid var(--teal);
+        background:var(--teal);color:#fff;font-weight:700;font-size:13.5px;padding:8px 15px;
+      }
+      .btn:hover{background:var(--teal-strong)}
+      .btn.ghost{background:var(--surface);color:var(--teal-strong);border-color:var(--line)}
+      .btn.ghost:hover{border-color:var(--teal)}
+      .btn.small{padding:5px 11px;font-size:12.5px;min-height:2rem}
+      .btn.danger-ghost{background:var(--surface);color:var(--red);border-color:var(--line)}
+      .btn.danger-ghost:hover{border-color:var(--red)}
+      .btn[disabled]{opacity:.45;cursor:not-allowed}
+      .btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+
+      .callout{border-radius:8px;padding:11px 14px;font-size:13.5px;margin-bottom:12px;border:1px solid}
+      .callout.amber{background:var(--amber-bg);border-color:var(--amber);color:var(--ink)}
+      .callout.teal{background:var(--teal-tint);border-color:var(--teal);color:var(--ink)}
+      .callout b{font-weight:800}
+
+      input[type="text"],input[type="number"],select.field,textarea{
+        font:inherit;font-size:14px;color:var(--ink);background:var(--surface);
+        border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%;
+      }
+      input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+      label.f{display:block;font-size:12px;font-weight:700;color:var(--ink-soft);margin-bottom:5px;text-transform:uppercase;letter-spacing:.04em}
+      .field-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+
+      /* Chat asistente */
+      .chatlog{display:flex;flex-direction:column;gap:9px;margin-bottom:12px;min-height:60px}
+      .msg{max-width:88%;padding:10px 13px;border-radius:12px;font-size:14px}
+      .msg.bot{background:var(--surface-2);border:1px solid var(--line-soft);border-bottom-left-radius:4px;align-self:flex-start}
+      .msg.user{background:var(--teal);color:#fff;border-bottom-right-radius:4px;align-self:flex-end}
+      .chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
+      .chipbtn{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:600;color:var(--teal-strong)}
+      .chipbtn:hover{border-color:var(--teal)}
+      .chatrow{display:flex;gap:8px}
+      .chatrow input{flex:1}
+
+      /* Conciliación candidatos */
+      .cand{border:1px solid var(--line-soft);border-radius:9px;padding:12px 14px;margin-bottom:9px;background:var(--surface-2)}
+      .cand.decided{opacity:.75}
+      .cand-top{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between}
+      .cand .mov{font-weight:700}
+      .cand .match{font-size:13px;color:var(--ink-soft)}
+      .conf{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+      .conf.alta{color:var(--ok)} .conf.media{color:var(--amber)} .conf.baja{color:var(--red)}
+
+      /* Libro: cuentas T */
+      .taccounts{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+      .tacct{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+      .tacct .t-head{background:var(--surface-2);text-align:center;font-weight:700;font-size:13px;padding:6px;border-bottom:2px solid var(--ink)}
+      .tacct .t-cols{display:grid;grid-template-columns:1fr 1fr;font-family:"IBM Plex Mono",monospace;font-size:12.5px}
+      .tacct .t-cols div{padding:6px 9px}
+      .tacct .t-cols div:first-child{border-right:1px solid var(--line)}
+      .tacct .t-cols .r{text-align:right}
+      .tacct .t-saldo{border-top:1px solid var(--line);padding:6px 9px;font-size:12.5px;display:flex;justify-content:space-between;background:var(--surface-2)}
+
+      /* Monitor */
+      .alert-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
+        border:1px solid var(--line-soft);border-radius:9px;padding:12px 14px;margin-bottom:9px;background:var(--surface-2)}
+      .alert-row .a-main{flex:1;min-width:220px}
+      .alert-row .a-title{font-weight:700;font-size:14px}
+      .alert-row .a-desc{font-size:13px;color:var(--ink-soft)}
+      .alert-row.resolved{opacity:.65}
+      .alert-row.resolved .a-title{text-decoration:line-through}
+
+      .checklist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+      .checklist li{display:flex;gap:9px;align-items:baseline;font-size:13.5px}
+      .checklist .st{font-family:"IBM Plex Mono",monospace;font-weight:700;flex:none;width:52px}
+      .st.pass{color:var(--ok)} .st.fail{color:var(--red)}
+
+      .subtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+      .subtab{background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:6px 13px;font-weight:600;font-size:13px;color:var(--ink-soft)}
+      .subtab[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+      .subpanel{display:none}.subpanel.active{display:block}
+
+      .srcbtn{
+        display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;
+        background:var(--surface-2);border:1px solid var(--line-soft);border-radius:8px;padding:10px 13px;margin-bottom:8px;font-size:13.5px;
+      }
+      .srcbtn[aria-pressed="true"]{border-color:var(--teal);background:var(--teal-tint)}
+      .srcbtn .on{font-weight:800;color:var(--teal-strong);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+      .srcbtn[aria-pressed="false"] .on{color:var(--muted)}
+
+      td.cell-src{cursor:pointer}
+      td.cell-src:hover{background:var(--teal-tint)}
+      .srcline{font-size:13px;background:var(--teal-tint);border:1px solid var(--teal);border-radius:8px;padding:10px 13px;margin-top:10px;display:none}
+      .srcline.show{display:block}
+
+      footer{color:var(--muted);font-size:12.5px;text-align:center;padding:6px 16px 26px;max-width:1180px;margin:0 auto}
+      .toast{
+        position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);
+        background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:10px;font-size:14px;font-weight:600;
+        opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:60;max-width:92vw;text-align:center;
+        box-shadow:0 8px 24px rgba(0,0,0,.25);
+      }
+      .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+      @media (prefers-reduced-motion: reduce){.toast{transition:none}}
+      .empty{border:1.5px dashed var(--line);border-radius:9px;padding:18px;text-align:center;color:var(--muted);font-size:13.5px;background:var(--surface-2)}
+      .jump-link{color:var(--teal-strong);font-weight:700;background:none;border:none;padding:0;font-size:inherit;text-decoration:underline;min-height:0}
+    </style>
+  </head>
+  <body>
+
+    <!-- ============ CASCARÓN: contexto fijo ============ -->
+    <header class="shellbar">
+      <div class="shellbar-in">
+        <div class="brand">ContaIA<small>Dashboard único · Herramientas</small></div>
+        <div class="crumbs" aria-label="Contexto de trabajo">
+          <div class="crumb">
+            <label for="ctx-user">Usuario</label>
+            <select id="ctx-user"><option>Manuel</option></select>
+          </div>
+          <span class="crumb-arrow" aria-hidden="true">→</span>
+          <div class="crumb">
+            <label for="ctx-rfc">RFC · Cliente</label>
+            <select id="ctx-rfc">
+              <option selected>Empresa Prueba Paso 8 · XAXX010101000</option>
+              <option>Distribuidora Q · XAXX010101000</option>
+            </select>
+          </div>
+          <span class="crumb-arrow" aria-hidden="true">→</span>
+          <div class="crumb">
+            <label for="ctx-sesion">Sesión</label>
+            <select id="ctx-sesion">
+              <option selected>Operación octubre 2026</option>
+              <option>Operación septiembre 2026</option>
+              <option>Cobranza enero 2026</option>
+            </select>
+          </div>
+        </div>
+        <div class="savestate" id="savestate" role="status" aria-live="polite">
+          <span class="dot" aria-hidden="true"></span><span id="savestate-text">Guardado · todo sincronizado</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="wrap">
+      <!-- ============ Cadena de flujo ============ -->
+      <div class="chain" aria-label="Cadena de herramientas">
+        <b>Flujo:</b>
+        <button class="step" data-goto="cfdi">1 · CFDI</button><span class="arr">→</span>
+        <button class="step" data-goto="asistente">Asistente</button>
+        <button class="step" data-goto="tablas">Tablas</button>
+        <button class="step" data-goto="pagos">Pagos 2.0</button><span class="arr">→</span>
+        <button class="step" data-goto="conciliacion">3 · Conciliación</button><span class="arr">→</span>
+        <button class="step" data-goto="polizas">4 · Pólizas</button><span class="arr">→</span>
+        <button class="step" data-goto="libro">Libro diario</button>
+        <span class="arr">·</span>
+        <button class="step" data-goto="diot">5 · DIOT</button>
+        <button class="step" data-goto="papeles">6 · Papeles IA</button>
+        <button class="step" data-goto="nomina">7 · Nómina</button>
+        <span class="arr">·</span>
+        <button class="step" data-goto="monitor">Monitor mira a todas</button>
+        <span class="note">El contexto Usuario → RFC → Sesión vive en el cascarón: cambiar de pestaña no lo desarma ni pierde lo capturado, porque cada herramienta queda montada.</span>
+      </div>
+
+      <!-- ============ Pestañas ============ -->
+      <nav class="tabs" role="tablist" aria-label="Herramientas">
+        <button class="tab" role="tab" data-tab="cfdi" aria-selected="true"><span class="paso">PASO 1</span>CFDI 4.0<span class="badge red" data-badge="cfdi">2</span></button>
+        <button class="tab" role="tab" data-tab="asistente" aria-selected="false"><span class="paso">PASO 2</span>Asistente IA<span class="badge" data-badge="asistente"></span></button>
+        <button class="tab" role="tab" data-tab="tablas" aria-selected="false"><span class="paso">PASO 2</span>Tablas de complementos<span class="badge" data-badge="tablas">15,000</span></button>
+        <button class="tab" role="tab" data-tab="pagos" aria-selected="false"><span class="paso">PASO 2</span>Creador de Pagos 2.0<span class="badge red" data-badge="pagos">V3</span></button>
+        <button class="tab" role="tab" data-tab="conciliacion" aria-selected="false"><span class="paso">PASO 3</span>Conciliación<span class="badge" data-badge="conciliacion">4</span></button>
+        <button class="tab" role="tab" data-tab="polizas" aria-selected="false"><span class="paso">PASO 4</span>Pólizas<span class="badge" data-badge="polizas"></span></button>
+        <button class="tab" role="tab" data-tab="libro" aria-selected="false"><span class="paso">PASO 4</span>Libro diario<span class="badge ok" data-badge="libro">2</span></button>
+        <button class="tab" role="tab" data-tab="diot" aria-selected="false"><span class="paso">PASO 5</span>DIOT<span class="badge" data-badge="diot"></span></button>
+        <button class="tab" role="tab" data-tab="papeles" aria-selected="false"><span class="paso">PASO 6</span>Papeles de trabajo IA<span class="badge" data-badge="papeles"></span></button>
+        <button class="tab" role="tab" data-tab="nomina" aria-selected="false"><span class="paso">PASO 7</span>Nómina<span class="badge" data-badge="nomina"></span></button>
+        <button class="tab" role="tab" data-tab="monitor" aria-selected="false"><span class="paso">PASO 7</span>Monitor fiscal<span class="badge red" data-badge="monitor">7</span></button>
+      </nav>
+
+      <!-- ============ PANEL: CFDI ============ -->
+      <section class="panel active" id="panel-cfdi" role="tabpanel">
+        <div class="panel-head">
+          <h2>Analizador CFDI 4.0</h2>
+          <p>El origen de la cadena: subes el lote una sola vez y el análisis queda disponible para Asistente, Tablas, Pagos 2.0, DIOT y Papeles sin volver a cargar nada.</p>
+          <span class="pattern">Patrón · Carga y revisión de lote</span>
+        </div>
+        <div class="grid kpis">
+          <div class="kpi"><div class="k-label">Comprobantes del lote</div><div class="k-value">6</div><div class="k-note">ZIP · octubre 2026</div></div>
+          <div class="kpi"><div class="k-label">Total ingresos</div><div class="k-value">$83,430</div><div class="k-note">4 facturas tipo I</div></div>
+          <div class="kpi"><div class="k-label">Complementos de pago</div><div class="k-value">1</div><div class="k-note">$15,000.00 recibidos</div></div>
+          <div class="kpi warn"><div class="k-label">Alertas</div><div class="k-value">2</div><div class="k-note">A-1002 y A-1004 requieren revisión</div></div>
+        </div>
+        <div style="height:12px"></div>
+        <div class="card">
+          <h3>Lote analizado</h3>
+          <p class="sub">La validación ante el SAT solo corre si la pides; el análisis local ya está hecho.</p>
+          <div class="table-scroll">
+            <table class="stack-table">
+              <thead><tr><th>Folio</th><th>Emisor / receptor</th><th>Tipo</th><th>Forma</th><th class="num">Total</th><th>Estado</th></tr></thead>
+              <tbody>
+                <tr><td data-l="Folio" class="mono">A-1001</td><td data-l="Emisor">Comercial del Centro, S.A.</td><td data-l="Tipo">I · Ingreso</td><td data-l="Forma">PUE</td><td data-l="Total" class="num">$18,560.00</td><td data-l="Estado"><span class="tag ok">Sin alertas</span></td></tr>
+                <tr><td data-l="Folio" class="mono">A-1002</td><td data-l="Emisor">Proveedora Industrial MX</td><td data-l="Tipo">I · Ingreso</td><td data-l="Forma">PPD</td><td data-l="Total" class="num">$42,300.00</td><td data-l="Estado"><span class="tag warn">Complemento parcial · saldo $27,300.00</span></td></tr>
+                <tr><td data-l="Folio" class="mono">A-1003</td><td data-l="Emisor">Servicios López, S.C.</td><td data-l="Tipo">I · Ingreso</td><td data-l="Forma">PUE</td><td data-l="Total" class="num">$7,250.00</td><td data-l="Estado"><span class="tag ok">Sin alertas</span></td></tr>
+                <tr><td data-l="Folio" class="mono">A-1004</td><td data-l="Emisor">Grupo Andares del Bajío</td><td data-l="Tipo">I · Ingreso</td><td data-l="Forma">PUE</td><td data-l="Total" class="num">$15,320.00</td><td data-l="Estado"><span class="tag red">RFC receptor no coincide</span></td></tr>
+                <tr><td data-l="Folio" class="mono">E-0501</td><td data-l="Emisor">Nota de crédito · Comercial del Centro</td><td data-l="Tipo">E · Egreso</td><td data-l="Forma">—</td><td data-l="Total" class="num">−$2,320.00</td><td data-l="Estado"><span class="tag flat">Relación 01</span></td></tr>
+                <tr><td data-l="Folio" class="mono">P-0201</td><td data-l="Emisor">Complemento de pago · Proveedora Industrial</td><td data-l="Tipo">P · Pago</td><td data-l="Forma">REP</td><td data-l="Total" class="num">$15,000.00</td><td data-l="Estado"><span class="tag ok">Aplicado a A-1002</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="btnrow">
+            <button class="btn" id="btn-sat">Validar lote ante el SAT</button>
+            <button class="btn ghost" data-goto="asistente">Preguntar al Asistente sobre este lote</button>
+            <button class="btn ghost" data-goto="diot">Usar en DIOT</button>
+          </div>
+          <p class="sub" id="sat-status" style="margin-top:10px"></p>
+        </div>
+      </section>
+
+      <!-- ============ PANEL: Asistente ============ -->
+      <section class="panel" id="panel-asistente" role="tabpanel">
+        <div class="panel-head">
+          <h2>Asistente IA CFDI</h2>
+          <p>Consulta sobre el lote ya analizado en el Paso 1. No crea ni modifica nada: responde y te deja verificar el dato en su origen.</p>
+          <span class="pattern">Patrón · Consulta</span>
+        </div>
+        <div class="card">
+          <h3>Pregunta sobre el lote de octubre</h3>
+          <p class="sub">Trabaja sobre el mismo análisis de CFDI, sin recargar archivos.</p>
+          <div class="chips">
+            <button class="chipbtn" data-q="alertas">¿Qué CFDI tienen alertas?</button>
+            <button class="chipbtn" data-q="pagos">¿Qué pagos faltan por complementar?</button>
+            <button class="chipbtn" data-q="total">¿Cuánto suman los ingresos del mes?</button>
+          </div>
+          <div class="chatlog" id="chatlog">
+            <div class="msg bot">Estoy leyendo el lote de <b>Empresa Prueba Paso 8</b> (sesión Octubre 2026): 6 comprobantes, 2 con alerta. Pregúntame por alertas, pagos o totales.</div>
+          </div>
+          <div class="chatrow">
+            <input type="text" id="chat-input" placeholder="Escribe tu pregunta sobre el lote…" aria-label="Pregunta para el asistente" />
+            <button class="btn" id="chat-send">Preguntar</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PANEL: Tablas ============ -->
+      <section class="panel" id="panel-tablas" role="tabpanel">
+        <div class="panel-head">
+          <h2>Tablas de complementos</h2>
+          <p>Tabla generada desde el análisis CFDI. Editas los pagos aplicados y la diferencia se recalcula en vivo; el objetivo es cerrarla en 0.00 antes de exportar.</p>
+          <span class="pattern">Patrón · Tabla con fórmulas</span>
+        </div>
+        <div class="callout amber" id="tablas-callout"><b>Diferencia abierta: $15,000.00.</b> La factura F-202 aún no cubre su total con los pagos capturados.</div>
+        <div class="card">
+          <h3>Complemento de recepción de pagos · Octubre 2026</h3>
+          <p class="sub">La columna «Pagos aplicados» es editable; «Diferencia» es fórmula (Total − Pagos).</p>
+          <div class="table-scroll">
+            <table class="stack-table">
+              <thead><tr><th>Factura</th><th>Cliente</th><th class="num">Total factura</th><th class="num">Pagos aplicados</th><th class="num">Diferencia</th></tr></thead>
+              <tbody id="tablas-body">
+                <tr><td data-l="Factura" class="mono">F-201</td><td data-l="Cliente">Comercial del Centro, S.A.</td><td data-l="Total" class="num">$29,000.00</td><td data-l="Pagos"><input type="number" class="num pago-input" value="29000" min="0" step="0.01" aria-label="Pagos aplicados F-201" /></td><td data-l="Diferencia" class="num dif">$0.00</td></tr>
+                <tr><td data-l="Factura" class="mono">F-202</td><td data-l="Cliente">Proveedora Industrial MX</td><td data-l="Total" class="num">$42,300.00</td><td data-l="Pagos"><input type="number" class="num pago-input" value="27300" min="0" step="0.01" aria-label="Pagos aplicados F-202" /></td><td data-l="Diferencia" class="num dif">$15,000.00</td></tr>
+                <tr><td data-l="Factura" class="mono">F-203</td><td data-l="Cliente">Servicios López, S.C.</td><td data-l="Total" class="num">$11,600.00</td><td data-l="Pagos"><input type="number" class="num pago-input" value="11600" min="0" step="0.01" aria-label="Pagos aplicados F-203" /></td><td data-l="Diferencia" class="num dif">$0.00</td></tr>
+              </tbody>
+              <tfoot><tr><td colspan="2"><b>Total diferencia</b></td><td></td><td></td><td class="num"><b id="tablas-total">$15,000.00</b></td></tr></tfoot>
+            </table>
+          </div>
+          <div class="btnrow">
+            <button class="btn" id="btn-export-tabla" disabled>Exportar Excel</button>
+            <span class="sub" id="tablas-hint" style="align-self:center">La exportación se habilita cuando la diferencia total es 0.00.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PANEL: Pagos 2.0 ============ -->
+      <section class="panel" id="panel-pagos" role="tabpanel">
+        <div class="panel-head">
+          <h2>Creador de Pagos 2.0</h2>
+          <p>Hereda el RFC y la sesión del cascarón: no vuelves a capturarlos. Su tablero completo vive dentro de esta pestaña.</p>
+          <span class="pattern">Patrón · Tabla con validaciones V1–V8</span>
+        </div>
+        <div class="subtabs" role="tablist" aria-label="Vistas de Pagos 2.0">
+          <button class="subtab" data-sub="resumen" aria-selected="true">Resumen</button>
+          <button class="subtab" data-sub="registro" aria-selected="false">Registro</button>
+          <button class="subtab" data-sub="catalogo" aria-selected="false">Catálogo</button>
+        </div>
+        <div class="subpanel active" id="sub-resumen">
+          <div class="grid kpis">
+            <div class="kpi"><div class="k-label">Pagos en la sesión</div><div class="k-value">12</div><div class="k-note">Sesión Octubre 2026</div></div>
+            <div class="kpi"><div class="k-label">Monto total</div><div class="k-value">$186,400</div><div class="k-note">MXN · complementos REP</div></div>
+            <div class="kpi"><div class="k-label">Validaciones</div><div class="k-value">7 / 8</div><div class="k-note">V3 con un hallazgo</div></div>
+            <div class="kpi warn"><div class="k-label">Hallazgo V3</div><div class="k-value">A-1002</div><div class="k-note">Fecha de pago posterior a la emisión del complemento</div></div>
+          </div>
+          <div style="height:12px"></div>
+          <div class="card">
+            <h3>Validaciones del lote</h3>
+            <p class="sub">Denominador: filas juzgadas en esta sesión.</p>
+            <ul class="checklist">
+              <li><span class="st pass">V1 ✓</span> Montos del complemento contra documentos relacionados</li>
+              <li><span class="st pass">V2 ✓</span> Impuestos trasladados coherentes con la base</li>
+              <li><span class="st fail">V3 ✗</span> Fechas coherentes — A-1002: el pago se registró después de emitido el complemento</li>
+              <li><span class="st pass">V4 ✓</span> Forma de pago válida por operación</li>
+              <li><span class="st pass">V5 ✓</span> Moneda y tipo de cambio consistentes</li>
+              <li><span class="st pass">V6 ✓</span> Saldos insolutos sin negativos</li>
+              <li><span class="st pass">V7 ✓</span> UUIDs presentes y únicos</li>
+              <li><span class="st pass">V8 ✓</span> RFC emisor y receptor contra el perfil fiscal</li>
+            </ul>
+            <div class="btnrow">
+              <button class="btn ghost" data-goto="cfdi">Ver A-1002 en el lote CFDI</button>
+              <button class="btn">Exportar Excel de pagos</button>
+            </div>
+          </div>
+        </div>
+        <div class="subpanel" id="sub-registro">
+          <div class="card">
+            <h3>Registro de pagos</h3>
+            <p class="sub">Extracto de la sesión activa.</p>
+            <div class="table-scroll">
+              <table class="stack-table">
+                <thead><tr><th>Folio</th><th>Cliente</th><th>Fecha de pago</th><th class="num">Monto</th><th>Estado</th></tr></thead>
+                <tbody>
+                  <tr><td data-l="Folio" class="mono">P-0201</td><td data-l="Cliente">Proveedora Industrial MX</td><td data-l="Fecha">12 oct 2026</td><td data-l="Monto" class="num">$15,000.00</td><td data-l="Estado"><span class="tag ok">Válido</span></td></tr>
+                  <tr><td data-l="Folio" class="mono">P-0202</td><td data-l="Cliente">Comercial del Centro, S.A.</td><td data-l="Fecha">09 oct 2026</td><td data-l="Monto" class="num">$29,000.00</td><td data-l="Estado"><span class="tag ok">Válido</span></td></tr>
+                  <tr><td data-l="Folio" class="mono">P-0203</td><td data-l="Cliente">Servicios López, S.C.</td><td data-l="Fecha">15 oct 2026</td><td data-l="Monto" class="num">$11,600.00</td><td data-l="Estado"><span class="tag ok">Válido</span></td></tr>
+                  <tr><td data-l="Folio" class="mono">P-0204</td><td data-l="Cliente">Proveedora Industrial MX</td><td data-l="Fecha">21 oct 2026</td><td data-l="Monto" class="num">$12,300.00</td><td data-l="Estado"><span class="tag warn">Revisar V3</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="subpanel" id="sub-catalogo">
+          <div class="card">
+            <h3>Catálogo de la sesión</h3>
+            <p class="sub">Clientes con pagos registrados bajo el RFC activo.</p>
+            <div class="table-scroll">
+              <table class="stack-table">
+                <thead><tr><th>Cliente</th><th>RFC</th><th class="num">Pagos</th><th class="num">Monto acumulado</th></tr></thead>
+                <tbody>
+                  <tr><td data-l="Cliente">Comercial del Centro, S.A.</td><td data-l="RFC" class="mono">CCE150412AB1</td><td data-l="Pagos" class="num">4</td><td data-l="Monto" class="num">$72,400.00</td></tr>
+                  <tr><td data-l="Cliente">Proveedora Industrial MX</td><td data-l="RFC" class="mono">PIM190823CD2</td><td data-l="Pagos" class="num">5</td><td data-l="Monto" class="num">$81,900.00</td></tr>
+                  <tr><td data-l="Cliente">Servicios López, S.C.</td><td data-l="RFC" class="mono">SLO200517EF3</td><td data-l="Pagos" class="num">3</td><td data-l="Monto" class="num">$32,100.00</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PANEL: Conciliación ============ -->
+      <section class="panel" id="panel-conciliacion" role="tabpanel">
+        <div class="panel-head">
+          <h2>Conciliación bancaria</h2>
+          <p>Movimientos del extracto contra el lote CFDI. Decides candidato por candidato; solo lo confirmado viaja a Pólizas, y viaja solo, sin recapturar.</p>
+          <span class="pattern">Patrón · Emparejamiento y decisión por candidato</span>
+        </div>
+        <div class="grid kpis">
+          <div class="kpi"><div class="k-label">Movimientos</div><div class="k-value">4</div><div class="k-note">Extracto octubre 2026</div></div>
+          <div class="kpi"><div class="k-label">Pendientes</div><div class="k-value" id="conc-pend">4</div><div class="k-note">Esperan tu decisión</div></div>
+          <div class="kpi"><div class="k-label">Confirmados</div><div class="k-value" id="conc-conf">0</div><div class="k-note">Listos para Pólizas</div></div>
+          <div class="kpi"><div class="k-label">Rechazados</div><div class="k-value" id="conc-rech">0</div><div class="k-note">No pasan a Pólizas</div></div>
+        </div>
+        <div style="height:12px"></div>
+        <div class="card">
+          <h3>Candidatos a conciliar</h3>
+          <p class="sub">Cada decisión se guarda al instante en la sesión (mira el indicador de arriba).</p>
+          <div id="cand-list">
+            <div class="cand" data-cand="c1">
+              <div class="cand-top"><span class="mov">Retiro · 12 oct · <span class="mono">$15,000.00</span></span><span class="conf alta">Confianza alta</span></div>
+              <p class="match">Candidato: complemento de pago <b>P-0201</b> de Proveedora Industrial MX — monto y fecha coinciden con el lote CFDI.</p>
+              <div class="btnrow" style="margin-top:6px">
+                <button class="btn small" data-decide="confirm" data-label="P-0201 · $15,000.00">Confirmar</button>
+                <button class="btn small danger-ghost" data-decide="reject" data-label="Retiro $15,000.00">Rechazar</button>
+                <span class="tag ok decided-tag" hidden>Confirmado</span><span class="tag red rejected-tag" hidden>Rechazado</span>
+              </div>
+            </div>
+            <div class="cand" data-cand="c2">
+              <div class="cand-top"><span class="mov">Depósito · 10 oct · <span class="mono">$18,560.00</span></span><span class="conf alta">Confianza alta</span></div>
+              <p class="match">Candidato: CFDI <b>A-1001</b> de Comercial del Centro, S.A. (PUE) — cobro exacto al día siguiente de la emisión.</p>
+              <div class="btnrow" style="margin-top:6px">
+                <button class="btn small" data-decide="confirm" data-label="A-1001 · $18,560.00">Confirmar</button>
+                <button class="btn small danger-ghost" data-decide="reject" data-label="Depósito $18,560.00">Rechazar</button>
+                <span class="tag ok decided-tag" hidden>Confirmado</span><span class="tag red rejected-tag" hidden>Rechazado</span>
+              </div>
+            </div>
+            <div class="cand" data-cand="c3">
+              <div class="cand-top"><span class="mov">Retiro · 15 oct · <span class="mono">$7,250.00</span></span><span class="conf media">Confianza media</span></div>
+              <p class="match">Candidato: CFDI <b>A-1003</b> de Servicios López, S.C. — monto coincide, la fecha difiere por 3 días.</p>
+              <div class="btnrow" style="margin-top:6px">
+                <button class="btn small" data-decide="confirm" data-label="A-1003 · $7,250.00">Confirmar</button>
+                <button class="btn small danger-ghost" data-decide="reject" data-label="Retiro $7,250.00">Rechazar</button>
+                <span class="tag ok decided-tag" hidden>Confirmado</span><span class="tag red rejected-tag" hidden>Rechazado</span>
+              </div>
+            </div>
+            <div class="cand" data-cand="c4">
+              <div class="cand-top"><span class="mov">Retiro · 18 oct · <span class="mono">$999.00</span></span><span class="conf baja">Confianza baja</span></div>
+              <p class="match">Sin candidato claro en el lote: podría ser una comisión bancaria. Si lo rechazas, queda fuera de Pólizas.</p>
+              <div class="btnrow" style="margin-top:6px">
+                <button class="btn small" data-decide="confirm" data-label="Retiro $999.00 · sin CFDI">Confirmar</button>
+                <button class="btn small danger-ghost" data-decide="reject" data-label="Retiro $999.00">Rechazar</button>
+                <span class="tag ok decided-tag" hidden>Confirmado</span><span class="tag red rejected-tag" hidden>Rechazado</span>
+              </div>
+            </div>
+          </div>
+          <div class="btnrow">
+            <button class="btn" id="btn-to-polizas" disabled>Enviar confirmados a Pólizas</button>
+            <span class="sub" id="conc-hint" style="align-self:center">Confirma al menos un candidato para habilitar el envío.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PANEL: Pólizas ============ -->
+      <section class="panel" id="panel-polizas" role="tabpanel">
+        <div class="panel-head">
+          <h2>Pólizas contables sugeridas</h2>
+          <p>Seleccionas fuentes, generas el borrador, la auditoría local verifica Debe = Haber y apruebas tú. Nada se contabiliza solo: al aprobar, el asiento nace en Libro diario.</p>
+          <span class="pattern">Patrón · Generar → auditar → aprobar</span>
+        </div>
+        <div class="card">
+          <h3>01 · Fuentes de esta revisión</h3>
+          <p class="sub">Lo confirmado en Conciliación aparece aquí automáticamente, marcado con su origen.</p>
+          <div id="pol-fuentes">
+            <button class="srcbtn" data-src="A-1001" aria-pressed="false"><span>CFDI <b>A-1001</b> · Comercial del Centro, S.A. · $18,560.00 <span class="tag flat">desde CFDI</span></span><span class="on">Seleccionar</span></button>
+            <button class="srcbtn" data-src="A-1003" aria-pressed="false"><span>CFDI <b>A-1003</b> · Servicios López, S.C. · $7,250.00 <span class="tag flat">desde CFDI</span></span><span class="on">Seleccionar</span></button>
+          </div>
+          <p class="sub" id="pol-fuentes-empty">Aún no llega nada de Conciliación. <button class="jump-link" data-goto="conciliacion">Ir a Conciliación</button> y confirma un candidato para ver el viaje del dato.</p>
+          <div class="btnrow">
+            <button class="btn" id="btn-gen-poliza" disabled>Generar borrador de póliza</button>
+            <span class="sub" id="pol-hint" style="align-self:center">Selecciona al menos una fuente.</span>
+          </div>
+        </div>
+        <div class="card" id="pol-borrador-card" hidden>
+          <h3>02 · Borrador <span class="mono" id="pol-folio">P-001</span></h3>
+          <p class="sub">Propuesta local desde las fuentes seleccionadas. Revisa las cuentas antes de aprobar.</p>
+          <div class="table-scroll">
+            <table class="stack-table">
+              <thead><tr><th>Cuenta</th><th>Concepto</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead>
+              <tbody id="pol-lines"></tbody>
+              <tfoot><tr><td colspan="2"><b>Totales</b></td><td class="num"><b id="pol-debe">$0.00</b></td><td class="num"><b id="pol-haber">$0.00</b></td></tr></tfoot>
+            </table>
+          </div>
+          <p style="margin:10px 0 0"><span class="tag ok" id="pol-audit">Auditoría local · Debe = Haber ✓</span> <span class="tag flat">Origen: <span id="pol-origen"></span></span></p>
+          <div class="btnrow">
+            <button class="btn" id="btn-aprobar-poliza">Aprobar y contabilizar</button>
+            <span class="sub" style="align-self:center">Al aprobar se crea el asiento en Libro diario y esta pestaña lo anuncia.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PANEL: Libro diario ============ -->
+      <section class="panel" id="panel-libro" role="tabpanel">
+        <div class="panel-head">
+          <h2>Libro diario</h2>
+          <p>Captura manual o asientos que llegan de Pólizas aprobadas. La balanza y las cuentas T se mueven en vivo con cada línea.</p>
+          <span class="pattern">Patrón · Captura con balanza en vivo</span>
+        </div>
+        <div class="grid kpis">
+          <div class="kpi"><div class="k-label">Total Debe</div><div class="k-value" id="libro-debe">$62,400</div><div class="k-note">Movimientos de octubre</div></div>
+          <div class="kpi"><div class="k-label">Total Haber</div><div class="k-value" id="libro-haber">$62,400</div><div class="k-note">Movimientos de octubre</div></div>
+          <div class="kpi"><div class="k-label">Estado</div><div class="k-value" id="libro-estado" style="color:var(--ok)">Cuadrada</div><div class="k-note" id="libro-estado-note">Debe = Haber</div></div>
+          <div class="kpi"><div class="k-label">Asientos</div><div class="k-value" id="libro-count">2</div><div class="k-note">1 manual · 1 apertura</div></div>
+        </div>
+        <div style="height:12px"></div>
+        <div class="card">
+          <h3>Asientos de la sesión</h3>
+          <p class="sub">Los que nacen de una póliza aprobada traen su origen marcado.</p>
+          <div class="table-scroll">
+            <table class="stack-table">
+              <thead><tr><th>Asiento</th><th>Cuenta</th><th>Concepto</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead>
+              <tbody id="libro-body">
+                <tr><td data-l="Asiento" class="mono" rowspan="2">L-001</td><td data-l="Cuenta">Bancos</td><td data-l="Concepto">Apertura de la sesión</td><td data-l="Debe" class="num">$50,000.00</td><td data-l="Haber" class="num">—</td></tr>
+                <tr><td data-l="Cuenta">Capital social</td><td data-l="Concepto">Apertura de la sesión</td><td data-l="Debe" class="num">—</td><td data-l="Haber" class="num">$50,000.00</td></tr>
+                <tr><td data-l="Asiento" class="mono" rowspan="2">L-002</td><td data-l="Cuenta">Sueldos y salarios</td><td data-l="Concepto">Nómina quincena 1 · captura manual</td><td data-l="Debe" class="num">$12,400.00</td><td data-l="Haber" class="num">—</td></tr>
+                <tr><td data-l="Cuenta">Bancos</td><td data-l="Concepto">Nómina quincena 1 · captura manual</td><td data-l="Debe" class="num">—</td><td data-l="Haber" class="num">$12,400.00</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="grid two">
+          <div class="card">
+            <h3>Agregar asiento manual</h3>
+            <p class="sub">Una línea al Debe y su contraparte al Haber, por el mismo monto.</p>
+            <div class="field-grid" style="grid-template-columns:1fr">
+              <div><label class="f" for="as-concepto">Concepto</label><input type="text" id="as-concepto" placeholder="Ej. Pago de renta de oficina" /></div>
+              <div><label class="f" for="as-debe-cta">Cuenta al Debe</label><input type="text" id="as-debe-cta" placeholder="Ej. Renta de oficina" /></div>
+              <div><label class="f" for="as-haber-cta">Cuenta al Haber</label><input type="text" id="as-haber-cta" placeholder="Ej. Bancos" /></div>
+              <div><label class="f" for="as-monto">Monto</label><input type="number" id="as-monto" min="0" step="0.01" placeholder="0.00" /></div>
+            </div>
+            <div class="btnrow"><button class="btn" id="btn-add-asiento">Agregar asiento</button></div>
+          </div>
+          <div class="card">
+            <h3>Cuentas T · saldos en vivo</h3>
+            <p class="sub">Se recalculan con cada asiento, incluidos los que llegan de Pólizas.</p>
+            <div class="taccounts" id="taccounts"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PANEL: DIOT ============ -->
+      <section class="panel" id="panel-diot" role="tabpanel">
+        <div class="panel-head">
+          <h2>DIOT</h2>
+          <p>Prepara la declaración informativa desde los CFDI con IVA de terceros ya analizados. Genera el archivo oficial de 54 campos para cargarlo en el portal del SAT; no presenta nada por ti.</p>
+          <span class="pattern">Patrón · Asistente de preparación y descarga</span>
+        </div>
+        <div class="callout amber"><b>Vencimiento cercano:</b> la DIOT de octubre 2026 vence el <b>30 de noviembre de 2026</b>. El Monitor ya la trae en sus alertas.</div>
+        <div class="card">
+          <h3>Operaciones con terceros · Octubre 2026</h3>
+          <p class="sub">Seleccionadas del lote CFDI por tener IVA acreditable de proveedores.</p>
+          <div class="table-scroll">
+            <table class="stack-table">
+              <thead><tr><th>Proveedor</th><th>RFC</th><th>Tipo de operación</th><th class="num">Base IVA 16%</th><th class="num">IVA acreditable</th></tr></thead>
+              <tbody>
+                <tr><td data-l="Proveedor">Proveedora Industrial MX</td><td data-l="RFC" class="mono">PIM190823CD2</td><td data-l="Operación">Adquisición de bienes</td><td data-l="Base" class="num">$36,465.52</td><td data-l="IVA" class="num">$5,834.48</td></tr>
+                <tr><td data-l="Proveedor">Servicios López, S.C.</td><td data-l="RFC" class="mono">SLO200517EF3</td><td data-l="Operación">Prestación de servicios</td><td data-l="Base" class="num">$6,250.00</td><td data-l="IVA" class="num">$1,000.00</td></tr>
+                <tr><td data-l="Proveedor">Grupo Andares del Bajío</td><td data-l="RFC" class="mono">GAB180204GH4</td><td data-l="Operación">Adquisición de bienes</td><td data-l="Base" class="num">$13,206.90</td><td data-l="IVA" class="num">$2,113.10</td></tr>
+              </tbody>
+              <tfoot><tr><td colspan="3"><b>Totales del periodo</b></td><td class="num"><b>$55,922.42</b></td><td class="num"><b>$8,947.58</b></td></tr></tfoot>
+            </table>
+          </div>
+          <div class="btnrow">
+            <button class="btn" id="btn-diot">Descargar archivo DIOT (.txt)</button>
+            <span class="sub" style="align-self:center">Layout oficial de 54 campos, listo para el portal del SAT.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PANEL: Papeles ============ -->
+      <section class="panel" id="panel-papeles" role="tabpanel">
+        <div class="panel-head">
+          <h2>Papeles de trabajo IA</h2>
+          <p>Construye el papel desde los CFDI autorizados del periodo. Cada cifra conserva su procedencia: toca una celda y ves de qué comprobante salió.</p>
+          <span class="pattern">Patrón · Construcción de reporte con procedencia</span>
+        </div>
+        <div class="card">
+          <h3>Configurar el papel</h3>
+          <p class="sub">El RFC viene del cascarón; solo eliges periodo y tipo de papel.</p>
+          <div class="field-grid">
+            <div><label class="f" for="pap-periodo">Periodo</label>
+              <select class="field" id="pap-periodo"><option selected>Octubre 2026</option><option>Septiembre 2026</option></select></div>
+            <div><label class="f" for="pap-tipo">Tipo de papel</label>
+              <select class="field" id="pap-tipo"><option selected>Ingresos y IVA trasladado</option><option>Gastos y IVA acreditable</option><option>Conciliación de ingresos vs. bancos</option></select></div>
+            <div><label class="f">RFC</label><input type="text" value="XAXX010101000 · Empresa Prueba Paso 8" readonly aria-readonly="true" /></div>
+          </div>
+          <div class="btnrow"><button class="btn" id="btn-gen-papel">Generar papel de trabajo</button></div>
+        </div>
+        <div class="card" id="papel-card" hidden>
+          <h3>Papel · Ingresos y IVA trasladado — Octubre 2026</h3>
+          <p class="sub">Toca cualquier cifra para ver su procedencia por celda.</p>
+          <div class="table-scroll">
+            <table class="stack-table">
+              <thead><tr><th>Cliente</th><th class="num">Base</th><th class="num">IVA trasladado</th><th class="num">Total</th></tr></thead>
+              <tbody>
+                <tr><td data-l="Cliente">Comercial del Centro, S.A.</td><td data-l="Base" class="num cell-src" data-src="Base de A-1001: $18,560.00 ÷ 1.16 = $16,000.00 · UUID 8F3A…C21D, campo SubTotal del XML.">$16,000.00</td><td data-l="IVA" class="num cell-src" data-src="IVA de A-1001: nodo Traslados, tasa 16%, $2,560.00 · UUID 8F3A…C21D.">$2,560.00</td><td data-l="Total" class="num cell-src" data-src="Total de A-1001: campo Total del XML, $18,560.00 · UUID 8F3A…C21D.">$18,560.00</td></tr>
+                <tr><td data-l="Cliente">Proveedora Industrial MX</td><td data-l="Base" class="num cell-src" data-src="Base de A-1002: $42,300.00 ÷ 1.16 = $36,465.52 · UUID 91BE…77A0, campo SubTotal del XML.">$36,465.52</td><td data-l="IVA" class="num cell-src" data-src="IVA de A-1002: nodo Traslados, tasa 16%, $5,834.48 · UUID 91BE…77A0.">$5,834.48</td><td data-l="Total" class="num cell-src" data-src="Total de A-1002: campo Total del XML, $42,300.00 · UUID 91BE…77A0.">$42,300.00</td></tr>
+                <tr><td data-l="Cliente">Servicios López, S.C.</td><td data-l="Base" class="num cell-src" data-src="Base de A-1003: $7,250.00 ÷ 1.16 = $6,250.00 · UUID 4D02…9B8E, campo SubTotal del XML.">$6,250.00</td><td data-l="IVA" class="num cell-src" data-src="IVA de A-1003: nodo Traslados, tasa 16%, $1,000.00 · UUID 4D02…9B8E.">$1,000.00</td><td data-l="Total" class="num cell-src" data-src="Total de A-1003: campo Total del XML, $7,250.00 · UUID 4D02…9B8E.">$7,250.00</td></tr>
+              </tbody>
+              <tfoot><tr><td><b>Totales</b></td><td class="num"><b>$58,715.52</b></td><td class="num"><b>$9,394.48</b></td><td class="num"><b>$68,110.00</b></td></tr></tfoot>
+            </table>
+          </div>
+          <div class="srcline" id="papel-srcline" role="status"></div>
+          <div class="btnrow">
+            <button class="btn" id="btn-papel-csv">Descargar papel (CSV)</button>
+            <button class="btn ghost" id="btn-papel-confirm">Confirmar y cerrar papel</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PANEL: Nómina ============ -->
+      <section class="panel" id="panel-nomina" role="tabpanel">
+        <div class="panel-head">
+          <h2>Nómina</h2>
+          <p>Calculadora independiente del lote CFDI: capturas salario y días, y el desglose de ISR, subsidio e IMSS se calcula en vivo. Guardas el resultado como borrador de la sesión.</p>
+          <span class="pattern">Patrón · Calculadora con desglose</span>
+        </div>
+        <div class="grid two">
+          <div class="card">
+            <h3>Datos del trabajador</h3>
+            <p class="sub">Empleado de ejemplo: «Empleado Demo 01».</p>
+            <div class="field-grid" style="grid-template-columns:1fr">
+              <div><label class="f" for="nom-salario">Salario mensual (MXN)</label><input type="number" id="nom-salario" value="18000" min="0" step="100" /></div>
+              <div><label class="f" for="nom-dias">Días trabajados en el mes</label><input type="number" id="nom-dias" value="30" min="0" max="31" step="1" /></div>
+              <div><label class="f" for="nom-extras">Percepciones extra (MXN)</label><input type="number" id="nom-extras" value="0" min="0" step="50" /></div>
+            </div>
+            <div class="btnrow"><button class="btn" id="btn-nom-guardar">Guardar borrador de nómina</button></div>
+            <p class="sub" id="nom-saved-note" style="margin-top:8px"></p>
+          </div>
+          <div class="card">
+            <h3>Desglose del cálculo</h3>
+            <p class="sub">Tarifa mensual simplificada con fines de demostración.</p>
+            <table>
+              <tbody>
+                <tr><td>Sueldo del periodo</td><td class="num" id="nom-sueldo">$18,000.00</td></tr>
+                <tr><td>Percepciones extra</td><td class="num" id="nom-extra-out">$0.00</td></tr>
+                <tr><td>ISR retenido</td><td class="num" id="nom-isr">−$1,880.83</td></tr>
+                <tr><td>Subsidio al empleo</td><td class="num" id="nom-subsidio">$0.00</td></tr>
+                <tr><td>Cuota obrera IMSS (2.375% del SBC)</td><td class="num" id="nom-imss">−$447.21</td></tr>
+                <tr><td><b>Neto a pagar</b></td><td class="num"><b id="nom-neto">$15,671.96</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PANEL: Monitor ============ -->
+      <section class="panel" id="panel-monitor" role="tabpanel">
+        <div class="panel-head">
+          <h2>Monitor fiscal</h2>
+          <p>Tablero de solo lectura: agrega las alertas reales de cada herramienta y los vencimientos. No edita nada; cada alerta salta a su herramienta de origen, con el contexto ya puesto.</p>
+          <span class="pattern">Patrón · Tablero agregador con salto al origen</span>
+        </div>
+        <div class="card">
+          <h3>Alertas de la sesión · Octubre 2026</h3>
+          <p class="sub">Se actualizan solas cuando resuelves algo en su herramienta: prueba confirmando en Conciliación o generando la póliza.</p>
+          <div class="alert-row" id="al-cfdi">
+            <div class="a-main"><div class="a-title">CFDI · 2 comprobantes con alerta</div><div class="a-desc">A-1002 con complemento parcial (saldo insoluto de $27,300.00) y A-1004 con RFC receptor que no coincide con el perfil.</div></div>
+            <span class="tag red">Revisar</span><button class="btn small ghost" data-goto="cfdi">Abrir CFDI</button>
+          </div>
+          <div class="alert-row" id="al-pagos">
+            <div class="a-main"><div class="a-title">Pagos 2.0 · Hallazgo V3 en A-1002</div><div class="a-desc">La fecha de pago es posterior a la emisión de su complemento; verifícala en el Registro.</div></div>
+            <span class="tag warn">Validación</span><button class="btn small ghost" data-goto="pagos">Abrir Pagos 2.0</button>
+          </div>
+          <div class="alert-row" id="al-tablas">
+            <div class="a-main"><div class="a-title">Tablas · Diferencia abierta de $15,000.00</div><div class="a-desc" id="al-tablas-desc">La tabla de complementos no puede exportarse hasta cerrar la diferencia de F-202 en 0.00.</div></div>
+            <span class="tag warn" id="al-tablas-tag">Pendiente</span><button class="btn small ghost" data-goto="tablas">Abrir Tablas</button>
+          </div>
+          <div class="alert-row" id="al-conc">
+            <div class="a-main"><div class="a-title">Conciliación · <span id="al-conc-n">4</span> candidatos sin decidir</div><div class="a-desc">Lo que no se confirme no llega a Pólizas.</div></div>
+            <span class="tag warn" id="al-conc-tag">Pendiente</span><button class="btn small ghost" data-goto="conciliacion">Abrir Conciliación</button>
+          </div>
+          <div class="alert-row" id="al-pol">
+            <div class="a-main"><div class="a-title" id="al-pol-title">Pólizas · Sin borrador en esta sesión</div><div class="a-desc" id="al-pol-desc">Selecciona fuentes y genera el primer borrador para auditarlo.</div></div>
+            <span class="tag flat" id="al-pol-tag">Sin datos</span><button class="btn small ghost" data-goto="polizas">Abrir Pólizas</button>
+          </div>
+          <div class="alert-row" id="al-diot">
+            <div class="a-main"><div class="a-title">DIOT · Vence el 30 de noviembre de 2026</div><div class="a-desc">Corresponde a las operaciones de octubre; el archivo ya puede generarse desde el lote.</div></div>
+            <span class="tag warn">Vencimiento</span><button class="btn small ghost" data-goto="diot">Abrir DIOT</button>
+          </div>
+          <div class="alert-row" id="al-papeles">
+            <div class="a-main"><div class="a-title" id="al-papeles-title">Papeles IA · Papel de octubre sin generar</div><div class="a-desc">El papel de ingresos e IVA trasladado aún no se construye para este periodo.</div></div>
+            <span class="tag flat" id="al-papeles-tag">Sin datos</span><button class="btn small ghost" data-goto="papeles">Abrir Papeles</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer>Mockup del dashboard único de ContaIA con datos ficticios de Empresa Prueba Paso 8. Es una demostración de navegación y de cómo viaja el contexto entre herramientas: nada se guarda, se envía ni se contabiliza.</footer>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
