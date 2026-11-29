@@ -31,7 +31,7 @@ export const TOOL_KEY_MAP = Object.freeze([
   Object.freeze({ catalogId: "cfdi", usageKey: "cfdi", connectionKey: "cfdi", stateKey: null, label: "CFDI 4.0" }),
   Object.freeze({ catalogId: "cfdi-ai", usageKey: "asistente", connectionKey: null, stateKey: null, label: "Asistente IA CFDI" }),
   Object.freeze({ catalogId: "pagos-tabla", usageKey: "tablas-pagos", connectionKey: null, stateKey: "pagos-tabla", label: "Tablas de complementos de pago" }),
-  Object.freeze({ catalogId: "tablas-hibrido", usageKey: "tablas-hibrido", connectionKey: null, stateKey: "tablas-hibrido", label: "Creador de tablas híbrido" }),
+  Object.freeze({ catalogId: "tablas-hibrido", usageKey: "tablas-hibrido", connectionKey: null, stateKey: "tablas-hibrido", label: "Creador de Pagos 2.0" }),
   Object.freeze({ catalogId: "reconciliation", usageKey: "conciliacion", connectionKey: null, stateKey: "reconciliation", label: "Conciliación bancaria" }),
   Object.freeze({ catalogId: "accounting", usageKey: "polizas", connectionKey: "accounting", stateKey: "journal", label: "Pólizas sugeridas" }),
   Object.freeze({ catalogId: "ledger", usageKey: "libro-diario", connectionKey: null, stateKey: "ledger", label: "Libro diario" }),
