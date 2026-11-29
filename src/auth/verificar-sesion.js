@@ -10,18 +10,38 @@
 // vuelo, sin más eventos detrás (la app quedaba en "Sin perfil fiscal"
 // hasta navegar). Antes de declarar la pérdida, se pregunta a Supabase
 // si la sesión vive: si vive, main.js reinyecta el usuario y el
-// manejador recarga los perfiles; si no vive (o la comprobación no
-// resuelve en 5 s), la pérdida se declara como antes. Sin imports: este
-// módulo no puede fallar por dependencias.
+// manejador recarga los perfiles; si no vive, la pérdida se declara
+// como antes.
+//
+// Reparación K — Tri-estado: la versión de I devolvía null tanto con
+// "sin sesión" como con "no se pudo comprobar" (getSession colgado por
+// un refresco atascado, o cliente aún sin inicializar), y main.js
+// declaraba la pérdida en ambos casos. Con el refresco colgado no
+// llega ningún evento de auth detrás, así que el reset de la pérdida
+// falsa mataba la cadena de reintentos y vaciaba la isla sin
+// recuperación (en vivo: hasta el reporte de parseo en caché
+// desapareció tras la segunda recarga). Ahora:
+//   "viva" — hay sesión y usuario.
+//   "muerta" — getSession resolvió sin sesión, o lanzó (cliente roto):
+//     no hay sesión que perder, la pérdida se declara.
+//   "desconocida" — sin cliente, o getSession no resolvió en el tiempo
+//     límite: no se sabe; NO es una pérdida, main.js vuelve a
+//     comprobar en vez de declarar. Sin imports: este módulo no puede
+// fallar por dependencias.
 
 export async function verificarSesionViva({ timeoutMs = 5000 } = {}) {
   try {
     const client = globalThis.window?.__contaiaAuth?.client;
-    if (!client?.auth?.getSession) return null;
-    const { data } = await Promise.race([
-      client.auth.getSession(),
-      new Promise((resolve) => setTimeout(() => resolve({ data: {} }), timeoutMs)),
+    if (!client?.auth?.getSession) return { estado: "desconocida", usuario: null };
+    const resultado = await Promise.race([
+      client.auth.getSession()
+        .then((respuesta) => {
+          const usuario = respuesta?.data?.session?.user ?? null;
+          return usuario ? { estado: "viva", usuario } : { estado: "muerta", usuario: null };
+        })
+        .catch(() => ({ estado: "muerta", usuario: null })),
+      new Promise((resolve) => setTimeout(() => resolve({ estado: "desconocida", usuario: null }), timeoutMs)),
     ]);
-    return data?.session?.user ?? null;
-  } catch { return null; }
+    return resultado;
+  } catch { return { estado: "muerta", usuario: null }; }
 }

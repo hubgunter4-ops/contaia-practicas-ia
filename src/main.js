@@ -5100,6 +5100,41 @@ document.addEventListener("contaia:nora-greet", () => {
 // Con la cáscara ya montada, una pérdida no explícita espera 1,5 s; si la
 // sesión vuelve, no pasa nada; si sigue sin usuario, se aplica la pérdida.
 let pendingAuthLossTimer = null;
+// Reparación K — Comprobación de pérdida con reintento: verificarSesionViva
+// es tri-estado (ver src/auth/verificar-sesion.js). Con "desconocida"
+// (getSession colgado por un refresco atascado, o cliente aún sin
+// inicializar) NO se declara la pérdida: se vuelve a comprobar en 5 s.
+// Declararla ahí era la pérdida falsa de la recarga: el reset cancelaba
+// la cadena de reintentos y vaciaba la isla, y con el refresco colgado
+// no llegaba ningún evento de auth detrás que la rescatara. El
+// temporizador se cancela con los mismos puntos que el de pérdida
+// (cualquier evento contaia:auth-updated lo limpia al entrar el
+// manejador; el cierre explícito también). Cada comprobación es una
+// carrera de 5 s contra getSession (auth-js deduplica el refresco en
+// vuelo, no hay tormenta de red).
+const PAUSA_RECOMPROBACION_PERDIDA_MS = 5000;
+function comprobarPerdidaSesion() {
+  pendingAuthLossTimer = null;
+  void (async () => {
+    const resultado = await verificarSesionViva();
+    if (resultado.estado === "viva" && resultado.usuario) {
+      updateAuthUser(resultado.usuario);
+      return;
+    }
+    if (resultado.estado === "desconocida") {
+      pendingAuthLossTimer = window.setTimeout(comprobarPerdidaSesion, PAUSA_RECOMPROBACION_PERDIDA_MS);
+      return;
+    }
+    if (!currentUser()) {
+      // Bloque 37: sin usuario previo (ámbito "anonymous") no hay
+      // sesión que perder: el trabajo anónimo se conserva y no se
+      // dispara el cierre. Solo una sesión real perdida cierra.
+      if (activeStorageScope !== "anonymous") {
+        document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: null, explicitSignOut: true } }));
+      }
+    }
+  })();
+}
 // PR #16: huella de lo que las puertas públicas renderizan del estado de
 // auth (listo, cliente, mensaje/error, ocupado, panel abierto,
 // recuperación). El repintado de una sola vez del Bloque 42 tragaba los
@@ -5165,32 +5200,16 @@ document.addEventListener("contaia:auth-updated", (event) => {
     return;
   }
   if (!event.detail?.user && !event.detail?.explicitSignOut && app.querySelector(".app-shell")) {
-    pendingAuthLossTimer = window.setTimeout(() => {
-      pendingAuthLossTimer = null;
-      // Reparación I — Antes de declarar la pérdida, verificar la sesión
-      // en vivo (ver src/auth/verificar-sesion.js): un evento sin usuario
-      // TARDÍO puede llegar con la sesión viva; declarar la pérdida ahí
-      // cancelaba la cadena de reintentos y la guarda de secuencia
-      // descartaba la carga en vuelo, sin más eventos detrás (la app
-      // quedaba en "Sin perfil fiscal" hasta navegar). Si la sesión vive,
-      // se reinyecta como evento con usuario y el manejador recarga los
-      // perfiles; si no vive, la pérdida se declara como antes.
-      void (async () => {
-        const usuarioVivo = await verificarSesionViva();
-        if (usuarioVivo) {
-          updateAuthUser(usuarioVivo);
-          return;
-        }
-        if (!currentUser()) {
-          // Bloque 37: sin usuario previo (ámbito "anonymous") no hay
-          // sesión que perder: el trabajo anónimo se conserva y no se
-          // dispara el cierre. Solo una sesión real perdida cierra.
-          if (activeStorageScope !== "anonymous") {
-            document.dispatchEvent(new CustomEvent("contaia:auth-updated", { detail: { user: null, explicitSignOut: true } }));
-          }
-        }
-      })();
-    }, 1500);
+    // Reparación I — Antes de declarar la pérdida, verificar la sesión
+    // en vivo (ver src/auth/verificar-sesion.js y comprobarPerdidaSesion):
+    // un evento sin usuario TARDÍO puede llegar con la sesión viva;
+    // declarar la pérdida ahí cancelaba la cadena de reintentos y la
+    // guarda de secuencia descartaba la carga en vuelo, sin más eventos
+    // detrás (la app quedaba en "Sin perfil fiscal" hasta navegar). Si
+    // la sesión vive, se reinyecta como evento con usuario y el
+    // manejador recarga los perfiles; si no se puede comprobar
+    // ("desconocida"), se vuelve a comprobar en vez de declarar.
+    pendingAuthLossTimer = window.setTimeout(comprobarPerdidaSesion, 1500);
     return;
   }
   const userId = event.detail?.user?.id;
