@@ -402,19 +402,23 @@ test("recarga I: resetToolsWorkspace cancela la espera por 429 y no dispara más
 });
 
 // --- I7. La verificación de sesión distingue viva de perdida ---
+// Reparación K — Tri-estado: "desconocida" (sin cliente o getSession
+// colgado) ya no es null como "sin sesión": main.js vuelve a comprobar
+// en vez de declarar la pérdida.
 
-test("recarga I: verificarSesionViva devuelve el usuario vivo y null sin sesión o con getSession colgado", async () => {
+test("recarga I: verificarSesionViva devuelve viva / muerta / desconocida según el estado de la sesión", async () => {
   const usuario = { ...USUARIO };
+  const conCliente = (getSession) => { globalThis.window = { __contaiaAuth: { client: { auth: { getSession } }, user: null } }; };
   try {
-    globalThis.window = { __contaiaAuth: { client: { auth: { getSession: async () => ({ data: { session: { user: usuario } }, error: null }) } }, user: null } };
-    assert.equal(await verificarSesionViva(), usuario, "con sesión viva debe devolver el usuario");
-    globalThis.window = { __contaiaAuth: { client: { auth: { getSession: async () => ({ data: { session: null }, error: null }) } }, user: null } };
-    assert.equal(await verificarSesionViva(), null, "sin sesión debe devolver null");
+    conCliente(async () => ({ data: { session: { user: usuario } }, error: null }));
+    assert.deepEqual(await verificarSesionViva(), { estado: "viva", usuario }, "con sesión viva debe devolver el usuario");
+    conCliente(async () => ({ data: { session: null }, error: null }));
+    assert.deepEqual(await verificarSesionViva(), { estado: "muerta", usuario: null }, "sin sesión debe devolver muerta");
     globalThis.window = { __contaiaAuth: { client: null, user: null } };
-    assert.equal(await verificarSesionViva(), null, "sin cliente debe devolver null");
-    globalThis.window = { __contaiaAuth: { client: { auth: { getSession: async () => new Promise(() => {}) } }, user: null } };
+    assert.deepEqual(await verificarSesionViva(), { estado: "desconocida", usuario: null }, "sin cliente debe devolver desconocida");
+    conCliente(async () => new Promise(() => {}));
     const inicio = Date.now();
-    assert.equal(await verificarSesionViva({ timeoutMs: 100 }), null, "con getSession colgado debe devolver null al expirar el tiempo");
+    assert.deepEqual(await verificarSesionViva({ timeoutMs: 100 }), { estado: "desconocida", usuario: null }, "con getSession colgado debe devolver desconocida al expirar el tiempo");
     assert.ok(Date.now() - inicio < 2000, "la comprobación no debe esperar más que el tiempo límite");
   } finally {
     delete globalThis.window;

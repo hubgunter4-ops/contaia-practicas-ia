@@ -178,11 +178,22 @@ let tiempoLimiteCargaPerfilesMs = TIEMPO_LIMITE_CARGA_PERFILES_MS;
 
 function programarColaLarga() {
   if (colaLargaTimer) return;
-  if (!getToolStateClient() || !getToolStateUserId()) return;
+  // Reparación K — La cola larga es el último recurso mientras falten
+  // los perfiles: se arma SIEMPRE, también sin usuario de tool-state.
+  // Antes, sin cliente o sin usuario al armar (o al expirar) se
+  // retornaba en silencio y la cadena moría: en recarga el usuario
+  // llega tarde (el refresco del token aún no resolvió) y la cadena
+  // podía agotarse en esa ventana sin dejar ningún temporizador vivo.
+  // La carga sin sesión falla rápido en requestTools (antes del fetch)
+  // y no quema presupuesto de /api/tools; sin usuario el tick solo
+  // rearma la cola (una comprobación por minuto, sin petición).
   colaLargaTimer = setTimeout(() => {
     colaLargaTimer = null;
     if (toolsWorkspace.loaded) return;
-    if (!getToolStateClient() || !getToolStateUserId()) return;
+    if (!getToolStateClient() || !getToolStateUserId()) {
+      programarColaLarga();
+      return;
+    }
     reintentoCargaPerfilesIndice = 0;
     reanudacionesCadena = 0;
     programarReintentoCargaPerfiles();
@@ -212,7 +223,12 @@ function programarEsperaLimiteTasa(segundos) {
     limiteTasaTimer = null;
     limiteTasaHastaMs = 0;
     if (toolsWorkspace.loaded) return;
-    if (!getToolStateClient() || !getToolStateUserId()) return;
+    // Reparación K — Sin usuario al expirar la espera no se muere la
+    // cadena: la cola larga la mantiene viva (ver programarColaLarga).
+    if (!getToolStateClient() || !getToolStateUserId()) {
+      programarColaLarga();
+      return;
+    }
     reintentoCargaPerfilesIndice = 0;
     reanudacionesCadena = 0;
     programarReintentoCargaPerfiles();
@@ -229,14 +245,21 @@ function programarReanudacionCadena() {
     programarColaLarga();
     return;
   }
-  if (!getToolStateClient() || !getToolStateUserId()) return;
+  // Reparación K — Se arma SIEMPRE, también sin usuario de tool-state
+  // (ver programarColaLarga): antes, si la cadena se agotaba antes de
+  // que llegara el usuario, la reanudación no se armaba y no quedaba
+  // ningún temporizador vivo. Sin usuario al expirar, la reanudación
+  // no gasta presupuesto: pasa a la cola larga.
   reanudacionCadenaTimer = setTimeout(() => {
     reanudacionCadenaTimer = null;
     if (toolsWorkspace.loaded) {
       reanudacionesCadena = 0;
       return;
     }
-    if (!getToolStateClient() || !getToolStateUserId()) return;
+    if (!getToolStateClient() || !getToolStateUserId()) {
+      programarColaLarga();
+      return;
+    }
     reanudacionesCadena += 1;
     reintentoCargaPerfilesIndice = 0;
     programarReintentoCargaPerfiles();
@@ -339,17 +362,22 @@ export function resolveSelectedProfileId(profiles = [], savedSelectedProfileId =
 }
 
 /** Lee la selección guardada en la nube (tool_states, clave "tools").
- *  Nunca lanza ni retrasa la carga: si no hay sesión o falla la
- *  lectura, devuelve "" y se usa el primer perfil activo. */
+ *  Nunca lanza ni retrasa la carga. Devuelve null cuando la lectura no
+ *  pudo correr (sin cliente o sin usuario: la selección es DESCONOCIDA,
+ *  no "ninguna") y "" cuando corrió y no hay selección guardada.
+ *  Reparación K — Antes devolvía "" en ambos casos y una lista vacía
+ *  con la selección desconocida se asentaba en loaded=true sin
+ *  reintento: en recarga el usuario llega tarde y la lectura no puede
+ *  correr justo cuando la lista llega vacía. */
 async function loadSavedSelectedProfileId() {
   try {
     const client = getToolStateClient();
     const userId = getToolStateUserId();
-    if (!client || !userId) return "";
+    if (!client || !userId) return null;
     const loaded = await loadToolState(client, TOOLS_STATE_TOOL_KEY);
     const selected = loaded?.state?.selectedProfileId;
     return typeof selected === "string" ? selected : "";
-  } catch { return ""; }
+  } catch { return null; }
 }
 
 /** Guarda la selección actual en la nube (debounce del store, como el
@@ -416,12 +444,28 @@ export async function loadToolsWorkspace() {
     // y la guardada se adopta cuando aterrice, solo si la selección no
     // cambió entretanto (un cambio manual del usuario no se pisa).
     const seleccionRapida = await Promise.race([
-      savedSelection,
+      savedSelection.then((valor) => ({ valor, confirmada: true })),
       new Promise((resolve) => {
-        const timer = setTimeout(() => resolve(""), 500);
+        const timer = setTimeout(() => resolve({ valor: "", confirmada: false }), 500);
         if (typeof timer?.unref === "function") timer.unref();
       }),
     ]);
+    // Reparación K — Lista vacía con selección DESCONOCIDA (la lectura
+    // no resolvió en 500 ms o devolvió null porque el usuario aún no
+    // llegó): no asentarse en loaded=true. El fix J1 solo rearmaba
+    // cuando la selección NOMBRA un perfil; con la selección
+    // desconocida la app se asentaba en el vacío sin temporizador vivo
+    // y la recarga quedaba en "Sin perfil fiscal" hasta navegar. La
+    // cadena sigue viva y la próxima carga relee la selección con el
+    // usuario ya disponible; si entonces confirma que no hay selección
+    // (usuario nuevo), la lista vacía sí se asienta como antes.
+    if (toolsWorkspace.profiles.length === 0 && (!seleccionRapida.confirmada || seleccionRapida.valor === null)) {
+      toolsWorkspace.loaded = false;
+      toolsWorkspace.error = "No se pudo cargar tu perfil fiscal; reintentando.";
+      notify();
+      programarReintentoCargaPerfiles();
+      return;
+    }
     // Reparación I — Revalidar tras la espera: un reset (cierre de
     // sesión o pérdida declarada) durante la espera vacía los perfiles;
     // sin esta guarda, la carga reanudaría marcando loaded=true con la
@@ -438,7 +482,7 @@ export async function loadToolsWorkspace() {
     // invalidaría la anterior y ninguna llegaría a completar.
     if (reiniciosWorkspace !== reiniciosAlEmpezar) return;
     if (toolsWorkspace.loaded && ultimaCargaPerfilesAplicada > sequence) return;
-    toolsWorkspace.selectedProfileId = resolveSelectedProfileId(toolsWorkspace.profiles, seleccionRapida);
+    toolsWorkspace.selectedProfileId = resolveSelectedProfileId(toolsWorkspace.profiles, seleccionRapida.valor ?? "");
     const seleccionAplicada = toolsWorkspace.selectedProfileId;
     toolsWorkspace.loaded = true;
     toolsWorkspace.loading = false;
