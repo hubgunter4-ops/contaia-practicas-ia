@@ -485,6 +485,25 @@ export function fusionarSesionesPagosRemotas(locales = [], remotas = [], clientI
   const conservadas = listaLocal.filter((sesion) => {
     if (!isPlainObject(sesion)) return true;
     const rfcSesion = typeof sesion.rfc === "string" ? sesion.rfc : "";
+    // Reparación L — La lista remota del RFC es la autoridad: una
+    // local con remotaId que NO está en la lista de este RFC no es
+    // de este RFC, aunque su sello diga que sí. La fusión pre-K2
+    // escribió sesiones de XAXX bajo la clave AAA y las selló con
+    // rfc = clientId de AAA, así que ni el filtro de K2 (rfc ===
+    // clientId) ni esta limpieza las delataban: en vivo v122 el
+    // desplegable bajo AAA seguía ofreciendo "Prueba Paso 8" y
+    // "Prueba Aislamiento" mientras "Q" (solo remota, nunca fusionada
+    // bajo AAA) sí era exclusiva de XAXX. Solo el remotaId ausente
+    // de la lista del RFC las delata. Sin remotaId se conserva: es
+    // una local sin migrar y el servidor no puede atestiguarla. La
+    // purga solo corre con fetch exitoso (el call site no fusiona si
+    // !remotas.ok), así que un fallo de red no borra nada.
+    if (typeof sesion.remotaId === "string" && sesion.remotaId.trim()) {
+      const enListaRemota = listaRemota.some(
+        (item) => isPlainObject(item) && String(item?.id ?? "").trim() === sesion.remotaId.trim(),
+      );
+      if (!enListaRemota) return false;
+    }
     if (!rfcSesion) return true;
     if (rfcSesion === clientId) return true;
     if (esRfcValido(rfcSesion)) return true;
