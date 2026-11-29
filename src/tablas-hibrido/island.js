@@ -1,6 +1,7 @@
 import { createCleanupScope } from "../app/cleanup-scope.js";
 import {
   bindTablasHibridoWorkspace,
+  cambiarRfcPagos,
   renderTablasHibridoWorkspace,
   tablasHibridoState,
 } from "./workspace.js";
@@ -638,6 +639,34 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
     islandId,
     update() {
       render();
+      // Reparación J (secundario i) — Seguir la selección global del
+      // perfil cuando cambia fuera de la isla (selector del panel de
+      // Herramientas): render() solo adopta la selección cuando
+      // clientId está vacío (Reparación A), así que un cambio de
+      // perfil hecho fuera dejaba el estado de Pagos (sesiones,
+      // carga, chat) apuntando al perfil anterior y el desplegable
+      // ofrecía sus sesiones. Se hace la misma transición que el
+      // selector propio de la isla: guardar el borrador anterior,
+      // limpiar con cambiarRfcPagos y repintar; la lista remota del
+      // nuevo RFC se pide en intentarRestauracionRemota, abajo. Sin
+      // selección no se hace nada (una deselección deliberada nunca
+      // se pelea) y una selección desconocida tampoco (no existe en
+      // los perfiles). update() es la entrada externa del manager
+      // (la isla propia repinta con render(), no con update()), así
+      // que aquí no hay bucle: tras el cambio, clientId ya es la
+      // selección y la condición deja de dispararse.
+      const seleccionGlobal = ctx.selectedProfileId || "";
+      if (
+        seleccionGlobal
+        && tablasHibridoState.clientId
+        && seleccionGlobal !== tablasHibridoState.clientId
+        && ctx.profiles.some((profile) => profile.id === seleccionGlobal)
+      ) {
+        void guardarBorradorAntesDeCambiarRfc();
+        if (cambiarRfcPagos(seleccionGlobal)) {
+          render();
+        }
+      }
       // Fase 6, Paso 6 — Los perfiles fiscales pueden haber llegado
       // después del montaje (update() se llama al cargarlos): si la
       // migración no pudo resolver el RFC al abrir, se reintenta aquí.
