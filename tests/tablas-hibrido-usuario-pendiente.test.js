@@ -698,9 +698,14 @@ function cuerpoFuncion(mainJs, firma) {
   return mainJs.slice(start, end === -1 ? undefined : end);
 }
 
-test("cableado: syncHibridoIsland pasa getCurrentUser a la isla", () => {
+test("cableado: el sincronizador híbrido pasa getCurrentUser a la isla", () => {
   const mainJs = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
-  const body = cuerpoFuncion(mainJs, "async function syncHibridoIsland()");
+  // Reparación P (P1): syncHibridoIsland es ahora un envoltorio fino;
+  // el cableado vive en la llamada al factory. Se lee ese bloque.
+  const start = mainJs.indexOf("crearSincronizadorIslaHibrido({");
+  assert.notEqual(start, -1, "crearSincronizadorIslaHibrido no existe en src/main.js");
+  const end = mainJs.indexOf("\nasync function syncHibridoIsland()", start + 1);
+  const body = mainJs.slice(start, end === -1 ? undefined : end);
   assert.match(body, /getCurrentUser:\s*\(\)\s*=>\s*currentUser\(\)/);
 });
 

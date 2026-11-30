@@ -62,6 +62,7 @@ import { authInitErrorHTML, authState, currentUser, getAuthDestination, getAuthD
 import { verificarSesionViva } from "./auth/verificar-sesion.js";
 import { captchaMarkup } from "./auth/captcha.js";
 import { createIslandManager } from "./app/island-manager.js";
+import { crearSincronizadorIslaHibrido } from "./app/sincronizar-isla-hibrido.js";
 import { COOKIE_CONSENT_KEY, readCookieConsent, saveCookieConsent, saveContactMessage, TERMS_SECTIONS, COOKIE_SECTIONS, CONTACT_TOPICS } from "./legal/legal-pages.js";
 import { createIslandRegistry } from "./app/island-registry.js";
 import { skeletonCfdiResults, skeletonChatBubble, skeletonModuleList, skeletonProgress, skeletonStudyList, skeletonTable, skeletonTutorPanel } from "./skeleton.js";
@@ -128,9 +129,6 @@ const hibridoIslandRegistry = createIslandRegistry({ hibrido: () => import("./ta
 let pagosIslandManager = null;
 let pagosIslandHost = null;
 let pagosIslandSyncId = 0;
-let hibridoIslandManager = null;
-let hibridoIslandHost = null;
-let hibridoIslandSyncId = 0;
 const learningIslandRegistry = createIslandRegistry({
   course: () => import("./learn/island.js"),
   lab: () => import("./learn/island.js"),
@@ -816,37 +814,20 @@ async function syncPagosIsland() {
   }
 }
 
-async function syncHibridoIsland() {
-  if (state.section !== "hibrido") {
-    const previousManager = hibridoIslandManager;
-    hibridoIslandManager = null;
-    hibridoIslandHost = null;
-    if (previousManager) {
-      // Como las demás islas: al salir se destruye la isla (clearSession),
-      // no solo se desecha el gestor. Sin destroy() no corría el flush
-      // del borrador (<600 ms) ni la limpieza, y al volver el borrador
-      // guardado pisaba la edición hecha justo antes de salir.
-      await previousManager.clearSession("route-change");
-      previousManager.dispose();
-    }
-    return;
-  }
-  const host = document.querySelector("[data-hibrido-island-host]");
-  if (!host) return;
-  if (hibridoIslandManager && hibridoIslandHost === host) return;
-  const previousManager = hibridoIslandManager;
-  hibridoIslandManager = null;
-  hibridoIslandHost = host;
-  if (previousManager) {
-    await previousManager.clearSession("host-replaced");
-    previousManager.dispose();
-  }
-  const syncId = ++hibridoIslandSyncId;
-  const accountLabel = (accountId) => {
-    const account = accountMap(journalState.catalog).get(accountId);
-    return account ? `${account.codeText} · ${account.name}` : accountId;
-  };
-  const manager = createIslandManager({
+// Reparación P (P1) — La sincronización vive en
+// src/app/sincronizar-isla-hibrido.js, testeable con los módulos reales
+// (main.js no es importable en Node: ejecuta render() a nivel superior).
+// Aquí solo quedan las dependencias de la app y los envoltorios con los
+// mismos nombres; los puntos de llamada no cambian.
+const sincronizadorHibrido = crearSincronizadorIslaHibrido({
+  consultarHost: () => document.querySelector("[data-hibrido-island-host]"),
+  seccion: () => state.section,
+  crearGestor: (host) => {
+    const accountLabel = (accountId) => {
+      const account = accountMap(journalState.catalog).get(accountId);
+      return account ? `${account.codeText} · ${account.name}` : accountId;
+    };
+    return createIslandManager({
     host,
     registry: hibridoIslandRegistry,
     session: {
@@ -911,26 +892,18 @@ async function syncHibridoIsland() {
         }
       },
     }),
-  });
-  hibridoIslandManager = manager;
-  // Como en Pólizas: si los perfiles aún no se cargaron (entrada directa
-  // a esta herramienta), se cargan una vez y al terminar se repinta la
-  // isla con el perfil seleccionado.
-  if (!toolsWorkspace.loaded) {
-    void loadToolsWorkspace().then(() => {
-      if (hibridoIslandManager === manager) manager.update();
     });
-  }
-  try {
-    await manager.navigate("hibrido", { reason: "navigation" });
-  } catch (error) {
-    if (hibridoIslandManager === manager) {
-      hibridoIslandManager = null;
-      hibridoIslandHost = null;
-      host.innerHTML = `<p class="th-issue is-error" role="alert">No se pudo montar Creador de tablas híbrido: ${escapeHtml(error?.message || "error de montaje")}</p>`;
-      manager.dispose();
-    }
-  }
+  },
+  perfilesCargados: () => toolsWorkspace.loaded,
+  cargarPerfiles: loadToolsWorkspace,
+  alFallarMontaje: (host, error) => {
+    host.innerHTML = `<p class="th-issue is-error" role="alert">No se pudo montar Creador de tablas híbrido: ${escapeHtml(error?.message || "error de montaje")}</p>`;
+  },
+  repintar: render,
+});
+
+async function syncHibridoIsland() {
+  return sincronizadorHibrido.sincronizar();
 }
 
 function renderLearningIslandContent() {
@@ -2415,11 +2388,7 @@ function refreshPagosIsland() {
 }
 
 function refreshHibridoIsland() {
-  if (state.section === "hibrido" && hibridoIslandManager) {
-    hibridoIslandManager.update();
-    return;
-  }
-  render();
+  sincronizadorHibrido.refrescar();
 }
 
 async function sendPagosAssistantMessage(text) {
