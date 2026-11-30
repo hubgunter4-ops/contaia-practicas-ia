@@ -250,6 +250,22 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
   let ctx = buildContext(capabilities, session);
   const render = () => {
     if (destroyed || signal?.aborted) return;
+    // Reparación O (O1) — Un repintado roto no puede lanzar fuera de
+    // la isla: update() lo llama desde el aviso tools-updated y el
+    // throw propagaba hasta cargarPerfiles (ver notify() en
+    // tools/workspace.js), donde mataba la cadena con los perfiles
+    // ya cargados. Se registra y se conserva el HTML anterior; el
+    // próximo update() lo reintenta.
+    try {
+      renderSinContencion();
+    } catch (error) {
+      if (typeof console !== "undefined" && typeof console.error === "function") {
+        console.error("[contaia] hibrido: el repintado lanzó", error);
+      }
+    }
+  };
+
+  const renderSinContencion = () => {
     ctx = buildContext(capabilities, session);
     // Reparación A (hipótesis 2 del Paso 8): si la isla montó mientras
     // los perfiles aún cargaban, clientId quedó vacío y el repintado
