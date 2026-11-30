@@ -922,7 +922,11 @@ export function renderBreadcrumbPagos(breadcrumb) {
 // `sendHibridoAssistantMessage` y nunca aterriza en la sesión nueva.
 // El borrador (lo que el usuario está escribiendo) no es dato de la
 // sesión y se conserva; el panel sigue abierto si lo estaba.
-function limpiarAsistentePagos() {
+// Reparación M — Se exporta para el montaje (island.js): al
+// remontar con otro RFC el montaje adopta el RFC nuevo sin pasar
+// por cambiarRfcPagos, así que el vaciado del montaje usa esta
+// misma función.
+export function limpiarAsistentePagos() {
   const assistant = tablasHibridoState.assistant;
   assistant.requestId = (assistant.requestId || 0) + 1;
   assistant.abortController?.abort();

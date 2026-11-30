@@ -2,6 +2,7 @@ import { createCleanupScope } from "../app/cleanup-scope.js";
 import {
   bindTablasHibridoWorkspace,
   cambiarRfcPagos,
+  limpiarAsistentePagos,
   renderTablasHibridoWorkspace,
   tablasHibridoState,
 } from "./workspace.js";
@@ -98,6 +99,10 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
   // Herramientas, al volver a esta isla debe verse ese perfil, no el
   // cliente viejo del borrador. Sin selección global se conserva el del
   // borrador solo si sigue existiendo en los perfiles.
+  // Reparación M — El RFC del montaje anterior se guarda antes de
+  // restaurar: si el montaje adopta otro RFC, el chat de Nora se
+  // vacía abajo (H4).
+  const clientIdPrevio = tablasHibridoState.clientId;
   const initialCtx = buildContext(capabilities, session);
   const restored = loadTablasHibridoSession(storage);
   if (restored) {
@@ -129,6 +134,20 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
     }
   } else if (initialCtx.selectedProfileId) {
     tablasHibridoState.clientId = initialCtx.selectedProfileId;
+  }
+
+  // Reparación M — H4 (regresión en vivo v124): al remontar la isla
+  // con otro RFC, el chat de Nora conservaba las respuestas del RFC
+  // anterior. El montaje adopta el RFC nuevo sin transición (sin
+  // pasar por cambiarRfcPagos, que es quien vacía el asistente), así
+  // que aquí se vacía si el RFC cambió desde el montaje anterior.
+  // No se vacía en el primer montaje (sin RFC previo), ni al
+  // remontar con el mismo RFC (el chat sobrevive a la navegación
+  // dentro del mismo RFC), ni tras un reset (clientId ya vacío y
+  // asistente ya limpio). La deselección (RFC nuevo "") también
+  // vacía, como cambiarRfcPagos("").
+  if (clientIdPrevio && clientIdPrevio !== tablasHibridoState.clientId) {
+    limpiarAsistentePagos();
   }
 
   let saveTimer = null;
