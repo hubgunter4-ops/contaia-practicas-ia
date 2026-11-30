@@ -133,7 +133,10 @@ function installFakes({ toolsDelayMs = 100, ventana429Ms = 0, retryAfterSegundos
   return {
     target, fakeClient,
     peticionesProfiles: () => peticionesProfiles,
-    setClient() { globalThis.window.__contaiaAuth = { client: fakeClient, user: null }; },
+    // Sin usuario Y sin sesión (cierre real): un cliente sin
+    // usuario pero con sesión válida es el régimen de recarga
+    // (M1c), no un cierre — la cola larga sigue cargando ahí.
+    setClient() { sesionLista = false; globalThis.window.__contaiaAuth = { client: fakeClient, user: null }; },
     setUser() {
       sesionLista = true;
       globalThis.window.__contaiaAuth = { client: fakeClient, user: { ...USUARIO } };
@@ -392,19 +395,25 @@ test("recarga I: resetToolsWorkspace cancela la espera por 429 y no dispara más
     await sleep(300);
     assert.equal(workspaceTest.limiteTasaPendiente(), true, "la espera por 429 debe estar armada");
     const peticiones = fakes.peticionesProfiles();
-    // Cierre real: sin usuario (setClient deja user null, como el
-    // cierre de sesión). La espera por 429, el peldaño y la
-    // reanudación se cancelan.
+    // Cierre real: sin usuario ni sesión (setClient deja user null
+    // y borra la sesión simulada, como el cierre de sesión). La
+    // espera por 429, el peldaño y la reanudación se cancelan.
+    // Reparación M — Un cliente sin usuario pero CON sesión válida
+    // ya no es un cierre: es el régimen de recarga (M1c) y la cola
+    // larga sigue cargando ahí; el cierre se distingue por la
+    // sesión, no por el usuario.
     fakes.setClient();
     resetToolsWorkspace();
     assert.equal(workspaceTest.limiteTasaPendiente(), false);
     assert.equal(workspaceTest.reintentoCargaPendiente(), false);
     assert.equal(workspaceTest.reanudacionCadenaPendiente(), false);
     // Reparación L — El reset rearma la cola larga (red de
-    // recuperación tras una pérdida falsa); sin usuario su tick solo
-    // rearma sin petición, así que el cierre no dispara cargas. La
-    // pausa es de 200 ms en este test, así que el tick pasa varias
-    // veces durante la espera de 1 s.
+    // recuperación tras una pérdida falsa). Reparación M — Sin
+    // usuario su tick ya no rearma en silencio: intenta la carga,
+    // que falla rápido antes de cualquier fetch (no hay sesión),
+    // así que el cierre sigue sin disparar cargas. La pausa es de
+    // 200 ms en este test, así que el tick pasa varias veces
+    // durante la espera de 1 s.
     assert.equal(workspaceTest.colaLargaPendiente(), true);
     await sleep(1000);
     assert.equal(fakes.peticionesProfiles(), peticiones, "tras el cierre no se dispara ninguna carga más");

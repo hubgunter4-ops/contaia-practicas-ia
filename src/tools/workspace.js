@@ -195,10 +195,27 @@ function programarColaLarga() {
     // 10 min). La cola larga sigue vigilando mientras no haya
     // perfiles; con perfiles sí se detiene como antes.
     if (toolsWorkspace.loaded && toolsWorkspace.profiles.length > 0) return;
-    if (!getToolStateClient() || !getToolStateUserId()) {
+    // Reparación M — La cola larga NO depende de __contaiaAuth.user
+    // (ver repro M1c): tras la ráfaga de la recarga la única
+    // temporización viva es esta cola (la cadena muere porque el
+    // refinado tardío no rearma con selección ""), y un evento
+    // tardío sin usuario (INITIAL_SESSION nulo tras un getSession
+    // con usuario, o un refresco transitorio — R3b de K) borra al
+    // usuario con la sesión válida. Cada tick encontraba al usuario
+    // en null y rearmaba en silencio: en vivo v124, cero peticiones
+    // a /api/tools en 10 min 55 s pese a la cola. La carga falla
+    // rápido sin sesión (requestTools no hace fetch sin token) y no
+    // quema presupuesto de /api/tools, así que el tick intenta la
+    // carga y deja que requestTools decida. Solo sin cliente se
+    // difiere (el inicio de auth aún no lo creó).
+    if (!getToolStateClient()) {
       programarColaLarga();
       return;
     }
+    // La cola se rearma al delegar en la cadena: si la cadena no
+    // puede arrancar (espera por 429 activa), la cola sigue viva
+    // como respaldo; el éxito la cancela como antes.
+    programarColaLarga();
     reintentoCargaPerfilesIndice = 0;
     reanudacionesCadena = 0;
     programarReintentoCargaPerfiles();
@@ -227,10 +244,18 @@ function programarEsperaLimiteTasa(segundos) {
   limiteTasaTimer = setTimeout(() => {
     limiteTasaTimer = null;
     limiteTasaHastaMs = 0;
-    if (toolsWorkspace.loaded) return;
-    // Reparación K — Sin usuario al expirar la espera no se muere la
-    // cadena: la cola larga la mantiene viva (ver programarColaLarga).
-    if (!getToolStateClient() || !getToolStateUserId()) {
+    // Reparación M — "loaded" con la lista vacía no es una carga
+    // completa (principio L1): al expirar la espera por 429 la
+    // cadena se reanuda también en ese caso; solo con perfiles se
+    // detiene. Antes, un asentamiento en vacío + una espera por 429
+    // dejaba la cadena muerta hasta la siguiente navegación.
+    if (toolsWorkspace.loaded && toolsWorkspace.profiles.length > 0) return;
+    // Reparación M — La reanudación tras la espera no depende de
+    // __contaiaAuth.user (ver M1c y el tick de la cola larga): sin
+    // usuario la cadena no se detiene, la carga falla rápido sin
+    // sesión y no quema presupuesto. Solo sin cliente se difiere
+    // a la cola larga.
+    if (!getToolStateClient()) {
       programarColaLarga();
       return;
     }
@@ -257,11 +282,19 @@ function programarReanudacionCadena() {
   // no gasta presupuesto: pasa a la cola larga.
   reanudacionCadenaTimer = setTimeout(() => {
     reanudacionCadenaTimer = null;
-    if (toolsWorkspace.loaded) {
+    // Reparación M — "loaded" con la lista vacía no es una carga
+    // completa (principio L1): la reanudación no se detiene por un
+    // asentamiento en vacío; solo con perfiles se resetea y se para.
+    if (toolsWorkspace.loaded && toolsWorkspace.profiles.length > 0) {
       reanudacionesCadena = 0;
       return;
     }
-    if (!getToolStateClient() || !getToolStateUserId()) {
+    // Reparación M — La reanudación no depende de
+    // __contaiaAuth.user (ver M1c y el tick de la cola larga): sin
+    // usuario la cadena no se detiene, la carga falla rápido sin
+    // sesión y no quema presupuesto. Solo sin cliente se difiere
+    // a la cola larga.
+    if (!getToolStateClient()) {
       programarColaLarga();
       return;
     }
