@@ -536,11 +536,21 @@ export function fusionarSesionesPagosRemotas(locales = [], remotas = [], clientI
       );
       if (!enListaRemota) return false;
     }
-    // Reparación M — Sin remotaId, la homónima atestiguada bajo otro
-    // RFC la delata: una local legítima sin migrar no tiene homónima
-    // en el servidor de otro RFC. Solo corre con el mapa (4º
-    // parámetro); sin mapa no hay señal y se conserva.
-    if (!idRemotoSesion(sesion) && typeof sesion.nombre === "string") {
+    // Reparación N — La homónima se juzga por el CAMPO remotaId, no
+    // por idRemotoSesion: la copia histórica lleva el UUID del
+    // servidor como id local (la fusión pre-K2 empujaba la entrada
+    // remota con id = remotaId y el borrador pre-M3 borraba el campo
+    // remotaId pero conservaba el id), así que idRemotoSesion (que
+    // toma un id con forma de UUID como id remoto) la saltaba y la
+    // purga L2 (que solo mira el campo) también: caía en el hueco
+    // entre las dos definiciones y bajo AAA seguía ofreciéndose en
+    // v127 pese a la visita previa a XAXX. Con el campo, una entrada
+    // sin remotaId se juzga por la homónima (se esconde si el
+    // servidor la atestigua bajo otro RFC) y una con remotaId se
+    // juzga por su propio id en la purga L2, como antes. Solo corre
+    // con el mapa (4º parámetro); sin mapa no hay señal y se conserva.
+    const tieneRemotaId = typeof sesion.remotaId === "string" && sesion.remotaId.trim();
+    if (!tieneRemotaId && typeof sesion.nombre === "string") {
       const nombre = sesion.nombre.trim().toLowerCase();
       if (nombre && atestiguadosOtroRfc.has(nombre)) return false;
     }

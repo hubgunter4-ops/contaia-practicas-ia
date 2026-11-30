@@ -61,7 +61,7 @@ import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { resolvePagosConfig } from "./pagos/core/resolve-config.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 import { buildNoraPagosContext, libroDiarioEnContexto } from "./pagos/core/nora-context.js";
-import { idRemotoSesion, nombresSesionesAtestiguadasPorOtroRfc } from "./pagos-borrador-remoto.js";
+import { nombresSesionesAtestiguadasPorOtroRfc } from "./pagos-borrador-remoto.js";
 
 export const tablasHibridoState = {
   // Fase 6, Paso 1 — La plantilla inicial es "vacia": CFDI ya no se
@@ -1034,15 +1034,18 @@ export function listarSesionesPagos() {
   );
   return lista.filter((sesion) => {
     if (!sesion || typeof sesion !== "object") return false;
-    // Reparación M — Homónima atestiguada: una local SIN remotaId
-    // cuyo nombre el servidor atestigua bajo OTRO RFC es una copia
-    // mal archivada y se esconde, con marca de pertenencia o sin
-    // ella (la señal es el nombre + la atestiguación, no el sello).
-    // Con remotaId no se aplica: esa entrada se juzga por su propio
-    // id (la purga de L2 la suelta si no está en la lista remota de
+    // Reparación N — La homónima se juzga por el CAMPO remotaId, no
+    // por idRemotoSesion (ver fusionarSesionesPagosRemotas): la copia
+    // histórica lleva el UUID del servidor como id local y sin campo
+    // remotaId, así que idRemotoSesion la saltaba y la purga L2
+    // también; bajo AAA seguía ofreciéndose en v127. Con el campo,
+    // una entrada sin remotaId se esconde si el servidor atestigua
+    // su nombre bajo otro RFC; con remotaId se juzga por su propio
+    // id (la purga L2 la suelta si no está en la lista remota de
     // este RFC); un mismo nombre con otro id podría ser una sesión
     // legítima de este RFC.
-    if (!idRemotoSesion(sesion) && typeof sesion.nombre === "string") {
+    const tieneRemotaId = typeof sesion.remotaId === "string" && sesion.remotaId.trim();
+    if (!tieneRemotaId && typeof sesion.nombre === "string") {
       const nombre = sesion.nombre.trim().toLowerCase();
       if (nombre && atestiguadosOtroRfc.has(nombre)) return false;
     }
