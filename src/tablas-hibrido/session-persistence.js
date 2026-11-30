@@ -58,11 +58,20 @@ function pickPagosSesion(value) {
   // viejo trae el nombre sin normalizar.
   const id = clampText(String(value.id || "").trim(), 120);
   if (!id) return null;
+  // Reparación M — El id remoto es la evidencia que la purga de L2
+  // necesita: sin él, una sesión remota que vuelve del borrador
+  // local se ve como local sin atestiguar y la purga la conserva.
+  // Se conserva solo si es una cadena no vacía (el id remoto del
+  // servidor es un UUID; un borrador viejo sin el campo queda igual).
+  const remotaId = typeof value.remotaId === "string" && value.remotaId.trim()
+    ? clampText(value.remotaId.trim(), 120)
+    : "";
   return {
     id,
     nombre: clampText(String(value.nombre || "").trim(), 200),
     tipo: value.tipo === "clasificacion" ? "clasificacion" : "sesion",
     rfc: clampText(String(value.rfc || "").trim(), 120),
+    ...(remotaId ? { remotaId } : {}),
   };
 }
 

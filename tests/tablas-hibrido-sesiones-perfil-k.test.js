@@ -173,7 +173,21 @@ test("sesiones K: fusión en vuelo + cambio a AAA no activa la sesión de XAXX n
 
 test("sesiones K: con el mapa contaminado, el desplegable bajo AAA no ofrece sesiones de XAXX", async () => {
   const { manager, host } = await montarIslaK2({
-    sesionesRemotasPorRfc: { [RFC_X]: [], [RFC_A]: [] },
+    // Reparación M — La lista remota de XAXX trae la sesión del
+    // borrador ("remota-x-1"): el borrador conserva el remotaId
+    // desde M3a, así que una lista vacía del servidor + una sesión
+    // local con remotaId es el caso que la purga de L2 suelta por
+    // diseño (el servidor es la autoridad: un remotaId que no está
+    // en la lista del RFC no es de este RFC). Antes de M3a el
+    // borrador borraba el remotaId al cargar y la sesión sobrevivía
+    // a la fusión sin que el servidor la conociera; ese era un
+    // accidente del borrador, no el contrato del test. Lo que este
+    // test verifica es el filtro del desplegable bajo AAA, no una
+    // lista remota vacía.
+    sesionesRemotasPorRfc: {
+      [RFC_X]: [{ id: "remota-x-1", nombre: "Prueba Paso 8", tipo: "sesion", rfc: RFC_X }],
+      [RFC_A]: [],
+    },
     demoraFusionMs: 20,
   });
   try {

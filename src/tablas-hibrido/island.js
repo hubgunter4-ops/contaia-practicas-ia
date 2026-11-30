@@ -427,6 +427,11 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
           tablasHibridoState.pagosSesiones[clientId],
           remotas.sesiones,
           clientId,
+          // Reparación M — El mapa completo es la señal de la
+          // homónima: sin él, la fusión no puede distinguir una
+          // copia sin remotaId atestiguada bajo otro RFC de una
+          // local legítima sin migrar.
+          tablasHibridoState.pagosSesiones,
         );
         tablasHibridoState.pagosSesiones[clientId] = fusionadas;
         // La fusión copia las sesiones locales: la activa es otro
