@@ -468,7 +468,32 @@ export async function listarLibroDiarioPagosRemoto({ fetchImpl, token, rfc, sesi
 //   por el perfil cuando hace falta (resolverRfcPagos).
 // - El orden es el local primero y luego las remotas nuevas, en el
 //   orden del servidor.
-export function fusionarSesionesPagosRemotas(locales = [], remotas = [], clientId = "") {
+// Reparación M — Nombres de sesiones que el servidor atestigua
+// bajo OTRO RFC: las entradas del mapa con id remoto (remotaId o
+// id con forma de UUID) bajo una clave distinta del clientId. Una
+// local sin remotaId cuyo nombre (sin distinguir mayúsculas) está
+// en este conjunto es una copia mal archivada de una sesión de ese
+// otro RFC (la contaminación pre-K2 se escribió sin remotaId y el
+// borrador la borraba al persistir, así que L2 no la delataba). Una
+// local sin remotaId y sin homónima atestiguada se conserva: es una
+// local legítima sin migrar. Nada se borra: el conjunto solo
+// esconde/suelta en la vista y en la fusión.
+export function nombresSesionesAtestiguadasPorOtroRfc(mapaSesiones = {}, clientId = "") {
+  const nombres = new Set();
+  if (!isPlainObject(mapaSesiones)) return nombres;
+  for (const [clave, lista] of Object.entries(mapaSesiones)) {
+    if (clave === clientId || !Array.isArray(lista)) continue;
+    for (const sesion of lista) {
+      if (!isPlainObject(sesion) || typeof sesion.nombre !== "string") continue;
+      if (!idRemotoSesion(sesion)) continue;
+      const nombre = sesion.nombre.trim().toLowerCase();
+      if (nombre) nombres.add(nombre);
+    }
+  }
+  return nombres;
+}
+
+export function fusionarSesionesPagosRemotas(locales = [], remotas = [], clientId = "", mapaSesiones = {}) {
   const listaLocal = Array.isArray(locales) ? locales : [];
   const listaRemota = Array.isArray(remotas) ? remotas : [];
   // Reparación K — Soltar las locales de OTRO perfil antes de fusionar:
@@ -482,6 +507,13 @@ export function fusionarSesionesPagosRemotas(locales = [], remotas = [], clientI
   // se suelta. El porNombre se construye con las conservadas para que
   // la homónima remota de ESTE RFC (mismo nombre, otro id) entre con
   // su propio id en vez de quedar fuera por el nombre de la soltada.
+  // Reparación M — El 4º parámetro (mapa completo de sesiones) es
+  // la señal de la homónima: una local SIN remotaId cuyo nombre el
+  // servidor atestigua bajo OTRO RFC se suelta también (la
+  // contaminación histórica se escribió sin remotaId, así que la
+  // purga de L2 la conservaba por diseño). Sin el mapa se conserva
+  // por compatibilidad (los tests antiguos llaman con 3 argumentos).
+  const atestiguadosOtroRfc = nombresSesionesAtestiguadasPorOtroRfc(mapaSesiones, clientId);
   const conservadas = listaLocal.filter((sesion) => {
     if (!isPlainObject(sesion)) return true;
     const rfcSesion = typeof sesion.rfc === "string" ? sesion.rfc : "";
@@ -503,6 +535,14 @@ export function fusionarSesionesPagosRemotas(locales = [], remotas = [], clientI
         (item) => isPlainObject(item) && String(item?.id ?? "").trim() === sesion.remotaId.trim(),
       );
       if (!enListaRemota) return false;
+    }
+    // Reparación M — Sin remotaId, la homónima atestiguada bajo otro
+    // RFC la delata: una local legítima sin migrar no tiene homónima
+    // en el servidor de otro RFC. Solo corre con el mapa (4º
+    // parámetro); sin mapa no hay señal y se conserva.
+    if (!idRemotoSesion(sesion) && typeof sesion.nombre === "string") {
+      const nombre = sesion.nombre.trim().toLowerCase();
+      if (nombre && atestiguadosOtroRfc.has(nombre)) return false;
     }
     if (!rfcSesion) return true;
     if (rfcSesion === clientId) return true;

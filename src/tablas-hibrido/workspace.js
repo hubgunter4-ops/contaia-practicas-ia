@@ -61,6 +61,7 @@ import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { resolvePagosConfig } from "./pagos/core/resolve-config.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 import { buildNoraPagosContext, libroDiarioEnContexto } from "./pagos/core/nora-context.js";
+import { idRemotoSesion, nombresSesionesAtestiguadasPorOtroRfc } from "./pagos-borrador-remoto.js";
 
 export const tablasHibridoState = {
   // Fase 6, Paso 1 — La plantilla inicial es "vacia": CFDI ya no se
@@ -1021,8 +1022,30 @@ export function listarSesionesPagos() {
   // atribuir). Un rfc que es un RFC válido y no el clientId se
   // conserva aquí (no se puede resolver a qué perfil pertenece sin la
   // lista de perfiles); lo suelta la fusión al releer el servidor.
+  // Reparación M — Homónima atestiguada: una local sin remotaId
+  // cuyo nombre el servidor atestigua bajo OTRO RFC es una copia
+  // mal archivada (la contaminación histórica se escribió sin
+  // remotaId) y se esconde. Sin homónima atestiguada se conserva:
+  // es una local legítima sin migrar. Nada se borra, solo se deja
+  // de ofrecer.
+  const atestiguadosOtroRfc = nombresSesionesAtestiguadasPorOtroRfc(
+    tablasHibridoState.pagosSesiones,
+    tablasHibridoState.clientId,
+  );
   return lista.filter((sesion) => {
     if (!sesion || typeof sesion !== "object") return false;
+    // Reparación M — Homónima atestiguada: una local SIN remotaId
+    // cuyo nombre el servidor atestigua bajo OTRO RFC es una copia
+    // mal archivada y se esconde, con marca de pertenencia o sin
+    // ella (la señal es el nombre + la atestiguación, no el sello).
+    // Con remotaId no se aplica: esa entrada se juzga por su propio
+    // id (la purga de L2 la suelta si no está en la lista remota de
+    // este RFC); un mismo nombre con otro id podría ser una sesión
+    // legítima de este RFC.
+    if (!idRemotoSesion(sesion) && typeof sesion.nombre === "string") {
+      const nombre = sesion.nombre.trim().toLowerCase();
+      if (nombre && atestiguadosOtroRfc.has(nombre)) return false;
+    }
     if (typeof sesion.rfc !== "string" || !sesion.rfc) return true;
     return sesion.rfc === tablasHibridoState.clientId;
   });
