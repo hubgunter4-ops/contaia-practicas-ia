@@ -86,12 +86,43 @@ export function esRfcValido(valor) {
 export function resolverRfcPagos({ sesion = null, clientId = "", profiles = [] } = {}) {
   const lista = Array.isArray(profiles) ? profiles : [];
   if (esRfcValido(sesion?.rfc)) return sesion.rfc.trim().toUpperCase();
-  const porId = lista.find((profile) => profile?.id === clientId || profile?.id === sesion?.rfc) || null;
-  if (esRfcValido(porId?.rfc)) return porId.rfc.trim().toUpperCase();
+  // Reparación O (O2a) — El RFC de la sesión manda, sin depender del
+  // orden de la lista: antes un solo `find` con
+  // `profile.id === clientId || profile.id === sesion.rfc` dejaba que
+  // ganara el primero de la lista cuando el clientId vivo y el RFC de
+  // la sesión discrepaban, y la migración leía el borrador GUARDADO
+  // (sesión XAXX + fixture) pero resolvía el RFC con el clientId VIVO
+  // (AAA) en la ventana de 600 ms tras un cambio de RFC: creaba
+  // «Prueba Paso 8» bajo AAA y le subía el fixture de XAXX por PUT.
+  // Ahora la sesión se resuelve primero y el clientId vivo solo es
+  // respaldo (sin sesión no hay nada que mandar: el vivo resuelve
+  // como antes).
+  const porSesion = typeof sesion?.rfc === "string" && sesion.rfc.trim()
+    ? lista.find((profile) => profile?.id === sesion.rfc) || null
+    : null;
+  if (esRfcValido(porSesion?.rfc)) return porSesion.rfc.trim().toUpperCase();
+  const porCliente = typeof clientId === "string" && clientId.trim()
+    ? lista.find((profile) => profile?.id === clientId) || null
+    : null;
+  if (esRfcValido(porCliente?.rfc)) return porCliente.rfc.trim().toUpperCase();
   const porRfc = lista.find((profile) => esRfcValido(profile?.rfc) && profile?.rfc.trim().toUpperCase() === String(sesion?.rfc || "").trim().toUpperCase()) || null;
   if (porRfc) return porRfc.rfc.trim().toUpperCase();
   if (esRfcValido(clientId)) return clientId.trim().toUpperCase();
   return "";
+}
+
+// Reparación O (O2b) — ¿Pertenece el estado de un borrador descargado
+// al RFC pedido? El estado trae la sesión con la que se guardó; si
+// esa sesión resuelve a otro RFC que el pedido, el borrador es de
+// otro RFC (la mezcla de v129: el fixture de XAXX bajo el encabezado
+// AAA) y no se aplica. Si no resuelve a ningún RFC no se puede probar
+// el desajuste y se aplica como antes (borradores viejos sin rfc).
+export function estadoPagosPerteneceAlRfc({ estado = null, rfc = "", clientId = "", profiles = [] } = {}) {
+  const rfcPedido = String(rfc || "").trim().toUpperCase();
+  if (!esRfcValido(rfcPedido)) return true;
+  const rfcEstado = resolverRfcPagos({ sesion: estado?.sesion || null, clientId, profiles });
+  if (!rfcEstado) return true;
+  return rfcEstado === rfcPedido;
 }
 
 // Razón social para crear la empresa en el servidor: el nombre
@@ -427,6 +458,36 @@ export function idRemotoSesion(sesion = null) {
   return "";
 }
 
+// Reparación O (O2b) — Caché de la última lista remota vista por
+// clientId: la registra la restauración al leer el servidor y la
+// consulta el desplegable. Una entrada local con id remoto efectivo
+// (remotaId o id con forma UUID) que no está en la lista remota de
+// ESTE RFC es una copia mal archivada, aunque el mapa no traiga con
+// qué atestiguarla (S2/S4: sin ids remotos bajo XAXX la homónima no
+// delata nada) o lleve campo remotaId (S3: la homónima solo cubre
+// entradas sin campo). Sin lista registrada para el cliente no se
+// juzga nada: se conserva como antes. Solo se esconde en la vista;
+// nada se borra.
+const ultimasListasRemotasPorCliente = new Map();
+export function registrarListaRemotaPagos(clientId = "", sesiones = []) {
+  const clave = typeof clientId === "string" ? clientId : "";
+  if (!clave) return;
+  const ids = new Set();
+  if (Array.isArray(sesiones)) {
+    for (const sesion of sesiones) {
+      if (isPlainObject(sesion) && typeof sesion.id === "string" && sesion.id.trim()) ids.add(sesion.id.trim());
+    }
+  }
+  ultimasListasRemotasPorCliente.set(clave, ids);
+}
+export function idsRemotosVistosPorCliente(clientId = "") {
+  const ids = ultimasListasRemotasPorCliente.get(typeof clientId === "string" ? clientId : "");
+  return ids ? new Set(ids) : null;
+}
+export function limpiarCacheListasRemotasPagos() {
+  ultimasListasRemotasPorCliente.clear();
+}
+
 // Reparación G (Problema 3) — Libro diario guardado de una sesión:
 // GET /api/pagos/libro-diario?rfc=…&sesion_id=… devuelve los asientos
 // que el servidor generó al ingerir el ZIP de esa sesión, con sus
@@ -530,25 +591,33 @@ export function fusionarSesionesPagosRemotas(locales = [], remotas = [], clientI
     // una local sin migrar y el servidor no puede atestiguarla. La
     // purga solo corre con fetch exitoso (el call site no fusiona si
     // !remotas.ok), así que un fallo de red no borra nada.
-    if (typeof sesion.remotaId === "string" && sesion.remotaId.trim()) {
+    // Reparación O (O2b) — La purga juzga por el id remoto EFECTIVO
+    // (idRemotoSesion: campo remotaId o id con forma UUID), no solo
+    // por el campo. La copia histórica lleva el UUID del servidor
+    // como id local sin campo remotaId: con el campo solo, la purga
+    // no la veía y la homónima tampoco cuando el mapa no traía ids
+    // remotos bajo XAXX (S2/S4: sin atestiguación, las copias
+    // sobrevivían tanto al desplegable como a la fusión). Los ids
+    // locales son `sesion-N`, nunca UUID, así que un id con forma
+    // UUID solo pudo venir del servidor. Cambia el control de N2b
+    // («sin mapa se conserva»): la purga corre sobre la lista
+    // remota, no sobre el mapa, así que una copia con id efectivo no
+    // atestiguado se suelta aunque no haya mapa.
+    const idEfectivo = idRemotoSesion(sesion);
+    if (idEfectivo) {
       const enListaRemota = listaRemota.some(
-        (item) => isPlainObject(item) && String(item?.id ?? "").trim() === sesion.remotaId.trim(),
+        (item) => isPlainObject(item) && String(item?.id ?? "").trim() === idEfectivo,
       );
       if (!enListaRemota) return false;
     }
-    // Reparación N — La homónima se juzga por el CAMPO remotaId, no
-    // por idRemotoSesion: la copia histórica lleva el UUID del
-    // servidor como id local (la fusión pre-K2 empujaba la entrada
-    // remota con id = remotaId y el borrador pre-M3 borraba el campo
-    // remotaId pero conservaba el id), así que idRemotoSesion (que
-    // toma un id con forma de UUID como id remoto) la saltaba y la
-    // purga L2 (que solo mira el campo) también: caía en el hueco
-    // entre las dos definiciones y bajo AAA seguía ofreciéndose en
-    // v127 pese a la visita previa a XAXX. Con el campo, una entrada
-    // sin remotaId se juzga por la homónima (se esconde si el
-    // servidor la atestigua bajo otro RFC) y una con remotaId se
-    // juzga por su propio id en la purga L2, como antes. Solo corre
-    // con el mapa (4º parámetro); sin mapa no hay señal y se conserva.
+    // Reparación N + O (O2b) — La homónima se juzga por el CAMPO
+    // remotaId: una entrada sin campo se esconde si el servidor
+    // atestigua su nombre bajo otro RFC. La purga de arriba ya juzgó
+    // por el id EFECTIVO (campo o id UUID): aquí solo quedan las
+    // entradas sin id remoto efectivo (locales sin migrar, id
+    // `sesion-N`) o las atestiguadas en la lista remota de este RFC.
+    // Solo corre con el mapa (4º parámetro); sin mapa no hay señal y
+    // se conserva.
     const tieneRemotaId = typeof sesion.remotaId === "string" && sesion.remotaId.trim();
     if (!tieneRemotaId && typeof sesion.nombre === "string") {
       const nombre = sesion.nombre.trim().toLowerCase();
