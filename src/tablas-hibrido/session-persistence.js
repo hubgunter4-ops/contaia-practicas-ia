@@ -1,5 +1,6 @@
 import { TEMPLATES } from "./table.js";
 import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
+import { CAMPOS_EDITABLES } from "./pagos/views/excel-modal.js";
 
 export const TABLAS_HIBRIDO_SESSION_KEY = "contaia.tablas-hibrido.draft.v1";
 export const TABLAS_HIBRIDO_SCHEMA_VERSION = "contaia.tablas-hibrido.draft.v1";
@@ -131,6 +132,53 @@ export function pickPagosDraftState(pagos = {}) {
       : null,
     validacionesActivas: pickPagosValidacionesActivas(pagos.validacionesActivas),
     carga: pickPagosCarga(pagos.carga),
+    // G1 — Ediciones de la rejilla (overlay en memoria) y modo de
+    // Nora. El overlay viaja en el borrador por las rutas que ya
+    // existen (local y remoto): un borrador viejo, sin el campo, da
+    // el overlay vacío y el modo "hibrido". El saneado es el mismo
+    // contrato que la ventana de Excel (CAMPOS_EDITABLES): solo los
+    // campos editables, con tope de entradas y de longitud por valor
+    // para que un borrador manipulado no infle el guardado.
+    ediciones: pickPagosEdiciones(pagos.ediciones),
+    modo: pagos.modo === "ia" ? "ia" : "hibrido",
+  };
+}
+
+// Sanea el overlay de ediciones de la rejilla: misma forma que el
+// borrador de la ventana de Excel (`{ documentos: {}, operaciones: {} }`,
+// valores crudos por id de documento u operación). Solo los campos
+// del contrato CAMPOS_EDITABLES; un valor que no sea texto ni número
+// se descarta, y un id sin campos válidos no se guarda.
+const PAGOS_EDICIONES_MAX_ENTRADAS = 1000;
+const PAGOS_EDICIONES_MAX_TEXTO = 40;
+const PAGOS_EDICIONES_MAX_TEXTO_LIBRE = 200;
+
+function pickPagosEdicionesBolsa(valor, hoja) {
+  if (!isPlainObject(valor)) return {};
+  const campos = CAMPOS_EDITABLES[hoja] || {};
+  const out = {};
+  for (const [id, camposEditados] of Object.entries(valor)) {
+    if (Object.keys(out).length >= PAGOS_EDICIONES_MAX_ENTRADAS) break;
+    if (!isPlainObject(camposEditados)) continue;
+    const claveId = clampText(String(id || "").trim(), 120);
+    if (!claveId) continue;
+    const guardados = {};
+    for (const [campo, valorCampo] of Object.entries(camposEditados)) {
+      const tipo = campos[campo];
+      if (!tipo) continue;
+      if (typeof valorCampo !== "string" && typeof valorCampo !== "number") continue;
+      guardados[campo] = clampText(String(valorCampo), tipo === "texto" ? PAGOS_EDICIONES_MAX_TEXTO_LIBRE : PAGOS_EDICIONES_MAX_TEXTO);
+    }
+    if (Object.keys(guardados).length) out[claveId] = guardados;
+  }
+  return out;
+}
+
+function pickPagosEdiciones(value) {
+  if (!isPlainObject(value)) return { documentos: {}, operaciones: {} };
+  return {
+    documentos: pickPagosEdicionesBolsa(value.documentos, "detalle"),
+    operaciones: pickPagosEdicionesBolsa(value.operaciones, "registro"),
   };
 }
 

@@ -1,0 +1,498 @@
+// G1 — Rejilla editable tipo Genspark dentro de Detalle (Creador de
+// Pagos 2.0).
+//
+// Motor puro: sin DOM y sin estado global. Todo el estado mutable vive
+// en el objeto que crea `crearEstadoRejilla` y que las funciones reciben
+// explícito (mismo patrón que la ventana de Excel de excel-modal.js).
+// La isla guarda ese estado en `tablasHibridoState.pagosRejilla` y el
+// overlay en `tablasHibridoState.pagosEdicionesRejilla`; el motor no
+// conoce ninguno de los dos.
+//
+// Qué hace el motor:
+// - Selección (celda activa + rango) y navegación con direcciones A1.
+// - Confirmación de edición con validación (solo las columnas que la
+//   especificación marca editables; en Pagos 2.0, D y E: impSaldoAnt e
+//   impPagado. Nunca UUID, folio, fechas, RFC ni claves SAT).
+// - Deshacer/rehacer compartido (una sola pila para la edición manual
+//   y para lo que haga Nora después: G3 aplica sus propuestas sobre
+//   este mismo historial; pila de 60 con etiquetas).
+// - Copiar/cortar/pegar en TSV y rellenar hacia abajo (Ctrl+D).
+// - Entradas de registro de cambios (lo que pasó en la hoja, en orden;
+//   la vista Registro las mostrará en G2).
+// - El modelo efectivo: el overlay aplicado sobre el modelo cargado,
+//   con el insoluto recalculado (`modeloEfectivoPagos`, que la G2
+//   reutilizará para Resumen y Libro).
+//
+// El overlay tiene la misma forma que el borrador de la ventana de
+// Excel (`{ documentos: {}, operaciones: {} }`, valores crudos tal
+// como los escribió el usuario, por id de documento u operación) para
+// que el borrador persistente lo guarde con las mismas rutas.
+//
+// Desviación anotada frente al prototipo: el prototipo edita 9 de sus
+// 10 columnas y guarda los valores en la propia hoja; aquí solo D y E
+// son editables (contrato CAMPOS_EDITABLES) y las ediciones viven en
+// el overlay, nunca en el modelo cargado. La columna F (insoluto) es
+// derivada: no se edita, se recalcula.
+
+import {
+  celdasInvalidasExcelModal,
+  validarImporteExcelModal,
+  valorEfectivoExcelModal,
+} from "./views/excel-modal.js";
+import { redondearADosDecimales } from "./core/normalize.js";
+import { derivarEstadoDocumento } from "./core/model.js";
+
+// Tope del historial compartido, como el prototipo (60).
+export const REJILLA_MAX_HISTORIAL = 60;
+// Tope del registro de cambios en memoria: la vista Registro (G2) lo
+// leerá; sin tope, una sesión larga de edición crecería sin límite.
+export const REJILLA_MAX_REGISTRO = 200;
+
+// Columnas reales A–G de Detalle, en su orden. `campo` es el campo del
+// documento que alimenta la columna; solo D (impSaldoAnt) y E
+// (impPagado) son editables, con el tipo "importe" del contrato
+// CAMPOS_EDITABLES. F (insoluto) es derivada y G (estado) también.
+export const COLUMNAS_REJILLA_PAGOS = Object.freeze([
+  Object.freeze({ letra: "A", clave: "factura", campo: null, editable: false, tipo: null }),
+  Object.freeze({ letra: "B", clave: "complemento", campo: null, editable: false, tipo: null }),
+  Object.freeze({ letra: "C", clave: "parcialidad", campo: null, editable: false, tipo: null }),
+  Object.freeze({ letra: "D", clave: "impSaldoAnt", campo: "impSaldoAnt", editable: true, tipo: "importe" }),
+  Object.freeze({ letra: "E", clave: "impPagado", campo: "impPagado", editable: true, tipo: "importe" }),
+  Object.freeze({ letra: "F", clave: "impSaldoInsoluto", campo: null, editable: false, tipo: null }),
+  Object.freeze({ letra: "G", clave: "estado", campo: null, editable: false, tipo: null }),
+]);
+
+// Letra de columna (A, B, …, Z, AA, …) para un índice 0-based.
+export function letraColumna(indice) {
+  let n = indice + 1;
+  let nombre = "";
+  while (n > 0) {
+    const resto = (n - 1) % 26;
+    nombre = String.fromCharCode(65 + resto) + nombre;
+    n = Math.floor((n - 1) / 26);
+  }
+  return nombre;
+}
+
+// Dirección A1 de una celda de datos: la fila 1 es el encabezado, así
+// que la primera fila de datos es la 2 (como en el prototipo).
+export function direccionCelda(fila, columna) {
+  return `${letraColumna(columna)}${fila + 2}`;
+}
+
+export function normalizarRango(seleccion) {
+  const sel = seleccion || { r1: 0, c1: 0, r2: 0, c2: 0 };
+  return {
+    r1: Math.min(sel.r1, sel.r2),
+    r2: Math.max(sel.r1, sel.r2),
+    c1: Math.min(sel.c1, sel.c2),
+    c2: Math.max(sel.c1, sel.c2),
+  };
+}
+
+// Etiqueta del rango: "D3" para una celda, "D3:E5" para un rango.
+export function etiquetaRango(seleccion) {
+  const n = normalizarRango(seleccion);
+  if (n.r1 === n.r2 && n.c1 === n.c2) return direccionCelda(n.r1, n.c1);
+  return `${direccionCelda(n.r1, n.c1)}:${direccionCelda(n.r2, n.c2)}`;
+}
+
+export function celdasEnRango(seleccion) {
+  const n = normalizarRango(seleccion);
+  return (n.r2 - n.r1 + 1) * (n.c2 - n.c1 + 1);
+}
+
+function clonarOverlay(overlay) {
+  return JSON.parse(JSON.stringify(overlay ?? { documentos: {}, operaciones: {} }));
+}
+
+// Restaura el overlay EN SU SITIO (sin cambiar la referencia): el
+// estado vivo de la isla y el estado del motor comparten el mismo
+// objeto, así que un deshacer no puede sustituirlo por otro.
+function restaurarOverlay(overlay, instantanea) {
+  const destino = overlay ?? { documentos: {}, operaciones: {} };
+  for (const bolsa of ["documentos", "operaciones"]) {
+    const copia = instantanea?.[bolsa] ?? {};
+    for (const clave of Object.keys(destino[bolsa] ?? {})) delete destino[bolsa][clave];
+    if (!destino[bolsa]) destino[bolsa] = {};
+    for (const [clave, valor] of Object.entries(copia)) destino[bolsa][clave] = valor;
+  }
+  return destino;
+}
+
+function registrar(estado, etiqueta, texto) {
+  estado.registro.unshift({
+    hora: new Date().toISOString(),
+    etiqueta,
+    texto,
+  });
+  if (estado.registro.length > REJILLA_MAX_REGISTRO) estado.registro.length = REJILLA_MAX_REGISTRO;
+}
+
+function guardarHistorial(estado, etiqueta) {
+  estado.deshacer.push({ etiqueta, overlay: clonarOverlay(estado.overlay) });
+  if (estado.deshacer.length > REJILLA_MAX_HISTORIAL) estado.deshacer.shift();
+  estado.rehacer = [];
+}
+
+// Estado fresco de la rejilla. `idsFila` son los ids de documento de
+// las filas visibles, en su orden: el overlay se clavea por id (no por
+// posición), así que un filtro o un salto no mueve las ediciones de
+// fila. `overlay` es el objeto vivo del estado de la isla (misma
+// referencia); `columnas` es la especificación de columnas (por
+// defecto, las A–G de Pagos).
+export function crearEstadoRejilla({ idsFila = [], columnas = COLUMNAS_REJILLA_PAGOS, overlay = null } = {}) {
+  return {
+    idsFila: [...idsFila],
+    columnas,
+    overlay: overlay ?? { documentos: {}, operaciones: {} },
+    seleccion: { r1: 0, c1: 0, r2: 0, c2: 0 },
+    edicion: null,
+    deshacer: [],
+    rehacer: [],
+    registro: [],
+    portapapeles: "",
+  };
+}
+
+// Las filas visibles cambiaron (filtro, salto o carga nueva): se
+// actualiza la lista de ids y se recorta la selección a la rejilla
+// nueva. El overlay y el historial no se tocan: las ediciones son por
+// id de documento y sobreviven al filtro.
+export function sincronizarFilasRejilla(estado, idsFila = []) {
+  if (!estado) return false;
+  const ids = [...idsFila];
+  if (estado.idsFila.length === ids.length && estado.idsFila.every((id, i) => id === ids[i])) return false;
+  estado.idsFila = ids;
+  const maxFila = Math.max(0, ids.length - 1);
+  const maxColumna = Math.max(0, estado.columnas.length - 1);
+  const recortar = (valor, maximo) => Math.max(0, Math.min(maximo, valor));
+  estado.seleccion = {
+    r1: recortar(estado.seleccion.r1, maxFila),
+    c1: recortar(estado.seleccion.c1, maxColumna),
+    r2: recortar(estado.seleccion.r2, maxFila),
+    c2: recortar(estado.seleccion.c2, maxColumna),
+  };
+  if (estado.edicion && estado.edicion.fila > maxFila) estado.edicion = null;
+  return true;
+}
+
+function enRango(estado, fila, columna) {
+  return (
+    Number.isInteger(fila)
+    && Number.isInteger(columna)
+    && fila >= 0
+    && fila < estado.idsFila.length
+    && columna >= 0
+    && columna < estado.columnas.length
+  );
+}
+
+export function columnaEditable(estado, columna) {
+  return Boolean(estado?.columnas?.[columna]?.editable);
+}
+
+export function celdaEditable(estado, fila, columna) {
+  return enRango(estado, fila, columna) && columnaEditable(estado, columna);
+}
+
+// Mueve la celda activa (flechas, Tab, Enter). Con `extender`, el
+// rango crece desde el ancla (shift + flechas); sin él, la selección
+// colapsa a la celda nueva. Devuelve false sin filas o sin cambio.
+export function moverSeleccion(estado, { dr = 0, dc = 0, extender = false } = {}) {
+  if (!estado || !estado.idsFila.length) return false;
+  const maxFila = estado.idsFila.length - 1;
+  const maxColumna = estado.columnas.length - 1;
+  const fila = Math.max(0, Math.min(maxFila, estado.seleccion.r2 + dr));
+  const columna = Math.max(0, Math.min(maxColumna, estado.seleccion.c2 + dc));
+  if (fila === estado.seleccion.r2 && columna === estado.seleccion.c2 && !extender) return false;
+  if (extender) {
+    estado.seleccion = { ...estado.seleccion, r2: fila, c2: columna };
+  } else {
+    estado.seleccion = { r1: fila, c1: columna, r2: fila, c2: columna };
+  }
+  return true;
+}
+
+// Fija la selección en una celda (clic) o la extiende desde el ancla
+// (shift + clic). Devuelve false fuera de la rejilla.
+export function fijarSeleccion(estado, fila, columna, extender = false) {
+  if (!estado || !enRango(estado, fila, columna)) return false;
+  if (extender) {
+    estado.seleccion = { ...estado.seleccion, r2: fila, c2: columna };
+  } else {
+    estado.seleccion = { r1: fila, c1: columna, r2: fila, c2: columna };
+  }
+  return true;
+}
+
+// Abre el editor en una celda editable. `inicial` es el texto con el
+// que arranca el editor (la tecla pulsada, al escribir directo; sin
+// él, el valor vigente de la celda). Devuelve false si la celda no es
+// editable o ya hay una edición abierta.
+export function iniciarEdicion(estado, fila, columna, inicial = null) {
+  if (!estado || estado.edicion) return false;
+  if (!celdaEditable(estado, fila, columna)) return false;
+  estado.edicion = { fila, columna, inicial };
+  return true;
+}
+
+export function cancelarEdicion(estado) {
+  if (!estado || !estado.edicion) return false;
+  estado.edicion = null;
+  return true;
+}
+
+// El valor nuevo equivale al vigente (mismo número, o ambos sin
+// valor): no hay cambio que guardar ni que deshacer. `valorVigente`
+// lo aporta quien renderiza (el valor efectivo de la celda): el
+// motor no conoce el modelo cargado. Un valor no válido sí es un
+// cambio: marca la celda aunque no entre en el modelo efectivo.
+function mismoValorEfectivo(valor, valorVigente) {
+  const validacion = validarImporteExcelModal(valor);
+  if (!validacion.valido) return false;
+  return validacion.numero === (valorVigente ?? null);
+}
+
+function escribirOverlay(estado, fila, columna, valor) {
+  const id = estado.idsFila[fila];
+  const campo = estado.columnas[columna]?.campo;
+  if (id === undefined || !campo) return false;
+  const bolsa = estado.overlay.documentos ?? (estado.overlay.documentos = {});
+  bolsa[id] ||= {};
+  bolsa[id][campo] = typeof valor === "string" ? valor : (valor ?? "");
+  return true;
+}
+
+// Confirma la edición abierta con el valor del editor. El valor se
+// guarda crudo en el overlay (para no perder lo escrito); si es un
+// importe no válido, la celda queda marcada y el valor no entra en el
+// modelo efectivo (ver `modeloEfectivoPagos`). Sin cambio efectivo no
+// se toca el historial. `valorVigente` es el valor efectivo actual de
+// la celda (lo aporta quien renderiza). Devuelve
+// { ok, valido, etiqueta }.
+export function confirmarEdicion(estado, valor, valorVigente = null) {
+  if (!estado || !estado.edicion) return { ok: false, valido: false, etiqueta: "" };
+  const { fila, columna } = estado.edicion;
+  estado.edicion = null;
+  if (!celdaEditable(estado, fila, columna)) return { ok: false, valido: false, etiqueta: "" };
+  if (mismoValorEfectivo(valor, valorVigente)) return { ok: true, valido: true, etiqueta: "" };
+  const validacion = validarImporteExcelModal(valor);
+  const etiqueta = `Edición manual en ${direccionCelda(fila, columna)}`;
+  guardarHistorial(estado, etiqueta);
+  escribirOverlay(estado, fila, columna, valor);
+  registrar(estado, "Edición", `${direccionCelda(fila, columna)} ahora vale «${String(valor ?? "").trim() || "(vacío)"}»`);
+  return { ok: true, valido: validacion.valido, etiqueta };
+}
+
+// La barra de fórmulas confirma sobre la celda activa (si es
+// editable). Es el mismo camino que confirmar la edición en la celda.
+export function aplicarBarraFormulas(estado, valor, valorVigente = null) {
+  if (!estado) return { ok: false, valido: false, etiqueta: "" };
+  const { r2, c2 } = estado.seleccion;
+  if (!celdaEditable(estado, r2, c2)) return { ok: false, valido: false, etiqueta: "" };
+  if (mismoValorEfectivo(valor, valorVigente)) return { ok: true, valido: true, etiqueta: "" };
+  const validacion = validarImporteExcelModal(valor);
+  const etiqueta = `Edición desde barra de fórmulas en ${direccionCelda(r2, c2)}`;
+  guardarHistorial(estado, etiqueta);
+  escribirOverlay(estado, r2, c2, valor);
+  registrar(estado, "Edición", `${direccionCelda(r2, c2)} editada desde la barra de fórmulas`);
+  return { ok: true, valido: validacion.valido, etiqueta };
+}
+
+// Borra el contenido de las celdas editables de la selección (Supr /
+// Backspace): el overlay guarda "" (sin valor). Las celdas de solo
+// lectura no se tocan. `leerValor(fila, columna)` es el valor que
+// muestra la celda (lo aporta quien renderiza): una celda que ya está
+// vacía no cuenta como cambio. Sin celdas editables con contenido no
+// hay cambio ni historial.
+export function limpiarSeleccion(estado, leerValor) {
+  if (!estado || !estado.idsFila.length) return { ok: false, celdas: 0 };
+  const leer = typeof leerValor === "function" ? leerValor : () => "";
+  const n = normalizarRango(estado.seleccion);
+  let celdas = 0;
+  for (let fila = n.r1; fila <= n.r2; fila += 1) {
+    for (let columna = n.c1; columna <= n.c2; columna += 1) {
+      if (!celdaEditable(estado, fila, columna)) continue;
+      if (String(leer(fila, columna) ?? "").trim() !== "") celdas += 1;
+    }
+  }
+  if (!celdas) return { ok: false, celdas: 0 };
+  const etiqueta = `Borrar contenido de ${etiquetaRango(estado.seleccion)}`;
+  guardarHistorial(estado, etiqueta);
+  for (let fila = n.r1; fila <= n.r2; fila += 1) {
+    for (let columna = n.c1; columna <= n.c2; columna += 1) {
+      if (celdaEditable(estado, fila, columna)) escribirOverlay(estado, fila, columna, "");
+    }
+  }
+  registrar(estado, "Edición", `Contenido borrado en ${etiquetaRango(estado.seleccion)}`);
+  return { ok: true, celdas };
+}
+
+// TSV de la selección, con los valores que muestra la rejilla
+// (`leerValor(fila, columna)` lo aporta quien renderiza: el valor
+// efectivo, o el texto crudo si la celda tiene una edición). Se copian
+// todas las columnas del rango, incluidas las de solo lectura: pegar
+// en Excel debe llevar la fila entera. Con `cortar`, además se borran
+// las celdas editables del rango (y el corte entra en el historial).
+export function copiarSeleccion(estado, leerValor, { cortar = false } = {}) {
+  if (!estado || !estado.idsFila.length) return "";
+  const leer = typeof leerValor === "function" ? leerValor : () => "";
+  const n = normalizarRango(estado.seleccion);
+  const lineas = [];
+  for (let fila = n.r1; fila <= n.r2; fila += 1) {
+    const celdas = [];
+    for (let columna = n.c1; columna <= n.c2; columna += 1) celdas.push(leer(fila, columna));
+    lineas.push(celdas.join("\t"));
+  }
+  const tsv = lineas.join("\n");
+  estado.portapapeles = tsv;
+  if (cortar) {
+    const etiqueta = `Cortar ${etiquetaRango(estado.seleccion)}`;
+    guardarHistorial(estado, etiqueta);
+    for (let fila = n.r1; fila <= n.r2; fila += 1) {
+      for (let columna = n.c1; columna <= n.c2; columna += 1) {
+        if (celdaEditable(estado, fila, columna)) escribirOverlay(estado, fila, columna, "");
+      }
+    }
+    registrar(estado, "Edición", `Cortado ${etiquetaRango(estado.seleccion)}`);
+  }
+  return tsv;
+}
+
+// Pega un TSV desde la celda activa: cada valor cae en su celda si es
+// editable; las de solo lectura se saltan sin desplazar el resto. Los
+// valores no válidos se guardan crudos y marcan su celda. Fuera de la
+// rejilla se recorta; sin texto no hay cambio. La selección crece al
+// bloque pegado.
+export function pegarTSV(estado, texto) {
+  if (!estado || !estado.idsFila.length) return { ok: false, celdas: 0 };
+  const lineas = String(texto ?? "").replace(/\r/g, "").split("\n");
+  while (lineas.length && lineas[lineas.length - 1] === "") lineas.pop();
+  if (!lineas.length) return { ok: false, celdas: 0 };
+  const filaOrigen = estado.seleccion.r2;
+  const columnaOrigen = estado.seleccion.c2;
+  const etiqueta = `Pegar en ${direccionCelda(filaOrigen, columnaOrigen)}`;
+  guardarHistorial(estado, etiqueta);
+  let celdas = 0;
+  let maxFila = filaOrigen;
+  let maxColumna = columnaOrigen;
+  lineas.forEach((linea, i) => {
+    const fila = filaOrigen + i;
+    if (fila >= estado.idsFila.length) return;
+    linea.split("\t").forEach((valor, j) => {
+      const columna = columnaOrigen + j;
+      if (columna >= estado.columnas.length) return;
+      if (!celdaEditable(estado, fila, columna)) return;
+      escribirOverlay(estado, fila, columna, valor.trim());
+      celdas += 1;
+      if (fila > maxFila) maxFila = fila;
+      if (columna > maxColumna) maxColumna = columna;
+    });
+  });
+  estado.seleccion = { r1: filaOrigen, c1: columnaOrigen, r2: maxFila, c2: maxColumna };
+  registrar(estado, "Edición", `Pegado desde ${direccionCelda(filaOrigen, columnaOrigen)}`);
+  return { ok: true, celdas };
+}
+
+// Rellena hacia abajo (Ctrl+D): la primera fila de la selección se
+// copia a las demás, solo en las columnas editables. Con una sola fila
+// no hay nada que rellenar.
+export function rellenarAbajo(estado, leerValor) {
+  if (!estado || !estado.idsFila.length) return { ok: false, celdas: 0 };
+  const leer = typeof leerValor === "function" ? leerValor : () => "";
+  const n = normalizarRango(estado.seleccion);
+  if (n.r1 === n.r2) return { ok: false, celdas: 0 };
+  const etiqueta = `Rellenar hacia abajo ${etiquetaRango(estado.seleccion)}`;
+  guardarHistorial(estado, etiqueta);
+  let celdas = 0;
+  for (let columna = n.c1; columna <= n.c2; columna += 1) {
+    if (!celdaEditable(estado, n.r1, columna)) continue;
+    const valor = leer(n.r1, columna);
+    for (let fila = n.r1 + 1; fila <= n.r2; fila += 1) {
+      escribirOverlay(estado, fila, columna, valor);
+      celdas += 1;
+    }
+  }
+  registrar(estado, "Edición", `Relleno hacia abajo en ${etiquetaRango(estado.seleccion)}`);
+  return { ok: true, celdas };
+}
+
+export function puedeDeshacer(estado) {
+  return Boolean(estado?.deshacer?.length);
+}
+
+export function puedeRehacer(estado) {
+  return Boolean(estado?.rehacer?.length);
+}
+
+export function deshacer(estado) {
+  if (!estado || !estado.deshacer.length) return { ok: false, etiqueta: "" };
+  const item = estado.deshacer.pop();
+  estado.rehacer.push({ etiqueta: item.etiqueta, overlay: clonarOverlay(estado.overlay) });
+  restaurarOverlay(estado.overlay, item.overlay);
+  registrar(estado, "Deshacer", `Se deshizo: ${item.etiqueta}`);
+  return { ok: true, etiqueta: item.etiqueta };
+}
+
+export function rehacer(estado) {
+  if (!estado || !estado.rehacer.length) return { ok: false, etiqueta: "" };
+  const item = estado.rehacer.pop();
+  estado.deshacer.push({ etiqueta: item.etiqueta, overlay: clonarOverlay(estado.overlay) });
+  restaurarOverlay(estado.overlay, item.overlay);
+  registrar(estado, "Rehacer", `Se rehízo: ${item.etiqueta}`);
+  return { ok: true, etiqueta: item.etiqueta };
+}
+
+// Celdas del overlay con un importe no válido (marcan la celda; el
+// valor no entra en el modelo efectivo). Misma regla que la ventana
+// de Excel.
+export function contarEdicionesInvalidas(overlay) {
+  return celdasInvalidasExcelModal({ ediciones: overlay ?? { documentos: {}, operaciones: {} } });
+}
+
+// Valor efectivo de un campo editable de Detalle: el overlay si hay
+// edición, el valor cargado si no. Un importe no válido da null (la
+// celda queda marcada y el modelo no lo toma).
+export function valorEfectivoRejilla(overlay, id, campo, valorCargado) {
+  return valorEfectivoExcelModal({ ediciones: overlay ?? { documentos: {}, operaciones: {} } }, "detalle", id, campo, valorCargado);
+}
+
+// Modelo efectivo: el modelo cargado con el overlay aplicado.
+//
+// - Solo los documentos con una edición en el overlay cambian: los
+//   demás se devuelven tal cual (misma referencia), así que sin
+//   ediciones el modelo efectivo ES el cargado y las validaciones
+//   dicen lo mismo que antes.
+// - En un documento editado, impSaldoAnt e impPagado toman su valor
+//   efectivo (null si la edición está vacía o no es un importe
+//   válido) y el insoluto se recalcula como anterior − pagado,
+//   redondeado a dos decimales; el estado se re-deriva de ese
+//   insoluto. Si no se puede recalcular (falta un sumando), el
+//   insoluto y el estado quedan como venían en el XML.
+// - El modelo cargado nunca se muta (está congelado): los documentos
+//   editados son copias. Las operaciones y los complementos no
+//   cambian en G1 (el overlay de operaciones lo llenará la rejilla
+//   de Registro en G2).
+// - Consecuencia: V2 sobre el modelo efectivo ya no puede fallar en
+//   un documento editado (su insoluto ES anterior − pagado por
+//   construcción); V3 sigue juzgando la continuidad de la secuencia,
+//   que una edición sí puede romper.
+export function modeloEfectivoPagos(modelo, ediciones) {
+  if (!modelo || typeof modelo !== "object" || !Array.isArray(modelo.documentos)) return modelo ?? null;
+  const bolsa = ediciones?.documentos ?? {};
+  if (!Object.keys(bolsa).length) return modelo;
+  const documentos = modelo.documentos.map((documento) => {
+    const edicion = bolsa[documento?.id];
+    if (!edicion || (edicion.impSaldoAnt === undefined && edicion.impPagado === undefined)) return documento;
+    const ant = valorEfectivoRejilla(ediciones, documento.id, "impSaldoAnt", documento.impSaldoAnt);
+    const pagado = valorEfectivoRejilla(ediciones, documento.id, "impPagado", documento.impPagado);
+    const copia = { ...documento, impSaldoAnt: ant, impPagado: pagado };
+    if (Number.isFinite(ant) && Number.isFinite(pagado)) {
+      copia.impSaldoInsoluto = redondearADosDecimales(ant - pagado);
+      copia.estado = derivarEstadoDocumento(copia.impSaldoInsoluto);
+    }
+    return copia;
+  });
+  return { ...modelo, documentos };
+}

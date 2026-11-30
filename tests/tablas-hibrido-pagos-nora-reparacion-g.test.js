@@ -44,6 +44,7 @@ import { buildPagosModel } from "../src/tablas-hibrido/pagos/core/model.js";
 import { buildNoraPagosContext } from "../src/tablas-hibrido/pagos/core/nora-context.js";
 import {
   bindTablasHibridoWorkspace,
+  cambiarModoNoraPagos,
   renderTablasHibridoWorkspace,
   resetTablasHibridoWorkspace,
   tablasHibridoState,
@@ -153,6 +154,10 @@ function fakeHost() {
 
 test("nora G: la caja del Creador envía la pregunta tal cual, sin el envoltorio de propuesta de tabla", () => {
   resetTablasHibridoWorkspace();
+  // G1 — Híbrido es el modo por defecto y NO llama a onAssistantSend:
+  // la ruta remota es la del modo IA, así que el test elige IA antes
+  // de enviar (la ruta IA sigue siendo la de antes, sin cambios).
+  cambiarModoNoraPagos("ia");
   const host = fakeHost();
   const enviados = [];
   const dispose = bindTablasHibridoWorkspace(host, {

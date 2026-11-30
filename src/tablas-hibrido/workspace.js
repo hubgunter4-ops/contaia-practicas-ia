@@ -56,11 +56,36 @@ import {
   restablecerEdicionesExcelModal,
   saltoDetalleExcelModal,
   saltoRegistroExcelModal,
+  validarImporteExcelModal,
 } from "./pagos/views/excel-modal.js";
 import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { resolvePagosConfig } from "./pagos/core/resolve-config.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
-import { buildNoraPagosContext, libroDiarioEnContexto } from "./pagos/core/nora-context.js";
+import { buildNoraPagosContext, contextoPagosVacio, esPreguntaAnomalia, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto } from "./pagos/core/nora-context.js";
+import { answerLocalTutor } from "../tutor/local-tutor.js";
+import {
+  aplicarBarraFormulas,
+  cancelarEdicion,
+  celdasEnRango,
+  confirmarEdicion,
+  contarEdicionesInvalidas,
+  copiarSeleccion,
+  crearEstadoRejilla,
+  deshacer as deshacerRejilla,
+  direccionCelda,
+  etiquetaRango,
+  fijarSeleccion,
+  iniciarEdicion,
+  limpiarSeleccion,
+  modeloEfectivoPagos,
+  moverSeleccion,
+  pegarTSV,
+  puedeDeshacer as puedeDeshacerRejilla,
+  puedeRehacer as puedeRehacerRejilla,
+  rehacer as rehacerRejilla,
+  rellenarAbajo,
+  sincronizarFilasRejilla,
+} from "./pagos/rejilla.js";
 import {
   idRemotoSesion,
   idsRemotosVistosPorCliente,
@@ -160,6 +185,32 @@ export const tablasHibridoState = {
   // carga (nueva carga, cambio de RFC o de sesión, Restablecer),
   // porque apunta a los ids del modelo cargado.
   pagosExcelModal: null,
+  // G1 — Rejilla editable tipo Genspark en Detalle. Las ediciones
+  // viven en un overlay en memoria (`pagosEdicionesRejilla`, misma
+  // forma que el borrador de la ventana de Excel: valores crudos por
+  // id de documento u operación), nunca en el modelo cargado; el
+  // borrador persistente lo guarda con las rutas que ya existen.
+  // `pagosRejilla` es el estado de la sesión de edición (selección,
+  // edición abierta, historial compartido y registro de cambios):
+  // transitorio, se recrea al cambiar las filas visibles.
+  pagosEdicionesRejilla: { documentos: {}, operaciones: {} },
+  pagosRejilla: null,
+  // G1 — Modo de Nora ("hibrido" | "ia"), elegido por el usuario en
+  // el selector del panel. Híbrido es el valor por defecto: solo el
+  // tutor local determinista, sin llamar a la ruta remota. IA es la
+  // ruta actual (remoto primero, repliegue local como hoy). El cambio
+  // es solo por decisión del usuario (tap en el control o en la
+  // sugerencia); nunca automático. Se persiste en el borrador.
+  pagosModoNora: "hibrido",
+  // G1 — Sugerencia de cambio a IA: en modo híbrido, cuando el tutor
+  // local no puede resolver la pregunta ({ pregunta }), el panel la
+  // muestra con su botón; al tocarlo cambia a IA y reenvía la
+  // pregunta. Null sin sugerencia pendiente.
+  pagosSugerenciaIa: null,
+  // G1 — Última selección enviada a Nora (rango + nº de celdas), para
+  // que la tarjeta de contexto del panel la marque como enviada. Se
+  // compara con la selección viva: al moverse, la marca desaparece.
+  pagosSelNoraEnviada: null,
   assistant: {
     open: false,
     pending: false,
@@ -198,6 +249,11 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.pagosRestablecerCopia = null;
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
   tablasHibridoState.pagosExcelModal = null;
+  tablasHibridoState.pagosEdicionesRejilla = { documentos: {}, operaciones: {} };
+  tablasHibridoState.pagosRejilla = null;
+  tablasHibridoState.pagosModoNora = "hibrido";
+  tablasHibridoState.pagosSugerenciaIa = null;
+  tablasHibridoState.pagosSelNoraEnviada = null;
   tablasHibridoState.assistant = {
     open: false,
     pending: false,
@@ -265,6 +321,11 @@ export function deriveTablasHibrido(ctx = {}) {
     // ctx.usuario. Sin él, el nivel queda pendiente en el breadcrumb
     // y nunca se inventa.
     usuario: typeof ctx.usuario === "string" ? ctx.usuario : "",
+    // G1 — El modelo de IA configurado para la opción IA del selector
+    // de Nora (capability getTutorIa, main.js): { proveedor, modelo,
+    // estado } o null sin remoto configurado. La etiqueta de la opción
+    // IA lo nombra exactamente como está configurado.
+    tutorIa: ctx.tutorIa && typeof ctx.tutorIa === "object" ? ctx.tutorIa : null,
     template,
     activeRows,
     uploaded,
@@ -564,9 +625,35 @@ function renderNoraPanel(derived) {
   // (no se borra nada en este paso); su borrado es el Paso 9. El
   // manejador de clic [data-th-example] queda sin botones que lo
   // disparen y también se conserva.
+  // G1 — Selector de modo Híbrido/IA, tarjeta de contexto de la
+  // selección de la rejilla y sugerencia de cambio a IA.
+  const modoNora = tablasHibridoState.pagosModoNora === "ia" ? "ia" : "hibrido";
+  const etiquetaIa = etiquetaModeloIa(derived?.tutorIa);
+  const estadoIa = derived?.tutorIa?.estado || "";
+  const notaIaNoAprobado = estadoIa && estadoIa !== "approved"
+    ? " El modelo remoto no está aprobado: si la ruta remota falla, Nora responde con el tutor local."
+    : "";
+  const modoHtml = `
+      <div class="th-nora-modo" role="group" aria-label="Modo de Nora">
+        <button type="button" class="th-nora-modo-boton${modoNora === "hibrido" ? " is-activo" : ""}" data-th-nora-modo="hibrido" aria-pressed="${modoNora === "hibrido"}">Híbrido</button>
+        <button type="button" class="th-nora-modo-boton${modoNora === "ia" ? " is-activo" : ""}" data-th-nora-modo="ia" aria-pressed="${modoNora === "ia"}">IA${etiquetaIa ? ` · ${escapeHtml(etiquetaIa)}` : ""}</button>
+      </div>
+      <p class="th-nora-modo-nota">${modoNora === "hibrido"
+    ? "Híbrido: solo funciones deterministas (motor parametrizado, V1–V8, catálogo, libro derivado) y el tutor local, sin llamar a la ruta remota."
+    : `IA: ${etiquetaIa ? escapeHtml(etiquetaIa) : "el modelo remoto configurado"}; si falla, el repliegue local responde como siempre.${notaIaNoAprobado}`}</p>`;
+  const tarjetaSeleccionHtml = renderTarjetaContextoSeleccionRejilla();
+  const sugerencia = tablasHibridoState.pagosSugerenciaIa;
+  const sugerenciaHtml = sugerencia ? `
+      <div class="th-nora-sugerencia" data-th-nora-sugerencia role="status">
+        <p>Esto necesita el modelo de IA — ¿Cambiar a modo IA?</p>
+        <button type="button" class="th-btn th-btn-small" data-th-nora-cambiar-ia>Cambiar a modo IA y reenviar</button>
+      </div>` : "";
   return `
     <div class="th-panel">
       <div class="th-panel-head"><h2>Pídesela a Nora</h2></div>
+      ${modoHtml}
+      ${tarjetaSeleccionHtml}
+      ${sugerenciaHtml}
       ${messagesHtml ? `<div class="th-nora-messages" data-th-nora-messages>${messagesHtml}</div>` : ""}
       ${errorHtml}
       <form class="th-nora-form" data-th-nora-form>
@@ -575,6 +662,26 @@ function renderNoraPanel(derived) {
       </form>
       ${proposalHtml}
     </div>`;
+}
+
+// G1 — Tarjeta de contexto de la selección de la rejilla en el panel
+// de Nora (como en el prototipo: rango + nº de celdas + nota de
+// privacidad). Solo en Detalle y con la rejilla montada: en las demás
+// pestañas no hay selección que mostrar. La marca "enviada" aparece
+// cuando la selección viva es la que se envió con "Enviar a Nora".
+function renderTarjetaContextoSeleccionRejilla() {
+  const rejilla = tablasHibridoState.pagosRejilla;
+  if (tablasHibridoState.pagosPestana !== "detalle" || !rejilla) return "";
+  const rango = etiquetaRango(rejilla.seleccion);
+  const celdas = celdasEnRango(rejilla.seleccion);
+  const enviada = tablasHibridoState.pagosSelNoraEnviada;
+  const esEnviada = enviada && enviada.rango === rango && enviada.celdas === celdas;
+  return `
+      <div class="th-nora-sel" data-th-nora-sel>
+        <p class="th-nora-sel-titulo">Selección actual${esEnviada ? " · enviada a Nora" : ""}</p>
+        <p class="th-nora-sel-valor">${escapeHtml(rango)} · ${celdas} celda${celdas === 1 ? "" : "s"}</p>
+        <p class="th-nora-sel-nota">Al enviar, Nora recibe solo el texto de ${celdas === 1 ? "esta celda" : `estas ${celdas} celdas`}, nada más de la sesión.</p>
+      </div>`;
 }
 
 function renderLivePanel(derived) {
@@ -753,6 +860,9 @@ export async function cargarZipPagos(file, { onUpdate } = {}) {
   // ventana de Excel apuntaba a los ids del modelo anterior, así
   // que se cierra antes de procesar.
   tablasHibridoState.pagosExcelModal = null;
+  // G1 — La carga nueva también vacía el overlay de la rejilla: las
+  // ediciones apuntaban a los ids del modelo anterior.
+  limpiarEdicionesRejillaPagos();
   onUpdate?.();
   try {
     const { modelo, errores, total } = await procesarZipPagos(file, {
@@ -943,6 +1053,87 @@ export function limpiarAsistentePagos() {
   assistant.messages = [];
 }
 
+// G1 — Vacía el overlay de la rejilla y su estado de sesión (selección,
+// historial y registro). Lo llaman los caminos que reemplazan la
+// carga: Restablecer, nueva carga, cambio de RFC y cambio de sesión.
+// Las ediciones apuntan a los ids del modelo descartado y no valen
+// para el siguiente.
+export function limpiarEdicionesRejillaPagos() {
+  tablasHibridoState.pagosEdicionesRejilla = { documentos: {}, operaciones: {} };
+  tablasHibridoState.pagosRejilla = null;
+  tablasHibridoState.pagosSelNoraEnviada = null;
+}
+
+// G1 — Cambia el modo de Nora. Solo acepta "hibrido" o "ia"; cualquier
+// otro valor (o el modo ya activo) devuelve false sin cambiar nada.
+// El cambio es solo por decisión del usuario (tap en el control o en
+// la sugerencia): nunca automático, nunca al montar. Al cambiar se
+// retira la sugerencia pendiente: era para la pregunta anterior.
+export function cambiarModoNoraPagos(modo) {
+  if (modo !== "hibrido" && modo !== "ia") return false;
+  if (tablasHibridoState.pagosModoNora === modo) return false;
+  tablasHibridoState.pagosModoNora = modo;
+  tablasHibridoState.pagosSugerenciaIa = null;
+  return true;
+}
+
+// G1 — Etiqueta del modelo de IA tal como está configurado
+// (proveedor y modelo de /api/tutor/config, que main.js pasa por la
+// capability getTutorIa). Sin remoto configurado, "".
+export function etiquetaModeloIa(tutorIa) {
+  if (!tutorIa || typeof tutorIa !== "object") return "";
+  const modelo = typeof tutorIa.modelo === "string" && tutorIa.modelo.trim() ? tutorIa.modelo.trim() : "";
+  const proveedor = typeof tutorIa.proveedor === "string" && tutorIa.proveedor.trim() ? tutorIa.proveedor.trim() : "";
+  if (modelo && proveedor) return `${proveedor} · ${modelo}`;
+  return modelo || proveedor;
+}
+
+// G1 — Responde una pregunta de Nora solo con el tutor local
+// determinista (modo híbrido), sin red ni modelo remoto. El contexto
+// de Pagos se construye sobre el MODELO EFECTIVO (con las ediciones
+// de la rejilla), con las mismas reglas que la ruta remota
+// (hallazgos solo ante anomalía, libro solo ante pregunta por el
+// libro). Devuelve { texto, intent, sugerirIa }.
+//
+// La señal de rechazo es el intent del tutor local: "desconocido"
+// (su base local no tiene respuesta para eso) es el único caso que
+// sugiere cambiar a IA. "limite" es una negativa programada por
+// política (terapia, casos profesionales, datos reales): el tutor
+// sí resolvió la petición —negándose—, así que no sugiere nada.
+export function responderNoraLocal(pregunta, { modelo = null, rfc = "", sesion = "", validacionesActivas } = {}) {
+  const texto = String(pregunta ?? "").trim();
+  if (!texto) return { texto: "", intent: "vacio", sugerirIa: false };
+  // buildNoraPagosContext/contextoPagosVacio exigen texto (o ausente)
+  // para rfc y sesion: nombreSesionPagos devuelve null sin sesión.
+  const rfcTexto = typeof rfc === "string" ? rfc : "";
+  const sesionTexto = typeof sesion === "string" ? sesion : "";
+  let contexto;
+  try {
+    contexto = modelo
+      ? buildNoraPagosContext(modelo, {
+        rfc: rfcTexto,
+        sesion: sesionTexto,
+        hallazgos: esPreguntaAnomalia(texto),
+        validacionesActivas,
+      })
+      : contextoPagosVacio({ rfc: rfcTexto, sesion: sesionTexto });
+    if (modelo && esPreguntaLibroDiario(texto)) {
+      contexto = { ...contexto, libroDiario: libroDiarioEnContexto(contexto, extraerPeriodoLibro(texto, contexto)) };
+    }
+  } catch {
+    contexto = contextoPagosVacio({});
+  }
+  const resultado = answerLocalTutor(texto, {
+    context: { section: "advisor", mode: "herramientas", origin: "herramientas", toolKey: "tablas-hibrido", returnSection: "hibrido" },
+    pagosContext: contexto,
+  });
+  return {
+    texto: resultado?.text ?? "",
+    intent: resultado?.intent ?? "desconocido",
+    sugerirIa: resultado?.intent === "desconocido",
+  };
+}
+
 // Fase 2, Paso 4 — Selector de RFC que cambia la empresa entera.
 //
 // Cambiar de RFC limpia el estado de Pagos del RFC anterior antes de
@@ -983,6 +1174,9 @@ export function cambiarRfcPagos(nuevoClientId) {
   // Fase 4, Paso 11 — La ventana de Excel apuntaba a los ids del
   // modelo del RFC anterior: se cierra con las tablas.
   tablasHibridoState.pagosExcelModal = null;
+  // G1 — El overlay de la rejilla apuntaba a los ids del modelo del
+  // RFC anterior: se vacía con las tablas.
+  limpiarEdicionesRejillaPagos();
   // 3. Resumen: se deriva de la carga (Fase 4, Paso 4), así que se
   // limpia con ella; no hay estado propio que limpiar.
   // 4. Borrador de Pagos: no existe todavía (Fase 3).
@@ -1158,6 +1352,9 @@ export function cambiarSesionPagos(id) {
   // Fase 4, Paso 11 — La ventana de Excel apuntaba a los ids del
   // modelo de la sesión anterior: se cierra con la carga.
   tablasHibridoState.pagosExcelModal = null;
+  // G1 — El overlay de la rejilla apuntaba a los ids del modelo de
+  // la sesión anterior: se vacía con la carga.
+  limpiarEdicionesRejillaPagos();
   tablasHibridoState.pagosSesionError = "";
   return true;
 }
@@ -1290,75 +1487,313 @@ export function filasDetallePagos(modelo) {
 // (Fase 2, Paso 19): Detalle no tiene columna de moneda — el plan
 // fija siete columnas —, así que la marca vive en la celda de la
 // factura, con las dos monedas. Función pura.
+// G1 — Marcas V2/V3/V8 de una fila de Detalle, compartidas por la
+// tabla de solo lectura y por la rejilla editable: mismo texto, misma
+// clase de fila. `mapas` trae los fallos y avisos ya indexados por
+// documentoId. Devuelve las tres celdas con marca (factura, parcialidad,
+// insoluto) y la clase de la fila ("", "is-error" o "is-aviso").
+function marcasFilaDetallePagos(fila, mapas) {
+  const serieFolio = [fila.serie, fila.folio].filter((parte) => parte != null && parte !== "").join("-");
+  const facturaBase = fila.idDocumento == null
+    ? (serieFolio || "—")
+    : (serieFolio ? `${fila.idDocumento} (${serieFolio})` : fila.idDocumento);
+  // Fase 2, Paso 19 — El documento con moneda distinta en V8 se
+  // marca en su fila como aviso junto a la factura, con las dos
+  // monedas: Detalle no tiene columna de moneda, así que la marca
+  // vive aquí y no añade ninguna columna. La regla señala la fila
+  // exacta, no solo un conteo.
+  const avisoV8 = mapas.avisosV8.get(fila.id) || null;
+  const marcaV8 = avisoV8
+    ? (avisoV8.motivo === "moneda-distinta-pago"
+      ? `V8: aviso — moneda ${avisoV8.monedaDocumento} distinta de la del pago (${avisoV8.monedaPago})`
+      : `V8: aviso — moneda ${avisoV8.monedaDocumento} distinta de la de otros documentos del pago`)
+    : "";
+  const factura = marcaV8
+    ? `${escapeHtml(facturaBase)} <small class="th-pagos-validacion">${escapeHtml(marcaV8)}</small>`
+    : escapeHtml(facturaBase);
+  const parcialidadBase = fila.numParcialidad == null ? "—" : String(fila.numParcialidad);
+  // Fase 2, Paso 14 — El documento con error de secuencia en V3
+  // se marca en su fila junto a la parcialidad, y el que solo
+  // tiene un aviso (la secuencia empieza después de la 1) queda
+  // marcado como aviso, no como error: la parcialidad que falta
+  // puede estar en otra sesión. La regla señala la fila exacta,
+  // no solo un conteo.
+  const falloV3 = mapas.fallosV3.get(fila.id) || null;
+  const avisoV3 = mapas.avisosV3.get(fila.id) || null;
+  const marcaV3 = falloV3
+    ? (falloV3.motivo === "repetida"
+      ? `V3: parcialidad ${falloV3.numParcialidad} repetida`
+      : falloV3.motivo === "salto"
+        ? `V3: salto — falta la parcialidad ${falloV3.numParcialidadEsperada}`
+        : `V3: el saldo anterior ${fmtCell(falloV3.saldoAnt)} no continúa el insoluto de la parcialidad ${falloV3.numParcialidad - 1} (${fmtCell(falloV3.insolutoAnterior)}); diferencia ${fmtCell(falloV3.diferencia)}`)
+    : (avisoV3
+      ? `V3: aviso — empieza en la parcialidad ${avisoV3.numParcialidad}; la 1 puede estar en otra sesión`
+      : "");
+  const parcialidad = marcaV3
+    ? `${escapeHtml(parcialidadBase)} <small class="th-pagos-validacion">${escapeHtml(marcaV3)}</small>`
+    : escapeHtml(parcialidadBase);
+  // Fase 2, Paso 13 — El documento incoherente en V2 se marca en
+  // su fila con la diferencia exacta, junto al insoluto: la regla
+  // señala la fila exacta, no solo un conteo. La celda sigue
+  // mostrando el insoluto del XML, nunca el recalculado: V2 marca,
+  // no corrige.
+  const falloV2 = mapas.fallosV2.get(fila.id) || null;
+  const insoluto = falloV2
+    ? `${escapeHtml(fmtCell(fila.impSaldoInsoluto))} <small class="th-pagos-validacion">V2: anterior menos pagado es ${escapeHtml(fmtCell(falloV2.insolutoEsperado))}; diferencia ${escapeHtml(fmtCell(falloV2.diferencia))}</small>`
+    : escapeHtml(fmtCell(fila.impSaldoInsoluto));
+  const claseFila = (falloV2 || falloV3) ? "is-error" : ((avisoV3 || avisoV8) ? "is-aviso" : "");
+  return { factura, parcialidad, insoluto, claseFila };
+}
+
+function mapasValidacionesDetallePagos({ v2 = null, v3 = null, v8 = null } = {}) {
+  return {
+    fallosV2: new Map(
+      (v2 && Array.isArray(v2.fallos) ? v2.fallos : []).map((fallo) => [fallo.documentoId, fallo]),
+    ),
+    fallosV3: new Map(
+      (v3 && Array.isArray(v3.fallos) ? v3.fallos : []).map((fallo) => [fallo.documentoId, fallo]),
+    ),
+    avisosV3: new Map(
+      (v3 && Array.isArray(v3.avisos) ? v3.avisos : []).map((aviso) => [aviso.documentoId, aviso]),
+    ),
+    avisosV8: new Map(
+      (v8 && Array.isArray(v8.avisos) ? v8.avisos : []).map((aviso) => [aviso.documentoId, aviso]),
+    ),
+  };
+}
+
 export function renderTablaDetallePagos(filas, { v2 = null, v3 = null, v8 = null } = {}) {
   const lista = Array.isArray(filas) ? filas : [];
   const encabezados = ["Factura", "Complemento", "Parcialidad", "Saldo anterior", "Importe pagado", "Saldo insoluto", "Estado"];
   const head = `<thead><tr>${encabezados.map((etiqueta) => `<th>${escapeHtml(etiqueta)}</th>`).join("")}</tr></thead>`;
-  const fallosV2 = new Map(
-    (v2 && Array.isArray(v2.fallos) ? v2.fallos : []).map((fallo) => [fallo.documentoId, fallo]),
-  );
-  const fallosV3 = new Map(
-    (v3 && Array.isArray(v3.fallos) ? v3.fallos : []).map((fallo) => [fallo.documentoId, fallo]),
-  );
-  const avisosV3 = new Map(
-    (v3 && Array.isArray(v3.avisos) ? v3.avisos : []).map((aviso) => [aviso.documentoId, aviso]),
-  );
-  const avisosV8 = new Map(
-    (v8 && Array.isArray(v8.avisos) ? v8.avisos : []).map((aviso) => [aviso.documentoId, aviso]),
-  );
+  const mapas = mapasValidacionesDetallePagos({ v2, v3, v8 });
   const cuerpo = lista.map((fila) => {
-    const serieFolio = [fila.serie, fila.folio].filter((parte) => parte != null && parte !== "").join("-");
-    const facturaBase = fila.idDocumento == null
-      ? (serieFolio || "—")
-      : (serieFolio ? `${fila.idDocumento} (${serieFolio})` : fila.idDocumento);
-    // Fase 2, Paso 19 — El documento con moneda distinta en V8 se
-    // marca en su fila como aviso junto a la factura, con las dos
-    // monedas: Detalle no tiene columna de moneda, así que la marca
-    // vive aquí y no añade ninguna columna. La regla señala la fila
-    // exacta, no solo un conteo.
-    const avisoV8 = avisosV8.get(fila.id) || null;
-    const marcaV8 = avisoV8
-      ? (avisoV8.motivo === "moneda-distinta-pago"
-        ? `V8: aviso — moneda ${avisoV8.monedaDocumento} distinta de la del pago (${avisoV8.monedaPago})`
-        : `V8: aviso — moneda ${avisoV8.monedaDocumento} distinta de la de otros documentos del pago`)
-      : "";
-    const factura = marcaV8
-      ? `${escapeHtml(facturaBase)} <small class="th-pagos-validacion">${escapeHtml(marcaV8)}</small>`
-      : escapeHtml(facturaBase);
-    const parcialidadBase = fila.numParcialidad == null ? "—" : String(fila.numParcialidad);
-    // Fase 2, Paso 14 — El documento con error de secuencia en V3
-    // se marca en su fila junto a la parcialidad, y el que solo
-    // tiene un aviso (la secuencia empieza después de la 1) queda
-    // marcado como aviso, no como error: la parcialidad que falta
-    // puede estar en otra sesión. La regla señala la fila exacta,
-    // no solo un conteo.
-    const falloV3 = fallosV3.get(fila.id) || null;
-    const avisoV3 = avisosV3.get(fila.id) || null;
-    const marcaV3 = falloV3
-      ? (falloV3.motivo === "repetida"
-        ? `V3: parcialidad ${falloV3.numParcialidad} repetida`
-        : falloV3.motivo === "salto"
-          ? `V3: salto — falta la parcialidad ${falloV3.numParcialidadEsperada}`
-          : `V3: el saldo anterior ${fmtCell(falloV3.saldoAnt)} no continúa el insoluto de la parcialidad ${falloV3.numParcialidad - 1} (${fmtCell(falloV3.insolutoAnterior)}); diferencia ${fmtCell(falloV3.diferencia)}`)
-      : (avisoV3
-        ? `V3: aviso — empieza en la parcialidad ${avisoV3.numParcialidad}; la 1 puede estar en otra sesión`
-        : "");
-    const parcialidad = marcaV3
-      ? `${escapeHtml(parcialidadBase)} <small class="th-pagos-validacion">${escapeHtml(marcaV3)}</small>`
-      : escapeHtml(parcialidadBase);
-    // Fase 2, Paso 13 — El documento incoherente en V2 se marca en
-    // su fila con la diferencia exacta, junto al insoluto: la regla
-    // señala la fila exacta, no solo un conteo. La celda sigue
-    // mostrando el insoluto del XML, nunca el recalculado: V2 marca,
-    // no corrige.
-    const falloV2 = fallosV2.get(fila.id) || null;
-    const insoluto = falloV2
-      ? `${escapeHtml(fmtCell(fila.impSaldoInsoluto))} <small class="th-pagos-validacion">V2: anterior menos pagado es ${escapeHtml(fmtCell(falloV2.insolutoEsperado))}; diferencia ${escapeHtml(fmtCell(falloV2.diferencia))}</small>`
-      : escapeHtml(fmtCell(fila.impSaldoInsoluto));
-    const claseFila = (falloV2 || falloV3) ? ` class="is-error"` : ((avisoV3 || avisoV8) ? ` class="is-aviso"` : "");
-    return `<tr${claseFila}><td>${factura}</td><td>${escapeHtml(fila.complementoUuid ?? "—")}</td><td>${parcialidad}</td><td>${escapeHtml(fmtCell(fila.impSaldoAnt))}</td><td>${escapeHtml(fmtCell(fila.impPagado))}</td><td>${insoluto}</td><td>${escapeHtml(fila.estado ?? "—")}</td></tr>`;
+    const marcas = marcasFilaDetallePagos(fila, mapas);
+    const claseFila = marcas.claseFila ? ` class="${marcas.claseFila}"` : "";
+    return `<tr${claseFila}><td>${marcas.factura}</td><td>${escapeHtml(fila.complementoUuid ?? "—")}</td><td>${marcas.parcialidad}</td><td>${escapeHtml(fmtCell(fila.impSaldoAnt))}</td><td>${escapeHtml(fmtCell(fila.impPagado))}</td><td>${marcas.insoluto}</td><td>${escapeHtml(fila.estado ?? "—")}</td></tr>`;
   }).join("");
   return `<table class="th-pagos-detalle" data-th-pagos-detalle>${head}<tbody>${cuerpo}</tbody></table>`;
+}
+
+// ---------- G1 — Rejilla editable de Detalle (tipo Genspark) ----------
+//
+// La pestaña Detalle es la rejilla: las mismas 7 columnas y las mismas
+// marcas V2/V3/V8 que la tabla de solo lectura, con la barra de
+// herramientas y la barra de fórmulas del prototipo, la franja de
+// estado y la píldora de exportación. Solo D (impSaldoAnt) y E
+// (impPagado) se editan; F (insoluto) es el efectivo recalculado y G
+// (estado) se re-deriva de él. Las ediciones viven en el overlay, no
+// en el modelo: la celda muestra el texto crudo editado (y la marca
+// de no válido) mientras el modelo efectivo lleva su valor.
+
+const TITULOS_REJILLA_PAGOS = ["Factura", "Complemento", "Parcialidad", "Saldo anterior", "Importe pagado", "Saldo insoluto", "Estado"];
+
+// Texto plano de una celda: lo que copian el TSV y el rellenar, lo que
+// muestra la barra de fórmulas y con lo que arranca el editor. En D y
+// E, el texto crudo del overlay si hay edición; si no, el número tal
+// cual (sin formato de moneda: "$1,000.00" no se puede volver a pegar
+// como importe). En F, el insoluto efectivo tal cual. Función pura.
+export function textoCeldaRejillaPagos(fila, columna, ediciones) {
+  if (!fila) return "";
+  if (columna === 0) {
+    const serieFolio = [fila.serie, fila.folio].filter((parte) => parte != null && parte !== "").join("-");
+    if (fila.idDocumento == null) return serieFolio || "—";
+    return serieFolio ? `${fila.idDocumento} (${serieFolio})` : fila.idDocumento;
+  }
+  if (columna === 1) return fila.complementoUuid ?? "—";
+  if (columna === 2) return fila.numParcialidad == null ? "—" : String(fila.numParcialidad);
+  if (columna === 3 || columna === 4) {
+    const campo = columna === 3 ? "impSaldoAnt" : "impPagado";
+    const crudo = ediciones?.documentos?.[fila.id]?.[campo];
+    if (crudo !== undefined) return String(crudo);
+    const valor = columna === 3 ? fila.impSaldoAnt : fila.impPagado;
+    return valor == null ? "" : String(valor);
+  }
+  if (columna === 5) return fila.impSaldoInsoluto == null ? "" : String(fila.impSaldoInsoluto);
+  return fila.estado ?? "—";
+}
+
+// Píldora de estado de exportación en el toolbar de la rejilla: lista
+// cuando ninguna regla V1–V8 tiene errores ni avisos sobre el modelo
+// efectivo y ninguna celda editada trae un importe no válido; con
+// observaciones en caso contrario. Función pura.
+export function renderPildoraExportacionRejilla(validaciones, invalidas = 0) {
+  const reglas = Array.isArray(validaciones?.reglas) ? validaciones.reglas : [];
+  const observaciones = reglas.reduce((total, regla) => total + (regla?.conError || 0) + (regla?.conAviso || 0), 0);
+  if (observaciones > 0 || (invalidas || 0) > 0) {
+    return `<span class="th-rejilla-export is-pendiente" data-th-rejilla-export><span class="th-rejilla-export-dot" aria-hidden="true"></span>Con observaciones V1–V8</span>`;
+  }
+  return `<span class="th-rejilla-export is-ok" data-th-rejilla-export><span class="th-rejilla-export-dot" aria-hidden="true"></span>Lista para exportar</span>`;
+}
+
+// Franja de estado bajo la rejilla: operaciones visibles, total pagado
+// e insoluto efectivos, e incidencias V1–V8 sobre el modelo efectivo
+// (más las celdas con importe no válido, que no son una regla). Función pura.
+export function renderFranjaEstadoRejilla(filas, validaciones, invalidas = 0) {
+  const lista = Array.isArray(filas) ? filas : [];
+  let totalPagado = 0;
+  let totalInsoluto = 0;
+  for (const fila of lista) {
+    if (Number.isFinite(fila?.impPagado)) totalPagado += fila.impPagado;
+    if (Number.isFinite(fila?.impSaldoInsoluto)) totalInsoluto += fila.impSaldoInsoluto;
+  }
+  const reglas = Array.isArray(validaciones?.reglas) ? validaciones.reglas : [];
+  const incidencias = reglas.reduce((total, regla) => total + (regla?.conError || 0) + (regla?.conAviso || 0), 0);
+  const incidenciasHtml = incidencias === 0
+    ? `<span class="th-rejilla-estado-ok">✓ Validaciones V1–V8 sin observaciones</span>`
+    : `<span class="th-rejilla-estado-issues">${incidencias} observación${incidencias === 1 ? "" : "es"} V1–V8</span>`;
+  const invalidasHtml = (invalidas || 0) > 0
+    ? ` <span class="th-rejilla-estado-issues">${invalidas} celda${invalidas === 1 ? "" : "s"} con importe no válido</span>`
+    : "";
+  return `<div class="th-rejilla-estado" data-th-rejilla-estado><span>Operaciones: <b>${lista.length}</b></span><span>Total pagado: <b>${escapeHtml(fmtCell(totalPagado))}</b></span><span>Saldo insoluto: <b>${escapeHtml(fmtCell(totalInsoluto))}</b></span>${incidenciasHtml}${invalidasHtml}</div>`;
+}
+
+// G1 — Filas visibles de Detalle (modelo efectivo + salto de
+// Registro + filtro por estado), las mismas que dibuja la rejilla.
+// Sin carga lista no hay filas. La usan el render de Detalle, el
+// repintado del workspace (para sincronizar la rejilla antes del
+// panel) y los manejadores de la rejilla.
+function filasDetalleVisiblesPagos() {
+  const carga = tablasHibridoState.pagosCarga;
+  if (!carga || carga.estado !== "lista" || !carga.modelo) return [];
+  const efectivo = modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla);
+  const filas = filtrarFilasDetallePorOperacion(filasDetallePagos(efectivo), tablasHibridoState.pagosOperacionDetalle);
+  return filtrarFilasDetallePagos(filas, tablasHibridoState.pagosFiltroDetalle);
+}
+
+// Sincroniza el estado de la sesión de edición con las filas visibles
+// (filtro, salto o carga nueva): lo crea si no existe y re-apunta el
+// overlay vivo si cambió de referencia (restauración del borrador),
+// descartando entonces el historial, que pertenecía al overlay
+// anterior. Devuelve el estado de la rejilla.
+function sincronizarRejillaDetallePagos(filas) {
+  const ids = (Array.isArray(filas) ? filas : []).map((fila) => fila?.id);
+  if (!tablasHibridoState.pagosRejilla) {
+    tablasHibridoState.pagosRejilla = crearEstadoRejilla({
+      idsFila: ids,
+      overlay: tablasHibridoState.pagosEdicionesRejilla,
+    });
+    return tablasHibridoState.pagosRejilla;
+  }
+  const rejilla = tablasHibridoState.pagosRejilla;
+  sincronizarFilasRejilla(rejilla, ids);
+  if (rejilla.overlay !== tablasHibridoState.pagosEdicionesRejilla) {
+    rejilla.overlay = tablasHibridoState.pagosEdicionesRejilla;
+    rejilla.deshacer = [];
+    rejilla.rehacer = [];
+  }
+  return rejilla;
+}
+
+// Dibuja la rejilla de Detalle: toolbar, barra de fórmulas, tabla
+// editable con las 7 columnas, barra de edición móvil y franja de
+// estado. `filas` son las de Detalle sobre el modelo efectivo, ya
+// filtradas; `validaciones` es el resultado sobre ese mismo modelo;
+// `ediciones` es el overlay; `rejilla` es el estado de la sesión de
+// edición (selección, edición abierta, historial). Función pura salvo
+// la lectura del estado de la sesión de edición, que recibe explícito.
+export function renderRejillaDetallePagos({ filas = [], v2 = null, v3 = null, v8 = null, validaciones = null, ediciones = null, rejilla = null } = {}) {
+  const lista = Array.isArray(filas) ? filas : [];
+  const overlay = ediciones ?? { documentos: {}, operaciones: {} };
+  const mapas = mapasValidacionesDetallePagos({ v2, v3, v8 });
+  const sel = rejilla?.seleccion ?? { r1: 0, c1: 0, r2: 0, c2: 0 };
+  const selR1 = Math.min(sel.r1, sel.r2);
+  const selR2 = Math.max(sel.r1, sel.r2);
+  const selC1 = Math.min(sel.c1, sel.c2);
+  const selC2 = Math.max(sel.c1, sel.c2);
+  const activaR = sel.r2;
+  const activaC = sel.c2;
+  const invalidas = contarEdicionesInvalidas(overlay);
+  const puedeDeshacer = rejilla ? puedeDeshacerRejilla(rejilla) : false;
+  const puedeRehacer = rejilla ? puedeRehacerRejilla(rejilla) : false;
+  const hayFilas = lista.length > 0;
+  const filaActiva = hayFilas ? lista[Math.max(0, Math.min(lista.length - 1, activaR))] || null : null;
+  const activaEditable = Boolean(filaActiva) && activaC >= 3 && activaC <= 4;
+  const textoFx = filaActiva ? textoCeldaRejillaPagos(filaActiva, activaC, overlay) : "";
+  const nombreColumnaActiva = TITULOS_REJILLA_PAGOS[activaC] || "";
+  const toolbar = `
+    <div class="th-rejilla-toolbar" role="toolbar" aria-label="Herramientas de edición de Detalle">
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-deshacer${puedeDeshacer ? "" : " disabled"} title="Deshacer (Ctrl+Z)">Deshacer</button>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-rehacer${puedeRehacer ? "" : " disabled"} title="Rehacer (Ctrl+Y)">Rehacer</button>
+      <span class="th-rejilla-sep" aria-hidden="true"></span>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-cortar${hayFilas ? "" : " disabled"} title="Cortar (Ctrl+X)">Cortar</button>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-copiar${hayFilas ? "" : " disabled"} title="Copiar (Ctrl+C)">Copiar</button>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-pegar${hayFilas ? "" : " disabled"} title="Pegar (Ctrl+V)">Pegar</button>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-limpiar${hayFilas ? "" : " disabled"} title="Borrar contenido de la selección (Supr)">Limpiar</button>
+      <span class="th-rejilla-sep" aria-hidden="true"></span>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-rellenar${hayFilas ? "" : " disabled"} title="Rellenar hacia abajo: copia la primera fila de la selección a las demás (Ctrl+D)">Rellenar ↓</button>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-pantalla title="Pantalla completa">Pantalla completa</button>
+      <span class="th-rejilla-sep" aria-hidden="true"></span>
+      <button type="button" class="th-rejilla-boton is-primario" data-th-rejilla-enviar-nora${hayFilas ? "" : " disabled"} title="Enviar la selección actual a Nora">Enviar a Nora</button>
+      <span class="th-rejilla-export-wrap">${renderPildoraExportacionRejilla(validaciones, invalidas)}</span>
+    </div>`;
+  const fxbar = `
+    <div class="th-rejilla-fxbar">
+      <span class="th-rejilla-namebox" data-th-rejilla-namebox>${escapeHtml(hayFilas ? etiquetaRango(sel) : "—")}</span>
+      <span class="th-rejilla-fx" aria-hidden="true">fx</span>
+      <input class="th-rejilla-fx-input" data-th-rejilla-fx type="text" aria-label="Contenido de la celda activa" value="${escapeHtml(textoFx)}"${activaEditable ? "" : " readonly"}>
+      <button type="button" class="th-rejilla-fx-aplicar" data-th-rejilla-fx-aplicar${activaEditable ? "" : " disabled"}>Aplicar ↵</button>
+    </div>`;
+  const letras = `<tr class="th-rejilla-letras"><th class="th-rejilla-esquina" aria-hidden="true"></th>${["A", "B", "C", "D", "E", "F", "G"].map((letra) => `<th>${letra}</th>`).join("")}</tr>`;
+  const titulos = `<tr class="th-rejilla-titulos"><th class="th-rejilla-esquina" aria-hidden="true"></th>${TITULOS_REJILLA_PAGOS.map((titulo) => `<th>${escapeHtml(titulo)}</th>`).join("")}</tr>`;
+  const cuerpo = lista.map((fila, r) => {
+    const marcas = marcasFilaDetallePagos(fila, mapas);
+    const claseFila = marcas.claseFila ? ` class="${marcas.claseFila}"` : "";
+    const celdas = [0, 1, 2, 3, 4, 5, 6].map((c) => {
+      const enSeleccion = r >= selR1 && r <= selR2 && c >= selC1 && c <= selC2;
+      const esActiva = r === activaR && c === activaC;
+      const clases = ["th-rejilla-celda"];
+      if (c >= 3 && c <= 5) clases.push("is-num");
+      if (enSeleccion) clases.push("in-sel");
+      if (esActiva) clases.push("active-cell");
+      let contenido = "";
+      let tituloCelda = "";
+      if (c === 0) contenido = marcas.factura;
+      else if (c === 1) contenido = escapeHtml(fila.complementoUuid ?? "—");
+      else if (c === 2) contenido = marcas.parcialidad;
+      else if (c === 5) contenido = marcas.insoluto;
+      else if (c === 6) contenido = escapeHtml(fila.estado ?? "—");
+      else {
+        const campo = c === 3 ? "impSaldoAnt" : "impPagado";
+        const crudo = overlay?.documentos?.[fila.id]?.[campo];
+        if (crudo !== undefined) {
+          const valido = validarImporteExcelModal(crudo).valido;
+          if (valido) clases.push("is-editada");
+          else clases.push("is-invalida");
+          contenido = escapeHtml(String(crudo));
+          tituloCelda = valido ? "Editada en esta sesión" : "Importe no válido: debe ser un número mayor o igual a cero";
+        } else {
+          contenido = escapeHtml(fmtCell(c === 3 ? fila.impSaldoAnt : fila.impPagado));
+        }
+      }
+      const editando = rejilla?.edicion && rejilla.edicion.fila === r && rejilla.edicion.columna === c;
+      if (editando) {
+        const inicial = rejilla.edicion.inicial;
+        const valorEditor = inicial != null ? String(inicial) : textoCeldaRejillaPagos(fila, c, overlay);
+        contenido = `<input class="th-rejilla-editor" data-th-rejilla-editor type="text" value="${escapeHtml(valorEditor)}" aria-label="Editar ${direccionCelda(r, c)}">`;
+      }
+      const activaAttr = esActiva ? ` tabindex="0" data-th-rejilla-activa` : "";
+      const tituloAttr = tituloCelda ? ` title="${escapeHtml(tituloCelda)}"` : "";
+      const ariaLabel = `${direccionCelda(r, c)} · ${TITULOS_REJILLA_PAGOS[c]}: ${escapeHtml(textoCeldaRejillaPagos(fila, c, overlay) || "—")}`;
+      return `<td data-th-rejilla-r="${r}" data-th-rejilla-c="${c}" class="${clases.join(" ")}"${activaAttr}${tituloAttr} aria-label="${ariaLabel}">${contenido}</td>`;
+    }).join("");
+    return `<tr${claseFila}><th class="th-rejilla-numfila">${r + 2}</th>${celdas}</tr>`;
+  }).join("");
+  const tabla = `
+    <div class="th-rejilla-scroll" data-th-rejilla-scroll>
+      <table class="th-pagos-detalle th-rejilla" data-th-pagos-detalle data-th-rejilla aria-label="Detalle de Pagos 2.0 editable">
+        <thead>${letras}${titulos}</thead>
+        <tbody>${cuerpo}</tbody>
+      </table>
+    </div>`;
+  const editbar = `
+    <div class="th-rejilla-editbar" data-th-rejilla-editbar>
+      <span data-th-rejilla-eb-addr>${escapeHtml(hayFilas ? `${etiquetaRango(sel)} · ${nombreColumnaActiva}` : "—")}</span>
+      <button type="button" data-th-rejilla-eb-editar${activaEditable ? "" : " disabled"}>Editar celda</button>
+      <button type="button" data-th-rejilla-eb-enviar${hayFilas ? "" : " disabled"}>Enviar selección a Nora</button>
+    </div>`;
+  const franja = renderFranjaEstadoRejilla(lista, validaciones, invalidas);
+  return `<div class="th-rejilla" data-th-rejilla-bloque>${toolbar}${fxbar}${tabla}${editbar}${franja}</div>`;
 }
 
 // Fase 2, Paso 8 — Filtro rápido por estado sobre Detalle. Los
@@ -2219,6 +2654,11 @@ export function confirmarRestablecerPagos() {
   // Excel y su borrador apuntaban a ese modelo, así que se cierran
   // con él.
   tablasHibridoState.pagosExcelModal = null;
+  // G1 — Restablecer vacía el overlay de la rejilla: las ediciones
+  // eran sobre la carga descartada. Recuperar la copia restaura la
+  // carga, no el overlay (como la ventana de Excel, que descarta su
+  // borrador al cerrar).
+  limpiarEdicionesRejillaPagos();
   return true;
 }
 
@@ -2511,7 +2951,7 @@ export function renderCatalogoPagos() {
 // Catálogo (Fase 5, Paso 3): no se filtra por usuario, RFC ni sesión,
 // así que se dibuja sin mirar el breadcrumb ni la carga.
 // Función pura: sin estado.
-export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null, resumen = null, config = null, libroRemoto = null } = {}) {
+export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null, resumen = null, config = null, libroRemoto = null, modeloEfectivo = null, noraHtml = "" } = {}) {
   const activa = pestana === "registro" || pestana === "resumen" || pestana === "catalogo" || pestana === "libro" ? pestana : "detalle";
   const ruta = breadcrumb || breadcrumbPagos({});
   let contenido = "";
@@ -2534,7 +2974,15 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // toma de ahí su medida.
     contenido = renderResumenPagos(resumen ?? resumenPagos(carga.modelo), config);
   } else if (activa === "detalle") {
-    const filas = filtrarFilasDetallePorOperacion(filasDetallePagos(carga.modelo), operacion);
+    // G1 — Detalle es la rejilla editable: las filas se leen del
+    // MODELO EFECTIVO (overlay aplicado + insoluto recalculado) y las
+    // validaciones V2/V3/V8 se juzgan sobre ese mismo modelo. El
+    // reporte de parseo sigue sobre el modelo cargado (lo que entró,
+    // no los valores vigentes) y Resumen/Libro/Catálogo no se tocan
+    // (G2). Sin `modeloEfectivo` (llamada directa, como en los tests)
+    // se calcula aquí desde el overlay vivo.
+    const efectivo = modeloEfectivo ?? modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla);
+    const filas = filtrarFilasDetallePorOperacion(filasDetallePagos(efectivo), operacion);
     // Fase 2, Paso 20 — Las validaciones se calculan por
     // computeValidationsPagos, una sola vez por repintado y con la
     // configuración de la sesión: el contenido de la pestaña y el
@@ -2543,7 +2991,7 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // sesión" y su fila no queda marcada (sus fallos están vacíos).
     // Sin `validaciones` (llamada directa, como en los tests) se
     // calculan aquí mismo.
-    // Fase 2, Paso 13 — V2 se calcula sobre el modelo cargado y se
+    // Fase 2, Paso 13 — V2 se calcula sobre el modelo efectivo y se
     // presenta junto a la tabla que juzga: el bloque nombra el
     // documento incoherente con su diferencia exacta y su fila queda
     // marcada. El bloque juzga la carga completa, no el subconjunto
@@ -2561,14 +3009,33 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // nombra el documento con moneda distinta y sus filas quedan
     // marcadas como aviso junto a la factura. Como V2 y V3, juzga
     // la carga completa: V8 no tiene errores, solo avisos.
-    const lista = validaciones ?? computeValidationsPagos(carga.modelo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas });
+    const lista = validaciones ?? computeValidationsPagos(efectivo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas });
     const v2 = lista.reglas[1];
     const v3 = lista.reglas[2];
     const v8 = lista.reglas[7];
     // Fase 4, Paso 11 — El botón "Ver tabla en Excel" abre la
     // ventana flotante con la tabla de esta pestaña. Va antes de
     // la tabla, junto al filtro rápido.
-    contenido = renderBotonExcelModal({ breadcrumb: ruta, carga }) + renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderValidacionV3Pagos(v3) + renderValidacionV8Pagos(v8) + renderTablaDetallePagos(filtrarFilasDetallePagos(filas, filtro), { v2, v3, v8 });
+    const filasVisibles = filtrarFilasDetallePagos(filas, filtro);
+    const rejilla = sincronizarRejillaDetallePagos(filasVisibles);
+    const rejillaHtml = renderRejillaDetallePagos({
+      filas: filasVisibles,
+      v2,
+      v3,
+      v8,
+      validaciones: lista,
+      ediciones: tablasHibridoState.pagosEdicionesRejilla,
+      rejilla,
+    });
+    const contenidoDetalle = renderBotonExcelModal({ breadcrumb: ruta, carga }) + renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderValidacionV3Pagos(v3) + renderValidacionV8Pagos(v8) + rejillaHtml;
+    // G1 — En Detalle, el panel de Nora va JUNTO a la rejilla (como
+    // en el prototipo: rejilla a la izquierda, Nora a la derecha; en
+    // móvil, apilado). `noraHtml` lo calcula una sola vez quien
+    // renderiza el workspace; sin él (llamada directa, como en los
+    // tests) la rejilla va sola.
+    contenido = noraHtml
+      ? `<div class="th-pagos-detalle-layout">${contenidoDetalle}<div class="th-pagos-detalle-nora">${noraHtml}</div></div>`
+      : contenidoDetalle;
   } else if (activa === "libro") {
     // Reparación G (Problema 3) — El libro diario derivado de la
     // sesión: la fuente principal es la derivación local del modelo
@@ -2631,7 +3098,7 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
   return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
 }
 
-function renderPagosUpload(derived = {}) {
+function renderPagosUpload(derived = {}, { noraHtml = "" } = {}) {
   const carga = tablasHibridoState.pagosCarga;
   // Fase 2, Paso 3 — Breadcrumb permanente en la cabecera del área
   // de Pagos: usuario (lo aporta el contexto interno; sin él queda
@@ -2721,8 +3188,16 @@ function renderPagosUpload(derived = {}) {
   // con el contenido de la pestaña, para que el panel y los bloques
   // junto a las tablas digan lo mismo. Solo con carga lista y
   // modelo: sin carga no hay nada que validar.
-  const validaciones = carga.estado === "lista" && carga.modelo
-    ? computeValidationsPagos(carga.modelo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas })
+  // G1 — Las validaciones se juzgan sobre el MODELO EFECTIVO (overlay
+  // aplicado + insoluto recalculado), no sobre el cargado: el panel
+  // y las marcas V2/V3/V8 de Detalle dicen lo mismo que la rejilla
+  // muestra. El reporte de parseo (arriba) sigue sobre el modelo
+  // cargado: es lo que entró, no los valores vigentes.
+  const modeloEfectivo = carga.estado === "lista" && carga.modelo
+    ? modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla)
+    : null;
+  const validaciones = modeloEfectivo
+    ? computeValidationsPagos(modeloEfectivo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas })
     : null;
   const panelHtml = validaciones ? renderPanelValidacionesPagos(validaciones, carga.modelo) : "";
   // Fase 2, Paso 6 — Las cinco pestañas de Pagos y el contenido de
@@ -2748,7 +3223,7 @@ function renderPagosUpload(derived = {}) {
   const resumen = carga.estado === "lista" && carga.modelo ? resumenPagos(carga.modelo) : null;
   const config = resolvePagosConfig({ sistema: PAGOS_DEFAULTS });
   const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
-  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones, resumen, config, libroRemoto: tablasHibridoState.pagosLibroDiarioRemoto });
+  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones, resumen, config, libroRemoto: tablasHibridoState.pagosLibroDiarioRemoto, modeloEfectivo, noraHtml });
   // Fase 4, Paso 11 — La ventana flotante con Excel se dibuja
   // aquí, al final del área de Pagos: es un diálogo sobre el
   // contenido, no una pestaña. Solo hay HTML cuando está abierta.
@@ -2785,6 +3260,21 @@ export function renderTablasHibridoWorkspace(ctx = {}) {
   const error = tablasHibridoState.error
     ? `<p class="th-issue is-error">${escapeHtml(tablasHibridoState.error)}</p>`
     : "";
+  // G1 — El panel de Nora se calcula UNA sola vez por repintado y
+  // viaja como noraHtml hasta Detalle, donde va junto a la rejilla.
+  // En las demás pestañas queda en .th-layout, donde estaba: el
+  // panel no se duplica nunca. Solo se suprime el duplicado de
+  // .th-layout cuando Detalle realmente acoge el panel junto a la
+  // rejilla (carga lista con modelo); sin carga, Detalle muestra
+  // "Sin carga todavía" y el panel queda en .th-layout, donde estaba.
+  // La rejilla se sincroniza ANTES del panel: la tarjeta de selección
+  // del panel lee la selección viva, y sin sincronizarla aquí no
+  // existiría hasta el segundo repintado.
+  const noraEnDetalle = tablasHibridoState.pagosPestana === "detalle"
+    && tablasHibridoState.pagosCarga?.estado === "lista"
+    && Boolean(tablasHibridoState.pagosCarga?.modelo);
+  if (noraEnDetalle) sincronizarRejillaDetallePagos(filasDetalleVisiblesPagos());
+  const noraHtml = renderNoraPanel(derived);
   return `
     <section class="tablas-hibrido" data-tablas-hibrido>
       ${renderToolHeader(tool, {
@@ -2796,10 +3286,10 @@ export function renderTablasHibridoWorkspace(ctx = {}) {
       ${notice}
       ${error}
       ${renderToolbar(derived)}
-      ${renderPagosUpload(derived)}
+      ${renderPagosUpload(derived, { noraHtml })}
       <div class="th-layout">
         <div class="th-stack">${renderSheet(derived)}</div>
-        <div class="th-stack">${renderNoraPanel(derived)}${renderLivePanel(derived)}</div>
+        <div class="th-stack">${noraEnDetalle ? "" : noraHtml}${renderLivePanel(derived)}</div>
       </div>
       <p class="th-footer">Prototipo del Creador de tablas de ContaIA · Los datos de la hoja son de demostración y se reemplazan con los CFDI reales de cada cliente.</p>
     </section>`;
@@ -2826,12 +3316,90 @@ export function bindTablasHibridoWorkspace(host, {
     disposers.push(() => target.removeEventListener(type, handler, options));
   };
   let dragging = false;
+  // G1 — Arrastre de selección de la rejilla (separado del `dragging`
+  // de la hoja, que usa [data-r][data-c]).
+  let arrastrandoRejilla = false;
+
+  // G1 — Filas visibles de la rejilla (modelo efectivo + salto de
+  // Registro + filtro por estado), en el orden que muestra la tabla.
+  // Es lo que leen los manejadores para traducir (fila, columna) a
+  // documento y para copiar, pegar y rellenar.
+  const filasVisiblesRejillaPagos = () => filasDetalleVisiblesPagos();
+  const leerValorCeldaRejilla = (filas, fila, columna) =>
+    textoCeldaRejillaPagos(filas[fila], columna, tablasHibridoState.pagosEdicionesRejilla);
+
+  // G1 — Confirma la edición abierta de la rejilla con el valor que
+  // lleva el editor, si la hay. La llaman los manejadores ANTES de su
+  // propia acción (clic en un botón, cambio de selector, envío a
+  // Nora): hacer clic fuera del editor confirma la edición, como en
+  // una hoja de cálculo. No repinta: la acción que sigue repinta.
+  const confirmarEdicionAbiertaRejilla = () => {
+    const rejilla = tablasHibridoState.pagosRejilla;
+    if (!rejilla?.edicion) return false;
+    const editor = host.querySelector("[data-th-rejilla-editor]");
+    const valor = editor ? editor.value : "";
+    const { fila, columna } = rejilla.edicion;
+    const filas = filasVisiblesRejillaPagos();
+    const filaDatos = filas[fila] || null;
+    const campo = columna === 3 ? "impSaldoAnt" : "impPagado";
+    const vigente = filaDatos ? (filaDatos[campo] ?? null) : null;
+    return confirmarEdicion(rejilla, valor, vigente).ok;
+  };
+  const enfocarCeldaActivaRejilla = () => {
+    const celda = host.querySelector("[data-th-rejilla-activa]");
+    if (celda && typeof celda.focus === "function") celda.focus({ preventScroll: true });
+  };
+  const enfocarEditorRejilla = (seleccionar) => {
+    const editor = host.querySelector("[data-th-rejilla-editor]");
+    if (!editor || typeof editor.focus !== "function") return;
+    editor.focus({ preventScroll: true });
+    if (seleccionar && typeof editor.select === "function") editor.select();
+  };
+  const copiarPortapapelesRejilla = (texto) => {
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(texto).catch(() => {});
+      }
+    } catch {
+      // Sin portapapeles del sistema, queda el interno del motor.
+    }
+  };
 
   const propose = (text) => {
     const derived = deriveTablasHibrido(getContext());
     const value = String(text || "").trim();
     if (!value) return;
     tablasHibridoState.noraText = value;
+    // G1 — Modo híbrido: Nora responde SOLO con el tutor local
+    // determinista, SIN llamar a la ruta remota. El contexto de Pagos
+    // se construye sobre el modelo efectivo (con las ediciones de la
+    // rejilla). Si el tutor local no puede resolver la pregunta, el
+    // panel muestra la sugerencia de cambiar a IA (el usuario decide
+    // tocándola); si la resuelve, cualquier sugerencia anterior se
+    // retira.
+    if (tablasHibridoState.pagosModoNora === "hibrido") {
+      const modeloEfectivo = modeloEfectivoPagos(
+        tablasHibridoState.pagosCarga?.modelo ?? null,
+        tablasHibridoState.pagosEdicionesRejilla,
+      );
+      const resultado = responderNoraLocal(value, {
+        modelo: modeloEfectivo,
+        rfc: derived.clientCtx?.rfc || "",
+        sesion: nombreSesionPagos(tablasHibridoState.pagosSesion),
+        validacionesActivas: tablasHibridoState.pagosValidacionesActivas,
+      });
+      const assistant = tablasHibridoState.assistant;
+      assistant.messages.push({ role: "user", text: value }, { role: "assistant", text: resultado.texto });
+      assistant.messages = assistant.messages.slice(-20);
+      assistant.error = "";
+      tablasHibridoState.pagosSugerenciaIa = resultado.sugerirIa ? { pregunta: value } : null;
+      onUpdate?.();
+      return;
+    }
+    // Modo IA: la ruta actual de Nora (onAssistantSend: remoto
+    // primero, repliegue local como hoy). Al preguntar en IA se retira
+    // la sugerencia pendiente: ya se está en IA.
+    tablasHibridoState.pagosSugerenciaIa = null;
     if (typeof onAssistantSend === "function") {
       // Reparación G — La pregunta viaja tal cual, sin envolverla en
       // buildNoraProposalPrompt: el envoltorio ("elegir un RFC y una
@@ -2868,6 +3436,9 @@ export function bindTablasHibridoWorkspace(host, {
   add(host, "click", (event) => {
     const target = event.target instanceof Element ? event.target : event.target?.parentElement;
     if (!target) return;
+    // G1 — Hacer clic fuera del editor de la rejilla confirma la
+    // edición abierta (salvo hacer clic dentro del propio editor).
+    if (typeof target.matches !== "function" || !target.matches("[data-th-rejilla-editor]")) confirmarEdicionAbiertaRejilla();
     // Añadir perfil: abre el formulario fiscal de Herramientas (la isla
     // no crea perfiles por sí misma; la creación y el guardado viven en
     // src/tools/workspace.js y se persisten en el servidor).
@@ -2912,6 +3483,121 @@ export function bindTablasHibridoWorkspace(host, {
       const input = host.querySelector("[data-th-pagos-archivo]");
       input?.click();
       return;
+    }
+    // G1 — Selector de modo de Nora (Híbrido | IA): solo por tap del
+    // usuario; nunca automático. Repinta para mostrar la nota del
+    // modo y retirar la sugerencia pendiente si la había.
+    const modoNora = target.closest("[data-th-nora-modo]");
+    if (modoNora) {
+      if (cambiarModoNoraPagos(modoNora.getAttribute("data-th-nora-modo"))) onUpdate?.();
+      return;
+    }
+    // G1 — Sugerencia de cambiar a IA: el usuario la toca, el modo
+    // cambia a IA y su pregunta se reenvía por onAssistantSend.
+    const cambiarIa = target.closest("[data-th-nora-cambiar-ia]");
+    if (cambiarIa) {
+      const pregunta = tablasHibridoState.pagosSugerenciaIa?.pregunta || "";
+      cambiarModoNoraPagos("ia");
+      if (pregunta) propose(pregunta);
+      else onUpdate?.();
+      return;
+    }
+    // G1 — Toolbar de la rejilla: cada acción repinta y devuelve el
+    // foco a la celda activa, para que el teclado siga mandando.
+    const rejilla = tablasHibridoState.pagosRejilla;
+    if (rejilla && tablasHibridoState.pagosPestana === "detalle") {
+      const filas = filasVisiblesRejillaPagos();
+      const leer = (r, c) => leerValorCeldaRejilla(filas, r, c);
+      const accionRejilla = (selector, accion) => {
+        const el = target.closest(selector);
+        if (!el) return false;
+        if (el.disabled) return true;
+        if (accion(el)) onUpdate?.();
+        enfocarCeldaActivaRejilla();
+        return true;
+      };
+      if (accionRejilla("[data-th-rejilla-deshacer]", () => deshacerRejilla(rejilla).ok)) return;
+      if (accionRejilla("[data-th-rejilla-rehacer]", () => rehacerRejilla(rejilla).ok)) return;
+      if (accionRejilla("[data-th-rejilla-cortar]", () => {
+        const rango = normalizarRango(rejilla.seleccion);
+        if (rango.c1 > 4 || rango.c2 < 3) return false;
+        const tsv = copiarSeleccion(rejilla, leer, { cortar: true });
+        copiarPortapapelesRejilla(tsv);
+        tablasHibridoState.notice = `Cortado ${etiquetaRango(rejilla.seleccion)} (${celdasEnRango(rejilla.seleccion)} celdas)`;
+        return true;
+      })) return;
+      if (accionRejilla("[data-th-rejilla-copiar]", () => {
+        const tsv = copiarSeleccion(rejilla, leer);
+        copiarPortapapelesRejilla(tsv);
+        tablasHibridoState.notice = `Copiado ${etiquetaRango(rejilla.seleccion)} (${celdasEnRango(rejilla.seleccion)} celdas)`;
+        return true;
+      })) return;
+      const pegar = target.closest("[data-th-rejilla-pegar]");
+      if (pegar) {
+        if (pegar.disabled) return;
+        void (async () => {
+          let texto = "";
+          if (typeof navigator !== "undefined") {
+            try { texto = (await navigator.clipboard?.readText?.()) || ""; } catch { texto = ""; }
+          }
+          if (!texto) texto = rejilla.portapapeles || "";
+          if (texto && pegarTSV(rejilla, texto).ok) onUpdate?.();
+          enfocarCeldaActivaRejilla();
+        })();
+        return;
+      }
+      if (accionRejilla("[data-th-rejilla-limpiar]", () => limpiarSeleccion(rejilla, leer).ok)) return;
+      if (accionRejilla("[data-th-rejilla-rellenar]", () => rellenarAbajo(rejilla, leer).ok)) return;
+      const pantalla = target.closest("[data-th-rejilla-pantalla]");
+      if (pantalla) {
+        const bloque = host.querySelector("[data-th-rejilla-bloque]");
+        try {
+          if (typeof document !== "undefined" && document.fullscreenElement) void document.exitFullscreen?.();
+          else if (bloque && typeof bloque.requestFullscreen === "function") void bloque.requestFullscreen();
+        } catch {
+          // Sin pantalla completa en este navegador.
+        }
+        return;
+      }
+      const enviarNora = target.closest("[data-th-rejilla-enviar-nora]");
+      if (enviarNora) {
+        tablasHibridoState.pagosSelNoraEnviada = {
+          rango: etiquetaRango(rejilla.seleccion),
+          celdas: celdasEnRango(rejilla.seleccion),
+        };
+        onUpdate?.();
+        const inputNora = host.querySelector("[data-th-nora-input]");
+        if (inputNora && typeof inputNora.focus === "function") inputNora.focus({ preventScroll: true });
+        return;
+      }
+      const fxAplicar = target.closest("[data-th-rejilla-fx-aplicar]");
+      if (fxAplicar) {
+        const fx = host.querySelector("[data-th-rejilla-fx]");
+        const fila = filas[rejilla.seleccion.r2] || null;
+        const campo = rejilla.seleccion.c2 === 3 ? "impSaldoAnt" : "impPagado";
+        if (aplicarBarraFormulas(rejilla, fx?.value ?? "", fila ? (fila[campo] ?? null) : null).ok) onUpdate?.();
+        enfocarCeldaActivaRejilla();
+        return;
+      }
+      const ebEditar = target.closest("[data-th-rejilla-eb-editar]");
+      if (ebEditar) {
+        if (iniciarEdicion(rejilla, rejilla.seleccion.r2, rejilla.seleccion.c2)) {
+          onUpdate?.();
+          enfocarEditorRejilla(true);
+        }
+        return;
+      }
+      const ebEnviar = target.closest("[data-th-rejilla-eb-enviar]");
+      if (ebEnviar) {
+        tablasHibridoState.pagosSelNoraEnviada = {
+          rango: etiquetaRango(rejilla.seleccion),
+          celdas: celdasEnRango(rejilla.seleccion),
+        };
+        onUpdate?.();
+        const inputNora = host.querySelector("[data-th-nora-input]");
+        if (inputNora && typeof inputNora.focus === "function") inputNora.focus({ preventScroll: true });
+        return;
+      }
     }
     // Fase 2, Paso 5 — Crear una sesión nueva pide solo un nombre y
     // la deja vacía y activa; si el botón está deshabilitado (sin
@@ -3134,6 +3820,9 @@ export function bindTablasHibridoWorkspace(host, {
     const form = event.target instanceof Element ? event.target.closest("[data-th-nora-form]") : null;
     if (!form) return;
     event.preventDefault();
+    // G1 — Enviar a Nora confirma antes la edición abierta de la
+    // rejilla (la pregunta se responde sobre el valor ya vigente).
+    confirmarEdicionAbiertaRejilla();
     const input = host.querySelector("[data-th-nora-input]");
     propose(input?.value || "");
   });
@@ -3146,6 +3835,11 @@ export function bindTablasHibridoWorkspace(host, {
   add(host, "change", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
+    // G1 — Cambiar un selector confirma antes la edición abierta de
+    // la rejilla (p. ej. cambiar de RFC vacía el overlay: la edición
+    // se guarda en él antes de limpiarlo, sin efecto neto, pero el
+    // historial queda coherente).
+    confirmarEdicionAbiertaRejilla();
     if (target.matches("[data-th-pagos-archivo]")) {
       const file = target.files?.[0] || null;
       target.value = "";
@@ -3292,6 +3986,237 @@ export function bindTablasHibridoWorkspace(host, {
 
   add(host, "pointerup", () => {
     dragging = false;
+  });
+
+  // G1 — Puntero de la rejilla: clic fija la celda activa, arrastre
+  // extiende el rango (mismo patrón que la hoja: cada movimiento
+  // repinta). Una edición abierta se confirma antes de mover la
+  // selección, como al hacer clic fuera del editor.
+  add(host, "pointerdown", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const celda = target?.closest("[data-th-rejilla-r]");
+    if (!celda) return;
+    const rejilla = tablasHibridoState.pagosRejilla;
+    if (!rejilla) return;
+    const r = Number(celda.getAttribute("data-th-rejilla-r"));
+    const c = Number(celda.getAttribute("data-th-rejilla-c"));
+    if (!Number.isInteger(r) || !Number.isInteger(c)) return;
+    confirmarEdicionAbiertaRejilla();
+    fijarSeleccion(rejilla, r, c, event.shiftKey);
+    arrastrandoRejilla = true;
+    onUpdate?.();
+    enfocarCeldaActivaRejilla();
+    event.preventDefault();
+  });
+
+  add(host, "pointerover", (event) => {
+    if (!arrastrandoRejilla) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const celda = target?.closest("[data-th-rejilla-r]");
+    if (!celda) return;
+    const rejilla = tablasHibridoState.pagosRejilla;
+    if (!rejilla) return;
+    const r = Number(celda.getAttribute("data-th-rejilla-r"));
+    const c = Number(celda.getAttribute("data-th-rejilla-c"));
+    if (!Number.isInteger(r) || !Number.isInteger(c)) return;
+    const sel = rejilla.seleccion;
+    if (sel.r2 === r && sel.c2 === c) return;
+    rejilla.seleccion = { r1: sel.r1, c1: sel.c1, r2: r, c2: c };
+    onUpdate?.();
+  });
+
+  add(host, "pointerup", () => {
+    arrastrandoRejilla = false;
+  });
+
+  // G1 — Doble clic: abre el editor de la celda (solo D/E) con el
+  // valor seleccionado, como F2.
+  add(host, "dblclick", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const celda = target?.closest("[data-th-rejilla-r]");
+    if (!celda) return;
+    const rejilla = tablasHibridoState.pagosRejilla;
+    if (!rejilla) return;
+    const r = Number(celda.getAttribute("data-th-rejilla-r"));
+    const c = Number(celda.getAttribute("data-th-rejilla-c"));
+    if (!Number.isInteger(r) || !Number.isInteger(c)) return;
+    confirmarEdicionAbiertaRejilla();
+    fijarSeleccion(rejilla, r, c);
+    if (iniciarEdicion(rejilla, r, c)) {
+      onUpdate?.();
+      enfocarEditorRejilla(true);
+    }
+  });
+
+  // G1 — Teclado de la rejilla (flechas/Tab/Enter/F2/Esc, Ctrl+Z/Y/D,
+  // Supr/Backspace, escribir para editar). Solo con la rejilla
+  // montada, la pestaña Detalle activa y la ventana de Excel cerrada;
+  // nunca secuestra las teclas de otro campo (inputs, textarea, el
+  // formulario de Nora) ni del editor salvo Enter/Escape.
+  add(host, "keydown", (event) => {
+    const rejilla = tablasHibridoState.pagosRejilla;
+    if (!rejilla || tablasHibridoState.pagosPestana !== "detalle") return;
+    if (tablasHibridoState.pagosExcelModal?.abierto) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const esEditor = target?.matches?.("[data-th-rejilla-editor]") ?? false;
+    const esFx = target?.matches?.("[data-th-rejilla-fx]") ?? false;
+    const mod = event.ctrlKey || event.metaKey;
+    if (rejilla.edicion) {
+      if (!esEditor) return;
+      if (event.key === "Enter") {
+        event.preventDefault();
+        confirmarEdicionAbiertaRejilla();
+        moverSeleccion(rejilla, { dr: 1 });
+        onUpdate?.();
+        enfocarCeldaActivaRejilla();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        cancelarEdicion(rejilla);
+        onUpdate?.();
+        enfocarCeldaActivaRejilla();
+      }
+      return;
+    }
+    if (esFx) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        const filas = filasVisiblesRejillaPagos();
+        const fila = filas[rejilla.seleccion.r2] || null;
+        const campo = rejilla.seleccion.c2 === 3 ? "impSaldoAnt" : "impPagado";
+        if (aplicarBarraFormulas(rejilla, target.value ?? "", fila ? (fila[campo] ?? null) : null).ok) onUpdate?.();
+        enfocarCeldaActivaRejilla();
+      } else if (event.key === "Escape") {
+        target.blur();
+      }
+      return;
+    }
+    if (!target) return;
+    if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return;
+    const enCelda = target.matches?.("[data-th-rejilla-activa]") || target.closest?.("[data-th-rejilla-scroll]");
+    if (!enCelda) return;
+    const filas = filasVisiblesRejillaPagos();
+    const leer = (r, c) => leerValorCeldaRejilla(filas, r, c);
+    const repintar = () => { onUpdate?.(); enfocarCeldaActivaRejilla(); };
+    if (mod && event.key.toLowerCase() === "z" && !event.shiftKey) {
+      event.preventDefault();
+      if (deshacerRejilla(rejilla).ok) repintar();
+      return;
+    }
+    if ((mod && event.key.toLowerCase() === "y") || (mod && event.shiftKey && event.key.toLowerCase() === "z")) {
+      event.preventDefault();
+      if (rehacerRejilla(rejilla).ok) repintar();
+      return;
+    }
+    if (mod && event.key.toLowerCase() === "d") {
+      event.preventDefault();
+      if (rellenarAbajo(rejilla, leer).ok) repintar();
+      return;
+    }
+    if (mod) return;
+    const { r2, c2 } = rejilla.seleccion;
+    switch (event.key) {
+      case "ArrowUp":
+        event.preventDefault();
+        if (moverSeleccion(rejilla, { dr: -1, extender: event.shiftKey })) repintar();
+        break;
+      case "ArrowDown":
+        event.preventDefault();
+        if (moverSeleccion(rejilla, { dr: 1, extender: event.shiftKey })) repintar();
+        break;
+      case "ArrowLeft":
+        event.preventDefault();
+        if (moverSeleccion(rejilla, { dc: -1, extender: event.shiftKey })) repintar();
+        break;
+      case "ArrowRight":
+        event.preventDefault();
+        if (moverSeleccion(rejilla, { dc: 1, extender: event.shiftKey })) repintar();
+        break;
+      case "Tab":
+        event.preventDefault();
+        if (moverSeleccion(rejilla, { dc: event.shiftKey ? -1 : 1 })) repintar();
+        break;
+      case "Enter":
+      case "F2":
+        event.preventDefault();
+        if (iniciarEdicion(rejilla, r2, c2)) {
+          onUpdate?.();
+          enfocarEditorRejilla(true);
+        }
+        break;
+      case "Delete":
+      case "Backspace":
+        event.preventDefault();
+        if (limpiarSeleccion(rejilla, leer).ok) repintar();
+        break;
+      default: {
+        if (event.key.length === 1 && iniciarEdicion(rejilla, r2, c2, event.key)) {
+          event.preventDefault();
+          onUpdate?.();
+          enfocarEditorRejilla(false);
+        }
+        break;
+      }
+    }
+  });
+
+  // G1 — El foco sale del editor: si se va fuera de la isla, la
+  // edición se confirma y se repinta; si se queda dentro (toolbar,
+  // otra celda, barra de fórmulas), el manejador de esa acción
+  // confirma primero, para no repintar bajo el clic.
+  add(host, "focusout", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target?.matches?.("[data-th-rejilla-editor]")) return;
+    if (!tablasHibridoState.pagosRejilla?.edicion) return;
+    const destino = event.relatedTarget instanceof Element ? event.relatedTarget : null;
+    if (destino && typeof host.contains === "function" && host.contains(destino)) return;
+    confirmarEdicionAbiertaRejilla();
+    onUpdate?.();
+  });
+
+  // G1 — Portapapeles del sistema con la rejilla: copiar/cortar
+  // llevan el TSV de la selección (con columnas de solo lectura, en
+  // plano para repegar como importes); pegar solo toca D/E. No
+  // interfiere con copiar texto de otros campos ni del panel de Nora.
+  const enRejillaPortapapeles = (event) => {
+    const rejilla = tablasHibridoState.pagosRejilla;
+    if (!rejilla || tablasHibridoState.pagosPestana !== "detalle") return null;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return null;
+    if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return null;
+    if (!target.closest?.("[data-th-rejilla-bloque]")) return null;
+    return rejilla;
+  };
+  add(host, "copy", (event) => {
+    const rejilla = enRejillaPortapapeles(event);
+    if (!rejilla || !event.clipboardData) return;
+    const filas = filasVisiblesRejillaPagos();
+    const leer = (r, c) => leerValorCeldaRejilla(filas, r, c);
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", copiarSeleccion(rejilla, leer));
+    tablasHibridoState.notice = `Copiado ${etiquetaRango(rejilla.seleccion)} (${celdasEnRango(rejilla.seleccion)} celdas)`;
+    onUpdate?.();
+    enfocarCeldaActivaRejilla();
+  });
+  add(host, "cut", (event) => {
+    const rejilla = enRejillaPortapapeles(event);
+    if (!rejilla || !event.clipboardData) return;
+    const filas = filasVisiblesRejillaPagos();
+    const leer = (r, c) => leerValorCeldaRejilla(filas, r, c);
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", copiarSeleccion(rejilla, leer, { cortar: true }));
+    onUpdate?.();
+    enfocarCeldaActivaRejilla();
+  });
+  add(host, "paste", (event) => {
+    const rejilla = enRejillaPortapapeles(event);
+    if (!rejilla || rejilla.edicion) return;
+    const texto = event.clipboardData?.getData("text") || rejilla.portapapeles || "";
+    if (!texto) return;
+    event.preventDefault();
+    if (pegarTSV(rejilla, texto).ok) {
+      onUpdate?.();
+      enfocarCeldaActivaRejilla();
+    }
   });
 
   // Fase 4, Paso 11 — Descarga de la ventana: el libro de los

@@ -385,5 +385,5 @@ test("V3: el bloque juzga la carga completa aunque el filtro oculte la fila con 
   assert.ok(contenido.includes("data-th-pagos-validacion-v3"), "el bloque de V3 sigue presente con el filtro activo");
   assert.ok(contenido.includes("1 de 2"), "el bloque sigue juzgando la carga completa, no el subconjunto filtrado");
   assert.ok(contenido.includes("aaa-100 (A-1000)"), "el bloque sigue nombrando el documento con el salto aunque su fila esté oculta");
-  assert.equal((contenido.match(/<tr/g) || []).length, 2, "la tabla filtrada muestra solo el encabezado y el documento liquidado");
+  assert.equal((contenido.match(/<tr/g) || []).length, 3, "la tabla filtrada muestra la fila de letras, el encabezado y el documento liquidado");
 });

@@ -330,7 +330,7 @@ test("V8: el bloque juzga la carga completa aunque el filtro oculte la fila con 
   assert.ok(contenido.includes("data-th-pagos-validacion-v8"), "el bloque de V8 sigue presente con el filtro activo");
   assert.ok(contenido.includes("1 de 2"), "el bloque sigue juzgando la carga completa, no el subconjunto filtrado");
   assert.ok(contenido.includes("aaa-101 (A-1001)"), "el bloque sigue nombrando el documento en USD aunque su fila esté oculta");
-  assert.equal((contenido.match(/<tr/g) || []).length, 2, "la tabla filtrada muestra solo el encabezado y el documento liquidado");
+  assert.equal((contenido.match(/<tr/g) || []).length, 3, "la tabla filtrada muestra la fila de letras, el encabezado y el documento liquidado");
 });
 
 test("V8: los importes no importan a V8 (no convierte nada)", () => {

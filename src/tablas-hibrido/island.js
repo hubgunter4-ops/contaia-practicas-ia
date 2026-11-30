@@ -78,12 +78,21 @@ function buildContext(capabilities = {}, session = {}) {
   const usuario = typeof usuarioAuth?.email === "string" && usuarioAuth.email.trim()
     ? usuarioAuth.email.trim()
     : (typeof usuarioAuth?.id === "string" && usuarioAuth.id.trim() ? usuarioAuth.id.trim() : "");
+  // G1 — La etiqueta del modelo de IA configurado (proveedor, modelo
+  // y estado de aprobación) la aporta getTutorIa (main.js lee la
+  // config del tutor en vivo). Sin ella, la opción IA no etiqueta
+  // ningún modelo y el panel lo dice. Se lee en vivo en cada
+  // repintado, como el usuario.
+  const tutorIa = typeof capabilities.getTutorIa === "function"
+    ? capabilities.getTutorIa()
+    : null;
   return {
     sourceRows: buildSourceRows(capabilities),
     profiles: Array.isArray(profiles) ? profiles : [],
     selectedProfileId: selectedProfileId || "",
     usuario,
     hasSession: Boolean(session?.hasSession),
+    tutorIa: tutorIa && typeof tutorIa === "object" ? tutorIa : null,
   };
 }
 
@@ -149,6 +158,17 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       tablasHibridoState.pagosOperacionDetalle = tablasHibridoState.pagosCarga?.modelo
         ? pagosGuardado.operacionDetalle
         : null;
+      // G1 — El overlay de ediciones de la rejilla y el modo de Nora
+      // se restauran con el borrador (ya saneados por
+      // pickPagosDraftState: un borrador viejo sin el campo da el
+      // overlay vacío y el modo "hibrido"). Las ediciones solo valen
+      // con la carga restaurada: sin modelo no hay documento que
+      // editar. La rejilla se resincroniza al repintar Detalle.
+      tablasHibridoState.pagosEdicionesRejilla = tablasHibridoState.pagosCarga?.modelo
+        ? pagosGuardado.ediciones
+        : { documentos: {}, operaciones: {} };
+      tablasHibridoState.pagosModoNora = pagosGuardado.modo === "ia" ? "ia" : "hibrido";
+      tablasHibridoState.pagosRejilla = null;
     }
   } else if (initialCtx.selectedProfileId) {
     tablasHibridoState.clientId = initialCtx.selectedProfileId;
@@ -190,6 +210,8 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       operacionDetalle: tablasHibridoState.pagosOperacionDetalle,
       validacionesActivas: tablasHibridoState.pagosValidacionesActivas,
       carga: tablasHibridoState.pagosCarga,
+      ediciones: tablasHibridoState.pagosEdicionesRejilla,
+      modo: tablasHibridoState.pagosModoNora,
     });
     const saved = saveTablasHibridoSession(storage, {
       template: tablasHibridoState.template,
@@ -220,6 +242,8 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       operacionDetalle: tablasHibridoState.pagosOperacionDetalle,
       validacionesActivas: tablasHibridoState.pagosValidacionesActivas,
       carga: tablasHibridoState.pagosCarga,
+      ediciones: tablasHibridoState.pagosEdicionesRejilla,
+      modo: tablasHibridoState.pagosModoNora,
     });
     if (!pagos?.sesion) return;
     const rfc = resolverRfcPagos({
@@ -319,8 +343,12 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
           // conocía, y al adoptarse resulta ser de otro RFC. Sin su
           // sesión no vale bajo este cliente: se vacía, como en el
           // montaje con el cliente ya conocido.
+          // G1 — Con la carga vaciada se vacía también su overlay de
+          // ediciones: sin modelo no hay documento que editar.
           tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
           tablasHibridoState.pagosOperacionDetalle = null;
+          tablasHibridoState.pagosEdicionesRejilla = { documentos: {}, operaciones: {} };
+          tablasHibridoState.pagosRejilla = null;
         }
       }
     }
@@ -388,6 +416,8 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       operacionDetalle: tablasHibridoState.pagosOperacionDetalle,
       validacionesActivas: tablasHibridoState.pagosValidacionesActivas,
       carga: tablasHibridoState.pagosCarga,
+      ediciones: tablasHibridoState.pagosEdicionesRejilla,
+      modo: tablasHibridoState.pagosModoNora,
     });
     if (!pagos?.sesion) return undefined;
     const rfc = resolverRfcPagos({
@@ -515,6 +545,10 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
             tablasHibridoState.pagosOperacionDetalle = null;
             tablasHibridoState.pagosRestablecerPendiente = false;
             tablasHibridoState.pagosRestablecerCopia = null;
+            // G1 — Con la carga vaciada se vacía también su overlay
+            // de ediciones: es de otra sesión.
+            tablasHibridoState.pagosEdicionesRejilla = { documentos: {}, operaciones: {} };
+            tablasHibridoState.pagosRejilla = null;
           }
           tablasHibridoState.pagosSesion = fusionadas[0];
           descargarBorradorSesionActiva({ forzar: true });
@@ -582,6 +616,14 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
     tablasHibridoState.pagosValidacionesActivas = picked.validacionesActivas;
     tablasHibridoState.pagosCarga = picked.carga;
     tablasHibridoState.pagosOperacionDetalle = picked.carga?.modelo ? picked.operacionDetalle : null;
+    // G1 — El borrador descargado trae su overlay y su modo (ya
+    // saneados por pickPagosDraftState); sin modelo no hay documento
+    // que editar. La rejilla se resincroniza al repintar Detalle.
+    tablasHibridoState.pagosEdicionesRejilla = picked.carga?.modelo
+      ? picked.ediciones
+      : { documentos: {}, operaciones: {} };
+    tablasHibridoState.pagosModoNora = picked.modo === "ia" ? "ia" : "hibrido";
+    tablasHibridoState.pagosRejilla = null;
     return true;
   };
 
