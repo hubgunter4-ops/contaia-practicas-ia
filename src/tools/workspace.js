@@ -367,7 +367,22 @@ function cancelarReintentoCargaPerfiles() {
 }
 
 function notify() {
-  if (typeof document !== "undefined") document.dispatchEvent(new CustomEvent("contaia:tools-updated"));
+  if (typeof document === "undefined") return;
+  // Reparación O (O1) — Un listener que lanza no puede romper al
+  // que avisa: dispatchEvent propaga el throw y la carga exitosa
+  // de perfiles saltaba al catch de cargarPerfiles, donde la guarda
+  // G bloqueaba el reintento (la carga ya aplicó) y la cadena moría
+  // con loaded=true, los perfiles en el almacén y la UI sin
+  // repintar (en vivo v129: «Sin perfil fiscal» ~10 min con
+  // silencio total). El aviso se contiene y se registra; el
+  // repintado se reintenta en el próximo aviso.
+  try {
+    document.dispatchEvent(new CustomEvent("contaia:tools-updated"));
+  } catch (error) {
+    if (typeof console !== "undefined" && typeof console.error === "function") {
+      console.error("[contaia] tools-updated: un listener lanzó al avisar", error);
+    }
+  }
 }
 
 export function normalizeFiscalProfile(input = {}) {
