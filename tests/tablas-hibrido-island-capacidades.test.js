@@ -137,11 +137,13 @@ test("isla real por el gestor: sin capacidades el Creador queda en Sin perfil fi
   assert.equal(botonCrearSesionDeshabilitado(host.innerHTML), true);
 });
 
-test("cableado: syncHibridoIsland pasa capabilitiesFor al gestor", () => {
+test("cableado: el sincronizador híbrido pasa capabilitiesFor al gestor", () => {
   const mainJs = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
-  const start = mainJs.indexOf("async function syncHibridoIsland()");
-  assert.notEqual(start, -1, "syncHibridoIsland no existe en src/main.js");
-  const end = mainJs.indexOf("\nfunction ", start + 1);
+  // Reparación P (P1): syncHibridoIsland es ahora un envoltorio fino;
+  // el cableado vive en la llamada al factory. Se lee ese bloque.
+  const start = mainJs.indexOf("crearSincronizadorIslaHibrido({");
+  assert.notEqual(start, -1, "crearSincronizadorIslaHibrido no existe en src/main.js");
+  const end = mainJs.indexOf("\nasync function syncHibridoIsland()", start + 1);
   const body = mainJs.slice(start, end === -1 ? undefined : end);
   assert.match(body, /capabilitiesFor:\s*\(\)\s*=>\s*\(\{/);
   assert.doesNotMatch(body, /capabilities:\s*\{/);
