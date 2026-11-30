@@ -86,6 +86,17 @@ export async function requestTools(resource, {
         : "No se pudo completar la operación. Inténtalo nuevamente.";
       const thrown = new Error(message);
       thrown.status = response.status;
+      // Reparación N — Marca de que el SERVIDOR respondió con error
+      // (aunque su status no venga, como en un mock sin `status`):
+      // quien lo recibe distingue este fallo — el servidor está
+      // alcanzable y rechazó la petición — de un fallo PREVIO a
+      // cualquier respuesta (getSession sin sesión o colgado, timeout
+      // de red), que no dice nada sobre la sesión ni los datos. Sin
+      // la marca, un mock de respuesta de error se confundiría con
+      // un fallo previo al fetch y conservaría datos que ya no se
+      // pueden verificar (ver el test de privacidad en
+      // tests/tools-workspace.test.js).
+      thrown.respuestaServidor = true;
       // Reparación I — El 429 trae Retry-After (segundos hasta que la
       // ventana rueda); quien reintenta lo necesita para esperar en vez
       // de quemar los peldaños contra la ventana.

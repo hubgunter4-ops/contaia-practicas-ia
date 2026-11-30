@@ -583,14 +583,44 @@ export async function loadToolsWorkspace() {
     // una carga lenta que falla tras un éxito anterior borraría los
     // perfiles buenos y rearmaría la cadena.
     if (ultimaCargaPerfilesAplicada === aplicadaAlEmpezar) {
-      toolsWorkspace.profiles = [];
-      toolsWorkspace.alerts = [];
-      toolsWorkspace.deadlines = [];
-      toolsWorkspace.selectedProfileId = "";
-      toolsWorkspace.signalsLoading = false;
-      toolsWorkspace.signalsError = "";
-      toolsWorkspace.error = error instanceof Error ? error.message : "No se pudieron cargar tus perfiles.";
-      toolsWorkspace.loaded = false;
+      // Reparación N — Un fallo PREVIO a cualquier respuesta (timeout
+      // de red o de getSession, getSession sin sesión) no vacía una
+      // lista buena recién aplicada. En vivo v127 la ráfaga de la
+      // recarga cargaba los perfiles (200 + deadlines con profileId)
+      // y una carga posterior — la que dispara el manejador de auth
+      // en "tools" ante un TOKEN_REFRESHED, sin condición de loaded
+      // — fallaba en getSession (refresco en contención) y su catch
+      // vaciaba el almacén; la cadena rearmada moría igual en
+      // getSession (sin token no hay fetch: silencio total 9 min
+      // 33 s en Vercel) y el perfil no volvía hasta cerrar sesión.
+      // Solo una respuesta de ERROR del servidor (el servidor está
+      // alcanzable y rechazó la petición: 401/403 de sesión muerta,
+      // 429, 5xx — marca respuestaServidor de requestTools) o no
+      // tener nada que conservar vacía: un fallo previo al fetch no
+      // dice nada sobre la sesión ni los datos, así que la lista
+      // buena, la selección y las señales se conservan y loaded
+      // pasa a false para que la cadena rearmada sí relea (el
+      // peldaño no se salta un almacén con perfiles); la isla y el
+      // panel siguen mostrando el perfil desde la lista conservada
+      // mientras el refresco llega. El test de privacidad de
+      // tests/tools-workspace.test.js («una recarga fallida no deja
+      // visibles datos privados de un workspace anterior») sigue en
+      // verde: ese fallo es una respuesta de error del servidor.
+      const respuestaServidor = error?.respuestaServidor === true;
+      const mensaje = error instanceof Error ? error.message : "No se pudieron cargar tus perfiles.";
+      if (respuestaServidor || toolsWorkspace.profiles.length === 0) {
+        toolsWorkspace.profiles = [];
+        toolsWorkspace.alerts = [];
+        toolsWorkspace.deadlines = [];
+        toolsWorkspace.selectedProfileId = "";
+        toolsWorkspace.signalsLoading = false;
+        toolsWorkspace.signalsError = "";
+        toolsWorkspace.error = mensaje;
+        toolsWorkspace.loaded = false;
+      } else {
+        toolsWorkspace.error = mensaje;
+        toolsWorkspace.loaded = false;
+      }
       // Reparación I — 429: esperar la ventana (Retry-After) en vez de
       // quemar peldaños contra ella; cualquier otro fallo rearma la
       // cadena como antes.
