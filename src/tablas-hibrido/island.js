@@ -14,12 +14,14 @@ import {
 } from "./session-persistence.js";
 import {
   descargarBorradorPagosRemoto,
+  estadoPagosPerteneceAlRfc,
   fusionarSesionesPagosRemotas,
   guardarBorradorPagosAntesDeCambiarRfc,
   idRemotoSesion,
   listarLibroDiarioPagosRemoto,
   listarSesionesPagosRemotas,
   migrarBorradorPagos,
+  registrarListaRemotaPagos,
   resolverRazonSocialPagos,
   resolverRfcPagos,
 } from "./pagos-borrador-remoto.js";
@@ -438,6 +440,11 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
         // la clave AAA. El reintento (finally) trae la lista del
         // RFC actual.
         if (tablasHibridoState.clientId !== clientId) return;
+        // Reparación O (O2b) — La lista remota de este RFC queda
+        // registrada por clientId: el desplegable esconde con ella
+        // las copias con id remoto efectivo no atestiguado, aunque
+        // el mapa no traiga con qué atestiguarlas.
+        registrarListaRemotaPagos(clientId, remotas.sesiones);
         ultimoRfcRestaurado = clientId;
         const fusionadas = fusionarSesionesPagosRemotas(
           tablasHibridoState.pagosSesiones[clientId],
@@ -603,6 +610,19 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
         // si la activa sigue siendo la del borrador.
         const activaAhora = tablasHibridoState.pagosSesion;
         if (!activaAhora || idRemotoSesion(activaAhora) !== remotaId) return;
+        // Reparación O (O2b) — Guarda al aplicar un borrador
+        // descargado: si la sesión con la que se guardó resuelve a
+        // otro RFC que el pedido, el borrador es de otro RFC (la
+        // mezcla de v129: el fixture de XAXX bajo el encabezado AAA)
+        // y no se aplica, aunque el servidor siga contaminado. La
+        // sesión sigue activa y vacía: no se pierde nada, solo falta
+        // restaurar.
+        if (!estadoPagosPerteneceAlRfc({
+          estado: descargado.estado,
+          rfc,
+          clientId: tablasHibridoState.clientId,
+          profiles: ctx.profiles,
+        })) return;
         aplicarEstadoPagosRemoto(descargado.estado);
         ultimoBorradorAplicado = remotaId;
         onUpdate();

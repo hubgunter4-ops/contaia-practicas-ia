@@ -83,12 +83,17 @@ test("recarga N: la fusion suelta la copia con id UUID atestiguada bajo otro RFC
     ["Cobranza enero"],
     "la fusion bajo AAA suelta las copias con id UUID atestiguadas bajo XAXX y conserva la local legitima",
   );
-  // Control: sin mapa la fusión no puede atestiguar y conserva por diseño.
+  // Control (Reparación O, O2b): la purga ya no necesita el mapa para
+  // las copias con id UUID — juzga por el id remoto EFECTIVO (campo
+  // remotaId o id con forma UUID) contra la lista remota del RFC, así
+  // que con la lista vacía las suelta aunque no haya mapa. El
+  // contrato de N2b («sin mapa se conserva») cambia: sin mapa solo se
+  // conservan las locales sin id efectivo (id `sesion-N`).
   const sinMapa = fusionarSesionesPagosRemotas(mapa[PERFIL_A.id], [], PERFIL_A.id);
   assert.deepEqual(
     sinMapa.map((s) => s.nombre),
-    ["Prueba Paso 8", "Prueba Aislamiento", "Cobranza enero"],
-    "sin mapa la fusion conserva las locales sin remotaId, como antes",
+    ["Cobranza enero"],
+    "sin mapa la fusion suelta igual las copias con id UUID no atestiguadas en la lista remota y conserva la local legitima",
   );
 });
 

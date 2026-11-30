@@ -61,7 +61,12 @@ import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { resolvePagosConfig } from "./pagos/core/resolve-config.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 import { buildNoraPagosContext, libroDiarioEnContexto } from "./pagos/core/nora-context.js";
-import { nombresSesionesAtestiguadasPorOtroRfc } from "./pagos-borrador-remoto.js";
+import {
+  idRemotoSesion,
+  idsRemotosVistosPorCliente,
+  limpiarCacheListasRemotasPagos,
+  nombresSesionesAtestiguadasPorOtroRfc,
+} from "./pagos-borrador-remoto.js";
 
 export const tablasHibridoState = {
   // Fase 6, Paso 1 — La plantilla inicial es "vacia": CFDI ya no se
@@ -167,6 +172,7 @@ export const tablasHibridoState = {
 };
 
 export function resetTablasHibridoWorkspace() {
+  limpiarCacheListasRemotasPagos();
   tablasHibridoState.template = "vacia";
   tablasHibridoState.columns = [...TEMPLATES.vacia];
   tablasHibridoState.period = "all";
@@ -1048,6 +1054,21 @@ export function listarSesionesPagos() {
     if (!tieneRemotaId && typeof sesion.nombre === "string") {
       const nombre = sesion.nombre.trim().toLowerCase();
       if (nombre && atestiguadosOtroRfc.has(nombre)) return false;
+    }
+    // Reparación O (O2b) — Caché de la última lista remota vista por
+    // clientId (la registra la restauración al leer el servidor):
+    // una entrada con id remoto efectivo que no está en la lista
+    // remota de ESTE RFC es una copia mal archivada y se esconde,
+    // aunque el mapa no traiga con qué atestiguarla (S2/S4) o lleve
+    // campo remotaId (S3: la homónima de arriba solo cubre entradas
+    // sin campo). Sin lista registrada para el cliente no se juzga
+    // nada. Sin id efectivo se conserva (local sin migrar): solo la
+    // homónima de arriba puede esconderla. Nada se borra, solo se
+    // deja de ofrecer.
+    const vistos = idsRemotosVistosPorCliente(tablasHibridoState.clientId);
+    if (vistos) {
+      const idEfectivo = idRemotoSesion(sesion);
+      if (idEfectivo && !vistos.has(idEfectivo)) return false;
     }
     if (typeof sesion.rfc !== "string" || !sesion.rfc) return true;
     return sesion.rfc === tablasHibridoState.clientId;
