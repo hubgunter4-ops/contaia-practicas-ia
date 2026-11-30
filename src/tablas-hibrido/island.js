@@ -126,11 +126,27 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       tablasHibridoState.pagosSesion = pagosGuardado.sesion?.rfc === tablasHibridoState.clientId
         ? pagosGuardado.sesion
         : null;
+      // Reparación P (P2) — La carga pertenece a su sesión: si el
+      // borrador trae una sesión de otro RFC, su carga NO se restaura
+      // bajo este cliente aunque la sesión se descarte. Antes la sesión
+      // se descartaba pero la carga se asignaba incondicionalmente y el
+      // fixture quedaba en memoria bajo el encabezado del RFC nuevo
+      // (las validaciones ya lo leían y Nora contestaba con él) aunque
+      // la tabla lo ocultara sin sesión. Solo se suelta con el cliente
+      // ya conocido y distinto: con clientId "" (los perfiles aún no
+      // llegan) la carga se queda pendiente, como exige la restauración
+      // D — al llegar los perfiles, la D vuelve a comprobarla abajo.
+      // Sin sesión en el borrador se conserva el comportamiento actual.
+      const cargaPerteneceAlCliente = !tablasHibridoState.clientId
+        || !pagosGuardado.sesion
+        || pagosGuardado.sesion.rfc === tablasHibridoState.clientId;
       tablasHibridoState.pagosPestana = pagosGuardado.pestana;
       tablasHibridoState.pagosFiltroDetalle = pagosGuardado.filtro;
       tablasHibridoState.pagosValidacionesActivas = pagosGuardado.validacionesActivas;
-      tablasHibridoState.pagosCarga = pagosGuardado.carga;
-      tablasHibridoState.pagosOperacionDetalle = pagosGuardado.carga?.modelo
+      tablasHibridoState.pagosCarga = cargaPerteneceAlCliente
+        ? pagosGuardado.carga
+        : { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+      tablasHibridoState.pagosOperacionDetalle = tablasHibridoState.pagosCarga?.modelo
         ? pagosGuardado.operacionDetalle
         : null;
     }
@@ -297,6 +313,14 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
         const sesionBorrador = borrador?.pagos?.sesion;
         if (sesionBorrador?.rfc === tablasHibridoState.clientId) {
           tablasHibridoState.pagosSesion = sesionBorrador;
+        } else if (sesionBorrador) {
+          // Reparación P (P2) — La carga pertenece a su sesión: el
+          // montaje la dejó pendiente porque el cliente aún no se
+          // conocía, y al adoptarse resulta ser de otro RFC. Sin su
+          // sesión no vale bajo este cliente: se vacía, como en el
+          // montaje con el cliente ya conocido.
+          tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
+          tablasHibridoState.pagosOperacionDetalle = null;
         }
       }
     }
