@@ -28,6 +28,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   breadcrumbPagos,
+  contenidoRejillaVentanaPagos,
   filasDetallePagos,
   renderContenidoPestanaPagos,
   renderTablaDetallePagos,
@@ -53,6 +54,13 @@ async function modeloDelFixture() {
 function breadcrumbCompleto() {
   return breadcrumbPagos({ usuario: "manuel", rfc: "AAA010101AAA", sesion: "Cobranza enero" });
 }
+// F2 — La tabla ya no va incrustada en la pestaña: vive en la
+// ventana flotante. El ayudante dibuja la pestaña y la rejilla de
+// la ventana, como las ve el usuario con la ventana abierta.
+function contenidoConVentana(args) {
+  return renderContenidoPestanaPagos(args) + contenidoRejillaVentanaPagos(args);
+}
+
 
 // Un modelo mínimo a mano: documentos con su operación y su
 // complemento (filasDetallePagos los necesita para resolver la
@@ -298,7 +306,7 @@ test("V8: Detalle marca la fila con aviso junto a su factura", () => {
 
 test("V8: el contenido de Detalle muestra los bloques V2, V3 y V8 junto a su tabla", async () => {
   const modelo = await modeloDelFixture();
-  const contenido = renderContenidoPestanaPagos({
+  const contenido = contenidoConVentana({
     pestana: "detalle",
     breadcrumb: breadcrumbCompleto(),
     carga: { estado: "lista", procesados: 15, total: 15, modelo, errores: [], error: "" },
@@ -321,7 +329,7 @@ test("V8: el bloque juzga la carga completa aunque el filtro oculte la fila con 
     documento(0, 0, { idDocumento: "aaa-100", folio: "1000", impSaldoAnt: 400, impPagado: 400, impSaldoInsoluto: 0 }),
     documento(1, 1, { idDocumento: "aaa-101", folio: "1001", monedaDR: "USD", impSaldoAnt: 600, impPagado: 300, impSaldoInsoluto: 300 }),
   ], [operacion(0, { documentos: [0] }), operacion(1, { documentos: [1] })]);
-  const contenido = renderContenidoPestanaPagos({
+  const contenido = contenidoConVentana({
     pestana: "detalle",
     breadcrumb: breadcrumbCompleto(),
     carga: { estado: "lista", procesados: 1, total: 1, modelo, errores: [], error: "" },

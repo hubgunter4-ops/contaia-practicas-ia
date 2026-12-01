@@ -57,6 +57,7 @@ import { loadTablasHibridoSession, pickPagosDraftState, saveTablasHibridoSession
 import {
   aplicarPropuestaRejilla,
   breadcrumbPagos,
+  contenidoRejillaVentanaPagos,
   descartarPropuestaRejilla,
   deshacerPropuestaRejilla,
   ejecutarAccionRapidaNora,
@@ -71,6 +72,7 @@ import {
   saltarAReferenciaNora,
   tablasHibridoState,
 } from "../src/tablas-hibrido/workspace.js";
+import { crearEstadoRejillaFlotante } from "../src/tablas-hibrido/pagos/views/rejilla-flotante.js";
 
 // Tres operaciones que cuadran en V1. El documento 3 trae V2 en
 // fallo (insoluto 999 frente a 500 − 100 = 400) y la operación 12 es
@@ -561,6 +563,9 @@ test("acción rápida: marcar en Registro propone la transferencia y aplicar + d
     assert.equal(aplicado.marcas, 1);
     assert.equal(tablasHibridoState.propuestaRejilla.estado, "aplicada");
     assert.equal(hayMarcaOverlay(tablasHibridoState.pagosEdicionesRejilla, "operaciones", 2), true);
+    // F2 — La franja de la rejilla vive en la ventana flotante: se
+    // abre la ventana antes de pintar el workspace.
+    tablasHibridoState.pagosRejillaFlotante = crearEstadoRejillaFlotante();
     const html = renderTablasHibridoWorkspace({
       usuario: "manuel",
       profiles: [{ id: "AAA010101AAA", name: "Comercial Ficticia", rfc: "AAA010101AAA", regimen: "" }],
@@ -583,7 +588,13 @@ test("acción rápida: aplicar un recálculo limpia V2 y la rejilla marca el ins
   try {
     ejecutarAccionRapidaNora("recalcular");
     assert.equal(aplicarPropuestaRejilla().ok, true);
+    // F2 — La nota de recalculado vive en la celda F de la rejilla,
+    // que se dibuja en la ventana flotante, no en la pestaña.
     const html = renderContenidoPestanaPagos({
+      pestana: "detalle",
+      breadcrumb: breadcrumbCompleto(),
+      carga: { estado: "lista", procesados: 1, total: 1, modelo: modeloFixture(), errores: [], error: "" },
+    }) + contenidoRejillaVentanaPagos({
       pestana: "detalle",
       breadcrumb: breadcrumbCompleto(),
       carga: { estado: "lista", procesados: 1, total: 1, modelo: modeloFixture(), errores: [], error: "" },
@@ -648,7 +659,13 @@ test("salto: desde Registro a un documento de Detalle cambia de pestaña, fija l
     assert.equal(tablasHibridoState.pagosPestana, "detalle", "el salto activa la pestaña de la hoja de la referencia");
     assert.deepEqual(tablasHibridoState.pagosRejilla.seleccion, { r1: 2, c1: 5, r2: 2, c2: 5 });
     assert.deepEqual(tablasHibridoState.pagosSaltoFlash, { hoja: "Detalle", fila: 2, columna: 5 });
+    // F2 — El flash vive en la celda de la rejilla, que se dibuja en
+    // la ventana flotante, no en la pestaña.
     const html = renderContenidoPestanaPagos({
+      pestana: "detalle",
+      breadcrumb: breadcrumbCompleto(),
+      carga: { estado: "lista", procesados: 1, total: 1, modelo: modeloFixture(), errores: [], error: "" },
+    }) + contenidoRejillaVentanaPagos({
       pestana: "detalle",
       breadcrumb: breadcrumbCompleto(),
       carga: { estado: "lista", procesados: 1, total: 1, modelo: modeloFixture(), errores: [], error: "" },

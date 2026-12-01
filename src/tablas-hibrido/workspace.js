@@ -58,6 +58,13 @@ import {
   saltoRegistroExcelModal,
   validarImporteExcelModal,
 } from "./pagos/views/excel-modal.js";
+import {
+  cambiarNoraRejillaFlotante,
+  cerrarRejillaFlotante,
+  crearEstadoRejillaFlotante,
+  renderBotonRejillaFlotante,
+  renderRejillaFlotante,
+} from "./pagos/views/rejilla-flotante.js";
 import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { resolvePagosConfig } from "./pagos/core/resolve-config.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
@@ -206,6 +213,14 @@ export const tablasHibridoState = {
   // carga (nueva carga, cambio de RFC o de sesión, Restablecer),
   // porque apunta a los ids del modelo cargado.
   pagosExcelModal: null,
+  // F1/F2 — Ventana flotante con la tabla editable y el lateral de
+  // Nora: su estado (null mientras no está abierta; al abrir se crea
+  // uno fresco). No guarda ediciones: la rejilla que muestra es la
+  // misma de G1–G3 (mismo overlay, misma pila compartida). Se limpia
+  // con la carga (nueva carga, cambio de RFC o de sesión,
+  // Restablecer), como la ventana de Excel, porque la rejilla apunta
+  // a los ids del modelo cargado.
+  pagosRejillaFlotante: null,
   // G1 — Rejilla editable tipo Genspark en Detalle. Las ediciones
   // viven en un overlay en memoria (`pagosEdicionesRejilla`, misma
   // forma que el borrador de la ventana de Excel: valores crudos por
@@ -291,6 +306,7 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.pagosRestablecerCopia = null;
   tablasHibridoState.pagosCarga = { estado: "vacia", procesados: 0, total: 0, modelo: null, errores: [], error: "" };
   tablasHibridoState.pagosExcelModal = null;
+  tablasHibridoState.pagosRejillaFlotante = null;
   // G3 — El overlay lleva además los conjuntos de Nora (pins de
   // insoluto y marcas de fila): el estado inicial es el overlay
   // completo, con las listas vacías, igual que tras Restablecer.
@@ -733,6 +749,10 @@ function renderNoraPanel(derived) {
 // alimenta la tarjeta. La hoja se nombra para no confundir dos
 // selecciones con la misma dirección A1.
 function renderTarjetaContextoSeleccionRejilla() {
+  // F2 — Sin la ventana flotante abierta no hay rejilla visible y la
+  // selección guardada es de una sesión anterior: la tarjeta no
+  // muestra un rango que ya no está en pantalla.
+  if (!tablasHibridoState.pagosRejillaFlotante?.abierto) return "";
   const pestana = tablasHibridoState.pagosPestana;
   const rejilla = pestana === "registro"
     ? tablasHibridoState.pagosRejillaRegistro
@@ -1033,6 +1053,9 @@ export async function cargarZipPagos(file, { onUpdate } = {}) {
   // ventana de Excel apuntaba a los ids del modelo anterior, así
   // que se cierra antes de procesar.
   tablasHibridoState.pagosExcelModal = null;
+  // F2 — La ventana flotante con la tabla apuntaba a los ids del
+  // modelo anterior: se cierra con la carga, como la de Excel.
+  tablasHibridoState.pagosRejillaFlotante = null;
   // G1 — La carga nueva también vacía el overlay de la rejilla: las
   // ediciones apuntaban a los ids del modelo anterior.
   limpiarEdicionesRejillaPagos();
@@ -1574,6 +1597,9 @@ export function cambiarRfcPagos(nuevoClientId) {
   // Fase 4, Paso 11 — La ventana de Excel apuntaba a los ids del
   // modelo del RFC anterior: se cierra con las tablas.
   tablasHibridoState.pagosExcelModal = null;
+  // F2 — La ventana flotante con la tabla apuntaba a los ids del
+  // modelo del RFC anterior: se cierra con las tablas.
+  tablasHibridoState.pagosRejillaFlotante = null;
   // G1 — El overlay de la rejilla apuntaba a los ids del modelo del
   // RFC anterior: se vacía con las tablas.
   limpiarEdicionesRejillaPagos();
@@ -1719,6 +1745,9 @@ export function crearSesionPagos(nombre, { tipo } = {}) {
   // Fase 4, Paso 11 — La ventana de Excel apuntaba a los ids del
   // modelo de la sesión anterior: se cierra con la carga.
   tablasHibridoState.pagosExcelModal = null;
+  // F2 — La ventana flotante con la tabla apuntaba a los ids del
+  // modelo de la sesión anterior: se cierra con la carga.
+  tablasHibridoState.pagosRejillaFlotante = null;
   tablasHibridoState.pagosSesionError = "";
   return { ok: true, sesion };
 }
@@ -1752,6 +1781,9 @@ export function cambiarSesionPagos(id) {
   // Fase 4, Paso 11 — La ventana de Excel apuntaba a los ids del
   // modelo de la sesión anterior: se cierra con la carga.
   tablasHibridoState.pagosExcelModal = null;
+  // F2 — La ventana flotante con la tabla apuntaba a los ids del
+  // modelo de la sesión anterior: se cierra con la carga.
+  tablasHibridoState.pagosRejillaFlotante = null;
   // G1 — El overlay de la rejilla apuntaba a los ids del modelo de
   // la sesión anterior: se vacía con la carga.
   limpiarEdicionesRejillaPagos();
@@ -3444,6 +3476,9 @@ export function confirmarRestablecerPagos() {
   // Excel y su borrador apuntaban a ese modelo, así que se cierran
   // con él.
   tablasHibridoState.pagosExcelModal = null;
+  // F2 — La ventana flotante con la tabla apuntaba a ese modelo: se
+  // cierra con la carga, como la de Excel.
+  tablasHibridoState.pagosRejillaFlotante = null;
   // G1 — Restablecer vacía el overlay de la rejilla: las ediciones
   // eran sobre la carga descartada. Recuperar la copia restaura la
   // carga, no el overlay (como la ventana de Excel, que descarta su
@@ -3741,7 +3776,48 @@ export function renderCatalogoPagos() {
 // Catálogo (Fase 5, Paso 3): no se filtra por usuario, RFC ni sesión,
 // así que se dibuja sin mirar el breadcrumb ni la carga.
 // Función pura: sin estado.
-export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null, resumen = null, config = null, libroRemoto = null, modeloEfectivo = null, noraHtml = "" } = {}) {
+// F2 — La rejilla de la pestaña activa, para la ventana flotante:
+// mismo cálculo que llevaban las pestañas Detalle/Registro (filas
+// del modelo efectivo + validaciones + sincronización de la rejilla),
+// pero el HTML se dibuja dentro de la ventana, no en la pestaña. Sin
+// carga lista, sin modelo o en otra pestaña no hay rejilla que
+// mostrar. Sin `modeloEfectivo` o `validaciones` (llamada directa,
+// como en los tests) se calculan aquí desde el overlay vivo.
+export function contenidoRejillaVentanaPagos({ pestana = "detalle", carga = null, filtro = "todas", operacion = null, validaciones = null, modeloEfectivo = null } = {}) {
+  const activa = pestana === "registro" ? "registro" : pestana === "detalle" ? "detalle" : null;
+  if (!activa) return "";
+  if (!carga || carga.estado !== "lista" || !carga.modelo) return "";
+  const efectivo = modeloEfectivo ?? modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla);
+  const lista = validaciones ?? computeValidationsPagos(efectivo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas });
+  if (activa === "detalle") {
+    const filas = filtrarFilasDetallePorOperacion(filasDetallePagos(efectivo), operacion);
+    const filasVisibles = filtrarFilasDetallePagos(filas, filtro);
+    const rejilla = sincronizarRejillaDetallePagos(filasVisibles);
+    return renderRejillaDetallePagos({
+      filas: filasVisibles,
+      v2: lista.reglas[1],
+      v3: lista.reglas[2],
+      v8: lista.reglas[7],
+      validaciones: lista,
+      ediciones: tablasHibridoState.pagosEdicionesRejilla,
+      rejilla,
+    });
+  }
+  const filas = filasRegistroPagos(efectivo);
+  const rejillaRegistro = sincronizarRejillaRegistroPagos(filas);
+  return renderRejillaRegistroPagos({
+    filas,
+    v1: lista.reglas[0],
+    v4: lista.reglas[3],
+    v6: lista.reglas[5],
+    v7: lista.reglas[6],
+    validaciones: lista,
+    ediciones: tablasHibridoState.pagosEdicionesRejilla,
+    rejilla: rejillaRegistro,
+  });
+}
+
+export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null, resumen = null, config = null, libroRemoto = null, modeloEfectivo = null, noraHtml = "", noraEnVentana = false } = {}) {
   const activa = pestana === "registro" || pestana === "resumen" || pestana === "catalogo" || pestana === "libro" ? pestana : "detalle";
   const ruta = breadcrumb || breadcrumbPagos({});
   let contenido = "";
@@ -3815,24 +3891,17 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // Fase 4, Paso 11 — El botón "Ver tabla en Excel" abre la
     // ventana flotante con la tabla de esta pestaña. Va antes de
     // la tabla, junto al filtro rápido.
-    const filasVisibles = filtrarFilasDetallePagos(filas, filtro);
-    const rejilla = sincronizarRejillaDetallePagos(filasVisibles);
-    const rejillaHtml = renderRejillaDetallePagos({
-      filas: filasVisibles,
-      v2,
-      v3,
-      v8,
-      validaciones: lista,
-      ediciones: tablasHibridoState.pagosEdicionesRejilla,
-      rejilla,
-    });
-    const contenidoDetalle = renderBotonExcelModal({ breadcrumb: ruta, carga }) + renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderValidacionV3Pagos(v3) + renderValidacionV8Pagos(v8) + rejillaHtml;
-    // G1 — En Detalle, el panel de Nora va JUNTO a la rejilla (como
-    // en el prototipo: rejilla a la izquierda, Nora a la derecha; en
-    // móvil, apilado). `noraHtml` lo calcula una sola vez quien
-    // renderiza el workspace; sin él (llamada directa, como en los
-    // tests) la rejilla va sola.
-    contenido = noraHtml
+    // F2 — La rejilla ya no va incrustada en la pestaña: vive en la
+    // ventana flotante ("Abrir tabla"), con Nora en su lateral. La
+    // pestaña conserva los dos botones, el salto, el filtro y los
+    // bloques V2/V3/V8; la rejilla se dibuja en la ventana con
+    // `contenidoRejillaVentanaPagos`.
+    const contenidoDetalle = renderBotonRejillaFlotante({ breadcrumb: ruta, carga }) + renderBotonExcelModal({ breadcrumb: ruta, carga }) + renderSaltoPagos(operacion) + renderFiltroDetallePagos(filas, filtro) + renderValidacionV2Pagos(v2) + renderValidacionV3Pagos(v3) + renderValidacionV8Pagos(v8);
+    // F2 — Con la ventana flotante abierta, Nora vive en su lateral
+    // y no se dibuja junto a la pestaña (el panel no se duplica
+    // nunca). Sin ventana, el panel queda donde estaba: en Detalle
+    // junto al contenido cuando hay noraHtml.
+    contenido = noraHtml && !noraEnVentana
       ? `<div class="th-pagos-detalle-layout">${contenidoDetalle}<div class="th-pagos-detalle-nora">${noraHtml}</div></div>`
       : contenidoDetalle;
   } else if (activa === "libro") {
@@ -3873,7 +3942,6 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // hacer que deje de cuadrar y la fila queda marcada con su
     // diferencia, como antes con el monto cargado).
     const efectivo = modeloEfectivo ?? modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla);
-    const filas = filasRegistroPagos(efectivo);
     // Fase 2, Paso 20 — Igual que en Detalle: las validaciones se
     // calculan por computeValidationsPagos y se comparten con el
     // panel; una regla desactivada se muestra como "desactivada en
@@ -3913,18 +3981,10 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // Fase 4, Paso 11 — El botón "Ver tabla en Excel" abre la
     // ventana flotante con la tabla de esta pestaña. Va antes de
     // los bloques de validación y de la tabla.
-    const rejillaRegistro = sincronizarRejillaRegistroPagos(filas);
-    const rejillaRegistroHtml = renderRejillaRegistroPagos({
-      filas,
-      v1,
-      v4,
-      v6,
-      v7,
-      validaciones: lista,
-      ediciones: tablasHibridoState.pagosEdicionesRejilla,
-      rejilla: rejillaRegistro,
-    });
-    contenido = renderBotonExcelModal({ breadcrumb: ruta, carga }) + renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderValidacionV5Pagos(v5) + renderValidacionV6Pagos(v6) + renderValidacionV7Pagos(v7) + rejillaRegistroHtml;
+    // F2 — La rejilla ya no va incrustada en la pestaña: vive en la
+    // ventana flotante ("Abrir tabla"). La pestaña conserva los dos
+    // botones y los bloques V1/V4/V5/V6/V7.
+    contenido = renderBotonRejillaFlotante({ breadcrumb: ruta, carga }) + renderBotonExcelModal({ breadcrumb: ruta, carga }) + renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderValidacionV5Pagos(v5) + renderValidacionV6Pagos(v6) + renderValidacionV7Pagos(v7);
   }
   return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
 }
@@ -4057,7 +4117,26 @@ function renderPagosUpload(derived = {}, { noraHtml = "" } = {}) {
   const resumen = modeloEfectivo ? resumenPagos(modeloEfectivo) : null;
   const config = resolvePagosConfig({ sistema: PAGOS_DEFAULTS });
   const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
-  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones, resumen, config, libroRemoto: tablasHibridoState.pagosLibroDiarioRemoto, modeloEfectivo, noraHtml });
+  // F2 — La ventana flotante está abierta cuando su estado existe y
+  // dice abierto; se calcula aquí porque `renderPagosUpload` es
+  // quien dibuja la ventana y quien decide si Nora va dentro de
+  // ella o en su sitio.
+  const ventanaRejilla = tablasHibridoState.pagosRejillaFlotante;
+  const ventanaRejillaAbierta = Boolean(ventanaRejilla?.abierto);
+  const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones, resumen, config, libroRemoto: tablasHibridoState.pagosLibroDiarioRemoto, modeloEfectivo, noraHtml, noraEnVentana: ventanaRejillaAbierta });
+  // F2 — La ventana flotante con la tabla editable y el lateral de
+  // Nora se dibuja aquí, al final del área de Pagos, junto a la
+  // ventana de Excel: es un diálogo sobre el contenido, no una
+  // pestaña. Solo hay HTML cuando está abierta. La rejilla es la de
+  // la pestaña activa y Nora viaja dentro de la ventana (noraHtml),
+  // así que el panel no se duplica en .th-layout ni en Detalle.
+  const rejillaFlotanteHtml = renderRejillaFlotante(ventanaRejilla, {
+    hoja: tablasHibridoState.pagosPestana,
+    rejillaHtml: ventanaRejillaAbierta
+      ? contenidoRejillaVentanaPagos({ pestana: tablasHibridoState.pagosPestana, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones, modeloEfectivo })
+      : "",
+    noraHtml: ventanaRejillaAbierta ? noraHtml : "",
+  });
   // Fase 4, Paso 11 — La ventana flotante con Excel se dibuja
   // aquí, al final del área de Pagos: es un diálogo sobre el
   // contenido, no una pestaña. Solo hay HTML cuando está abierta.
@@ -4081,6 +4160,7 @@ function renderPagosUpload(derived = {}, { noraHtml = "" } = {}) {
       ${pestanasHtml}
       ${contenidoHtml}
       ${modalExcelHtml}
+      ${rejillaFlotanteHtml}
     </div>`;
 }
 
@@ -4101,6 +4181,10 @@ export function renderTablasHibridoWorkspace(ctx = {}) {
   // .th-layout cuando Detalle realmente acoge el panel junto a la
   // rejilla (carga lista con modelo); sin carga, Detalle muestra
   // "Sin carga todavía" y el panel queda en .th-layout, donde estaba.
+  // F2 — Con la ventana flotante abierta, el panel viaja dentro de
+  // la ventana (lo dibuja `renderPagosUpload` con noraHtml) y tampoco
+  // se dibuja en Detalle ni en .th-layout: Nora vive en un solo
+  // sitio en cada repintado.
   // La rejilla se sincroniza ANTES del panel: la tarjeta de selección
   // del panel lee la selección viva, y sin sincronizarla aquí no
   // existiría hasta el segundo repintado.
@@ -4131,7 +4215,7 @@ export function renderTablasHibridoWorkspace(ctx = {}) {
       ${renderPagosUpload(derived, { noraHtml })}
       <div class="th-layout">
         <div class="th-stack">${renderSheet(derived)}</div>
-        <div class="th-stack">${noraEnDetalle ? "" : noraHtml}${renderLivePanel(derived)}</div>
+        <div class="th-stack">${noraEnDetalle || tablasHibridoState.pagosRejillaFlotante?.abierto ? "" : noraHtml}${renderLivePanel(derived)}</div>
       </div>
       <p class="th-footer">Prototipo del Creador de tablas de ContaIA · Los datos de la hoja son de demostración y se reemplazan con los CFDI reales de cada cliente.</p>
     </section>`;
@@ -4715,6 +4799,43 @@ export function bindTablasHibridoWorkspace(host, {
       if (modalExcel && quitarSaltoExcelModal(modalExcel)) onUpdate?.();
       return;
     }
+    // F2 — Ventana flotante con la tabla editable: abrir crea un
+    // estado fresco (el prólogo del clic ya confirma la edición
+    // abierta de la rejilla, si la hay); cerrar no descarta nada
+    // (las ediciones viven en el overlay); las pestañas cambian la
+    // pestaña activa de la isla; el botón de Nora muestra u oculta
+    // su lateral. Un botón deshabilitado se ignora, como el resto
+    // de la jerarquía.
+    const abrirRejilla = target.closest("[data-th-rejilla-flotante-abrir]");
+    if (abrirRejilla) {
+      if (abrirRejilla.disabled) return;
+      if (tablasHibridoState.pagosPestana !== "detalle" && tablasHibridoState.pagosPestana !== "registro") {
+        tablasHibridoState.pagosPestana = "detalle";
+      }
+      tablasHibridoState.pagosRejillaFlotante = crearEstadoRejillaFlotante();
+      onUpdate?.();
+      return;
+    }
+    const ventanaRejilla = tablasHibridoState.pagosRejillaFlotante;
+    const cerrarRejilla = target.closest("[data-th-rejilla-flotante-cerrar]");
+    if (cerrarRejilla) {
+      if (ventanaRejilla && cerrarRejillaFlotante(ventanaRejilla)) onUpdate?.();
+      return;
+    }
+    const hojaRejilla = target.closest("[data-th-rejilla-flotante-hoja]");
+    if (hojaRejilla) {
+      const hoja = hojaRejilla.getAttribute("data-th-rejilla-flotante-hoja");
+      if (hoja === "detalle" || hoja === "registro") {
+        tablasHibridoState.pagosPestana = hoja;
+        onUpdate?.();
+      }
+      return;
+    }
+    const noraRejilla = target.closest("[data-th-rejilla-flotante-nora]");
+    if (noraRejilla) {
+      if (ventanaRejilla && cambiarNoraRejillaFlotante(ventanaRejilla)) onUpdate?.();
+      return;
+    }
     const selToCols = target.closest("[data-th-sel-to-cols]");
     if (selToCols) {
       const derived = deriveTablasHibrido(getContext());
@@ -4896,8 +5017,19 @@ export function bindTablasHibridoWorkspace(host, {
   add(host, "keydown", (event) => {
     if (event.key !== "Escape") return;
     const modalExcel = tablasHibridoState.pagosExcelModal;
-    if (!modalExcel?.abierto) return;
-    if (pedirCerrarExcelModal(modalExcel)) onUpdate?.();
+    if (modalExcel?.abierto) {
+      if (pedirCerrarExcelModal(modalExcel)) onUpdate?.();
+      return;
+    }
+    // F2 — Esc cierra la ventana flotante con la tabla. Con una
+    // edición abierta en la rejilla no cierra: el manejador de
+    // teclado de la rejilla (registrado después) cancela la edición
+    // y el siguiente Esc cierra la ventana. Cerrar no descarta
+    // nada, así que no pide confirmación.
+    const ventanaRejilla = tablasHibridoState.pagosRejillaFlotante;
+    if (!ventanaRejilla?.abierto) return;
+    if (rejillaActivaPagos()?.edicion) return;
+    if (cerrarRejillaFlotante(ventanaRejilla)) onUpdate?.();
   });
 
   add(host, "pointerdown", (event) => {

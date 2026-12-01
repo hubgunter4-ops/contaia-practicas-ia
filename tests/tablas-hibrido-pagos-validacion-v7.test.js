@@ -28,6 +28,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   breadcrumbPagos,
+  contenidoRejillaVentanaPagos,
   renderContenidoPestanaPagos,
   renderTablaRegistroPagos,
   renderValidacionV7Pagos,
@@ -66,6 +67,13 @@ async function modeloConDuplicado() {
 function breadcrumbCompleto() {
   return breadcrumbPagos({ usuario: "manuel", rfc: "AAA010101AAA", sesion: "Cobranza enero" });
 }
+// F2 — La tabla ya no va incrustada en la pestaña: vive en la
+// ventana flotante. El ayudante dibuja la pestaña y la rejilla de
+// la ventana, como las ve el usuario con la ventana abierta.
+function contenidoConVentana(args) {
+  return renderContenidoPestanaPagos(args) + contenidoRejillaVentanaPagos(args);
+}
+
 
 // Un modelo mínimo a mano: complementos con sus pagos.
 function modeloDe(complementos, operaciones) {
@@ -342,7 +350,7 @@ test("V7: Registro marca solo las filas de la copia duplicada", () => {
 test("V7: Registro muestra V1, V4, V5, V6 y V7 con el fixture, sin marcas", async () => {
   const modelo = await modeloDelFixture();
   const carga = { estado: "lista", modelo };
-  const html = renderContenidoPestanaPagos({
+  const html = contenidoConVentana({
     pestana: "registro", breadcrumb: breadcrumbCompleto(), carga,
   });
   assert.match(html, /data-th-pagos-validacion-v1/);
@@ -377,7 +385,7 @@ test("V7: Registro muestra V1, V4, V5, V6 y V7 con el fixture, sin marcas", asyn
     }),
   };
   manipulado.complementos.push(copia);
-  const htmlManipulado = renderContenidoPestanaPagos({
+  const htmlManipulado = contenidoConVentana({
     pestana: "registro", breadcrumb: breadcrumbCompleto(),
     carga: { estado: "lista", modelo: manipulado },
   });
@@ -415,7 +423,7 @@ test("V7: una operación con error de V1 y su complemento duplicado lleva ambas 
   const documento = modelo.documentos.find((d) => d.operacionId === operacionAfectada.id);
   documento.impPagado = Math.round((documento.impPagado + 1) * 100) / 100;
   const carga = { estado: "lista", modelo };
-  const html = renderContenidoPestanaPagos({
+  const html = contenidoConVentana({
     pestana: "registro", breadcrumb: breadcrumbCompleto(), carga,
   });
   assert.match(html, /data-th-pagos-validacion-v1/);

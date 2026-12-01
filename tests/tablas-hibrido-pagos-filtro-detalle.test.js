@@ -24,6 +24,7 @@ import {
   breadcrumbPagos,
   cambiarFiltroDetallePagos,
   conteosFiltroDetallePagos,
+  contenidoRejillaVentanaPagos,
   filtrarFilasDetallePagos,
   filasDetallePagos,
   renderContenidoPestanaPagos,
@@ -87,6 +88,13 @@ function breadcrumbCompleto() {
 function filasTbody(html) {
   const cuerpo = html.split("<tbody>")[1].split("</tbody>")[0];
   return (cuerpo.match(/<tr/g) || []).length;
+}
+
+// F2 — La tabla ya no va incrustada en la pestaña: vive en la
+// ventana flotante. El ayudante dibuja la pestaña y la rejilla de
+// la ventana, como las ve el usuario con la ventana abierta.
+function contenidoConVentana(args) {
+  return renderContenidoPestanaPagos(args) + contenidoRejillaVentanaPagos(args);
 }
 
 test("filtro: los dos filtros suman el total de filas y ninguno deja filas del otro estado", async () => {
@@ -203,20 +211,20 @@ test("filtro: cambiarFiltroDetallePagos solo acepta los tres valores", () => {
 test("filtro: con carga, Detalle muestra la barra y solo las filas del estado elegido", async () => {
   const modelo = await modeloFixture();
   const carga = { estado: "lista", modelo };
-  const liquidadas = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, filtro: "liquidadas" });
+  const liquidadas = contenidoConVentana({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, filtro: "liquidadas" });
   assert.ok(liquidadas.includes("data-th-pagos-filtros-detalle"), "con carga, Detalle muestra la barra del filtro");
   assert.ok(liquidadas.includes("Liquidadas (7)"), "la barra muestra sus conteos");
   assert.equal(filasTbody(liquidadas), 7, "con liquidadas la tabla muestra 7 filas");
   assert.ok(liquidadas.includes("liquidado"), "las filas son liquidadas");
   assert.ok(!liquidadas.includes(">con saldo<"), "ninguna fila con saldo se cuela en el filtro liquidadas");
-  const conSaldo = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, filtro: "con saldo" });
+  const conSaldo = contenidoConVentana({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, filtro: "con saldo" });
   assert.equal(filasTbody(conSaldo), 3, "con saldo la tabla muestra 3 filas");
   assert.ok(!conSaldo.includes(">liquidado<"), "ninguna fila liquidada se cuela en el filtro con saldo");
-  const todas = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, filtro: "todas" });
+  const todas = contenidoConVentana({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, filtro: "todas" });
   assert.equal(filasTbody(todas), 10, "al quitar el filtro vuelven las 10 filas");
-  const porDefecto = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga });
+  const porDefecto = contenidoConVentana({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga });
   assert.equal(filasTbody(porDefecto), 10, "sin filtro, Detalle muestra todas");
-  const registro = renderContenidoPestanaPagos({ pestana: "registro", breadcrumb: breadcrumbCompleto(), carga, filtro: "liquidadas" });
+  const registro = contenidoConVentana({ pestana: "registro", breadcrumb: breadcrumbCompleto(), carga, filtro: "liquidadas" });
   assert.ok(!registro.includes("data-th-pagos-filtros-detalle"), "el filtro es solo de Detalle: Registro no lo lleva");
   // Fase 2, Paso 9 — Registro ya no dice cuándo llega su tabla:
   // la muestra, con sus 11 filas, sin el filtro de Detalle.

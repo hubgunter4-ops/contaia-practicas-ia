@@ -26,6 +26,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   breadcrumbPagos,
+  contenidoRejillaVentanaPagos,
   enmascararCuenta,
   filasRegistroPagos,
   nombreFormaPago,
@@ -96,6 +97,13 @@ function breadcrumbCompleto() {
 function filasTbody(html) {
   const cuerpo = html.split("<tbody>")[1].split("</tbody>")[0];
   return (cuerpo.match(/<tr/g) || []).length;
+}
+
+// F2 — La tabla ya no va incrustada en la pestaña: vive en la
+// ventana flotante. El ayudante dibuja la pestaña y la rejilla de
+// la ventana, como las ve el usuario con la ventana abierta.
+function contenidoConVentana(args) {
+  return renderContenidoPestanaPagos(args) + contenidoRejillaVentanaPagos(args);
 }
 
 function encabezados(html) {
@@ -258,11 +266,11 @@ test("registro: sin modelo no hay filas (la tabla sigue mostrando sus columnas c
 test("registro: con carga, Registro muestra su tabla y Detalle sigue mostrando la suya", async () => {
   const modelo = await modeloFixture();
   const carga = { estado: "lista", modelo };
-  const registro = renderContenidoPestanaPagos({ pestana: "registro", breadcrumb: breadcrumbCompleto(), carga });
+  const registro = contenidoConVentana({ pestana: "registro", breadcrumb: breadcrumbCompleto(), carga });
   assert.ok(registro.includes(`data-th-pagos-registro`), "con carga, Registro muestra su tabla");
   assert.ok(!registro.includes("La tabla Registro se construye en el Paso 9."), "Registro ya no dice cuándo llega su tabla");
   assert.equal(filasTbody(registro), 11, "la tabla de Registro tiene sus 11 filas");
-  const detalle = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga });
+  const detalle = contenidoConVentana({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga });
   assert.ok(detalle.includes(`data-th-pagos-detalle`), "Detalle sigue mostrando su tabla");
   assert.equal(filasTbody(detalle), 10, "la tabla de Detalle sigue con sus 10 filas");
 });

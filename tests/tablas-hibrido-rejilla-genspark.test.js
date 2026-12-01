@@ -461,6 +461,7 @@ import {
   bindTablasHibridoWorkspace,
   breadcrumbPagos,
   cambiarModoNoraPagos,
+  contenidoRejillaVentanaPagos,
   etiquetaModeloIa,
   renderContenidoPestanaPagos,
   renderTablasHibridoWorkspace,
@@ -468,6 +469,7 @@ import {
   responderNoraLocal,
   tablasHibridoState,
 } from "../src/tablas-hibrido/workspace.js";
+import { crearEstadoRejillaFlotante } from "../src/tablas-hibrido/pagos/views/rejilla-flotante.js";
 
 const ZIP_BYTES = readFileSync(new URL("./fixtures/pagos-demo.zip", import.meta.url));
 
@@ -495,11 +497,15 @@ function renderDetalle(modelo, ediciones = { documentos: {}, operaciones: {} }) 
   resetTablasHibridoWorkspace();
   tablasHibridoState.pagosEdicionesRejilla = ediciones;
   try {
-    return renderContenidoPestanaPagos({
+    const args = {
       pestana: "detalle",
       breadcrumb: breadcrumbPagos({ usuario: "manuel", rfc: "AAA010101AAA", sesion: "Cobranza enero" }),
       carga: { estado: "lista", procesados: 1, total: 1, modelo, errores: [], error: "" },
-    });
+    };
+    // F2 — La rejilla ya no va incrustada en la pestaña: el ayudante
+    // dibuja la pestaña y la rejilla de la ventana flotante, como
+    // las ve el usuario con la ventana abierta.
+    return renderContenidoPestanaPagos(args) + contenidoRejillaVentanaPagos(args);
   } finally {
     resetTablasHibridoWorkspace();
   }
@@ -708,20 +714,21 @@ test("modo IA: propose sí va por onAssistantSend con la pregunta tal cual", asy
   }
 });
 
-test("panel único: en Detalle con carga, el panel de Nora se pinta una sola vez junto a la rejilla", () => {
+test("panel único: en Detalle con carga y la ventana abierta, el panel de Nora se pinta una sola vez en la ventana junto a la rejilla", () => {
   resetTablasHibridoWorkspace();
   try {
     tablasHibridoState.clientId = "AAA010101AAA";
     tablasHibridoState.pagosSesion = { id: "s1", nombre: "Cobranza enero", tipo: "sesion", rfc: "AAA010101AAA" };
     tablasHibridoState.pagosCarga = { estado: "lista", procesados: 1, total: 1, modelo: modeloFixture(), errores: [], error: "" };
     tablasHibridoState.pagosPestana = "detalle";
+    tablasHibridoState.pagosRejillaFlotante = crearEstadoRejillaFlotante();
     const html = renderTablasHibridoWorkspace({
       usuario: "manuel",
       profiles: [{ id: "AAA010101AAA", name: "Comercial Ficticia", rfc: "AAA010101AAA", regimen: "" }],
       selectedProfileId: "AAA010101AAA",
     });
     assert.equal((html.match(/data-th-nora-form/g) || []).length, 1, "un solo formulario de Nora en todo el workspace");
-    assert.ok(html.includes("th-pagos-detalle-layout"), "la rejilla y Nora van juntas en Detalle");
+    assert.ok(html.includes(`class="th-rejilla-flotante"`), "la ventana flotante acoge rejilla y Nora");
     assert.ok(html.includes("Selección actual"), "la tarjeta de selección se ve con la rejilla montada");
     assert.ok(html.includes("Híbrido"), "el selector de modo está en la cabecera del panel");
   } finally {

@@ -30,6 +30,7 @@ import {
   cambiarRfcPagos,
   cambiarSesionPagos,
   cargarZipPagos,
+  contenidoRejillaVentanaPagos,
   crearSesionPagos,
   filasDetallePagos,
   filasRegistroPagos,
@@ -97,6 +98,13 @@ function filasTbody(html) {
   return (cuerpo.match(/<tr/g) || []).length;
 }
 
+// F2 — La tabla ya no va incrustada en la pestaña: vive en la
+// ventana flotante. El ayudante dibuja la pestaña y la rejilla de
+// la ventana, como las ve el usuario con la ventana abierta.
+function contenidoConVentana(args) {
+  return renderContenidoPestanaPagos(args) + contenidoRejillaVentanaPagos(args);
+}
+
 test("salto: en el fixture, la operación que paga dos facturas muestra exactamente esas dos en Detalle", async () => {
   // Verificación inmediata del plan: elegir la operación que paga
   // dos facturas y comprobar que Detalle muestra exactamente esas
@@ -115,7 +123,7 @@ test("salto: en el fixture, la operación que paga dos facturas muestra exactame
   );
   assert.ok(saltadas.every((fila) => fila.operacionId === operacionDoble.id), "todas pertenecen a la operación elegida");
   const carga = { estado: "lista", modelo };
-  const html = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, operacion: operacionDoble.id });
+  const html = contenidoConVentana({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, operacion: operacionDoble.id });
   assert.equal(filasTbody(html), 2, "Detalle muestra exactamente esas dos filas");
 });
 
@@ -217,7 +225,7 @@ test("salto: quitarSaltoPagos devuelve Detalle a todos sus documentos", async ()
   }
   const modelo = await modeloFixture();
   const carga = { estado: "lista", modelo };
-  const html = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, operacion: null });
+  const html = contenidoConVentana({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, operacion: null });
   assert.equal(filasTbody(html), 10, "sin salto, Detalle vuelve a mostrar sus 10 filas");
   assert.ok(!html.includes("data-th-pagos-salto-activo"), "sin salto no hay breadcrumb interno");
 });
@@ -226,7 +234,7 @@ test("salto: con salto activo Detalle muestra el breadcrumb interno con su botó
   const modelo = await modeloFixture();
   const carga = { estado: "lista", modelo };
   const operacionDoble = modelo.operaciones.find((op) => op.documentos.length === 2);
-  const html = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, operacion: operacionDoble.id });
+  const html = contenidoConVentana({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, operacion: operacionDoble.id });
   assert.ok(html.includes("data-th-pagos-salto-activo"), "con salto, Detalle muestra el breadcrumb interno");
   assert.ok(html.includes("viendo documentos de esta operación"), "el breadcrumb interno dice qué se está viendo");
   assert.ok(html.includes("data-th-pagos-quitar-salto"), "el breadcrumb interno trae el botón para quitar el filtro");
@@ -259,14 +267,14 @@ test("salto: el salto se compone con el filtro rápido por estado", async () => 
   const modelo = buildPagosModel(lote);
   const carga = { estado: "lista", modelo };
   const operacionId = modelo.operaciones[0].id;
-  const todas = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, operacion: operacionId, filtro: "todas" });
+  const todas = contenidoConVentana({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, operacion: operacionId, filtro: "todas" });
   assert.equal(filasTbody(todas), 2, "con el salto y sin filtro de estado, las dos facturas");
   assert.ok(todas.includes("Todas (2)"), "la barra cuenta solo los documentos del salto");
   assert.ok(todas.includes("Liquidadas (1)"), "uno liquidado dentro del salto");
   assert.ok(todas.includes("Con saldo (1)"), "uno con saldo dentro del salto");
-  const liquidadas = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, operacion: operacionId, filtro: "liquidadas" });
+  const liquidadas = contenidoConVentana({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, operacion: operacionId, filtro: "liquidadas" });
   assert.equal(filasTbody(liquidadas), 1, "el salto y el filtro liquidadas dejan solo la factura liquidada");
-  const conSaldo = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, operacion: operacionId, filtro: "con saldo" });
+  const conSaldo = contenidoConVentana({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga, operacion: operacionId, filtro: "con saldo" });
   assert.equal(filasTbody(conSaldo), 1, "el salto y el filtro con saldo dejan solo la factura con saldo");
 });
 
