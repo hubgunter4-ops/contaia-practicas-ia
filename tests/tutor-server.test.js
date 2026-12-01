@@ -346,6 +346,67 @@ test("valida el límite del documento adjunto y rechaza tipos de datos no textua
   assert.equal(Object.hasOwn(input, "privateNotes"), false);
 });
 
+// N1 — El fragmento del archivo adjunto a Nora (`pagosContext.archivo`)
+// se sanea campo a campo: solo tipo admitido y resumen acotado; el
+// nombre del archivo nunca viaja (si un cliente viejo lo enviara,
+// se ignora); la tabla se topa en 10 filas. Sin archivo, null.
+test("sanea el archivo adjunto de Nora en el contexto de Pagos", () => {
+  const validBase = { message: "¿qué trae el archivo que subí?", context: { section: "advisor" } };
+  const pagosContextBase = { schemaVersion: "pagos-context-v1", sesion: { rfc: "XAXX010101000", nombre: "Prueba Paso 8" } };
+  const archivoZip = {
+    tipo: "zip",
+    resumen: "ZIP cargado: 15 complementos, 11 operaciones, 10 documentos (16 archivos leídos, 1 con error).",
+    archivosLeidos: 16,
+    complementos: 15,
+    operaciones: 11,
+    documentos: 10,
+    conError: 1,
+    noAplica: 0,
+    nombre: "pagos-demo.zip",
+  };
+  const input = validateTutorInput({ ...validBase, pagosContext: { ...pagosContextBase, archivo: archivoZip } }, gatewayEnv);
+  assert.deepEqual(input.pagosContext.archivo, {
+    tipo: "zip",
+    resumen: "ZIP cargado: 15 complementos, 11 operaciones, 10 documentos (16 archivos leídos, 1 con error).",
+  });
+  assert.equal("nombre" in input.pagosContext.archivo, false);
+  // Tipo no admitido: el fragmento se descarta entero.
+  const invalido = validateTutorInput({ ...validBase, pagosContext: { ...pagosContextBase, archivo: { tipo: "exe", resumen: "malicioso" } } }, gatewayEnv);
+  assert.equal(invalido.pagosContext.archivo, null);
+  // Sin archivo: null, no ausente.
+  const sinArchivo = validateTutorInput({ ...validBase, pagosContext: pagosContextBase }, gatewayEnv);
+  assert.equal(sinArchivo.pagosContext.archivo, null);
+  // Tabla de más de 10 filas: se topa en 10.
+  const tabla = Array.from({ length: 12 }, (_, i) => ({ folio: `A-${i + 1}`, monto: 100 + i }));
+  const conTabla = validateTutorInput({
+    ...validBase,
+    pagosContext: { ...pagosContextBase, archivo: { tipo: "xlsx", resumen: "Excel: 12 filas × 2 columnas.", tabla } },
+  }, gatewayEnv);
+  assert.equal(conTabla.pagosContext.archivo.tabla.length, 10);
+  assert.equal(conTabla.pagosContext.archivo.tabla[0].folio, "A-1");
+});
+
+test("la instrucción remota de Pagos cubre el archivo adjunto", async () => {
+  let providerRequest;
+  const response = new MockResponse();
+  await handleTutorStream(request({
+    message: "¿qué trae el archivo que subí?",
+    context: { section: "advisor" },
+    pagosContext: {
+      schemaVersion: "pagos-context-v1",
+      sesion: { rfc: "XAXX010101000", nombre: "Prueba Paso 8" },
+      archivo: { tipo: "zip", resumen: "ZIP cargado: 15 complementos, 11 operaciones, 10 documentos (16 archivos leídos, 1 con error)." },
+    },
+  }, { ip: "127.0.5.1" }), response, {
+    env: gatewayEnv,
+    fetchImpl: async (_url, options) => { providerRequest = options; return chunkedReply(); },
+  });
+  assert.equal(response.statusCode, 200);
+  const prompt = JSON.parse(providerRequest.body).messages.map((m) => m.content).join("\n");
+  assert.match(prompt, /si preguntan por el archivo adjunto, lee solo `archivo`/);
+  assert.match(prompt, /\"archivo\":\{\"tipo\":\"zip\"/);
+});
+
 test("rechaza un origen fuera de la lista antes de llamar a AI Gateway", async () => {
   const response = new MockResponse();
   let called = false;

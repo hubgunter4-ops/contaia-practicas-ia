@@ -961,6 +961,62 @@
   margin: 2px 0 0;
 }
 
+/* ---------- N1 — Adjuntar archivo en el panel de Nora ---------- */
+
+.tablas-hibrido .th-nora-archivo {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-size: 13px;
+}
+
+.tablas-hibrido .th-nora-archivo-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.tablas-hibrido .th-nora-archivo-head span {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.tablas-hibrido .th-nora-archivo-select {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tablas-hibrido .th-nora-archivo-select:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tablas-hibrido .th-nora-archivo-motivo,
+.tablas-hibrido .th-nora-archivo-nota {
+  font-size: 12px;
+  color: var(--color-muted);
+  margin: 6px 0 0;
+}
+
+.tablas-hibrido .th-nora-archivo-resumen {
+  margin: 8px 0 0;
+}
+
+.tablas-hibrido .th-nora-archivo-error {
+  color: #8a423d;
+  font-weight: 700;
+  margin: 8px 0 0;
+}
+
 .tablas-hibrido .th-nora-propuesta {
   margin-top: 10px;
   padding: 10px;
