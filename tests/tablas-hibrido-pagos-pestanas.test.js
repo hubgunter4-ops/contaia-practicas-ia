@@ -27,6 +27,7 @@ import {
   breadcrumbPagos,
   cambiarPestanaPagos,
   cargarZipPagos,
+  contenidoRejillaVentanaPagos,
   crearSesionPagos,
   renderContenidoPestanaPagos,
   renderPestanasPagos,
@@ -34,6 +35,7 @@ import {
   resetTablasHibridoWorkspace,
   tablasHibridoState,
 } from "../src/tablas-hibrido/workspace.js";
+import { crearEstadoRejillaFlotante } from "../src/tablas-hibrido/pagos/views/rejilla-flotante.js";
 import { extractXmlEntries } from "../src/tablas-hibrido/pagos/core/zip.js";
 import { parsePagosLote } from "../src/tablas-hibrido/pagos/core/parser.js";
 import { buildPagosModel } from "../src/tablas-hibrido/pagos/core/model.js";
@@ -67,8 +69,14 @@ function breadcrumbCompleto() {
   return breadcrumbPagos({ usuario: "manuel", rfc: RFC_A, sesion: "Cobranza enero" });
 }
 
-test("pestanas: la activa nace en Detalle y las cinco pueden ser la activa", () => {
-  resetTablasHibridoWorkspace();
+// F2 — La tabla ya no va incrustada en la pestaña: vive en la
+// ventana flotante. El ayudante dibuja la pestaña y la rejilla de
+// la ventana, como las ve el usuario con la ventana abierta.
+function contenidoConVentana(args) {
+  return renderContenidoPestanaPagos(args) + contenidoRejillaVentanaPagos(args);
+}
+
+test("pestanas: la activa nace en Detalle y las cinco pueden ser la activa", () => {  resetTablasHibridoWorkspace();
   try {
     assert.equal(tablasHibridoState.pagosPestana, "detalle");
     assert.equal(cambiarPestanaPagos("registro"), true);
@@ -165,13 +173,13 @@ test("pestanas: con carga, Detalle muestra su tabla y Registro muestra la suya, 
     const modelo = buildPagosModel(lote);
     assert.equal(modelo.documentos.length, 10);
     const carga = { estado: "lista", modelo };
-    const detalle = renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga });
+    const detalle = contenidoConVentana({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga });
     // Fase 2, Paso 7 — Detalle ya no dice cuándo llega su tabla:
     // la muestra, con sus 10 filas.
     assert.ok(detalle.includes(`data-th-pagos-detalle`), "con carga, Detalle muestra su tabla");
     assert.ok(!detalle.includes("La tabla Detalle se construye en el Paso 7."), "Detalle ya no dice cuándo llega su tabla");
     assert.ok(!detalle.includes("7703"), "el contenido no inventa cifras del fixture");
-    const registro = renderContenidoPestanaPagos({ pestana: "registro", breadcrumb: breadcrumbCompleto(), carga });
+    const registro = contenidoConVentana({ pestana: "registro", breadcrumb: breadcrumbCompleto(), carga });
     // Fase 2, Paso 9 — Registro ya no dice cuándo llega su tabla:
     // la muestra, con sus 11 filas.
     assert.ok(registro.includes(`data-th-pagos-registro`), "con carga, Registro muestra su tabla");
@@ -217,6 +225,9 @@ test("pestanas: con carga del fixture, el render muestra la tabla de Detalle", a
     const modelo = await cargarZipPagos(ZIP_BYTES, { onUpdate: () => {} });
     assert.ok(modelo);
     assert.equal(tablasHibridoState.pagosCarga.estado, "lista");
+    // F2 — El render del workspace solo dibuja la tabla cuando la
+    // ventana flotante está abierta: se abre antes de pintar.
+    tablasHibridoState.pagosRejillaFlotante = crearEstadoRejillaFlotante();
     const html = renderTablasHibridoWorkspace({ profiles: [PERFIL], usuario: "manuel" });
     // Fase 2, Paso 7 — con carga, Detalle muestra su tabla (10 filas
     // del fixture), no la nota de cuándo llega.
