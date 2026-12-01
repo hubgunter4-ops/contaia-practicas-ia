@@ -595,7 +595,7 @@ test("borrador: las ediciones de operaciones sobreviven a guardar y cargar el bo
   });
   assert.equal(guardado, true);
   const cargado = loadTablasHibridoSession(storage);
-  assert.deepEqual(cargado.pagos.ediciones, ediciones);
+  assert.deepEqual(cargado.pagos.ediciones, { ...ediciones, insolutosRecalculados: [], marcas: { documentos: [], operaciones: [] } });
   assert.equal(pickPagosDraftState({ ediciones }).ediciones.operaciones[10].monto, "900");
 });
 
@@ -615,7 +615,9 @@ test("restablecer: vacía el overlay y las dos rejillas, también las ediciones 
     tablasHibridoState.pagosRejilla = { seleccion: { r1: 0, c1: 0, r2: 0, c2: 0 } };
     tablasHibridoState.pagosRejillaRegistro = { seleccion: { r1: 0, c1: 0, r2: 0, c2: 0 } };
     limpiarEdicionesRejillaPagos();
-    assert.deepEqual(tablasHibridoState.pagosEdicionesRejilla, { documentos: {}, operaciones: {} });
+    // G3 — Restablecer vacía también los conjuntos de Nora (pins y
+    // marcas), así que el overlay queda en su forma completa vacía.
+    assert.deepEqual(tablasHibridoState.pagosEdicionesRejilla, { documentos: {}, operaciones: {}, insolutosRecalculados: [], marcas: { documentos: [], operaciones: [] } });
     assert.equal(tablasHibridoState.pagosRejilla, null);
     assert.equal(tablasHibridoState.pagosRejillaRegistro, null);
   } finally {

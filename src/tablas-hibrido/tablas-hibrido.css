@@ -921,3 +921,157 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* ---------- G3 — Nora estructurada: acciones, propuesta, marcas y salto ---------- */
+
+.tablas-hibrido .th-nora-acciones {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tablas-hibrido .th-nora-accion {
+  padding: 6px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tablas-hibrido .th-nora-accion:hover:not(:disabled) {
+  border-color: var(--color-petrol);
+  color: var(--color-petrol);
+}
+
+.tablas-hibrido .th-nora-accion:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tablas-hibrido .th-nora-acciones-ambito,
+.tablas-hibrido .th-nora-acciones-nota {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--color-muted);
+  margin: 2px 0 0;
+}
+
+.tablas-hibrido .th-nora-propuesta {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--color-petrol);
+  border-radius: var(--radius-md);
+  background: var(--color-sand-soft);
+  font-size: 13px;
+}
+
+.tablas-hibrido .th-nora-propuesta.is-aplicada {
+  border-color: var(--color-jade);
+  background: var(--color-jade-soft);
+}
+
+.tablas-hibrido .th-nora-propuesta p {
+  margin: 0 0 6px;
+}
+
+.tablas-hibrido .th-nora-propuesta-ambito {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.tablas-hibrido .th-nora-propuesta-estado {
+  font-weight: 600;
+  color: var(--color-jade-ink);
+}
+
+.tablas-hibrido .th-propuesta-vista {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0 10px;
+  font-size: 13px;
+}
+
+.tablas-hibrido .th-propuesta-vista td {
+  padding: 4px 6px;
+  border-top: 1px solid var(--color-line);
+  vertical-align: top;
+}
+
+.tablas-hibrido .th-propuesta-vista td:first-child {
+  white-space: nowrap;
+}
+
+.tablas-hibrido .th-nora-ref {
+  padding: 1px 7px;
+  border: 1px solid var(--color-petrol);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-petrol);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tablas-hibrido .th-nora-ref:hover {
+  background: var(--color-petrol);
+  color: #fff;
+}
+
+.tablas-hibrido .th-nora-ref-texto {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+/* Fila marcada por Nora: distintivo en el número de fila y borde
+   izquierdo en la fila, sin tocar los colores de error/aviso. */
+.tablas-hibrido .th-rejilla tr.is-marcada > th.th-rejilla-numfila {
+  background: var(--color-amber-soft);
+  color: var(--color-amber-ink);
+}
+
+.tablas-hibrido .th-rejilla tr.is-marcada > td:first-of-type {
+  box-shadow: inset 3px 0 0 var(--color-amber);
+}
+
+.tablas-hibrido .th-rejilla-marca {
+  color: var(--color-amber-ink);
+  font-size: 11px;
+}
+
+/* Flash del salto por referencia: la celda destino parpadea una vez
+   y se retira (~1,2 s, por temporizador en el manejador). */
+@keyframes th-rejilla-salto {
+  0%, 100% { background: transparent; }
+  25%, 75% { background: var(--color-amber-pale); }
+}
+
+.tablas-hibrido .th-rejilla-celda.is-salto {
+  animation: th-rejilla-salto 1.2s ease-in-out;
+  outline: 2px solid var(--color-amber);
+  outline-offset: -2px;
+}
+
+.tablas-hibrido .th-rejilla-estado-marcas {
+  color: var(--color-amber-ink);
+}
+
+.tablas-hibrido .th-rejilla-boton-mini {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.tablas-hibrido .th-nora-accion:focus-visible,
+.tablas-hibrido .th-nora-ref:focus-visible,
+.tablas-hibrido .th-rejilla-boton-mini:focus-visible,
+.tablas-hibrido .th-nora-propuesta .th-btn:focus-visible {
+  outline: 2px solid var(--color-petrol);
+  outline-offset: 2px;
+}

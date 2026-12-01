@@ -404,16 +404,20 @@ test("borrador: pickPagosDraftState guarda el overlay y el modo, saneados", () =
     },
     modo: "ia",
   });
+  // G3 — El overlay lleva además los conjuntos de Nora (pins y
+  // marcas): el saneado los devuelve vacíos cuando no vienen.
   assert.deepEqual(picked.ediciones, {
     documentos: { 1: { impPagado: "450.50", impSaldoAnt: "1000" }, 2: { impPagado: "-5" } },
     operaciones: { 7: { monto: "100", nomBancoOrdExt: "Banco X" } },
+    insolutosRecalculados: [],
+    marcas: { documentos: [], operaciones: [] },
   });
   assert.equal(picked.modo, "ia");
 });
 
 test("borrador: un borrador viejo sin ediciones ni modo da overlay vacío e híbrido", () => {
   const picked = pickPagosDraftState({ sesion: null, sesiones: {} });
-  assert.deepEqual(picked.ediciones, { documentos: {}, operaciones: {} });
+  assert.deepEqual(picked.ediciones, { documentos: {}, operaciones: {}, insolutosRecalculados: [], marcas: { documentos: [], operaciones: [] } });
   assert.equal(picked.modo, "hibrido");
   assert.equal(pickPagosDraftState({ modo: "otro" }).modo, "hibrido", "un modo desconocido cae a híbrido");
   assert.equal(pickPagosDraftState(null), null);
@@ -442,7 +446,7 @@ test("borrador: el overlay y el modo sobreviven a guardar y cargar el borrador",
   });
   assert.equal(guardado, true);
   const cargado = loadTablasHibridoSession(storage);
-  assert.deepEqual(cargado.pagos.ediciones, ediciones);
+  assert.deepEqual(cargado.pagos.ediciones, { ...ediciones, insolutosRecalculados: [], marcas: { documentos: [], operaciones: [] } });
   assert.equal(cargado.pagos.modo, "ia");
 });
 
