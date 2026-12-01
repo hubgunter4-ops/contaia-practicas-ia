@@ -1,6 +1,7 @@
 import { TEMPLATES } from "./table.js";
 import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { CAMPOS_EDITABLES } from "./pagos/views/excel-modal.js";
+import { sanearArtefactosCreados } from "./pagos/nora-creacion.js";
 
 export const TABLAS_HIBRIDO_SESSION_KEY = "contaia.tablas-hibrido.draft.v1";
 export const TABLAS_HIBRIDO_SCHEMA_VERSION = "contaia.tablas-hibrido.draft.v1";
@@ -42,7 +43,7 @@ export function pickTablasHibridoState(state = {}) {
 // cerrar) ni la copia de Restablecer (se consume al recuperarla).
 // Un borrador viejo, sin `pagos`, da `pagos: null` y no restaura nada.
 
-const PAGOS_PESTANAS = ["resumen", "detalle", "registro"];
+const PAGOS_PESTANAS = ["resumen", "detalle", "registro", "creados"];
 const PAGOS_FILTROS = ["todas", "liquidadas", "con saldo"];
 const PAGOS_SESIONES_MAX_RFC = 50;
 const PAGOS_SESIONES_MAX_POR_RFC = 50;
@@ -141,6 +142,11 @@ export function pickPagosDraftState(pagos = {}) {
     // para que un borrador manipulado no infle el guardado.
     ediciones: pickPagosEdiciones(pagos.ediciones),
     modo: pagos.modo === "ia" ? "ia" : "hibrido",
+    // C1 — Artefactos creados por Nora (propuestas de creación
+    // aplicadas): contenido congelado al aplicar, saneado con tope
+    // de filas y de artefactos; un borrador viejo, sin el campo, da
+    // la lista vacía.
+    artefactos: sanearArtefactosCreados(pagos.artefactos),
   };
 }
 

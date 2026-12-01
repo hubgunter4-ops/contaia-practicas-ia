@@ -106,6 +106,20 @@ import {
   resolverSaltoReferencia,
   revisarHoja,
 } from "./pagos/nora-propuestas.js";
+// C1 — Funciones de creación de Nora (artefactos contables bajo
+// demanda, a base de las herramientas de ContaIA).
+import {
+  CREADORES_NORA,
+  crearCatalogoCuentas,
+  crearPropuestaArtefacto,
+  crearTablaDinamica,
+  creadorNoraPorId,
+  detectarCreacionNora,
+  sanearArtefactosCreados,
+} from "./pagos/nora-creacion.js";
+import { DEFAULT_JOURNAL_ACCOUNTS } from "../journal/catalog.js";
+import { MAPA_CUENTAS_SAT } from "./pagos/datos/agrupadores-sat.js";
+import { getToolStateClient, loadToolState } from "../app/tool-state-store.js";
 import { analizarPagos } from "./pagos/core/analyze.js";
 import {
   idRemotoSesion,
@@ -248,6 +262,16 @@ export const tablasHibridoState = {
   // propuesta. Se limpia al cambiar de RFC o de sesión y al
   // restablecer: sus referencias son de la carga anterior.
   propuestaRejilla: null,
+  // C1 — Artefactos creados por Nora (propuestas de creación
+  // aplicadas): contenido congelado al aplicar, saneado y guardado
+  // por las rutas de borrador existentes; se muestran en la pestaña
+  // "Creados". Se limpian al cambiar de RFC o de sesión y al
+  // restablecer, como la propuesta pendiente.
+  artefactosCreados: [],
+  // C1 — Creación en curso pedida por prompt (el ejecutor es
+  // asíncrono: carga los estados guardados de las demás herramientas
+  // antes de crear): el id del creador mientras se crea, o null.
+  pagosCreacionPendiente: null,
   // G3 — Salto por referencia clicable: la celda a la que saltó Nora
   // ({ hoja, fila, columna }), que la rejilla de destino marca con un
   // flash visible. Se retira ~1,2 s después del salto (o con el
@@ -301,6 +325,10 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.pagosSugerenciaIa = null;
   tablasHibridoState.pagosSelNoraEnviada = null;
   tablasHibridoState.propuestaRejilla = null;
+  // C1 — Los artefactos creados son de la sesión: al restablecer
+  // se vacían con ella.
+  tablasHibridoState.artefactosCreados = [];
+  tablasHibridoState.pagosCreacionPendiente = null;
   tablasHibridoState.pagosSaltoFlash = null;
   tablasHibridoState.assistant = {
     open: false,
@@ -704,6 +732,7 @@ function renderNoraPanel(derived) {
   // ruta de plantillas retiradas y se conserva intacto (Paso 9).
   const accionesHtml = renderAccionesRapidasNora();
   const propuestaRejillaHtml = renderPropuestaRejillaNora();
+  const creadoresHtml = renderCreadoresNora();
   return `
     <div class="th-panel">
       <div class="th-panel-head"><h2>Pídesela a Nora</h2></div>
@@ -712,6 +741,7 @@ function renderNoraPanel(derived) {
       ${sugerenciaHtml}
       ${accionesHtml}
       ${propuestaRejillaHtml}
+      ${creadoresHtml}
       ${messagesHtml ? `<div class="th-nora-messages" data-th-nora-messages>${messagesHtml}</div>` : ""}
       ${errorHtml}
       <form class="th-nora-form" data-th-nora-form>
@@ -782,6 +812,37 @@ function renderAccionesRapidasNora() {
       </div>`;
 }
 
+// C1 — Creadores implementados hasta ahora (la C1 trae catálogo y
+// tabla dinámica; la C2 añade mayor y naturaleza; la C3,
+// depreciación; la C5, retenciones). Solo se ofrecen los
+// implementados: como en la G3, no se ofrece lo que no se puede
+// hacer.
+const CREADORES_CREACION_IMPLEMENTADOS = Object.freeze(["catalogo", "dinamica"]);
+
+// C1 — Funciones de creación de Nora en el panel: se crean solo
+// cuando el usuario lo pide (botón o mensaje). Cada botón deja su
+// propuesta con vista previa en el panel; los que necesitan carga
+// van deshabilitados sin ella. Los datos salen de las herramientas
+// de ContaIA; las tablas oficiales solo aportan los parámetros.
+function renderCreadoresNora() {
+  const cargaLista = tablasHibridoState.pagosCarga?.estado === "lista" && Boolean(tablasHibridoState.pagosCarga?.modelo);
+  const botones = CREADORES_NORA.filter((creador) => CREADORES_CREACION_IMPLEMENTADOS.includes(creador.id)).map((creador) => {
+    const deshabilitado = creador.requiereCarga && !cargaLista;
+    return `<button type="button" class="th-nora-accion" data-th-nora-crear="${creador.id}"${deshabilitado ? " disabled" : ""} title="${escapeHtml(creador.descripcion)}" aria-label="${escapeHtml(creador.titulo)}">${escapeHtml(creador.titulo)}</button>`;
+  }).join("");
+  const pendienteId = tablasHibridoState.pagosCreacionPendiente;
+  const pendienteHtml = pendienteId
+    ? `<p class="th-nora-creacion-pendiente" role="status">Creando ${escapeHtml(creadorNoraPorId(pendienteId)?.titulo ?? "el artefacto")}…</p>`
+    : "";
+  return `
+      <div class="th-nora-crear" role="group" aria-label="Crear con Nora">
+        <p class="th-nora-crear-titulo">Crear con Nora</p>
+        ${botones}
+        ${pendienteHtml}
+        <p class="th-nora-acciones-nota">Se crean solo cuando tú lo pides: revisas la vista previa y aplicas o descartas. Los datos salen de las herramientas de ContaIA; las tablas oficiales solo aportan los parámetros.</p>
+      </div>`;
+}
+
 // G3 — Botón de referencia clicable: salta a la celda de la rejilla
 // (su hoja, su fila y su columna viajan en los data-attributes; el
 // salto lo resuelve `saltarAReferenciaNora`). Sin celda que saltar
@@ -821,6 +882,28 @@ function renderPropuestaRejillaNora() {
   for (const fila of (propuesta.filas ?? [])) {
     filasVista.push(`<tr><td>${botonRefNora(fila, fila.ref || "ver")}</td><td colspan="2">${escapeHtml(fila.folio ?? "sin folio")} · parcialidad ${escapeHtml(String(fila.parcialidad ?? "—"))}</td><td><strong>${escapeHtml(dineroPropuesta(fila.insoluto))}</strong></td></tr>`);
   }
+  // C1 — Vista previa del artefacto: su tabla (primeras 8 filas) con
+  // su fuente y vigencia. Es un bloque propio, no una fila de la
+  // vista de celdas: el artefacto no edita celdas.
+  const artefacto = propuesta.tipo === "artefacto" ? propuesta.artefacto : null;
+  let artefactoHtml = "";
+  if (artefacto) {
+    const columnas = artefacto.columnas ?? [];
+    const vistaFilas = (artefacto.filas ?? []).slice(0, 8);
+    const headArtefacto = `<tr>${columnas.map((columna) => `<th>${escapeHtml(columna.etiqueta)}</th>`).join("")}</tr>`;
+    const bodyArtefacto = vistaFilas.map((fila) => `<tr>${columnas.map((columna, indice) => {
+      const celda = fila[indice];
+      const texto = columna.tipo === "dinero" && typeof celda === "number" && Number.isFinite(celda) ? dineroPropuesta(celda) : String(celda ?? "");
+      return `<td>${escapeHtml(texto)}</td>`;
+    }).join("")}</tr>`).join("");
+    const resto = (artefacto.filas ?? []).length - vistaFilas.length;
+    const metaArtefacto = [
+      artefacto.origen ? `Origen: ${artefacto.origen}` : "",
+      artefacto.fuente ? `Fuente: ${artefacto.fuente}` : "",
+      artefacto.vigencia ? `Vigencia: ${artefacto.vigencia}` : "",
+    ].filter(Boolean).join(" · ");
+    artefactoHtml = `<table class="th-propuesta-vista" aria-label="Vista previa del artefacto"><thead>${headArtefacto}</thead><tbody>${bodyArtefacto}</tbody></table>${resto > 0 ? `<p>…y ${resto} fila${resto === 1 ? "" : "s"} más.</p>` : ""}${metaArtefacto ? `<p class="th-artefacto-meta">${escapeHtml(metaArtefacto)}</p>` : ""}`;
+  }
   const vistaHtml = filasVista.length
     ? `<table class="th-propuesta-vista" aria-label="Vista previa de la propuesta"><tbody>${filasVista.join("")}</tbody></table>`
     : "";
@@ -829,8 +912,11 @@ function renderPropuestaRejillaNora() {
     : "";
   let accionesHtml = "";
   if (aplicada) {
+    const estadoTexto = propuesta.tipo === "artefacto"
+      ? `Aplicada: guardada en Creados («${propuesta.titulo}»).`
+      : `Aplicada en la pila compartida de deshacer («${propuesta.etiquetaPila || propuesta.titulo}»).`;
     accionesHtml = `
-          <p class="th-nora-propuesta-estado" role="status">Aplicada en la pila compartida de deshacer («${escapeHtml(propuesta.etiquetaPila || propuesta.titulo)}»).</p>
+          <p class="th-nora-propuesta-estado" role="status">${escapeHtml(estadoTexto)}</p>
           <div class="th-proposal-actions">
             <button type="button" class="th-btn" data-th-nora-propuesta-deshacer>Deshacer esta propuesta</button>
             <button type="button" class="th-btn th-btn-ghost" data-th-nora-propuesta-descartar>Cerrar</button>
@@ -853,6 +939,7 @@ function renderPropuestaRejillaNora() {
         <p>${escapeHtml(propuesta.descripcion || "")}</p>
         ${ambitoHtml}
         ${vistaHtml}
+        ${artefactoHtml}
         ${accionesHtml}
       </div>`;
 }
@@ -1240,6 +1327,10 @@ export function limpiarEdicionesRejillaPagos() {
   tablasHibridoState.pagosRejillaRegistro = null;
   tablasHibridoState.pagosSelNoraEnviada = null;
   tablasHibridoState.propuestaRejilla = null;
+  // C1 — Los artefactos creados son de la carga que se restablece:
+  // se vacían con ella (son derivables: se vuelven a crear).
+  tablasHibridoState.artefactosCreados = [];
+  tablasHibridoState.pagosCreacionPendiente = null;
   tablasHibridoState.pagosSaltoFlash = null;
 }
 
@@ -1413,6 +1504,12 @@ function rejillaParaPropuestaPagos() {
 // { ok: false, motivo }.
 export function aplicarPropuestaRejilla() {
   const propuesta = tablasHibridoState.propuestaRejilla;
+  // C1 — Una propuesta de creación no edita celdas: Aplicar guarda
+  // el artefacto en Creados; su deshacer retira el artefacto.
+  if (propuesta?.tipo === "artefacto") {
+    const artefacto = aplicarPropuestaArtefacto();
+    return artefacto ? { ok: true, artefacto: artefacto.id } : { ok: false, motivo: "sin artefacto que aplicar" };
+  }
   if (!propuesta || propuesta.estado !== "pendiente" || !propuesta.accionable) {
     return { ok: false, motivo: "sin propuesta aplicable" };
   }
@@ -1440,11 +1537,178 @@ export function descartarPropuestaRejilla() {
 // posterior, como cualquier deshacer). Devuelve el resultado del
 // motor; con éxito, la propuesta se retira del panel.
 export function deshacerPropuestaRejilla() {
+  // C1 — Deshacer una creación aplicada retira el artefacto de
+  // Creados (no toca la pila de edición de la rejilla).
+  if (tablasHibridoState.propuestaRejilla?.tipo === "artefacto") {
+    const retirado = deshacerPropuestaArtefacto();
+    return retirado ? { ok: true, etiqueta: "artefacto retirado de Creados" } : { ok: false, etiqueta: "" };
+  }
   const rejilla = rejillaParaPropuestaPagos();
   if (!rejilla) return { ok: false, etiqueta: "" };
   const resultado = deshacerRejilla(rejilla);
   if (resultado.ok) tablasHibridoState.propuestaRejilla = null;
   return resultado;
+}
+
+// C1 — Lee el estado guardado de una herramienta (catálogo de
+// Pólizas, libro diario, conciliación…) desde `tool_states` con el
+// cliente de Supabase ya disponible. Sin cliente o con fallo devuelve
+// null: el creador usa sus valores por defecto (el catálogo de
+// Pólizas incluido en el código). Función asíncrona: no lanza.
+async function cargarEstadoHerramientaCreacion(toolKey) {
+  try {
+    const client = getToolStateClient();
+    if (!client) return null;
+    const resultado = await loadToolState(client, toolKey);
+    return resultado?.state ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// C1 — Cuentas del libro diario de la sesión: nombres únicos de los
+// asientos de la derivación local (Bancos, Clientes…). Sin carga no
+// hay cuentas.
+function cuentasLibroDiarioSesion() {
+  const carga = tablasHibridoState.pagosCarga;
+  if (carga?.estado !== "lista" || !carga.modelo) return [];
+  const libro = libroDiarioPagosDesdeModelo(modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla), { rfc: tablasHibridoState.clientId, sesion: tablasHibridoState.pagosSesion?.id ?? "" });
+  return [...new Set((libro.asientos ?? []).map((asiento) => asiento.cuenta).filter((cuenta) => typeof cuenta === "string" && cuenta))];
+}
+
+// C1 — Movimientos normalizados para la tabla dinámica: operaciones
+// de Pagos (fuente "Pagos", grupo = forma de pago, mes = mes de la
+// fecha de pago) y asientos del libro diario (fuente "Libro diario",
+// grupo = cuenta, mes = mes del asiento). Sin carga no hay
+// movimientos de Pagos.
+function movimientosDinamicaSesion() {
+  const movimientos = [];
+  const carga = tablasHibridoState.pagosCarga;
+  if (carga?.estado === "lista" && carga.modelo) {
+    const modelo = modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla);
+    for (const operacion of (Array.isArray(modelo.operaciones) ? modelo.operaciones : [])) {
+      movimientos.push({
+        fuente: "Pagos",
+        grupo: typeof operacion.formaPago === "string" && operacion.formaPago ? operacion.formaPago : "sin forma",
+        mes: String(operacion.fechaPago ?? "").slice(0, 7),
+        // El modelo de Pagos guarda el importe en `monto`
+        // (montoPagado es el campo del documento relacionado).
+        monto: operacion.monto ?? operacion.montoPagado,
+      });
+    }
+    const libro = libroDiarioPagosDesdeModelo(modelo, { rfc: tablasHibridoState.clientId, sesion: tablasHibridoState.pagosSesion?.id ?? "" });
+    for (const asiento of (libro.asientos ?? [])) {
+      movimientos.push({
+        fuente: "Libro diario",
+        grupo: asiento.cuenta,
+        mes: String(asiento.fecha ?? "").slice(0, 7),
+        debe: asiento.debe,
+        haber: asiento.haber,
+      });
+    }
+  }
+  return movimientos;
+}
+
+// C1 — Ejecuta una función de creación de Nora (botón de "Crear" o
+// mensaje con intención de creación): construye el artefacto desde
+// las herramientas de ContaIA, lo deja como propuesta estructurada
+// con vista previa y devuelve la propuesta (o null si no se pudo
+// crear). El artefacto NO se impone: solo Aplicar lo guarda en
+// Creados. Asíncrono: el catálogo lee el estado guardado de Pólizas.
+// Guarda el RFC y la sesión al empezar: si el usuario cambia de RFC
+// o de sesión mientras se crea, la propuesta se descarta (sus datos
+// son de la sesión anterior).
+export async function ejecutarCreacionNora(creadorId, parametros = {}) {
+  const creador = creadorNoraPorId(creadorId);
+  if (!creador) return null;
+  const carga = tablasHibridoState.pagosCarga;
+  const cargaLista = carga?.estado === "lista" && Boolean(carga.modelo);
+  if (creador.requiereCarga && !cargaLista) return null;
+  const rfcAlEmpezar = tablasHibridoState.clientId;
+  const sesionAlEmpezar = tablasHibridoState.pagosSesion?.id ?? "";
+  tablasHibridoState.pagosCreacionPendiente = creadorId;
+  let artefacto = null;
+  try {
+    if (creadorId === "catalogo") {
+      // Catálogo de cuentas A BASE DE PÓLIZAS: el catálogo guardado
+      // de Pólizas (con las cuentas que el usuario agregó) o, sin
+      // él, el catálogo por defecto; más las cuentas del libro diario
+      // de la sesión. El agrupador sale del mapa verificado
+      // (Anexo 24 RMF 2026).
+      let catalogoDiario = [...DEFAULT_JOURNAL_ACCOUNTS];
+      const guardado = await cargarEstadoHerramientaCreacion("journal");
+      if (Array.isArray(guardado?.catalog?.accounts) && guardado.catalog.accounts.length) {
+        catalogoDiario = guardado.catalog.accounts;
+      }
+      artefacto = crearCatalogoCuentas({
+        catalogoDiario,
+        cuentasLibro: cuentasLibroDiarioSesion(),
+        agrupadores: MAPA_CUENTAS_SAT,
+      });
+    } else if (creadorId === "dinamica") {
+      // Tabla dinámica A BASE DE PAGOS Y LIBRO DIARIO: resume los
+      // movimientos de la sesión (operaciones de Pagos y asientos del
+      // libro) por fuente. C4 añadirá Conciliación y DIOT.
+      artefacto = crearTablaDinamica({
+        movimientos: movimientosDinamicaSesion(),
+        agruparPor: parametros.agruparPor === "grupo" || parametros.agruparPor === "mes" ? parametros.agruparPor : "fuente",
+      });
+    } else {
+      // Creador sin implementación en esta entrega (mayor,
+      // naturaleza, depreciación, retenciones): no se ofrece en el
+      // panel ni se detecta por prompt; si llega aquí, no se crea
+      // nada en lugar de inventar un artefacto.
+      return null;
+    }
+  } finally {
+    tablasHibridoState.pagosCreacionPendiente = null;
+  }
+  if (!artefacto) return null;
+  if (rfcAlEmpezar !== tablasHibridoState.clientId || sesionAlEmpezar !== (tablasHibridoState.pagosSesion?.id ?? "")) return null;
+  const propuesta = crearPropuestaArtefacto({ artefacto });
+  tablasHibridoState.propuestaRejilla = propuesta;
+  return propuesta;
+}
+
+// C1 — Aplica la propuesta de creación pendiente: guarda el
+// artefacto en Creados (saneado, con tope) y marca la propuesta como
+// aplicada. Devuelve el artefacto aplicado (o null).
+export function aplicarPropuestaArtefacto() {
+  const propuesta = tablasHibridoState.propuestaRejilla;
+  if (!propuesta || propuesta.tipo !== "artefacto" || !propuesta.artefacto) return null;
+  const artefacto = propuesta.artefacto;
+  const lista = sanearArtefactosCreados([...(tablasHibridoState.artefactosCreados ?? []), artefacto]);
+  tablasHibridoState.artefactosCreados = lista;
+  tablasHibridoState.propuestaRejilla = {
+    ...propuesta,
+    estado: "aplicada",
+    entradaPila: propuesta.artefacto.id,
+  };
+  return artefacto;
+}
+
+// C1 — Deshace una propuesta de creación aplicada: retira el
+// artefacto de Creados y marca la propuesta como pendiente de nuevo.
+// Devuelve true si retiró algo.
+export function deshacerPropuestaArtefacto() {
+  const propuesta = tablasHibridoState.propuestaRejilla;
+  if (!propuesta || propuesta.tipo !== "artefacto" || !propuesta.artefacto) return false;
+  const id = propuesta.artefacto.id;
+  const antes = (tablasHibridoState.artefactosCreados ?? []).length;
+  tablasHibridoState.artefactosCreados = (tablasHibridoState.artefactosCreados ?? []).filter((artefacto) => artefacto.id !== id);
+  tablasHibridoState.propuestaRejilla = { ...propuesta, estado: "pendiente" };
+  return (tablasHibridoState.artefactosCreados ?? []).length < antes;
+}
+
+// C1 — Elimina un artefacto creado desde su vista (botón Eliminar):
+// retira solo el artefacto guardado; es derivable y se vuelve a
+// crear desde Nora. Devuelve true si eliminó algo.
+export function eliminarArtefactoCreado(id) {
+  if (typeof id !== "string" || !id) return false;
+  const antes = (tablasHibridoState.artefactosCreados ?? []).length;
+  tablasHibridoState.artefactosCreados = (tablasHibridoState.artefactosCreados ?? []).filter((artefacto) => artefacto.id !== id);
+  return (tablasHibridoState.artefactosCreados ?? []).length < antes;
 }
 
 // Salta a una referencia clicable ({ hoja, tabla, id, columna }):
@@ -1787,6 +2051,10 @@ const PESTANAS_PAGOS = [
   { clave: "registro", etiqueta: "Registro", llega: "" },
   { clave: "catalogo", etiqueta: "Catálogo", llega: "" },
   { clave: "libro", etiqueta: "Libro diario", llega: "" },
+  // C1 — Los artefactos que crea Nora viven aquí: no se filtran por
+  // usuario, RFC ni sesión como el resto de la vista (son de la
+  // sesión activa y se guardan en su borrador).
+  { clave: "creados", etiqueta: "Creados", llega: "" },
 ];
 
 // Cambia la pestaña activa de Pagos. Las cinco pueden ser la
@@ -1794,7 +2062,7 @@ const PESTANAS_PAGOS = [
 // la Reparación G, Problema 3); cualquier otro valor devuelve false
 // sin cambiar nada. Devuelve true solo cuando cambia.
 export function cambiarPestanaPagos(pestana) {
-  if (pestana !== "detalle" && pestana !== "registro" && pestana !== "resumen" && pestana !== "catalogo" && pestana !== "libro") return false;
+  if (pestana !== "detalle" && pestana !== "registro" && pestana !== "resumen" && pestana !== "catalogo" && pestana !== "libro" && pestana !== "creados") return false;
   if (tablasHibridoState.pagosPestana === pestana) return false;
   tablasHibridoState.pagosPestana = pestana;
   return true;
@@ -1805,7 +2073,7 @@ export function cambiarPestanaPagos(pestana) {
 // que llegan después van deshabilitadas con su motivo visible.
 // Función pura: sin estado.
 export function renderPestanasPagos(pestanaActiva = "detalle") {
-  const activa = pestanaActiva === "registro" || pestanaActiva === "resumen" || pestanaActiva === "catalogo" || pestanaActiva === "libro" ? pestanaActiva : "detalle";
+  const activa = pestanaActiva === "registro" || pestanaActiva === "resumen" || pestanaActiva === "catalogo" || pestanaActiva === "libro" || pestanaActiva === "creados" ? pestanaActiva : "detalle";
   const botones = PESTANAS_PAGOS.map((pestana) => {
     if (pestana.llega) {
       return `<button type="button" class="th-pagos-pestana" role="tab" data-th-pagos-pestana="${pestana.clave}" disabled title="${escapeHtml(pestana.llega)}" aria-selected="false">${escapeHtml(pestana.etiqueta)} <small class="th-pagos-pestana-motivo">${escapeHtml(pestana.llega)}</small></button>`;
@@ -3726,6 +3994,45 @@ export function renderCatalogoPagos() {
   return `<div class="th-pagos-catalogo" data-th-pagos-catalogo><p class="th-pagos-catalogo-nota">Esta vista no se filtra por usuario, RFC ni sesión: el catálogo de escenarios es el mismo para todos.</p><table class="th-pagos-catalogo-tabla"><thead><tr>${encabezados.map((encabezado) => `<th>${escapeHtml(encabezado)}</th>`).join("")}</tr></thead><tbody>${filas}</tbody></table></div>`;
 }
 
+// C1 — Dibuja los artefactos creados por Nora en la pestaña
+// "Creados": cada artefacto con su título, su origen (las
+// herramientas de las que salen sus datos), su fuente y vigencia
+// oficiales cuando las tiene, su tabla completa y su botón Eliminar
+// (retira solo el artefacto guardado: es derivable y se vuelve a
+// crear). Sin artefactos, la vista queda vacía con su motivo: pide
+// uno desde Nora. Función pura: sin estado.
+export function renderArtefactosCreados(artefactos = []) {
+  const lista = sanearArtefactosCreados(artefactos);
+  if (!lista.length) {
+    return `<div class="th-pagos-creados" data-th-pagos-creados><p class="th-pagos-motivo">Sin artefactos creados todavía: pídele uno a Nora desde el panel («Crear») o con un mensaje («crea el catálogo de cuentas»).</p></div>`;
+  }
+  const bloques = lista.map((artefacto) => {
+    const columnas = artefacto.columnas ?? [];
+    const head = `<thead><tr>${columnas.map((columna) => `<th>${escapeHtml(columna.etiqueta)}</th>`).join("")}</tr></thead>`;
+    const body = (artefacto.filas ?? []).map((fila) => `<tr>${columnas.map((columna, indice) => {
+      const celda = fila[indice];
+      const texto = columna.tipo === "dinero" && typeof celda === "number" && Number.isFinite(celda)
+        ? dineroPropuesta(celda)
+        : String(celda ?? "");
+      return `<td>${escapeHtml(texto)}</td>`;
+    }).join("")}</tr>`).join("");
+    const meta = [
+      artefacto.origen ? `Origen: ${artefacto.origen}` : "",
+      artefacto.fuente ? `Fuente: ${artefacto.fuente}` : "",
+      artefacto.vigencia ? `Vigencia: ${artefacto.vigencia}` : "",
+      artefacto.creadoEn ? `Creado: ${artefacto.creadoEn.slice(0, 10)}` : "",
+    ].filter(Boolean).join(" · ");
+    return `<section class="th-artefacto" data-th-artefacto="${escapeHtml(artefacto.id)}">
+      <div class="th-artefacto-head"><h3>${escapeHtml(artefacto.titulo)}</h3>
+      <button type="button" class="th-btn th-btn-ghost th-btn-small" data-th-artefacto-eliminar="${escapeHtml(artefacto.id)}">Eliminar</button></div>
+      ${artefacto.descripcion ? `<p>${escapeHtml(artefacto.descripcion)}</p>` : ""}
+      ${meta ? `<p class="th-artefacto-meta">${escapeHtml(meta)}</p>` : ""}
+      <table class="th-artefacto-tabla">${head}<tbody>${body}</tbody></table>
+    </section>`;
+  }).join("");
+  return `<div class="th-pagos-creados" data-th-pagos-creados>${bloques}</div>`;
+}
+
 // Contenido de la pestaña activa. `breadcrumb` es el del Paso 3, ya
 // calculado por quien renderiza: cuando falta un nivel, la pestaña
 // queda vacía con su motivo, sin recalcularlo. Sin carga, queda vacía
@@ -3741,14 +4048,19 @@ export function renderCatalogoPagos() {
 // Catálogo (Fase 5, Paso 3): no se filtra por usuario, RFC ni sesión,
 // así que se dibuja sin mirar el breadcrumb ni la carga.
 // Función pura: sin estado.
-export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null, resumen = null, config = null, libroRemoto = null, modeloEfectivo = null, noraHtml = "" } = {}) {
-  const activa = pestana === "registro" || pestana === "resumen" || pestana === "catalogo" || pestana === "libro" ? pestana : "detalle";
+export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = null, carga = null, filtro = "todas", operacion = null, validaciones = null, resumen = null, config = null, libroRemoto = null, modeloEfectivo = null, noraHtml = "", artefactos = null } = {}) {
+  const activa = pestana === "registro" || pestana === "resumen" || pestana === "catalogo" || pestana === "libro" || pestana === "creados" ? pestana : "detalle";
   const ruta = breadcrumb || breadcrumbPagos({});
   let contenido = "";
   if (activa === "catalogo") {
     // Fase 5, Paso 3 — El Catálogo no se filtra por usuario, RFC
     // ni sesión: se dibuja sin mirar el breadcrumb ni la carga.
     contenido = renderCatalogoPagos();
+  } else if (activa === "creados") {
+    // C1 — Los artefactos creados por Nora no necesitan carga: el
+    // catálogo sale de Pólizas y las dinámicas de la sesión; sin
+    // artefactos, la vista queda vacía con su motivo.
+    contenido = renderArtefactosCreados(artefactos ?? tablasHibridoState.artefactosCreados);
   } else if (!ruta.completo) {
     contenido = `<p class="th-pagos-motivo">${escapeHtml(ruta.motivo)}</p>`;
   } else if (!carga || carga.estado !== "lista" || !carga.modelo) {
@@ -4239,6 +4551,29 @@ export function bindTablasHibridoWorkspace(host, {
     const value = String(text || "").trim();
     if (!value) return;
     tablasHibridoState.noraText = value;
+    // C1 — Intención de creación (en ambos modos, antes de la
+    // bifurcación híbrido/IA): la creación es determinista y no
+    // necesita al tutor local ni a la ruta remota. Deja la propuesta
+    // con vista previa en el panel y la registra como mensaje del
+    // asistente; el usuario aplica o descarta. Sin intención de
+    // creación, sigue la ruta normal de Nora.
+    const creadorId = detectarCreacionNora(value);
+    if (creadorId) {
+      const assistant = tablasHibridoState.assistant;
+      assistant.messages.push({ role: "user", text: value });
+      assistant.messages = assistant.messages.slice(-20);
+      onUpdate?.();
+      ejecutarCreacionNora(creadorId).then((propuesta) => {
+        if (propuesta) {
+          assistant.messages.push({ role: "assistant", text: `Te dejé la propuesta «${propuesta.titulo}» con su vista previa: revísala y aplica o descarta.` });
+        } else {
+          assistant.messages.push({ role: "assistant", text: "No pude crear ese artefacto con los datos de esta sesión. Revisa que la carga esté completa o pide otra función." });
+        }
+        assistant.messages = assistant.messages.slice(-20);
+        onUpdate?.();
+      });
+      return;
+    }
     // G1 — Modo híbrido: Nora responde SOLO con el tutor local
     // determinista, SIN llamar a la ruta remota. El contexto de Pagos
     // se construye sobre el modelo efectivo (con las ediciones de la
@@ -4380,6 +4715,17 @@ export function bindTablasHibridoWorkspace(host, {
       if (ejecutarAccionRapidaNora(accionNora.getAttribute("data-th-nora-accion"))) onUpdate?.();
       return;
     }
+    // C1 — Funciones de creación de Nora (botones "Crear"): el
+    // ejecutor es asíncrono (lee el estado guardado de Pólizas); la
+    // propuesta llega con su vista previa y el repintado la muestra.
+    const crearNora = target.closest("[data-th-nora-crear]");
+    if (crearNora) {
+      if (crearNora.disabled) return;
+      ejecutarCreacionNora(crearNora.getAttribute("data-th-nora-crear")).then((propuesta) => {
+        if (propuesta) onUpdate?.();
+      });
+      return;
+    }
     // G3 — Propuesta estructurada: aplicar (una entrada en la pila
     // compartida), descartar (la hoja no cambia) y, tras aplicar,
     // "Deshacer esta propuesta".
@@ -4397,6 +4743,12 @@ export function bindTablasHibridoWorkspace(host, {
     if (propuestaDeshacer) {
       if (deshacerPropuestaRejilla().ok) onUpdate?.();
       enfocarCeldaActivaRejilla();
+      return;
+    }
+    // C1 — Eliminar un artefacto creado desde su vista en Creados.
+    const artefactoEliminar = target.closest("[data-th-artefacto-eliminar]");
+    if (artefactoEliminar) {
+      if (eliminarArtefactoCreado(artefactoEliminar.getAttribute("data-th-artefacto-eliminar"))) onUpdate?.();
       return;
     }
     // G3 — Referencia clicable: salta a la celda con un flash

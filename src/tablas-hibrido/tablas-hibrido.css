@@ -961,6 +961,82 @@
   margin: 2px 0 0;
 }
 
+/* C1 — Funciones de creación de Nora: misma forma que las acciones
+rápidas, con su título y su nota de uso. */
+.tablas-hibrido .th-nora-crear {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tablas-hibrido .th-nora-crear-titulo {
+  flex-basis: 100%;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-ink);
+  margin: 0;
+}
+
+.tablas-hibrido .th-nora-creacion-pendiente {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--color-muted);
+  margin: 2px 0 0;
+}
+
+/* C1 — Pestaña "Creados": cada artefacto con su cabecera (título y
+Eliminar), su meta (origen, fuente, vigencia) y su tabla. */
+.tablas-hibrido .th-pagos-creados {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tablas-hibrido .th-artefacto {
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.tablas-hibrido .th-artefacto-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tablas-hibrido .th-artefacto-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.tablas-hibrido .th-artefacto p {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.tablas-hibrido .th-artefacto-meta {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.tablas-hibrido .th-artefacto-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.tablas-hibrido .th-artefacto-tabla th,
+.tablas-hibrido .th-artefacto-tabla td {
+  padding: 4px 6px;
+  border-top: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: top;
+}
+
 .tablas-hibrido .th-nora-propuesta {
   margin-top: 10px;
   padding: 10px;
