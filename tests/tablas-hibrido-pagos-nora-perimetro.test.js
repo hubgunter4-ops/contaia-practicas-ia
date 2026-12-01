@@ -370,9 +370,25 @@ test("el servidor acepta el contexto desde el Asistente y lo devuelve saneado", 
   assert.equal(salida.pagosContext.documentos[0].folio, "1002");
   assert.equal(salida.pagosContext.documentos[0].insoluto, 400);
   const texto = JSON.stringify(salida.pagosContext);
-  for (const prohibido of ["ctaOrdenante", "ctaBeneficiario", "secreto", "rfcEmisor", "archivo"]) {
+  for (const prohibido of ["ctaOrdenante", "ctaBeneficiario", "secreto", "rfcEmisor"]) {
     assert.ok(!texto.includes(prohibido), `el servidor no debe dejar pasar ${prohibido}`);
   }
+  // N1 — `archivo` es ahora un campo saneado del contexto (el
+  // fragmento del archivo adjunto a Nora: `tipo` + `resumen`), pero
+  // el nombre del archivo nunca pasa, aunque el cliente lo envíe.
+  const conArchivo = validateTutorInput(cuerpoValido({
+    ...entrada,
+    archivo: {
+      tipo: "zip",
+      resumen: "ZIP cargado: 15 complementos, 11 operaciones, 10 documentos (16 archivos leídos, 1 con error).",
+      nombre: "pagos-demo.zip",
+    },
+  }), ENV_GATEWAY);
+  assert.deepEqual(conArchivo.pagosContext.archivo, {
+    tipo: "zip",
+    resumen: "ZIP cargado: 15 complementos, 11 operaciones, 10 documentos (16 archivos leídos, 1 con error).",
+  });
+  assert.ok(!JSON.stringify(conArchivo.pagosContext).includes("pagos-demo.zip"), "el servidor no debe dejar pasar el nombre del archivo");
 });
 
 test("el servidor conserva los null (sin valor) en vez de convertirlos en 0", () => {

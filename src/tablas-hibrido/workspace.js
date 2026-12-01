@@ -69,6 +69,7 @@ import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { resolvePagosConfig } from "./pagos/core/resolve-config.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 import { buildNoraPagosContext, citarHallazgo, contextoPagosVacio, esPreguntaAnomalia, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto, posicionesCita } from "./pagos/core/nora-context.js";
+import { contextoArchivoNora, crearArchivoNoraZip, NORA_ARCHIVO_FORMATOS_TEXTO, resumenArchivoNora, validarArchivoNora } from "./pagos/nora-archivos.js";
 import { answerLocalTutor } from "../tutor/local-tutor.js";
 import {
   aplicarBarraFormulas,
@@ -263,6 +264,14 @@ export const tablasHibridoState = {
   // propuesta. Se limpia al cambiar de RFC o de sesión y al
   // restablecer: sus referencias son de la carga anterior.
   propuestaRejilla: null,
+  // N1 — Archivo adjunto al chat de Nora (ZIP, XLSX, PDF o CSV): solo
+  // en memoria, nunca persiste (ni modelo, ni sesión, ni Supabase ni
+  // sessionStorage). Sin sesión activa no hay subida. `pagosArchivoError`
+  // es el error de la última subida rechazada (se muestra en la
+  // sección de adjuntar, sin tocar el error de la conversación).
+  // Se vacía en `limpiarAsistentePagos` (cambio de RFC/sesión).
+  pagosArchivoNora: null,
+  pagosArchivoError: "",
   // G3 — Salto por referencia clicable: la celda a la que saltó Nora
   // ({ hoja, fila, columna }), que la rejilla de destino marca con un
   // flash visible. Se retira ~1,2 s después del salto (o con el
@@ -317,6 +326,8 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.pagosSugerenciaIa = null;
   tablasHibridoState.pagosSelNoraEnviada = null;
   tablasHibridoState.propuestaRejilla = null;
+  tablasHibridoState.pagosArchivoNora = null;
+  tablasHibridoState.pagosArchivoError = "";
   tablasHibridoState.pagosSaltoFlash = null;
   tablasHibridoState.assistant = {
     open: false,
@@ -720,6 +731,9 @@ function renderNoraPanel(derived) {
   // ruta de plantillas retiradas y se conserva intacto (Paso 9).
   const accionesHtml = renderAccionesRapidasNora();
   const propuestaRejillaHtml = renderPropuestaRejillaNora();
+  // N1 — Adjuntar archivo a Nora (ZIP, XLSX, PDF, CSV). Sin sesión
+  // activa no hay subida: el botón va deshabilitado con su motivo.
+  const archivoNoraHtml = renderArchivoNora();
   return `
     <div class="th-panel">
       <div class="th-panel-head"><h2>Pídesela a Nora</h2></div>
@@ -730,12 +744,48 @@ function renderNoraPanel(derived) {
       ${propuestaRejillaHtml}
       ${messagesHtml ? `<div class="th-nora-messages" data-th-nora-messages>${messagesHtml}</div>` : ""}
       ${errorHtml}
+      ${archivoNoraHtml}
       <form class="th-nora-form" data-th-nora-form>
         <input type="text" data-th-nora-input placeholder="Ej.: ¿qué pagos tienen saldo en esta sesión?" value="${escapeHtml(tablasHibridoState.noraText)}" autocomplete="off">
         <button type="submit" class="th-btn" data-th-nora-go>Preguntar a Nora</button>
       </form>
       ${proposalHtml}
     </div>`;
+}
+
+// N1 — Sección de adjuntar archivo en el panel de Nora. En N1 solo
+// ZIP: la subida reutiliza `cargarZipPagos` (mismo motor y mismos
+// topes que el botón «Subir ZIP de Pagos»); XLSX/CSV (N2) y PDF (N3)
+// amplían el `accept` y su rama en `procesarArchivoNora`. Sin sesión
+// activa el control va deshabilitado; mientras se procesa, también.
+// El resumen muestra el contenido (conteos), nunca el nombre del
+// archivo: el nombre no se comparte con Nora.
+function renderArchivoNora() {
+  const sesionActiva = Boolean(tablasHibridoState.pagosSesion);
+  const procesando = tablasHibridoState.pagosCarga?.estado === "procesando";
+  const deshabilitado = !sesionActiva || procesando;
+  const motivo = !sesionActiva
+    ? "Elige una sesión para adjuntar un archivo."
+    : procesando
+      ? "Procesando la carga…"
+      : "";
+  const archivo = tablasHibridoState.pagosArchivoNora;
+  const resumenHtml = archivo
+    ? `<p class="th-nora-archivo-resumen">${escapeHtml(resumenArchivoNora(archivo))}</p>
+      <button type="button" class="th-btn th-btn-small th-btn-ghost" data-th-nora-archivo-quitar>Quitar archivo</button>`
+    : "";
+  const errorHtml = tablasHibridoState.pagosArchivoError
+    ? `<p class="th-nora-archivo-error" role="status">${escapeHtml(tablasHibridoState.pagosArchivoError)}</p>`
+    : "";
+  return `
+      <section class="th-nora-archivo" aria-label="Adjuntar archivo a Nora">
+        <div class="th-nora-archivo-head"><b>Adjuntar archivo</b><span>ZIP</span></div>
+        <label class="th-nora-archivo-select" for="th-nora-archivo-input">${archivo ? "Cambiar archivo" : "Elegir archivo"}<input id="th-nora-archivo-input" type="file" data-th-nora-archivo accept=".zip,application/zip" ${deshabilitado ? "disabled" : ""} hidden></label>
+        ${motivo ? `<p class="th-nora-archivo-motivo">${escapeHtml(motivo)}</p>` : ""}
+        ${resumenHtml}
+        ${errorHtml}
+        <p class="th-nora-archivo-nota">El archivo se procesa en tu navegador. Nora solo recibe su contenido (sin su nombre) y solo de esta sesión.</p>
+      </section>`;
 }
 
 // G1 — Tarjeta de contexto de la selección de la rejilla en el panel
@@ -1059,6 +1109,12 @@ export async function cargarZipPagos(file, { onUpdate } = {}) {
   // G1 — La carga nueva también vacía el overlay de la rejilla: las
   // ediciones apuntaban a los ids del modelo anterior.
   limpiarEdicionesRejillaPagos();
+  // N1 — La carga nueva también invalida el archivo adjunto a Nora:
+  // su resumen describía la carga anterior y el modelo anterior ya
+  // no está (también si la carga falla). `procesarArchivoNora`
+  // vuelve a fijarlo tras una carga suya con éxito.
+  tablasHibridoState.pagosArchivoNora = null;
+  tablasHibridoState.pagosArchivoError = "";
   onUpdate?.();
   try {
     const { modelo, errores, total } = await procesarZipPagos(file, {
@@ -1085,6 +1141,55 @@ export async function cargarZipPagos(file, { onUpdate } = {}) {
     onUpdate?.();
     return null;
   }
+}
+
+// N1 — Orquesta la subida de un archivo desde el panel de Nora.
+// Sin sesión activa o con una carga en curso, no hace nada y
+// devuelve null (el control ya está deshabilitado en esos casos;
+// esto es la guarda, no la interfaz). En N1 solo ZIP: valida el
+// archivo y reutiliza `cargarZipPagos` (mismo motor y mismos topes
+// que el botón «Subir ZIP de Pagos»); al terminar deja el resumen
+// del ZIP en `pagosArchivoNora` y anuncia la carga en la
+// conversación de Nora, para preguntar sobre ella. Un ZIP que falla
+// deja el estado de carga en "error" (como el botón) y el archivo
+// no se adjunta: `pagosArchivoNora` sigue en null. XLSX/CSV (N2) y
+// PDF (N3) añaden su rama aquí.
+export async function procesarArchivoNora(file, { onUpdate } = {}) {
+  if (!tablasHibridoState.pagosSesion) return null;
+  if (tablasHibridoState.pagosCarga.estado === "procesando") return null;
+  if (!file) return null;
+  let tipo;
+  try {
+    ({ tipo } = validarArchivoNora(file));
+  } catch (error) {
+    tablasHibridoState.pagosArchivoError = error instanceof Error ? error.message : "No se pudo adjuntar el archivo.";
+    onUpdate?.();
+    return null;
+  }
+  if (tipo !== "zip") {
+    tablasHibridoState.pagosArchivoError = `El formato ${NORA_ARCHIVO_FORMATOS_TEXTO} aún no está disponible aquí.`;
+    onUpdate?.();
+    return null;
+  }
+  tablasHibridoState.pagosArchivoError = "";
+  const modelo = await cargarZipPagos(file, { onUpdate });
+  if (!modelo) {
+    // cargarZipPagos ya dejó el error en pagosCarga.error.
+    onUpdate?.();
+    return null;
+  }
+  const reporte = reporteParseoPagos({
+    modelo,
+    errores: tablasHibridoState.pagosCarga.errores ?? [],
+    total: tablasHibridoState.pagosCarga.total ?? 0,
+  });
+  tablasHibridoState.pagosArchivoNora = crearArchivoNoraZip({ reporte });
+  tablasHibridoState.assistant.messages.push(
+    { role: "assistant", text: `Cargué el ZIP en esta sesión: ${resumenArchivoNora(tablasHibridoState.pagosArchivoNora)} Pregúntame por sus facturas, sus saldos o su resumen por forma de pago.` },
+  );
+  tablasHibridoState.assistant.messages = tablasHibridoState.assistant.messages.slice(-20);
+  onUpdate?.();
+  return tablasHibridoState.pagosArchivoNora;
 }
 
 // Fase 2, Paso 2 — Reporte de parseo tras cada carga. El panel se
@@ -1247,6 +1352,10 @@ export function limpiarAsistentePagos() {
   assistant.pending = false;
   assistant.error = "";
   assistant.messages = [];
+  // N1 — El archivo adjunto pertenece a la sesión anterior: se vacía
+  // con su conversación (también su error de subida).
+  tablasHibridoState.pagosArchivoNora = null;
+  tablasHibridoState.pagosArchivoError = "";
 }
 
 // G1 — Vacía el overlay de la rejilla y su estado de sesión (selección,
@@ -1545,6 +1654,15 @@ export function responderNoraLocal(pregunta, { modelo = null, rfc = "", sesion =
     }
   } catch {
     contexto = contextoPagosVacio({});
+  }
+  // N1 — El archivo adjunto a Nora viaja en el contexto de Pagos
+  // (tutor local aquí; la ruta remota lo recibe por
+  // `buildPagosContextForNora`): solo su contenido acotado, sin su
+  // nombre de archivo y sin cuentas bancarias.
+  const archivoAdjunto = tablasHibridoState.pagosArchivoNora;
+  if (archivoAdjunto) {
+    const fragmentoArchivo = contextoArchivoNora(archivoAdjunto);
+    if (fragmentoArchivo) contexto = { ...contexto, archivo: fragmentoArchivo };
   }
   const resultado = answerLocalTutor(texto, {
     context: { section: "advisor", mode: "herramientas", origin: "herramientas", toolKey: "tablas-hibrido", returnSection: "hibrido" },
@@ -4883,6 +5001,15 @@ export function bindTablasHibridoWorkspace(host, {
       onUpdate?.();
       return;
     }
+    // N1 — Quitar el archivo adjunto a Nora: se retira su resumen y
+    // su contexto (la carga de la sesión no se toca: el archivo ya
+    // cargó su modelo y Restablecer es quien lo vacía).
+    if (target.closest("[data-th-nora-archivo-quitar]")) {
+      tablasHibridoState.pagosArchivoNora = null;
+      tablasHibridoState.pagosArchivoError = "";
+      onUpdate?.();
+      return;
+    }
     if (target.closest("[data-th-export-xlsx]")) {
       void exportXlsx();
       return;
@@ -4920,6 +5047,16 @@ export function bindTablasHibridoWorkspace(host, {
       const file = target.files?.[0] || null;
       target.value = "";
       void cargarZipPagos(file, { onUpdate });
+      return;
+    }
+    // N1 — Elegir un archivo para Nora (ZIP en N1): lo procesa
+    // `procesarArchivoNora` (validación + carga). Se vacía el
+    // input para que elegir el mismo archivo dos veces seguidas
+    // vuelva a disparar el cambio.
+    if (target.matches("[data-th-nora-archivo]")) {
+      const file = target.files?.[0] || null;
+      target.value = "";
+      void procesarArchivoNora(file, { onUpdate });
       return;
     }
     // Fase 2, Paso 4 — Cambiar de RFC limpia la sesión y la carga
