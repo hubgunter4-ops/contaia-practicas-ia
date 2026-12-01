@@ -125,6 +125,8 @@ import {
   crearTablaNaturaleza,
   creadorNoraPorId,
   detectarCreacionNora,
+  movimientosConciliacionDesdeEstado,
+  resumenDiotDesdeEstado,
   sanearArtefactosCreados,
 } from "./pagos/nora-creacion.js";
 import { DEFAULT_JOURNAL_ACCOUNTS } from "../journal/catalog.js";
@@ -1615,9 +1617,14 @@ function cuentasLibroDiarioSesion() {
 // de Pagos (fuente "Pagos", grupo = forma de pago, mes = mes de la
 // fecha de pago) y asientos del libro diario (fuente "Libro diario",
 // grupo = cuenta, mes = mes del asiento). Sin carga no hay
-// movimientos de Pagos.
-function movimientosDinamicaSesion() {
+// movimientos de Pagos. C4 — además, los movimientos del extracto
+// guardado de Conciliación (con su normalizador) y las notas de
+// DIOT y Nómina, que no aportan movimientos (ver abajo). Devuelve
+// `{ movimientos, notas }`: las notas dicen qué aportó cada fuente.
+// Asíncrona: lee los estados guardados de Conciliación y DIOT.
+async function movimientosDinamicaSesion() {
   const movimientos = [];
+  const notas = [];
   const carga = tablasHibridoState.pagosCarga;
   if (carga?.estado === "lista" && carga.modelo) {
     const modelo = modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla);
@@ -1644,7 +1651,36 @@ function movimientosDinamicaSesion() {
       }
     }
   }
-  return movimientos;
+  // C4 — Conciliación: su estado guardado trae el extracto ya leído
+  // con su mapeo; los movimientos se normalizan con el propio
+  // normalizador de Conciliación (sin mapeo no hay lectura posible).
+  const estadoConciliacion = await cargarEstadoHerramientaCreacion("reconciliation");
+  if (!estadoConciliacion) {
+    notas.push("Conciliación: sin estado guardado.");
+  } else {
+    const conciliacion = movimientosConciliacionDesdeEstado(estadoConciliacion);
+    movimientos.push(...conciliacion.movimientos);
+    const archivo = conciliacion.archivo ? ` «${conciliacion.archivo.slice(0, 40)}»` : "";
+    if (conciliacion.sinMapeo) {
+      notas.push("Conciliación: el extracto no tiene mapeo de fecha e importe: no se pudo leer.");
+    } else {
+      notas.push(`Conciliación: ${conciliacion.validos} movimiento${conciliacion.validos === 1 ? "" : "s"} del extracto${archivo}${conciliacion.descartados ? ` (${conciliacion.descartados} descartado${conciliacion.descartados === 1 ? "" : "s"} por importe o fecha no válidos)` : ""}.`);
+    }
+  }
+  // C4 — DIOT: su estado guardado solo trae la revisión (contexto,
+  // fuentes seleccionadas), sin renglones ni importes: no aporta
+  // movimientos a la tabla, solo constancia de la revisión.
+  const estadoDiot = await cargarEstadoHerramientaCreacion("diot");
+  if (!estadoDiot) {
+    notas.push("DIOT: sin estado guardado.");
+  } else {
+    const resumen = resumenDiotDesdeEstado(estadoDiot);
+    notas.push(`DIOT: su estado solo trae la revisión${resumen?.periodo ? ` (periodo ${resumen.periodo}, ${resumen.fuentes} fuente${resumen.fuentes === 1 ? "" : "s"})` : ""}: sin movimientos, no aporta renglones.`);
+  }
+  // C4 — Nómina no guarda estado (stateKey null en tool-keys.js):
+  // no aporta movimientos, no se inventa.
+  notas.push("Nómina: no guarda estado: no aporta movimientos.");
+  return { movimientos, notas: notas.join(" ") };
 }
 
 // C1 — Catálogo de Pólizas vigente: el catálogo guardado de Pólizas
@@ -1692,12 +1728,16 @@ export async function ejecutarCreacionNora(creadorId, parametros = {}) {
         agrupadores: MAPA_CUENTAS_SAT,
       });
     } else if (creadorId === "dinamica") {
-      // Tabla dinámica A BASE DE PAGOS Y LIBRO DIARIO: resume los
-      // movimientos de la sesión (operaciones de Pagos y asientos del
-      // libro) por fuente. C4 añadirá Conciliación y DIOT.
+      // Tabla dinámica A BASE DE PAGOS, LIBRO DIARIO Y
+      // CONCILIACIÓN: resume los movimientos de la sesión
+      // (operaciones de Pagos, asientos del libro y movimientos del
+      // extracto guardado de Conciliación) por fuente. DIOT y Nómina
+      // no aportan movimientos: sus notas quedan en la descripción.
+      const dinamica = await movimientosDinamicaSesion();
       artefacto = crearTablaDinamica({
-        movimientos: movimientosDinamicaSesion(),
+        movimientos: dinamica.movimientos,
         agruparPor: parametros.agruparPor === "grupo" || parametros.agruparPor === "mes" ? parametros.agruparPor : "fuente",
+        notas: dinamica.notas,
       });
     } else if (creadorId === "mayor") {
       // Esquemas de mayor A BASE DEL LIBRO DIARIO de la sesión: una
