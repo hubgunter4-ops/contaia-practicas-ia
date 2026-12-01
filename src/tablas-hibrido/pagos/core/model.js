@@ -39,7 +39,9 @@ import { PAGOS_DEFAULTS } from "./defaults.js";
  *   insoluto es cero dentro de la tolerancia única de defaults.js,
  *   "con saldo" en caso contrario, null si no hay insoluto que juzgar.
  */
-function derivarEstadoDocumento(impSaldoInsoluto) {
+// G1 — Se exporta para que la rejilla re-derive el estado de un
+// documento editado desde su insoluto efectivo (misma regla).
+export function derivarEstadoDocumento(impSaldoInsoluto) {
   if (
     impSaldoInsoluto === null ||
     impSaldoInsoluto === undefined ||

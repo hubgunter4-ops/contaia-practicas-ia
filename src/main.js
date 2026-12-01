@@ -859,6 +859,24 @@ const sincronizadorHibrido = crearSincronizadorIslaHibrido({
       // Resumen y Registro vacíos aunque hubiera una carga lista.
       getCurrentUser: () => currentUser(),
       getAccountLabel: accountLabel,
+      // G1 — El modelo de IA configurado para la opción IA del panel
+      // de Nora: el proveedor remoto que usaría onAssistantSend (el
+      // elegido o el de por defecto), sin el proveedor local. Sin
+      // remoto, null: la opción IA no etiqueta ningún modelo. La
+      // etiqueta se lee de la config en vivo (/api/tutor/config),
+      // nunca inventada.
+      getTutorIa: () => {
+        const id = state.tutor.provider || state.tutor.defaultProvider;
+        const provider = Array.isArray(state.tutor.providers)
+          ? state.tutor.providers.find((item) => item?.id === id)
+          : null;
+        if (!provider || provider.id === LOCAL_PROVIDER.id) return null;
+        return {
+          proveedor: provider.label || provider.id,
+          modelo: typeof provider.model === "string" ? provider.model : "",
+          estado: typeof provider.approvalStatus === "string" ? provider.approvalStatus : "",
+        };
+      },
       onAssistantSend: (message) => {
         void sendHibridoAssistantMessage(message);
       },

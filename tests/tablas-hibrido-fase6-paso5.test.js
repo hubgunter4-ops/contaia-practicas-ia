@@ -57,6 +57,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mountIsland } from "../src/tablas-hibrido/island.js";
 import {
+  cambiarModoNoraPagos,
   deriveTablasHibrido,
   isNoraProposalValid,
   resetTablasHibridoWorkspace,
@@ -201,6 +202,13 @@ test("Fase 6 Paso 5: pedir una tabla a Nora muestra el aviso de retirada, no una
   assert.equal(host.innerHTML.includes("¿qué pagos tienen saldo en esta sesión?"), true);
   // Sin asistente real, la propuesta local no existe.
   assert.equal(noraPropose("arma las pólizas del mes", "Noviembre 2026"), null);
+  // G1 — El modo por defecto es híbrido y en híbrido responde el
+  // tutor local (sin propuesta ni aviso: el tutor contesta en texto).
+  // El fallback sin asistente real vive en la ruta IA, así que el
+  // test elige IA antes de enviar: ahí la pregunta sin asistente
+  // deja el marcador inválido y el panel muestra el aviso de
+  // retirada, como antes.
+  cambiarModoNoraPagos("ia");
   dispatchNoraSubmit(host, "arma las pólizas del mes");
   assert.equal(tablasHibridoState.noraText, "arma las pólizas del mes");
   assert.deepEqual(tablasHibridoState.pendingProposal, { tpl: "", cols: [], why: [], valid: false });

@@ -179,8 +179,9 @@ const TEMAS_POR_HOJA = Object.freeze({
 // de solo lectura: UUID, folio, fechas de pago, fechas del
 // complemento, RFC, claves SAT, moneda, parcialidad, estado, número
 // de operación y cuentas son identificadores o claves y nunca se
-// editan.
-const CAMPOS_EDITABLES = Object.freeze({
+// editan. G1 — Se exporta para que el borrador persistente sanee el
+// overlay de la rejilla con el mismo contrato.
+export const CAMPOS_EDITABLES = Object.freeze({
   detalle: Object.freeze({ impSaldoAnt: "importe", impPagado: "importe" }),
   registro: Object.freeze({ monto: "importe", nomBancoOrdExt: "texto" }),
 });
