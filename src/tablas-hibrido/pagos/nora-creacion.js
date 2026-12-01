@@ -416,4 +416,121 @@ export function crearTablaDinamica({ movimientos = [], agruparPor = "fuente" } =
   });
 }
 
+// C2 — Esquemas de mayor (cuentas "T"): una fila por cuenta con sus
+// aumentos y disminuciones — el Debe a la izquierda y el Haber a la
+// derecha, como la cuenta T — y su saldo. A BASE DEL LIBRO DIARIO de
+// la sesión (la derivación local de Pagos; las cuentas sin
+// movimientos no aparecen: el mayor registra movimientos, no el
+// catálogo). `asientos`: filas del libro `{ cuenta, debe, haber }`
+// (los importes null valen 0). El saldo es el lado que manda en la
+// cuenta T (Debe mayor → saldo deudor, Haber mayor → saldo
+// acreedor); `naturaleza` se resuelve por nombre contra el mapa
+// verificado (por rubro contable) o, sin él, por defecto deudora con
+// la nota en la descripción. Sin asientos, la tabla queda vacía con
+// su motivo.
+export function crearEsquemaMayor({ asientos = [], agrupadores = null } = {}) {
+  const porNombre = agrupadores?.porNombre ?? {};
+  const cuentas = new Map();
+  for (const asiento of (Array.isArray(asientos) ? asientos : [])) {
+    if (!asiento || typeof asiento.cuenta !== "string" || !asiento.cuenta.trim()) continue;
+    const debe = typeof asiento.debe === "number" && Number.isFinite(asiento.debe) ? asiento.debe : 0;
+    const haber = typeof asiento.haber === "number" && Number.isFinite(asiento.haber) ? asiento.haber : 0;
+    const actual = cuentas.get(asiento.cuenta) ?? { cuenta: asiento.cuenta, movimientos: 0, debe: 0, haber: 0 };
+    actual.movimientos += 1;
+    actual.debe += debe;
+    actual.haber += haber;
+    cuentas.set(asiento.cuenta, actual);
+  }
+  const filas = [...cuentas.values()]
+    .sort((a, b) => a.cuenta.localeCompare(b.cuenta, "es"))
+    .map((cuenta) => {
+      const mapeo = porNombre[normalizarTexto(cuenta.cuenta)] ?? null;
+      const naturaleza = mapeo?.naturaleza ?? "deudora";
+      // El saldo es el lado que manda en la cuenta T: si el Debe es
+      // mayor, saldo deudor; si el Haber es mayor, saldo acreedor
+      // (una cuenta deudora como Clientes puede quedar con saldo
+      // acreedor cuando los abonos superan los cargos, como aquí:
+      // los pagos reducen lo que deben los clientes). En cero, sin
+      // lado.
+      const saldoTipo = cuenta.debe > cuenta.haber ? "Deudor" : cuenta.haber > cuenta.debe ? "Acreedor" : "—";
+      const saldo = Math.abs(cuenta.debe - cuenta.haber);
+      return [
+        cuenta.cuenta,
+        naturaleza === "acreedora" ? "Acreedora" : "Deudora",
+        cuenta.movimientos,
+        cuenta.debe,
+        cuenta.haber,
+        saldoTipo,
+        saldo,
+      ];
+    });
+  const totales = {
+    movimientos: filas.reduce((suma, fila) => suma + fila[2], 0),
+    debe: filas.reduce((suma, fila) => suma + fila[3], 0),
+    haber: filas.reduce((suma, fila) => suma + fila[4], 0),
+  };
+  return construirArtefacto({
+    creadorId: "mayor",
+    titulo: "Esquemas de mayor (cuentas T)",
+    descripcion: filas.length
+      ? `${filas.length} cuenta${filas.length === 1 ? "" : "s"} con movimientos en el libro diario de la sesión, con su Debe, su Haber y su saldo.`
+      : "No hay asientos en el libro diario de la sesión: el mayor queda vacío, sin cuentas inventadas.",
+    columnas: [
+      { clave: "cuenta", etiqueta: "Cuenta", tipo: "texto" },
+      { clave: "naturaleza", etiqueta: "Naturaleza", tipo: "texto" },
+      { clave: "movimientos", etiqueta: "Movimientos", tipo: "numero" },
+      { clave: "debe", etiqueta: "Debe", tipo: "dinero" },
+      { clave: "haber", etiqueta: "Haber", tipo: "dinero" },
+      { clave: "saldoTipo", etiqueta: "Saldo", tipo: "texto" },
+      { clave: "saldo", etiqueta: "Importe del saldo", tipo: "dinero" },
+    ],
+    filas,
+    totales,
+    fuente: "",
+    vigencia: "",
+    origen: "Libro diario · Pólizas",
+  });
+}
+
+// C2 — Tabla de naturaleza de las cuentas: si cada cuenta aumenta o
+// disminuye con un cargo o un abono. A BASE DEL MISMO CATÁLOGO que
+// el catálogo de cuentas (Pólizas + libro diario de la sesión): se
+// construye sobre `crearCatalogoCuentas` y añade las dos columnas de
+// movimiento. Una cuenta deudora aumenta con cargo (Debe) y
+// disminuye con abono (Haber); una acreedora, al revés. La
+// naturaleza es la del catálogo de Pólizas o, para cuentas solo del
+// libro, la del mapa por rubro contable.
+export function crearTablaNaturaleza({ catalogoDiario = [], cuentasLibro = [], agrupadores = null } = {}) {
+  const catalogo = crearCatalogoCuentas({ catalogoDiario, cuentasLibro, agrupadores });
+  const filas = catalogo.filas.map((fila) => {
+    const naturaleza = fila[2] === "Acreedora" ? "Acreedora" : "Deudora";
+    return [
+      fila[0],
+      fila[1],
+      naturaleza,
+      naturaleza === "Acreedora" ? "Abono (Haber)" : "Cargo (Debe)",
+      naturaleza === "Acreedora" ? "Cargo (Debe)" : "Abono (Haber)",
+      fila[3],
+    ];
+  });
+  return construirArtefacto({
+    creadorId: "naturaleza",
+    titulo: "Naturaleza de las cuentas",
+    descripcion: catalogo.descripcion,
+    columnas: [
+      { clave: "codigo", etiqueta: "Código", tipo: "texto" },
+      { clave: "cuenta", etiqueta: "Cuenta", tipo: "texto" },
+      { clave: "naturaleza", etiqueta: "Naturaleza", tipo: "texto" },
+      { clave: "aumentaCon", etiqueta: "Aumenta con", tipo: "texto" },
+      { clave: "disminuyeCon", etiqueta: "Disminuye con", tipo: "texto" },
+      { clave: "agrupador", etiqueta: "Agrupador SAT", tipo: "texto" },
+    ],
+    filas,
+    totales: null,
+    fuente: catalogo.fuente,
+    vigencia: catalogo.vigencia,
+    origen: catalogo.origen,
+  });
+}
+
 export { dineroPropuesta };

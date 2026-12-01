@@ -20,8 +20,10 @@ import { readFileSync } from "node:fs";
 import {
   CREADORES_NORA,
   crearCatalogoCuentas,
+  crearEsquemaMayor,
   crearPropuestaArtefacto,
   crearTablaDinamica,
+  crearTablaNaturaleza,
   creadorNoraPorId,
   detectarCreacionNora,
   sanearArtefacto,
@@ -252,9 +254,86 @@ test("creacion: sin carga no se crea la dinámica y un creador sin implementar n
   resetTablasHibridoWorkspace();
   try {
     assert.equal(await ejecutarCreacionNora("dinamica"), null, "la dinámica necesita carga");
-    assert.equal(await ejecutarCreacionNora("mayor"), null, "mayor llega en la C2, no se inventa");
+    assert.equal(await ejecutarCreacionNora("mayor"), null, "mayor necesita carga");
+    assert.equal(await ejecutarCreacionNora("depreciacion"), null, "depreciación llega en la C3, no se inventa");
     assert.equal(await ejecutarCreacionNora("inexistente"), null);
     assert.equal(tablasHibridoState.propuestaRejilla, null, "sin artefacto no queda propuesta pendiente");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+// C2 — Esquemas de mayor y naturaleza de las cuentas.
+
+test("creacion: el mayor es una cuenta T por cuenta con su Debe, su Haber y su saldo", () => {
+  const artefacto = crearEsquemaMayor({
+    asientos: [
+      { cuenta: "Bancos", debe: 7703.45, haber: null },
+      { cuenta: "Clientes", debe: null, haber: 7703.45 },
+      { cuenta: "Bancos", debe: 100, haber: 0 },
+    ],
+    agrupadores: MAPA_CUENTAS_SAT,
+  });
+  assert.equal(artefacto.creadorId, "mayor");
+  assert.deepEqual(artefacto.filas, [
+    ["Bancos", "Deudora", 2, 7803.45, 0, "Deudor", 7803.45],
+    ["Clientes", "Deudora", 1, 0, 7703.45, "Acreedor", 7703.45],
+  ]);
+  assert.deepEqual(artefacto.totales, { movimientos: 3, debe: 7803.45, haber: 7703.45 });
+  assert.ok(artefacto.origen.includes("Libro diario"), "el origen dice de qué herramienta sale");
+  assert.equal(crearEsquemaMayor({ asientos: [] }).filas.length, 0, "sin asientos, el mayor queda vacío");
+  assert.ok(crearEsquemaMayor({ asientos: [] }).descripcion.includes("queda vacío"), "sin asientos, el motivo lo dice");
+});
+
+test("creacion: la naturaleza dice con qué aumenta y con qué disminuye cada cuenta", () => {
+  const artefacto = crearTablaNaturaleza({
+    catalogoDiario: DEFAULT_JOURNAL_ACCOUNTS,
+    cuentasLibro: [],
+    agrupadores: MAPA_CUENTAS_SAT,
+  });
+  assert.equal(artefacto.creadorId, "naturaleza");
+  assert.equal(artefacto.filas.length, 5);
+  const porCuenta = Object.fromEntries(artefacto.filas.map((fila) => [fila[1], fila]));
+  assert.deepEqual(porCuenta["Bancos"], ["101-BANCO", "Bancos", "Deudora", "Cargo (Debe)", "Abono (Haber)", "102"]);
+  assert.deepEqual(porCuenta["Proveedores"], ["201-PROVEEDORES", "Proveedores", "Acreedora", "Abono (Haber)", "Cargo (Debe)", "201"]);
+  assert.deepEqual(porCuenta["Ventas"], ["401-VENTAS", "Ventas", "Acreedora", "Abono (Haber)", "Cargo (Debe)", "401.01"]);
+  assert.ok(artefacto.fuente.includes("Anexo 24"), "la fuente oficial va en el artefacto");
+});
+
+test("creacion: crear el mayor y la naturaleza desde Nora deja sus propuestas y se aplican en Creados", async () => {
+  resetTablasHibridoWorkspace();
+  try {
+    const modelo = await modeloFixture();
+    tablasHibridoState.clientId = RFC_A;
+    const sesion = crearSesionPagos("Cobranza enero");
+    assert.equal(sesion.ok, true);
+    tablasHibridoState.pagosCarga = { estado: "lista", modelo };
+    const mayor = await ejecutarCreacionNora("mayor");
+    assert.ok(mayor, "el mayor se crea con la carga del fixture");
+    assert.deepEqual(mayor.artefacto.filas, [
+      ["Bancos", "Deudora", 11, 7703.45, 0, "Deudor", 7703.45],
+      ["Clientes", "Deudora", 11, 0, 7703.45, "Acreedor", 7703.45],
+    ]);
+    assert.equal(aplicarPropuestaRejilla().ok, true);
+    const naturaleza = await ejecutarCreacionNora("naturaleza");
+    assert.ok(naturaleza, "la naturaleza se crea con la carga");
+    assert.equal(naturaleza.artefacto.filas.length, 5);
+    assert.equal(aplicarPropuestaRejilla().ok, true);
+    assert.equal(tablasHibridoState.artefactosCreados.length, 2, "mayor y naturaleza quedan en Creados");
+    const contenido = renderContenidoPestanaPagos({ pestana: "creados" });
+    assert.ok(contenido.includes("Esquemas de mayor"), "el mayor se ve en Creados");
+    assert.ok(contenido.includes("Naturaleza de las cuentas"), "la naturaleza se ve en Creados");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("creacion: la naturaleza se crea sin carga, desde Pólizas", async () => {
+  resetTablasHibridoWorkspace();
+  try {
+    const propuesta = await ejecutarCreacionNora("naturaleza");
+    assert.ok(propuesta, "la naturaleza sale de Pólizas, sin carga");
+    assert.equal(propuesta.artefacto.filas.length, 5);
   } finally {
     resetTablasHibridoWorkspace();
   }
