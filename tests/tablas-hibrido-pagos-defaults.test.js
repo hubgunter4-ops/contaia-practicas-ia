@@ -17,7 +17,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { PAGOS_DEFAULTS } from "../src/tablas-hibrido/pagos/core/defaults.js";
 import * as zip from "../src/tablas-hibrido/pagos/core/zip.js";
 
@@ -109,6 +109,11 @@ test("defaults.js: la tolerancia solo aparece escrita en defaults.js", async () 
   );
   const archivos = (await readdir(moduloDir, { recursive: true, withFileTypes: true }))
     .filter((entrada) => entrada.isFile())
+    // C1 — `datos/` queda fuera del escaneo: son tablas oficiales
+    // transcritas (Anexo 24 RMF 2026), no código que pueda escribir
+    // la tolerancia "a mano"; sus códigos SAT ("100.01", "101.01"…)
+    // contienen la subcadena "0.01" sin ser una tolerancia.
+    .filter((entrada) => !entrada.parentPath.includes(`${sep}datos${sep}`) && !entrada.parentPath.endsWith(`${sep}datos`))
     .map((entrada) => join(entrada.parentPath, entrada.name));
   const aciertos = [];
   for (const archivo of archivos) {
