@@ -533,4 +533,156 @@ export function crearTablaNaturaleza({ catalogoDiario = [], cuentasLibro = [], a
   });
 }
 
+// C3 — Depreciación y amortización: dos modos, una sola función.
+//
+// MODO TASAS (sin `activos`): la tabla oficial de la LISR — las
+// tasas máximas anuales del art. 34 por tipo de bien (26 renglones),
+// del art. 35 por actividad (14) y los topes de monto deducible del
+// art. 36 (3) — con su fuente y su vigencia (ejercicio 2026). Es la
+// que crea el ejecutor: el libro diario no tiene registro de activos
+// fijos, así que no hay activos de la sesión de donde armar una
+// cédula; la tabla de tasas es el artefacto pedido.
+//
+// MODO CÉDULA (con `activos` explícitos): cada activo es
+// `{ descripcion, costo, tasa?, tipoActivo?, montoDeducible? }` y se
+// programa en línea recta, una fila por activo y año: Activo, Año,
+// Depreciación anual, Depreciación acumulada, Valor en libros. La
+// tasa se toma explícita (decimal, p. ej. 0.30) o se resuelve contra
+// la tabla verificada por fracción exacta del art. 34 ("VII") o por
+// nombre del bien ("computadora"); sin tasa verificable el activo
+// NO se programa y se cuenta en la descripción — no se inventa una
+// tasa. `montoDeducible` es la base cuando difiere del costo (p. ej.
+// el tope del art. 36 para automóviles): los topes NO se aplican
+// solos, porque la fracción no basta para clasificar (la VI cubre
+// automóviles, autobuses y camiones, y el tope solo aplica a los
+// automóviles); quien conoce la clase del activo pasa la base con
+// tope. La deducción anual es `base * tasa`, con el último año por
+// diferencia para que la suma cuadre con la base (centavos).
+// Los intangibles se amortizan igual cuando traen su tasa explícita
+// o su fracción; la LISR no publica una tabla de amortización de
+// intangibles como la del art. 34.
+//
+// `tasas`: `{ art34, art35, topes, meta }` (ver
+// `datos/tasas-depreciacion-lisr.js`, LISR arts. 34–36, DOF
+// 01-04-2024, vigencia 2026).
+function porcentajeMaximo(tasa) {
+  const pct = tasa * 100;
+  return `${Number.isInteger(pct) ? pct : pct.toFixed(2)}%`;
+}
+
+function redondearCentavos(valor) {
+  return Math.round(valor * 100) / 100;
+}
+
+export function tasaDepreciacionPorFraccion(fraccion, tasas) {
+  const clave = String(fraccion ?? "").trim().toUpperCase();
+  if (!clave) return null;
+  const art34 = tasas?.art34 ?? [];
+  const art35 = tasas?.art35 ?? [];
+  const fila34 = (Array.isArray(art34) ? art34 : []).find((fila) => String(fila.fraccion ?? "").toUpperCase() === clave);
+  if (fila34) return fila34.tasa;
+  const fila35 = (Array.isArray(art35) ? art35 : []).find((fila) => String(fila.fraccion ?? "").toUpperCase() === clave);
+  return fila35 ? fila35.tasa : null;
+}
+
+export function tasaDepreciacionPorBien(nombre, tasas) {
+  const clave = normalizarTexto(nombre ?? "");
+  if (!clave) return null;
+  const art34 = Array.isArray(tasas?.art34) ? tasas.art34 : [];
+  const fila = art34.find((fila) => normalizarTexto(fila.bien ?? "").includes(clave));
+  return fila ? fila.tasa : null;
+}
+
+function resolverTasaActivo(activo, tasas) {
+  if (typeof activo.tasa === "number" && Number.isFinite(activo.tasa) && activo.tasa > 0 && activo.tasa <= 1) return activo.tasa;
+  if (typeof activo.tipoActivo === "string" && activo.tipoActivo.trim()) {
+    const porFraccion = tasaDepreciacionPorFraccion(activo.tipoActivo, tasas);
+    if (porFraccion !== null) return porFraccion;
+    const porBien = tasaDepreciacionPorBien(activo.tipoActivo, tasas);
+    if (porBien !== null) return porBien;
+  }
+  return null;
+}
+
+export function crearTablaDepreciacion({ activos = null, tasas = null } = {}) {
+  const art34 = Array.isArray(tasas?.art34) ? tasas.art34 : [];
+  const art35 = Array.isArray(tasas?.art35) ? tasas.art35 : [];
+  const topes = Array.isArray(tasas?.topes) ? tasas.topes : [];
+  const meta = tasas?.meta ?? {};
+  const fuente = typeof meta.fuente === "string" ? meta.fuente : "";
+  const vigencia = typeof meta.vigencia === "string" ? meta.vigencia : "";
+  const listaActivos = Array.isArray(activos) ? activos : [];
+
+  if (!listaActivos.length) {
+    const filas = [
+      ...art34.map((fila) => ["Art. 34", fila.fraccion, fila.bien, porcentajeMaximo(fila.tasa), ""]),
+      ...art35.map((fila) => ["Art. 35", fila.fraccion, fila.actividad, porcentajeMaximo(fila.tasa), ""]),
+      ...topes.map((fila) => ["Art. 36", fila.fraccion, fila.concepto, "—", fila.topeMxn]),
+    ];
+    return construirArtefacto({
+      creadorId: "depreciacion",
+      titulo: "Depreciación y amortización — tasas LISR",
+      descripcion: `${filas.length} renglones de la LISR: tasas máximas del art. 34 por tipo de bien (${art34.length}), del art. 35 por actividad (${art35.length}) y topes del art. 36 (${topes.length}). Los por cientos son máximos autorizados: se puede aplicar un por ciento menor, nunca mayor. Antes de usar para 2027, re-verificar el texto consolidado (decreto DOF 13-11-2026).`,
+      columnas: [
+        { clave: "articulo", etiqueta: "Artículo", tipo: "texto" },
+        { clave: "fraccion", etiqueta: "Fracción", tipo: "texto" },
+        { clave: "bien", etiqueta: "Bien o actividad", tipo: "texto" },
+        { clave: "tasa", etiqueta: "Tasa máxima anual", tipo: "texto" },
+        { clave: "tope", etiqueta: "Tope deducible (MXN)", tipo: "dinero" },
+      ],
+      filas,
+      totales: { renglones: filas.length, articulo34: art34.length, articulo35: art35.length, topes: topes.length },
+      fuente,
+      vigencia,
+      origen: "Libro diario",
+    });
+  }
+
+  const filas = [];
+  let costoTotal = 0;
+  let depreciacionPrimerAno = 0;
+  let sinTasa = 0;
+  let sinCosto = 0;
+  for (const activo of listaActivos) {
+    if (!esObjetoPlano(activo) || typeof activo.descripcion !== "string" || !activo.descripcion.trim()) { sinCosto += 1; continue; }
+    const costo = typeof activo.costo === "number" && Number.isFinite(activo.costo) && activo.costo > 0 ? activo.costo : null;
+    if (costo === null) { sinCosto += 1; continue; }
+    const tasa = resolverTasaActivo(activo, tasas);
+    if (tasa === null) { sinTasa += 1; continue; }
+    const base = typeof activo.montoDeducible === "number" && Number.isFinite(activo.montoDeducible) && activo.montoDeducible > 0 && activo.montoDeducible <= costo
+      ? activo.montoDeducible
+      : costo;
+    const anos = Math.ceil(1 / tasa);
+    let acumulada = 0;
+    for (let ano = 1; ano <= anos; ano += 1) {
+      const anual = ano === anos ? redondearCentavos(base - acumulada) : redondearCentavos(base * tasa);
+      acumulada = redondearCentavos(acumulada + anual);
+      if (ano === 1) depreciacionPrimerAno = redondearCentavos(depreciacionPrimerAno + anual);
+      filas.push([activo.descripcion.trim(), ano, anual, acumulada, redondearCentavos(base - acumulada)]);
+    }
+    costoTotal = redondearCentavos(costoTotal + base);
+  }
+  const notaSinTasa = sinTasa ? ` ${sinTasa} activo${sinTasa === 1 ? "" : "s"} sin tasa verificada en la LISR no se program${sinTasa === 1 ? "ó" : "aron"}: no se inventó ninguna tasa.` : "";
+  const notaSinCosto = sinCosto ? ` ${sinCosto} activo${sinCosto === 1 ? "" : "s"} sin costo válido no se program${sinCosto === 1 ? "ó" : "aron"}.` : "";
+  return construirArtefacto({
+    creadorId: "depreciacion",
+    titulo: "Depreciación y amortización — cédula en línea recta",
+    descripcion: filas.length
+      ? `Cédula en línea recta con las tasas máximas de la LISR (art. 34): ${filas.length} renglón${filas.length === 1 ? "" : "es"} de depreciación anual.${notaSinTasa}${notaSinCosto}`
+      : `Ningún activo pudo programarse: sin tasa verificada en la LISR o sin costo válido, la cédula queda vacía, sin tasas ni activos inventados.${notaSinTasa}${notaSinCosto}`,
+    columnas: [
+      { clave: "activo", etiqueta: "Activo", tipo: "texto" },
+      { clave: "ano", etiqueta: "Año", tipo: "numero" },
+      { clave: "anual", etiqueta: "Depreciación anual", tipo: "dinero" },
+      { clave: "acumulada", etiqueta: "Depreciación acumulada", tipo: "dinero" },
+      { clave: "valorLibros", etiqueta: "Valor en libros", tipo: "dinero" },
+    ],
+    filas,
+    totales: { activos: filas.length ? new Set(filas.map((fila) => fila[0])).size : 0, costoTotal, depreciacionPrimerAno },
+    fuente,
+    vigencia,
+    origen: "Libro diario",
+  });
+}
+
 export { dineroPropuesta };
