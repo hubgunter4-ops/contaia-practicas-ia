@@ -27,6 +27,8 @@ import {
   crearTablaNaturaleza,
   creadorNoraPorId,
   detectarCreacionNora,
+  movimientosConciliacionDesdeEstado,
+  resumenDiotDesdeEstado,
   sanearArtefacto,
   sanearArtefactosCreados,
 } from "../src/tablas-hibrido/pagos/nora-creacion.js";
@@ -244,6 +246,9 @@ test("creacion: la tabla dinámica del fixture resume Pagos y Libro diario con s
       ["Libro diario", 22, 7703.45, 7703.45, 0],
     ]);
     assert.deepEqual(propuesta.artefacto.totales, { movimientos: 33, debe: 7703.45, haber: 7703.45, monto: 7703.45 });
+    assert.ok(propuesta.artefacto.descripcion.includes("Conciliación: sin estado guardado"), "la descripción dice que Conciliación no aportó nada");
+    assert.ok(propuesta.artefacto.descripcion.includes("DIOT: sin estado guardado"), "la descripción dice que DIOT no aportó nada");
+    assert.ok(propuesta.artefacto.descripcion.includes("Nómina: no guarda estado"), "la descripción dice que Nómina no guarda estado");
     assert.equal(aplicarPropuestaRejilla().ok, true);
     const contenido = renderContenidoPestanaPagos({ pestana: "creados" });
     assert.ok(contenido.includes("Tabla dinámica"), "el artefacto aplicado se ve en Creados");
@@ -424,4 +429,59 @@ test("creacion: crear la depreciación desde Nora deja la tabla de tasas sin car
   } finally {
     resetTablasHibridoWorkspace();
   }
+});
+
+// C4 — Tabla dinámica con Conciliación y DIOT.
+
+const ESTADO_CONCILIACION = {
+  fileName: "estado-enero.csv",
+  fileSize: 120,
+  fileKind: "csv",
+  delimiter: ",",
+  sheetName: "",
+  csvText: "",
+  headerRow: 0,
+  rawRows: [
+    ["Fecha", "Descripción", "Importe"],
+    ["05/01/2026", "Depósito cliente", "1,250.50"],
+    ["06/01/2026", "Pago proveedor", "-300.00"],
+    ["07/01/2026", "Sin importe", ""],
+    ["08/01/2026", "Otro depósito", "500"],
+  ],
+  mapping: { date: "0", amount: "2", description: "1", reference: "", currency: "", direction: "" },
+  settings: { dateFormat: "dmy", decimalMark: ".", amountConvention: "signed", defaultCurrency: "MXN", sourceType: "both" },
+};
+
+test("creacion: la dinámica lee los movimientos del extracto guardado de Conciliación", () => {
+  const resultado = movimientosConciliacionDesdeEstado(ESTADO_CONCILIACION);
+  assert.equal(resultado.archivo, "estado-enero.csv");
+  assert.equal(resultado.validos, 3);
+  assert.equal(resultado.descartados, 1, "la fila sin importe se descarta, no se inventa");
+  assert.equal(resultado.sinMapeo, false);
+  assert.deepEqual(resultado.movimientos, [
+    { fuente: "Conciliación", grupo: "2026-01", mes: "2026-01", debe: 1250.5, haber: 0, monto: 1250.5 },
+    { fuente: "Conciliación", grupo: "2026-01", mes: "2026-01", debe: 0, haber: 300, monto: 300 },
+    { fuente: "Conciliación", grupo: "2026-01", mes: "2026-01", debe: 500, haber: 0, monto: 500 },
+  ]);
+  const dinamica = crearTablaDinamica({ movimientos: resultado.movimientos, agruparPor: "fuente" });
+  assert.deepEqual(dinamica.filas, [["Conciliación", 3, 1750.5, 300, 2050.5]]);
+  assert.deepEqual(dinamica.totales, { movimientos: 3, debe: 1750.5, haber: 300, monto: 2050.5 });
+});
+
+test("creacion: sin mapeo de fecha e importe la Conciliación no se lee ni se cuenta como descartada", () => {
+  const resultado = movimientosConciliacionDesdeEstado({
+    ...ESTADO_CONCILIACION,
+    mapping: { date: "", amount: "", description: "", reference: "", currency: "", direction: "" },
+  });
+  assert.equal(resultado.sinMapeo, true);
+  assert.equal(resultado.movimientos.length, 0);
+  assert.equal(resultado.descartados, 0);
+  assert.deepEqual(movimientosConciliacionDesdeEstado(null), { movimientos: [], validos: 0, descartados: 0, archivo: "", sinMapeo: false });
+});
+
+test("creacion: la revisión de DIOT solo trae su periodo y sus fuentes, sin movimientos", () => {
+  assert.deepEqual(resumenDiotDesdeEstado({ context: { period: "2026-01" }, selectedSourceIds: ["a", "b"] }), { periodo: "2026-01", fuentes: 2 });
+  assert.deepEqual(resumenDiotDesdeEstado({ context: {}, selectedSourceIds: [] }), { periodo: "", fuentes: 0 });
+  assert.equal(resumenDiotDesdeEstado(null), null);
+  assert.equal(resumenDiotDesdeEstado({}).periodo, "", "sin contexto, el periodo queda vacío");
 });
