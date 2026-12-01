@@ -45,6 +45,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   breadcrumbPagos,
+  contenidoRejillaVentanaPagos,
   renderContenidoPestanaPagos,
   renderTablaRegistroPagos,
   renderValidacionV6Pagos,
@@ -69,6 +70,13 @@ async function modeloDelFixture() {
 function breadcrumbCompleto() {
   return breadcrumbPagos({ usuario: "manuel", rfc: "AAA010101AAA", sesion: "Cobranza enero" });
 }
+// F2 — La tabla ya no va incrustada en la pestaña: vive en la
+// ventana flotante. El ayudante dibuja la pestaña y la rejilla de
+// la ventana, como las ve el usuario con la ventana abierta.
+function contenidoConVentana(args) {
+  return renderContenidoPestanaPagos(args) + contenidoRejillaVentanaPagos(args);
+}
+
 
 // Un modelo mínimo a mano: complementos con sus pagos.
 function modeloDe(complementos, operaciones) {
@@ -296,7 +304,7 @@ test("V6: Registro marca la fila con el pago tardío (una sola)", () => {
 test("V6: Registro muestra V1, V4, V5 y V6 con el fixture, sin marcas", async () => {
   const modelo = await modeloDelFixture();
   const carga = { estado: "lista", modelo };
-  const html = renderContenidoPestanaPagos({
+  const html = contenidoConVentana({
     pestana: "registro", breadcrumb: breadcrumbCompleto(), carga,
   });
   assert.match(html, /data-th-pagos-validacion-v1/);
@@ -319,7 +327,7 @@ test("V6: Registro muestra V1, V4, V5 y V6 con el fixture, sin marcas", async ()
   const manipulado = await modeloDelFixture();
   const operacionTardia = manipulado.operaciones[0];
   operacionTardia.fechaPago = "2026-02-01T09:00:00";
-  const htmlManipulado = renderContenidoPestanaPagos({
+  const htmlManipulado = contenidoConVentana({
     pestana: "registro", breadcrumb: breadcrumbCompleto(),
     carga: { estado: "lista", modelo: manipulado },
   });
@@ -344,7 +352,7 @@ test("V6: una operación con error de V1 y de V6 lleva ambas marcas", async () =
   const documento = modelo.documentos.find((d) => d.operacionId === operacionAfectada.id);
   documento.impPagado = Math.round((documento.impPagado + 1) * 100) / 100;
   const carga = { estado: "lista", modelo };
-  const html = renderContenidoPestanaPagos({
+  const html = contenidoConVentana({
     pestana: "registro", breadcrumb: breadcrumbCompleto(), carga,
   });
   assert.match(html, /data-th-pagos-validacion-v1/);

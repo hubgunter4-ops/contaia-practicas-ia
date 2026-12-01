@@ -27,6 +27,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   breadcrumbPagos,
+  contenidoRejillaVentanaPagos,
   filasDetallePagos,
   renderContenidoPestanaPagos,
   renderTablaDetallePagos,
@@ -52,6 +53,13 @@ async function modeloDelFixture() {
 function breadcrumbCompleto() {
   return breadcrumbPagos({ usuario: "manuel", rfc: "AAA010101AAA", sesion: "Cobranza enero" });
 }
+// F2 — La tabla ya no va incrustada en la pestaña: vive en la
+// ventana flotante. El ayudante dibuja la pestaña y la rejilla de
+// la ventana, como las ve el usuario con la ventana abierta.
+function contenidoConVentana(args) {
+  return renderContenidoPestanaPagos(args) + contenidoRejillaVentanaPagos(args);
+}
+
 
 // Un modelo mínimo a mano: documentos con su operación y su
 // complemento (filasDetallePagos los necesita para resolver la
@@ -245,7 +253,7 @@ test("V2: Detalle marca la fila incoherente con su diferencia exacta, sin correg
 
 test("V2: el contenido de Detalle muestra el bloque V2 junto a su tabla", async () => {
   const modelo = await modeloDelFixture();
-  const contenido = renderContenidoPestanaPagos({
+  const contenido = contenidoConVentana({
     pestana: "detalle",
     breadcrumb: breadcrumbCompleto(),
     carga: { estado: "lista", procesados: 15, total: 15, modelo, errores: [], error: "" },
@@ -261,7 +269,7 @@ test("V2: con un documento manipulado, Detalle muestra el incoherente y lo marca
     documento(0, 0, { idDocumento: "aaa-100", folio: "1000" }),
     documento(1, 0, { impSaldoInsoluto: 599, idDocumento: "aaa-111", folio: "1001" }),
   ]);
-  const contenido = renderContenidoPestanaPagos({
+  const contenido = contenidoConVentana({
     pestana: "detalle",
     breadcrumb: breadcrumbCompleto(),
     carga: { estado: "lista", procesados: 1, total: 1, modelo, errores: [], error: "" },
@@ -276,7 +284,7 @@ test("V2: el bloque juzga la carga completa aunque el filtro oculte la fila inco
     documento(0, 0, { impSaldoInsoluto: 0, impSaldoAnt: 400, impPagado: 400, idDocumento: "aaa-100", folio: "1000" }),
     documento(1, 0, { impSaldoInsoluto: 601, idDocumento: "aaa-111", folio: "1001" }),
   ]);
-  const contenido = renderContenidoPestanaPagos({
+  const contenido = contenidoConVentana({
     pestana: "detalle",
     breadcrumb: breadcrumbCompleto(),
     carga: { estado: "lista", procesados: 1, total: 1, modelo, errores: [], error: "" },

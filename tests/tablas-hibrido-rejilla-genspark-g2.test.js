@@ -50,6 +50,7 @@ import { money } from "../src/tablas-hibrido/table.js";
 import {
   breadcrumbPagos,
   cargarZipPagos,
+  contenidoRejillaVentanaPagos,
   crearSesionPagos,
   enmascararCuenta,
   filasRegistroPagos,
@@ -62,6 +63,7 @@ import {
   tablasHibridoState,
   textoCeldaRejillaRegistroPagos,
 } from "../src/tablas-hibrido/workspace.js";
+import { crearEstadoRejillaFlotante } from "../src/tablas-hibrido/pagos/views/rejilla-flotante.js";
 
 // Dos operaciones que cuadran en V1 (monto = suma de impPagado de
 // sus documentos), con cuentas largas para fijar el enmascarado.
@@ -112,12 +114,16 @@ function renderPestana(pestana, modelo, ediciones = { documentos: {}, operacione
   tablasHibridoState.pagosSesion = { id: "s1", nombre: "Cobranza enero", tipo: "sesion", rfc: "AAA010101AAA" };
   tablasHibridoState.pagosEdicionesRejilla = ediciones;
   try {
-    return renderContenidoPestanaPagos({
+    const args = {
       pestana,
       breadcrumb: breadcrumbCompleto(),
       carga: { estado: "lista", procesados: 1, total: 1, modelo, errores: [], error: "" },
       ...extra,
-    });
+    };
+    // F2 — La rejilla ya no va incrustada en la pestaña: el ayudante
+    // dibuja la pestaña y la rejilla de la ventana flotante, como
+    // las ve el usuario con la ventana abierta.
+    return renderContenidoPestanaPagos(args) + contenidoRejillaVentanaPagos(args);
   } finally {
     resetTablasHibridoWorkspace();
   }
@@ -510,8 +516,10 @@ test("pila compartida: al pintar Registro y Detalle, las dos rejillas comparten 
   try {
     tablasHibridoState.pagosEdicionesRejilla = { documentos: {}, operaciones: {} };
     const carga = { estado: "lista", procesados: 1, total: 1, modelo, errores: [], error: "" };
-    renderContenidoPestanaPagos({ pestana: "registro", breadcrumb: breadcrumbCompleto(), carga });
-    renderContenidoPestanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga });
+    // F2 — Pintar las pestañas ya no crea las rejillas: la rejilla
+    // de cada hoja se crea al dibujarla en la ventana flotante.
+    contenidoRejillaVentanaPagos({ pestana: "registro", breadcrumb: breadcrumbCompleto(), carga });
+    contenidoRejillaVentanaPagos({ pestana: "detalle", breadcrumb: breadcrumbCompleto(), carga });
     const detalle = tablasHibridoState.pagosRejilla;
     const registro = tablasHibridoState.pagosRejillaRegistro;
     assert.ok(detalle && registro, "las dos rejillas existen");
@@ -534,6 +542,9 @@ function renderWorkspacePestana(pestana, modelo) {
   tablasHibridoState.pagosSesion = { id: "s1", nombre: "Cobranza enero", tipo: "sesion", rfc: "AAA010101AAA" };
   tablasHibridoState.pagosCarga = { estado: "lista", procesados: 1, total: 1, modelo, errores: [], error: "" };
   tablasHibridoState.pagosPestana = pestana;
+  // F2 — La tarjeta de selección solo se dibuja con la ventana
+  // flotante abierta (sin rejilla visible no hay selección viva).
+  tablasHibridoState.pagosRejillaFlotante = crearEstadoRejillaFlotante();
   try {
     return renderTablasHibridoWorkspace({
       usuario: "manuel",
@@ -545,7 +556,7 @@ function renderWorkspacePestana(pestana, modelo) {
   }
 }
 
-test("tarjeta: en Registro refleja la selección de Registro y el panel queda en su sitio", () => {
+test("tarjeta: en Registro refleja la selección de Registro y el panel va en la ventana", () => {
   const html = renderWorkspacePestana("registro", modeloFixture());
   assert.equal((html.match(/data-th-nora-form/g) || []).length, 1, "un solo formulario de Nora en todo el workspace");
   assert.ok(!html.includes("th-pagos-detalle-layout"), "en Registro no hay layout de Detalle");
@@ -563,6 +574,8 @@ test("tarjeta: en Detalle refleja la selección de Detalle, y la marca de enviad
     tablasHibridoState.pagosCarga = { estado: "lista", procesados: 1, total: 1, modelo: modeloFixture(), errores: [], error: "" };
     tablasHibridoState.pagosPestana = "registro";
     tablasHibridoState.pagosSelNoraEnviada = { rango: "A2", celdas: 1, hoja: "Detalle" };
+    // F2 — La tarjeta solo se dibuja con la ventana flotante abierta.
+    tablasHibridoState.pagosRejillaFlotante = crearEstadoRejillaFlotante();
     const htmlRegistro = renderTablasHibridoWorkspace({
       usuario: "manuel",
       profiles: [{ id: "AAA010101AAA", name: "Comercial Ficticia", rfc: "AAA010101AAA", regimen: "" }],

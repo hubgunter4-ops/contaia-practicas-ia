@@ -34,6 +34,7 @@ import {
   cancelarRestablecerPagos,
   cargarZipPagos,
   confirmarRestablecerPagos,
+  contenidoRejillaVentanaPagos,
   crearSesionPagos,
   estadoBotonRestablecerPagos,
   estadoBotonSubidaPagos,
@@ -61,6 +62,13 @@ function breadcrumbCompleto() {
 function filasTbody(html) {
   const cuerpo = html.split("<tbody>")[1].split("</tbody>")[0];
   return (cuerpo.match(/<tr/g) || []).length;
+}
+
+// F2 — La tabla ya no va incrustada en la pestaña: vive en la
+// ventana flotante. El ayudante dibuja la pestaña y la rejilla de
+// la ventana, como las ve el usuario con la ventana abierta.
+function contenidoConVentana(args) {
+  return renderContenidoPestanaPagos(args) + contenidoRejillaVentanaPagos(args);
 }
 
 // Carga el fixture en una sesión activa (sin pasar por el selector:
@@ -182,7 +190,7 @@ test("restablecer: la copia recuperable restaura la carga y la vista", async () 
     assert.equal(recuperarCopiaPagos(), true);
     assert.equal(tablasHibridoState.pagosOperacionDetalle, operacionDoble.id, "la copia restaura el salto");
     assert.equal(tablasHibridoState.pagosPestana, "detalle", "la copia restaura la pestaña del salto");
-    const html = renderContenidoPestanaPagos({
+    const html = contenidoConVentana({
       pestana: tablasHibridoState.pagosPestana,
       breadcrumb: breadcrumbCompleto(),
       carga: tablasHibridoState.pagosCarga,
@@ -364,7 +372,7 @@ test("restablecer: verificación inmediata del plan, de principio a fin", async 
   // el aviso.
   const modelo = await cargarFixture();
   try {
-    const conCarga = renderContenidoPestanaPagos({
+    const conCarga = contenidoConVentana({
       pestana: "detalle",
       breadcrumb: breadcrumbCompleto(),
       carga: tablasHibridoState.pagosCarga,
@@ -389,7 +397,7 @@ test("restablecer: verificación inmediata del plan, de principio a fin", async 
     assert.ok(aviso.includes("data-th-pagos-recuperar"), "el aviso trae el botón de recuperar");
     assert.ok(aviso.includes("Recuperar la carga descartada"), "el botón dice qué recupera");
     assert.equal(recuperarCopiaPagos(), true, "recuperar la copia desde el aviso restaura la carga");
-    const recuperada = renderContenidoPestanaPagos({
+    const recuperada = contenidoConVentana({
       pestana: "detalle",
       breadcrumb: breadcrumbCompleto(),
       carga: tablasHibridoState.pagosCarga,

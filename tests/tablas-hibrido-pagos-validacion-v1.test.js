@@ -24,6 +24,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   breadcrumbPagos,
+  contenidoRejillaVentanaPagos,
   filasRegistroPagos,
   renderContenidoPestanaPagos,
   renderTablaRegistroPagos,
@@ -49,6 +50,13 @@ async function modeloDelFixture() {
 function breadcrumbCompleto() {
   return breadcrumbPagos({ usuario: "manuel", rfc: "AAA010101AAA", sesion: "Cobranza enero" });
 }
+// F2 — La tabla ya no va incrustada en la pestaña: vive en la
+// ventana flotante. El ayudante dibuja la pestaña y la rejilla de
+// la ventana, como las ve el usuario con la ventana abierta.
+function contenidoConVentana(args) {
+  return renderContenidoPestanaPagos(args) + contenidoRejillaVentanaPagos(args);
+}
+
 
 // Un modelo mínimo a mano: operaciones con sus documentos.
 function modeloDe(operaciones, documentos = []) {
@@ -263,7 +271,7 @@ test("V1: Registro marca la fila infractora con su diferencia exacta", () => {
 
 test("V1: el contenido de Registro muestra el bloque V1 junto a su tabla", async () => {
   const modelo = await modeloDelFixture();
-  const contenido = renderContenidoPestanaPagos({
+  const contenido = contenidoConVentana({
     pestana: "registro",
     breadcrumb: breadcrumbCompleto(),
     carga: { estado: "lista", procesados: 15, total: 15, modelo, errores: [], error: "" },
@@ -282,7 +290,7 @@ test("V1: con una operación manipulada, Registro muestra la infractora y la mar
     ],
     [documento(0, 0, { impPagado: 490 }), documento(1, 1, { impPagado: 489.98 })],
   );
-  const contenido = renderContenidoPestanaPagos({
+  const contenido = contenidoConVentana({
     pestana: "registro",
     breadcrumb: breadcrumbCompleto(),
     carga: { estado: "lista", procesados: 1, total: 1, modelo, errores: [], error: "" },
