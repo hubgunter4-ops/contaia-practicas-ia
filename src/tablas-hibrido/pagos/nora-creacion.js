@@ -18,8 +18,9 @@
 // - Naturaleza de las cuentas: del mismo catálogo.
 // - Tablas dinámicas: resumen de movimientos de Conciliación,
 //   Libro diario, Nómina y DIOT (los estados guardados que cada
-//   herramienta expone; Nómina no guarda estado: se marca como no
-//   disponible, no se inventa).
+//   herramienta expone; DIOT y Nómina no aportan movimientos:
+//   el estado de DIOT solo trae su revisión y Nómina no guarda
+//   estado — se marca como no disponible, no se inventa).
 // - Retenciones e impuestos: de Nómina (ISR, tablas ya verificadas
 //   en `src/payroll/tables.js`) y DIOT/CFDI (IVA).
 //
@@ -44,6 +45,7 @@
 //   existen, con tope de filas.
 
 import { dineroPropuesta } from "./nora-propuestas.js";
+import { normalizeBankRows } from "../../reconciliation/matching.js";
 
 // Los 6 creadores, en el orden en que Manuel los pidió.
 // `requiereCarga` dice si necesita una carga de Pagos lista en la
@@ -372,7 +374,9 @@ export function crearCatalogoCuentas({ catalogoDiario = [], cuentasLibro = [], a
 // aporta movimientos). `agruparPor` es la clave de agrupación
 // ("fuente" | "grupo" | "mes"); el resto de campos numéricos se
 // suman. Sin movimientos, la tabla queda vacía con su motivo.
-export function crearTablaDinamica({ movimientos = [], agruparPor = "fuente" } = {}) {
+// `notas` es el recuento por fuente que deja el ejecutor (qué aportó
+// cada herramienta y qué no pudo aportar): va en la descripción.
+export function crearTablaDinamica({ movimientos = [], agruparPor = "fuente", notas = "" } = {}) {
   const grupos = new Map();
   for (const movimiento of (Array.isArray(movimientos) ? movimientos : [])) {
     if (!esObjetoPlano(movimiento)) continue;
@@ -395,12 +399,13 @@ export function crearTablaDinamica({ movimientos = [], agruparPor = "fuente" } =
     haber: filas.reduce((suma, fila) => suma + fila[3], 0),
     monto: filas.reduce((suma, fila) => suma + fila[4], 0),
   };
+  const descripcionBase = filas.length
+    ? `${totales.movimientos} movimiento${totales.movimientos === 1 ? "" : "s"} de las herramientas, agrupados por ${agruparPor}.`
+    : "No hay movimientos en las herramientas para resumir: la tabla queda vacía, sin movimientos inventados.";
   return construirArtefacto({
     creadorId: "dinamica",
     titulo: "Tabla dinámica",
-    descripcion: filas.length
-      ? `${totales.movimientos} movimiento${totales.movimientos === 1 ? "" : "s"} de las herramientas, agrupados por ${agruparPor}.`
-      : "No hay movimientos en las herramientas para resumir: la tabla queda vacía, sin movimientos inventados.",
+    descripcion: typeof notas === "string" && notas ? `${descripcionBase} ${notas}` : descripcionBase,
     columnas: [
       { clave: "grupo", etiqueta: agruparPor === "mes" ? "Mes" : agruparPor === "grupo" ? "Grupo" : "Fuente", tipo: "texto" },
       { clave: "movimientos", etiqueta: "Movimientos", tipo: "numero" },
@@ -414,6 +419,69 @@ export function crearTablaDinamica({ movimientos = [], agruparPor = "fuente" } =
     vigencia: "",
     origen: "Conciliación · Libro diario · Nómina · DIOT",
   });
+}
+
+// C4 — Movimientos de Conciliación desde su estado guardado: el
+// estado guarda las ENTRADAS de la comparación (el extracto ya
+// leído `rawRows`, la fila de encabezados, el mapeo de columnas y
+// los ajustes), no el resultado. La normalización es la del propio
+// módulo de Conciliación (`normalizeBankRows`): el importe se lee
+// con su convención de signo y la fecha con su formato; solo se
+// resumen las filas que ese módulo considera válidas (`ready`): una
+// fila con importe o fecha no válidos se descarta y se cuenta, no se
+// inventa. Un abono bancario (dinero que entra, importe positivo)
+// aumenta Bancos: va al Debe; un cargo (dinero que sale, importe
+// negativo) disminuye Bancos: va al Haber. Sin mapeo de fecha e
+// importe no hay lectura posible: `sinMapeo` lo dice y no se cuenta
+// ninguna fila como descartada. El mapeo guardado trae los índices
+// como texto (valores de los selectores): se convierten a número,
+// como hace el propio workspace de Conciliación.
+export function movimientosConciliacionDesdeEstado(estado) {
+  const vacio = { movimientos: [], validos: 0, descartados: 0, archivo: "", sinMapeo: false };
+  if (!esObjetoPlano(estado)) return vacio;
+  const archivo = typeof estado.fileName === "string" ? estado.fileName : "";
+  const rawRows = Array.isArray(estado.rawRows) ? estado.rawRows : [];
+  const headerRow = Number.isInteger(estado.headerRow) && estado.headerRow >= 0 ? estado.headerRow : 0;
+  const headers = Array.isArray(rawRows[headerRow]) ? rawRows[headerRow] : [];
+  const filas = rawRows.slice(headerRow + 1).filter((fila) => Array.isArray(fila));
+  const mapeoGuardado = esObjetoPlano(estado.mapping) ? estado.mapping : {};
+  const mapping = Object.fromEntries(Object.entries(mapeoGuardado).map(([clave, valor]) => [clave, valor === "" ? "" : Number(valor)]));
+  if (!Number.isInteger(mapping.date) || !Number.isInteger(mapping.amount)) {
+    return { ...vacio, archivo, sinMapeo: true };
+  }
+  const ajustes = esObjetoPlano(estado.settings) ? estado.settings : {};
+  const normalizados = normalizeBankRows(filas, headers, mapping, { ...ajustes, firstDataRowNumber: headerRow + 2 });
+  const movimientos = [];
+  let descartados = 0;
+  for (const fila of normalizados) {
+    if (fila.status !== "ready" || fila.amountCents === null) { descartados += 1; continue; }
+    const importe = fila.amountCents / 100;
+    const mes = typeof fila.dateIso === "string" && fila.dateIso ? fila.dateIso.slice(0, 7) : "sin mes";
+    movimientos.push({
+      fuente: "Conciliación",
+      grupo: mes,
+      mes,
+      debe: importe > 0 ? importe : 0,
+      haber: importe < 0 ? -importe : 0,
+      monto: Math.abs(importe),
+    });
+  }
+  return { movimientos, validos: movimientos.length, descartados, archivo, sinMapeo: false };
+}
+
+// C4 — Resumen de la revisión guardada de DIOT: su estado solo trae
+// el contexto (periodo), las fuentes seleccionadas y las
+// confirmaciones — NO trae renglones ni importes (las filas se
+// derivan del análisis CFDI vigente en cada render). No hay
+// movimientos que resumir: el ejecutor solo deja constancia de la
+// revisión en la descripción de la dinámica.
+export function resumenDiotDesdeEstado(estado) {
+  if (!esObjetoPlano(estado)) return null;
+  const contexto = esObjetoPlano(estado.context) ? estado.context : {};
+  return {
+    periodo: typeof contexto.period === "string" ? contexto.period : "",
+    fuentes: Array.isArray(estado.selectedSourceIds) ? estado.selectedSourceIds.length : 0,
+  };
 }
 
 // C2 — Esquemas de mayor (cuentas "T"): una fila por cuenta con sus
