@@ -118,8 +118,10 @@ import {
 import {
   CREADORES_NORA,
   crearCatalogoCuentas,
+  crearEsquemaMayor,
   crearPropuestaArtefacto,
   crearTablaDinamica,
+  crearTablaNaturaleza,
   creadorNoraPorId,
   detectarCreacionNora,
   sanearArtefactosCreados,
@@ -837,7 +839,7 @@ function renderAccionesRapidasNora() {
 // depreciación; la C5, retenciones). Solo se ofrecen los
 // implementados: como en la G3, no se ofrece lo que no se puede
 // hacer.
-const CREADORES_CREACION_IMPLEMENTADOS = Object.freeze(["catalogo", "dinamica"]);
+const CREADORES_CREACION_IMPLEMENTADOS = Object.freeze(["catalogo", "dinamica", "mayor", "naturaleza"]);
 
 // C1 — Funciones de creación de Nora en el panel: se crean solo
 // cuando el usuario lo pide (botón o mensaje). Cada botón deja su
@@ -1589,13 +1591,21 @@ async function cargarEstadoHerramientaCreacion(toolKey) {
   }
 }
 
+// C1 — Libro diario derivado de la sesión (la derivación local del
+// modelo efectivo): null sin carga. Es la fuente del mayor (C2), de
+// las cuentas del libro (catálogo) y de la dinámica.
+function libroDiarioSesion() {
+  const carga = tablasHibridoState.pagosCarga;
+  if (carga?.estado !== "lista" || !carga.modelo) return null;
+  return libroDiarioPagosDesdeModelo(modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla), { rfc: tablasHibridoState.clientId, sesion: tablasHibridoState.pagosSesion?.id ?? "" });
+}
+
 // C1 — Cuentas del libro diario de la sesión: nombres únicos de los
 // asientos de la derivación local (Bancos, Clientes…). Sin carga no
 // hay cuentas.
 function cuentasLibroDiarioSesion() {
-  const carga = tablasHibridoState.pagosCarga;
-  if (carga?.estado !== "lista" || !carga.modelo) return [];
-  const libro = libroDiarioPagosDesdeModelo(modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla), { rfc: tablasHibridoState.clientId, sesion: tablasHibridoState.pagosSesion?.id ?? "" });
+  const libro = libroDiarioSesion();
+  if (!libro) return [];
   return [...new Set((libro.asientos ?? []).map((asiento) => asiento.cuenta).filter((cuenta) => typeof cuenta === "string" && cuenta))];
 }
 
@@ -1619,18 +1629,32 @@ function movimientosDinamicaSesion() {
         monto: operacion.monto ?? operacion.montoPagado,
       });
     }
-    const libro = libroDiarioPagosDesdeModelo(modelo, { rfc: tablasHibridoState.clientId, sesion: tablasHibridoState.pagosSesion?.id ?? "" });
-    for (const asiento of (libro.asientos ?? [])) {
-      movimientos.push({
-        fuente: "Libro diario",
-        grupo: asiento.cuenta,
-        mes: String(asiento.fecha ?? "").slice(0, 7),
-        debe: asiento.debe,
-        haber: asiento.haber,
-      });
+    const libro = libroDiarioSesion();
+    if (libro) {
+      for (const asiento of (libro.asientos ?? [])) {
+        movimientos.push({
+          fuente: "Libro diario",
+          grupo: asiento.cuenta,
+          mes: String(asiento.fecha ?? "").slice(0, 7),
+          debe: asiento.debe,
+          haber: asiento.haber,
+        });
+      }
     }
   }
   return movimientos;
+}
+
+// C1 — Catálogo de Pólizas vigente: el catálogo guardado de Pólizas
+// (con las cuentas que el usuario agregó) o, sin él, el catálogo por
+// defecto incluido en el código. Lo usan el catálogo de cuentas (C1)
+// y la naturaleza (C2).
+async function catalogoDiarioSesion() {
+  const guardado = await cargarEstadoHerramientaCreacion("journal");
+  if (Array.isArray(guardado?.catalog?.accounts) && guardado.catalog.accounts.length) {
+    return guardado.catalog.accounts;
+  }
+  return [...DEFAULT_JOURNAL_ACCOUNTS];
 }
 
 // C1 — Ejecuta una función de creación de Nora (botón de "Crear" o
@@ -1659,11 +1683,7 @@ export async function ejecutarCreacionNora(creadorId, parametros = {}) {
       // él, el catálogo por defecto; más las cuentas del libro diario
       // de la sesión. El agrupador sale del mapa verificado
       // (Anexo 24 RMF 2026).
-      let catalogoDiario = [...DEFAULT_JOURNAL_ACCOUNTS];
-      const guardado = await cargarEstadoHerramientaCreacion("journal");
-      if (Array.isArray(guardado?.catalog?.accounts) && guardado.catalog.accounts.length) {
-        catalogoDiario = guardado.catalog.accounts;
-      }
+      const catalogoDiario = await catalogoDiarioSesion();
       artefacto = crearCatalogoCuentas({
         catalogoDiario,
         cuentasLibro: cuentasLibroDiarioSesion(),
@@ -1676,6 +1696,24 @@ export async function ejecutarCreacionNora(creadorId, parametros = {}) {
       artefacto = crearTablaDinamica({
         movimientos: movimientosDinamicaSesion(),
         agruparPor: parametros.agruparPor === "grupo" || parametros.agruparPor === "mes" ? parametros.agruparPor : "fuente",
+      });
+    } else if (creadorId === "mayor") {
+      // Esquemas de mayor A BASE DEL LIBRO DIARIO de la sesión: una
+      // cuenta T por cuenta con movimientos (Debe, Haber y saldo).
+      const libro = libroDiarioSesion();
+      artefacto = crearEsquemaMayor({
+        asientos: libro?.asientos ?? [],
+        agrupadores: MAPA_CUENTAS_SAT,
+      });
+    } else if (creadorId === "naturaleza") {
+      // Naturaleza A BASE DEL MISMO CATÁLOGO que el catálogo de
+      // cuentas (Pólizas + libro diario de la sesión): no necesita
+      // carga, como el catálogo.
+      const catalogoDiario = await catalogoDiarioSesion();
+      artefacto = crearTablaNaturaleza({
+        catalogoDiario,
+        cuentasLibro: cuentasLibroDiarioSesion(),
+        agrupadores: MAPA_CUENTAS_SAT,
       });
     } else {
       // Creador sin implementación en esta entrega (mayor,
