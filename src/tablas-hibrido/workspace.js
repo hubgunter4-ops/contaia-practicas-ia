@@ -122,6 +122,7 @@ import {
   crearCatalogoCuentas,
   crearEsquemaMayor,
   crearPropuestaArtefacto,
+  crearTablaDepreciacion,
   crearTablaDinamica,
   crearTablaNaturaleza,
   creadorNoraPorId,
@@ -130,6 +131,7 @@ import {
 } from "./pagos/nora-creacion.js";
 import { DEFAULT_JOURNAL_ACCOUNTS } from "../journal/catalog.js";
 import { MAPA_CUENTAS_SAT } from "./pagos/datos/agrupadores-sat.js";
+import { TASAS_DEPRECIACION_ART34, TASAS_DEPRECIACION_ART35, TASAS_DEPRECIACION_META, TOPES_DEDUCIBLES_ART36 } from "./pagos/datos/tasas-depreciacion-lisr.js";
 import { getToolStateClient, loadToolState } from "../app/tool-state-store.js";
 import { analizarPagos } from "./pagos/core/analyze.js";
 import {
@@ -894,7 +896,7 @@ function renderAccionesRapidasNora() {
 // depreciación; la C5, retenciones). Solo se ofrecen los
 // implementados: como en la G3, no se ofrece lo que no se puede
 // hacer.
-const CREADORES_CREACION_IMPLEMENTADOS = Object.freeze(["catalogo", "dinamica", "mayor", "naturaleza"]);
+const CREADORES_CREACION_IMPLEMENTADOS = Object.freeze(["catalogo", "dinamica", "mayor", "naturaleza", "depreciacion"]);
 
 // C1 — Funciones de creación de Nora en el panel: se crean solo
 // cuando el usuario lo pide (botón o mensaje). Cada botón deja su
@@ -1904,11 +1906,26 @@ export async function ejecutarCreacionNora(creadorId, parametros = {}) {
         cuentasLibro: cuentasLibroDiarioSesion(),
         agrupadores: MAPA_CUENTAS_SAT,
       });
+    } else if (creadorId === "depreciacion") {
+      // Depreciación y amortización A BASE DE LAS TASAS OFICIALES
+      // DE LA LISR (arts. 34–36, verificadas, vigencia 2026): el
+      // libro diario no tiene registro de activos fijos, así que no
+      // hay activos de la sesión de donde armar una cédula; sin
+      // activos explícitos se crea la tabla de tasas. Con activos
+      // explícitos en los parámetros, la cédula en línea recta.
+      artefacto = crearTablaDepreciacion({
+        activos: Array.isArray(parametros.activos) ? parametros.activos : null,
+        tasas: {
+          art34: TASAS_DEPRECIACION_ART34,
+          art35: TASAS_DEPRECIACION_ART35,
+          topes: TOPES_DEDUCIBLES_ART36,
+          meta: TASAS_DEPRECIACION_META,
+        },
+      });
     } else {
-      // Creador sin implementación en esta entrega (mayor,
-      // naturaleza, depreciación, retenciones): no se ofrece en el
-      // panel ni se detecta por prompt; si llega aquí, no se crea
-      // nada en lugar de inventar un artefacto.
+      // Creador sin implementación en esta entrega (retenciones):
+      // no se ofrece en el panel ni se detecta por prompt; si llega
+      // aquí, no se crea nada en lugar de inventar un artefacto.
       return null;
     }
   } finally {
