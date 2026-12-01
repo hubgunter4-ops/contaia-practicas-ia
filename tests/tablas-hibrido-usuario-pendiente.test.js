@@ -748,5 +748,9 @@ test("cableado: buildPagosContextForNora acepta preguntas desde la isla", () => 
   const mainJs = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
   const body = cuerpoFuncion(mainJs, "function buildPagosContextForNora(");
   assert.match(body, /desdeIsla = false/);
-  assert.match(body, /\|\| desdeIsla/);
+  // Reparación chat flotante (AV 146): el predicado vive en
+  // src/app/nora-flotante-creacion.js (probado en Node: desdeIsla
+  // sigue siendo superficie de Pagos) e incluye «hibrido»; main.js
+  // ya no repite el `|| desdeIsla` en línea.
+  assert.match(body, /esSuperficiePagosNora\(\{ section, openMode, returnSection, desdeIsla \}\)/);
 });
