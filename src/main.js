@@ -46,7 +46,9 @@ import { resetMonitorWorkspace } from "./monitor/workspace.js";
 import { clearAllMonitorSignals } from "./monitor/signals.js";
 import { pagosTablaState, resetPagosTablaWorkspace } from "./pagos-tabla/workspace.js";
 import { clearPagosTablaSession } from "./pagos-tabla/session-persistence.js";
-import { tablasHibridoState, resetTablasHibridoWorkspace } from "./tablas-hibrido/workspace.js";
+import { ejecutarCreacionNora, tablasHibridoState, resetTablasHibridoWorkspace } from "./tablas-hibrido/workspace.js";
+import { atenderCreacionFlotanteNora, esSuperficiePagosNora } from "./app/nora-flotante-creacion.js";
+import { detectarCreacionNora } from "./tablas-hibrido/pagos/nora-creacion.js";
 import { buildNoraPagosContext, contextoPagosVacio, esPreguntaAnomalia, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto } from "./tablas-hibrido/pagos/core/nora-context.js";
 import { contextoArchivoNora } from "./tablas-hibrido/pagos/nora-archivos.js";
 import { clearTablasHibridoSession } from "./tablas-hibrido/session-persistence.js";
@@ -1817,7 +1819,7 @@ function renderTutorPanel(context) {
 function renderOpenAssistantMessages() {
   if (state.tutor.configState === "loading") return skeletonTutorPanel();
   return state.openAssistant.messages.map((message, index) => message.streaming && !message.text ? skeletonChatBubble()
-    : `<article class="open-message open-message-${message.role}" data-testid="open-assistant-message"><span class="open-message-label">${message.role === "assistant" ? "NORA" : "TÚ"}</span><p ${message.streaming ? 'data-open-stream="true"' : ""}>${escapeHtml(message.text || (message.streaming ? "Nora está pensando…" : ""))}</p>${message.artifact ? `<button type="button" class="open-document-download" data-open-artifact="${index}">Descargar ${escapeHtml(message.artifact.name)}</button>` : ""}</article>`).join("");
+    : `<article class="open-message open-message-${message.role}" data-testid="open-assistant-message"><span class="open-message-label">${message.role === "assistant" ? "NORA" : "TÚ"}</span><p ${message.streaming ? 'data-open-stream="true"' : ""}>${escapeHtml(message.text || (message.streaming ? "Nora está pensando…" : ""))}</p>${message.accionCreador ? `<button type="button" class="open-creador-boton" data-action="nora-ir-creador">Ir al Creador de Pagos</button>` : ""}${message.artifact ? `<button type="button" class="open-document-download" data-open-artifact="${index}">Descargar ${escapeHtml(message.artifact.name)}</button>` : ""}</article>`).join("");
 }
 
 function openAssistantDocumentSummary() {
@@ -2080,7 +2082,11 @@ function buildPagosContextForNora({ section = "", openMode = false, returnSectio
   // preguntas son consultas sobre la sesión activa, no propuestas de
   // tabla. El perímetro no cambia: el contexto se construye solo
   // desde la sesión activa y su modelo cargado en memoria.
-  const desdePagos = section === "pagos" || (openMode && returnSection === "pagos") || desdeIsla;
+  // Reparación chat flotante (AV 146): el predicado vive en
+  // src/app/nora-flotante-creacion.js para poder probarlo en Node
+  // (main.js no es importable) e incluye "hibrido": el flotante
+  // abierto desde el Creador también es superficie de Pagos.
+  const desdePagos = esSuperficiePagosNora({ section, openMode, returnSection, desdeIsla });
   if (!desdePagos) return undefined;
   const sesion = tablasHibridoState.pagosSesion;
   // Reparación H (Nora cita el UUID como RFC): el `rfc` guardado
@@ -2154,6 +2160,30 @@ async function sendTutorMessage(text, { includeDocument = false, openMode = stat
   // islas (Pagos-tabla e híbrido) no reciben este contexto: sus
   // preguntas son propuestas de tabla, no consultas sobre la sesión.
   const pagosContext = buildPagosContextForNora({ section: state.section, openMode, returnSection: state.openAssistant.returnSection, pregunta: question });
+  // Reparación chat flotante de Nora (AV 146) — Rotura A: el dispatch
+  // de creación solo existía en el panel inline de la isla (propose()
+  // en workspace.js); el flotante iba directo a requestTutorReply y el
+  // tema «balanza» del tutor local secuestraba «catálogo de cuentas».
+  // La creación es determinista y no necesita al tutor local ni a la
+  // ruta remota: se atiende aquí, antes de ambas, solo desde superficie
+  // Pagos/Creador y solo con sesión activa; sin sesión se le dice al
+  // usuario que abra el Creador con sesión, en vez de la explicación
+  // de balanza. La propuesta queda en tablasHibridoState.propuestaRejilla
+  // y se revisa/aplica en el Creador (el botón «Ir al Creador de Pagos»
+  // del mensaje lleva ahí); el flotante no renderiza vista previa.
+  // Va antes del chequeo de proveedor: crear no necesita IA.
+  if (await atenderCreacionFlotanteNora({
+    pregunta: question,
+    enSuperficiePagos: esSuperficiePagosNora({ section: state.section, openMode, returnSection: state.openAssistant.returnSection }),
+    haySesionActiva: Boolean(tablasHibridoState.pagosSesion),
+    detectar: detectarCreacionNora,
+    ejecutar: (creadorId) => ejecutarCreacionNora(creadorId),
+    publicar: (role, text, extra = {}) => {
+      conversation.messages.push({ role, text, ...extra });
+      conversation.messages = conversation.messages.slice(-20);
+      refreshTutorPanel();
+    },
+  })) return;
   const asksForCfdiAnalysis = openMode && !state.openAssistant.cfdiContext
     && /\b(?:cfdi|xml|complemento(?:s)? de pago|comprobante(?:s)?)\b/i.test(question)
     && /\b(?:analiz\w*|concili\w*|valid\w*|proces\w*|relacion\w*|cruz\w*|carg\w*|sub\w*)\b/i.test(question);
@@ -4700,6 +4730,17 @@ app.addEventListener("click", (event) => {
     // al salir del aula o del Asistente).
     state.assistantPanel.open = false;
     render();
+    return;
+  }
+  if (action.dataset.action === "nora-ir-creador") {
+    // Reparación chat flotante (AV 146): la propuesta de creación
+    // quedó lista en la isla; ir al Creador para revisarla con su
+    // vista previa y aplicar o descartar. Se cierra el panel flotante,
+    // como al cerrar el chat desde su propio botón.
+    state.assistantPanel.open = false;
+    state.section = "hibrido";
+    render();
+    document.querySelector("#contenido")?.focus({ preventScroll: true });
     return;
   }
   if (action.dataset.action === "open-assistant-close") {

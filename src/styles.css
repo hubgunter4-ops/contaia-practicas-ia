@@ -1428,6 +1428,10 @@ td { padding: 8px 9px; border-top: 1px solid #eee8dd; color: #57514a; }
 .open-message-label { display: block; margin-bottom: 5px; color: #9a835c; font: 8px var(--mono); letter-spacing: .08em; }
 .open-message-user .open-message-label { color: #f1d9b0; }
 .open-message p { margin: 0; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Reparación chat flotante (AV 146): el botón que lleva al Creador
+   cuando Nora deja lista una propuesta de creación en el flotante. */
+.open-creador-boton { margin-top: 8px; min-height: 28px; padding: 5px 9px; border: 1px solid #e5dac8; border-radius: 2px; background: #fbf7ef; color: #665c4d; font-size: 11px; font-weight: 600; cursor: pointer; }
+.open-creador-boton:hover { border-color: #c7aa7b; background: #f6edde; color: var(--wine-dark); }
 .open-starters { display: flex; flex-wrap: wrap; gap: 6px; margin: 1px 0 10px; }
 .open-starters button { min-height: 28px; padding: 5px 9px; border: 1px solid #e5dac8; border-radius: 2px; background: #fbf7ef; color: #665c4d; font-size: 9px; cursor: pointer; }
 .open-starters button:hover { border-color: #c7aa7b; background: #f6edde; color: var(--wine-dark); }
