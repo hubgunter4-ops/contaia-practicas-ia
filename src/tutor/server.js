@@ -272,6 +272,31 @@ function sanitizeHallazgosPagos(hallazgos) {
     }];
   });
 }
+// N1 — El fragmento del archivo adjunto a Nora (`pagosContext.archivo`):
+// se sanea campo a campo, igual que el resto del contexto: el tipo
+// es uno de los cuatro admitidos, el resumen es un texto acotado (el
+// cliente ya lo limita a 2.000 caracteres) y la tabla trae como
+// mucho 10 filas. El nombre del archivo nunca viaja en el contexto,
+// así que no hay nada que sanear ahí: si un cliente viejo lo
+// enviara, se ignora (no hay campo `nombre` en la salida).
+function sanitizeArchivoPagos(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const tipo = ["zip", "xlsx", "csv", "pdf"].includes(raw.tipo) ? raw.tipo : null;
+  if (!tipo) return null;
+  const resumen = typeof raw.resumen === "string" ? raw.resumen.trim().slice(0, 2000) : "";
+  if (!resumen) return null;
+  const safe = { tipo, resumen };
+  if (Array.isArray(raw.tabla)) {
+    const filas = raw.tabla.slice(0, 10).map((fila) => {
+      if (!fila || typeof fila !== "object" || Array.isArray(fila)) return null;
+      return Object.fromEntries(Object.entries(fila).slice(0, 20).map(([clave, valor]) => [String(clave).slice(0, 40), typeof valor === "string" ? valor.slice(0, 200) : typeof valor === "number" && Number.isFinite(valor) ? valor : null]));
+    }).filter(Boolean);
+    if (filas.length) safe.tabla = filas;
+  }
+  if (typeof raw.texto === "string" && raw.texto.trim()) safe.texto = raw.texto.trim().slice(0, 1500);
+  return safe;
+}
+
 function sanitizePagosContext(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.schemaVersion !== "pagos-context-v1") throw fail("El contexto de Pagos no tiene un formato admitido.");
   let encoded;
@@ -290,6 +315,7 @@ function sanitizePagosContext(raw) {
     },
     alcance: sanitizeAlcancePagos(raw.alcance),
     resumen: resumen ? sanitizeResumenPagos(resumen) : null,
+    archivo: sanitizeArchivoPagos(raw.archivo),
     libroDiario: sanitizeLibroDiarioPagos(raw.libroDiario),
     hallazgos: sanitizeHallazgosPagos(raw.hallazgos),
     documentos: documentos.map((item) => ({
@@ -681,7 +707,7 @@ function buildTutorMessages(input) {
   // adjunta el cliente solo cuando la pregunta es por una anomalía,
   // como el libro del Paso 7); la instrucción los lee por la fila
   // que nombra la pregunta, sin salir de la selección.
-  const pagosContextInstruction = input.pagosContext ? " La persona compartió los datos de su sesión activa de Pagos 2.0 (solo esa sesión y ese RFC): responde solo con esas filas y cítalas por vista y folio; si preguntan por una factura que no está en esos datos, di que no está en el ZIP cargado para esa sesión de ese RFC; si preguntan qué facturas quedan con saldo, lista solo las de estado \"con saldo\" con su factura, parcialidad e insoluto, y si no hay ninguna dilo; si preguntan por el resumen por forma de pago, lista cada clave con su nombre SAT, conteo de operaciones, importe y porcentaje, tal como vienen en la distribución del resumen, y si preguntan por una forma concreta responde solo esa; no calcules ninguna distribución ni inventes formas sin operaciones; si preguntan por el libro diario, lee los asientos de `libroDiario` (ya filtrados por el periodo pedido): lista cada asiento con su fecha, sus dos filas (Bancos Debe y Clientes Haber por el mismo monto) y el pago que lo origina (su operación de Registro); los totales Debe y Haber son los de `libroDiario.totales`; si `libroDiario` es nulo, no hay sesión activa: dilo; si no trae asientos, di que no hay asientos en ese periodo para esta sesión; si trae `ambiguo`, pregunta de qué año; no compongas asientos que no estén en `libroDiario`; si preguntan por una anomalía, explica solo los hallazgos de `hallazgos` cuya fila sea la de la selección que nombra la pregunta (la factura, la operación de Registro o el documento de Detalle, con sus filas enlazadas): cada uno con su regla, su severidad y su cifra exacta, citando su fila; si la pregunta no nombra ninguna fila, pide que digan cuál; si la selección no tiene hallazgos, dilo; no expliques hallazgos fuera de la selección ni compongas causas; no inventes cifras, saldos ni facturas." : "";
+  const pagosContextInstruction = input.pagosContext ? " La persona compartió los datos de su sesión activa de Pagos 2.0 (solo esa sesión y ese RFC): responde solo con esas filas y cítalas por vista y folio; si preguntan por una factura que no está en esos datos, di que no está en el ZIP cargado para esa sesión de ese RFC; si preguntan qué facturas quedan con saldo, lista solo las de estado \"con saldo\" con su factura, parcialidad e insoluto, y si no hay ninguna dilo; si preguntan por el resumen por forma de pago, lista cada clave con su nombre SAT, conteo de operaciones, importe y porcentaje, tal como vienen en la distribución del resumen, y si preguntan por una forma concreta responde solo esa; no calcules ninguna distribución ni inventes formas sin operaciones; si preguntan por el libro diario, lee los asientos de `libroDiario` (ya filtrados por el periodo pedido): lista cada asiento con su fecha, sus dos filas (Bancos Debe y Clientes Haber por el mismo monto) y el pago que lo origina (su operación de Registro); los totales Debe y Haber son los de `libroDiario.totales`; si `libroDiario` es nulo, no hay sesión activa: dilo; si no trae asientos, di que no hay asientos en ese periodo para esta sesión; si trae `ambiguo`, pregunta de qué año; no compongas asientos que no estén en `libroDiario`; si preguntan por una anomalía, explica solo los hallazgos de `hallazgos` cuya fila sea la de la selección que nombra la pregunta (la factura, la operación de Registro o el documento de Detalle, con sus filas enlazadas): cada uno con su regla, su severidad y su cifra exacta, citando su fila; si la pregunta no nombra ninguna fila, pide que digan cuál; si la selección no tiene hallazgos, dilo; no expliques hallazgos fuera de la selección ni compongas causas; no inventes cifras, saldos ni facturas; si preguntan por el archivo adjunto, lee solo `archivo`: su resumen y, si la tiene, su tabla (como mucho 10 filas) o su texto; responde sobre ese contenido y cita sus filas o sus datos; si `archivo` es nulo, no hay archivo adjunto en esta sesión: dilo; no inventes contenido del archivo." : "";
   const noraMode = input.noraMode || resolveNoraMode({ section: input.section, context: input });
   const cfg = modeConfig(noraMode);
   const isHerramientas = noraMode === "herramientas";

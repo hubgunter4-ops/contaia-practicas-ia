@@ -48,6 +48,7 @@ import { pagosTablaState, resetPagosTablaWorkspace } from "./pagos-tabla/workspa
 import { clearPagosTablaSession } from "./pagos-tabla/session-persistence.js";
 import { tablasHibridoState, resetTablasHibridoWorkspace } from "./tablas-hibrido/workspace.js";
 import { buildNoraPagosContext, contextoPagosVacio, esPreguntaAnomalia, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto } from "./tablas-hibrido/pagos/core/nora-context.js";
+import { contextoArchivoNora } from "./tablas-hibrido/pagos/nora-archivos.js";
 import { clearTablasHibridoSession } from "./tablas-hibrido/session-persistence.js";
 import { clearPagosRemotoSession, resolverRfcPagos } from "./tablas-hibrido/pagos-borrador-remoto.js";
 import { deleteToolState, getToolStateClient } from "./app/tool-state-store.js";
@@ -2119,10 +2120,20 @@ function buildPagosContextForNora({ section = "", openMode = false, returnSectio
   // su instrucción lo lee, no lo compone. Sin pregunta por el libro
   // no se adjunta nada: el tope de tamaño del contexto no se gasta
   // en datos que la pregunta no necesita.
-  if (!esPreguntaLibroDiario(pregunta)) return contexto;
+  // N1 — El archivo adjunto a Nora (isla) viaja en el contexto de
+  // Pagos de la ruta remota: solo su contenido acotado, sin su nombre
+  // de archivo. El servidor lo sanea campo a campo y su instrucción
+  // lo lee, no lo compone.
+  let contextoFinal = contexto;
+  const archivoAdjunto = tablasHibridoState.pagosArchivoNora;
+  if (archivoAdjunto) {
+    const fragmentoArchivo = contextoArchivoNora(archivoAdjunto);
+    if (fragmentoArchivo) contextoFinal = { ...contexto, archivo: fragmentoArchivo };
+  }
+  if (!esPreguntaLibroDiario(pregunta)) return contextoFinal;
   return {
-    ...contexto,
-    libroDiario: libroDiarioEnContexto(contexto, extraerPeriodoLibro(pregunta, contexto)),
+    ...contextoFinal,
+    libroDiario: libroDiarioEnContexto(contextoFinal, extraerPeriodoLibro(pregunta, contextoFinal)),
   };
 }
 

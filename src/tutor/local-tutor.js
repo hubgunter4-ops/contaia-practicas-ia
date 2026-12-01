@@ -27,6 +27,7 @@ import {
   respuestaSinSeleccionAnomalia, respuestaSinSesionPagos,
 } from "../tablas-hibrido/pagos/core/nora-context.js";
 import { nombreFormaPago } from "../tablas-hibrido/pagos/core/formas-pago.js";
+import { esPreguntaArchivo, respuestaArchivoLocal } from "../tablas-hibrido/pagos/nora-archivos.js";
 
 // Tutor local de ContaIA (Nora, modo sin modelo).
 //
@@ -462,6 +463,20 @@ function responderPagosDesdeContexto(text, pagosContext, noraMode) {
   const referencia = extraerReferenciaFactura(text);
   // El mismo cierre que las respuestas de tema en modo herramientas.
   const sufijo = noraMode === "herramientas" ? "\n\n— Revisión humana requerida antes de registrar, declarar o pagar." : "";
+  // N1 — Pregunta sobre el archivo adjunto a Nora: se responde desde
+  // su fragmento de contexto (`pagosContext.archivo`), antes que las
+  // ramas de Pagos y aunque no haya carga (un archivo puede estar
+  // adjunto sin ZIP cargado). Sin archivo, Nora dice que no hay
+  // ninguno adjunto en la sesión.
+  if (esPreguntaArchivo(text)) {
+    const respuestaArchivo = respuestaArchivoLocal(text, pagosContext?.archivo, {
+      rfc: pagosContext?.sesion?.rfc ?? "",
+      sesion: pagosContext?.sesion?.nombre ?? "",
+    });
+    if (respuestaArchivo) {
+      return { text: respuestaArchivo.texto + sufijo, intent: respuestaArchivo.intent };
+    }
+  }
   // Sin filas no hay nada que buscar: si la pregunta es sobre Pagos,
   // el vacío se responde como vacío; si no lo es (una pregunta
   // general hecha desde Pagos), sigue su camino normal.
