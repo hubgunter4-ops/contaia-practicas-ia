@@ -149,9 +149,26 @@ export function pickPagosDraftState(pagos = {}) {
 // valores crudos por id de documento u operación). Solo los campos
 // del contrato CAMPOS_EDITABLES; un valor que no sea texto ni número
 // se descarta, y un id sin campos válidos no se guarda.
+// G3 — El overlay lleva además los conjuntos de Nora: los pins de
+// insoluto recalculado (`insolutosRecalculados`, ids de documento) y
+// las marcas de fila (`marcas: { documentos: [], operaciones: [] }`).
+// Se sanean como listas de ids enteros (únicos, con tope): un
+// borrador viejo, sin estos campos, da las listas vacías.
 const PAGOS_EDICIONES_MAX_ENTRADAS = 1000;
 const PAGOS_EDICIONES_MAX_TEXTO = 40;
 const PAGOS_EDICIONES_MAX_TEXTO_LIBRE = 200;
+
+function pickPagosIds(valor) {
+  if (!Array.isArray(valor)) return [];
+  const ids = [];
+  for (const id of valor) {
+    if (ids.length >= PAGOS_EDICIONES_MAX_ENTRADAS) break;
+    const numero = typeof id === "number" ? id : (typeof id === "string" && /^\d+$/.test(id.trim()) ? Number(id.trim()) : null);
+    if (numero === null || !Number.isInteger(numero) || numero < 0) continue;
+    if (!ids.includes(numero)) ids.push(numero);
+  }
+  return ids;
+}
 
 function pickPagosEdicionesBolsa(valor, hoja) {
   if (!isPlainObject(valor)) return {};
@@ -175,10 +192,15 @@ function pickPagosEdicionesBolsa(valor, hoja) {
 }
 
 function pickPagosEdiciones(value) {
-  if (!isPlainObject(value)) return { documentos: {}, operaciones: {} };
+  if (!isPlainObject(value)) return { documentos: {}, operaciones: {}, insolutosRecalculados: [], marcas: { documentos: [], operaciones: [] } };
   return {
     documentos: pickPagosEdicionesBolsa(value.documentos, "detalle"),
     operaciones: pickPagosEdicionesBolsa(value.operaciones, "registro"),
+    insolutosRecalculados: pickPagosIds(value.insolutosRecalculados),
+    marcas: {
+      documentos: pickPagosIds(value.marcas?.documentos),
+      operaciones: pickPagosIds(value.marcas?.operaciones),
+    },
   };
 }
 

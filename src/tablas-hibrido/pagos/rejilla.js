@@ -37,6 +37,22 @@
 //   (monto y banco); sin ediciones en ninguna bolsa, el modelo
 //   efectivo ES el cargado, como antes.
 //
+// G3 — Nora estructurada (pins de insoluto y marcas de fila):
+// - El overlay gana dos conjuntos junto a las bolsas: el pin de
+//   insoluto recalculado (`insolutosRecalculados`, ids de documento)
+//   y las marcas de fila (`marcas: { documentos: [], operaciones: []
+//   }`). Viajan en el mismo overlay, así que el historial (que
+//   clona el overlay entero), el borrador persistente (que lo sanea)
+//   y el deshacer compartido los cubren sin un segundo estado.
+// - Un documento con pin toma en el modelo efectivo anterior −
+//   pagado como insoluto (el valor de la fórmula, no uno inventado)
+//   y re-deriva su estado; sin pin, el insoluto sigue siendo el del
+//   XML y V2 sigue marcándolo. El pin solo lo pone el usuario al
+//   aplicar una propuesta de Nora.
+// - `aplicarLoteRejilla` aplica una propuesta entera (celdas, pins,
+//   marcas) como UNA entrada de la pila compartida, con una sola
+//   entrada en el registro de cambios.
+//
 // El overlay tiene la misma forma que el borrador de la ventana de
 // Excel (`{ documentos: {}, operaciones: {} }`, valores crudos tal
 // como los escribió el usuario, por id de documento u operación) para
@@ -152,7 +168,52 @@ function restaurarOverlay(overlay, instantanea) {
     if (!destino[bolsa]) destino[bolsa] = {};
     for (const [clave, valor] of Object.entries(copia)) destino[bolsa][clave] = valor;
   }
+  // G3 — Los conjuntos del overlay (pins de insoluto y marcas de
+  // fila) se restauran en su sitio igual que las bolsas: un deshacer
+  // de una propuesta revierte sus pins y sus marcas, no solo sus
+  // celdas. Un overlay viejo (sin estos campos) restaura vacío.
+  destino.insolutosRecalculados = [...(Array.isArray(instantanea?.insolutosRecalculados) ? instantanea.insolutosRecalculados : [])];
+  const marcasInstantanea = instantanea?.marcas ?? {};
+  destino.marcas = {
+    documentos: [...(Array.isArray(marcasInstantanea.documentos) ? marcasInstantanea.documentos : [])],
+    operaciones: [...(Array.isArray(marcasInstantanea.operaciones) ? marcasInstantanea.operaciones : [])],
+  };
   return destino;
+}
+
+// G3 — Pins de insoluto recalculado y marcas de fila en el overlay.
+// Un overlay viejo (sin estos campos) se lee como vacío: ni el
+// borrador viejo ni la isla (que reasigna el overlay con solo las
+// bolsas al cambiar de RFC o de sesión) rompen por su ausencia.
+export function pinsInsolutoOverlay(overlay) {
+  return [...(Array.isArray(overlay?.insolutosRecalculados) ? overlay.insolutosRecalculados : [])];
+}
+
+export function hayPinInsoluto(overlay, documentoId) {
+  return pinsInsolutoOverlay(overlay).includes(documentoId);
+}
+
+export function marcasOverlay(overlay) {
+  const marcas = overlay?.marcas ?? {};
+  return {
+    documentos: [...(Array.isArray(marcas.documentos) ? marcas.documentos : [])],
+    operaciones: [...(Array.isArray(marcas.operaciones) ? marcas.operaciones : [])],
+  };
+}
+
+export function hayMarcaOverlay(overlay, bolsa, id) {
+  const marcas = marcasOverlay(overlay);
+  return bolsa === "operaciones" ? marcas.operaciones.includes(id) : marcas.documentos.includes(id);
+}
+
+export function contarMarcasOverlay(overlay) {
+  const marcas = marcasOverlay(overlay);
+  return marcas.documentos.length + marcas.operaciones.length;
+}
+
+export function contarMarcasOverlayHoja(overlay, bolsa) {
+  const marcas = marcasOverlay(overlay);
+  return bolsa === "operaciones" ? marcas.operaciones.length : marcas.documentos.length;
 }
 
 function registrar(estado, etiqueta, texto, detalles = {}) {
@@ -495,6 +556,69 @@ export function rellenarAbajo(estado, leerValor) {
   return { ok: true, celdas };
 }
 
+// G3 — Aplica un lote de Nora (propuesta estructurada) como UNA
+// entrada de la pila compartida: las celdas (por bolsa e id, no por
+// posición), los pins de insoluto recalculado y las marcas a agregar
+// o a quitar. Una sola foto del overlay antes de aplicar y una sola
+// entrada en el registro de cambios: deshacer la propuesta revierte
+// el lote entero, y rehacer lo devuelve. Sin cambios efectivos no
+// hay historial ni registro: aplicar una propuesta vacía (revisión,
+// saldos) no toca la pila. `etiqueta` es la etiqueta de la pila y
+// del registro (p. ej. "Nora: Recalcular saldos"). Devuelve
+// { ok, celdas, pins, marcas } con lo aplicado.
+function escribirOverlayPorId(estado, bolsaNombre, id, campo, valor) {
+  if (id === undefined || !campo) return false;
+  const bolsa = estado.overlay[bolsaNombre] ?? (estado.overlay[bolsaNombre] = {});
+  bolsa[id] ||= {};
+  bolsa[id][campo] = typeof valor === "string" ? valor : (valor ?? "");
+  return true;
+}
+
+export function aplicarLoteRejilla(estado, lote = {}, etiqueta = "") {
+  if (!estado) return { ok: false, celdas: 0, pins: 0, marcas: 0 };
+  const celdas = (Array.isArray(lote.celdas) ? lote.celdas : [])
+    .filter((celda) => celda && (celda.bolsa === "documentos" || celda.bolsa === "operaciones") && typeof celda.campo === "string" && celda.campo !== "" && celda.id !== undefined);
+  const pinsNuevos = (Array.isArray(lote.pins) ? lote.pins : [])
+    .filter((id) => Number.isInteger(id) && !hayPinInsoluto(estado.overlay, id));
+  const agregar = lote.marcasAgregar ?? { documentos: [], operaciones: [] };
+  const quitar = lote.marcasQuitar ?? { documentos: [], operaciones: [] };
+  const marcasNuevas = [
+    ...(Array.isArray(agregar.documentos) ? agregar.documentos : []).filter((id) => Number.isInteger(id) && !hayMarcaOverlay(estado.overlay, "documentos", id)).map((id) => ["documentos", id]),
+    ...(Array.isArray(agregar.operaciones) ? agregar.operaciones : []).filter((id) => Number.isInteger(id) && !hayMarcaOverlay(estado.overlay, "operaciones", id)).map((id) => ["operaciones", id]),
+  ];
+  const marcasQuitadas = [
+    ...(Array.isArray(quitar.documentos) ? quitar.documentos : []).filter((id) => hayMarcaOverlay(estado.overlay, "documentos", id)).map((id) => ["documentos", id]),
+    ...(Array.isArray(quitar.operaciones) ? quitar.operaciones : []).filter((id) => hayMarcaOverlay(estado.overlay, "operaciones", id)).map((id) => ["operaciones", id]),
+  ];
+  if (!celdas.length && !pinsNuevos.length && !marcasNuevas.length && !marcasQuitadas.length) {
+    return { ok: false, celdas: 0, pins: 0, marcas: 0 };
+  }
+  const etiquetaFinal = etiqueta || "Nora: propuesta aplicada";
+  guardarHistorial(estado, etiquetaFinal);
+  for (const celda of celdas) escribirOverlayPorId(estado, celda.bolsa, celda.id, celda.campo, celda.valor);
+  if (pinsNuevos.length) {
+    const pins = pinsInsolutoOverlay(estado.overlay);
+    for (const id of pinsNuevos) pins.push(id);
+    estado.overlay.insolutosRecalculados = pins;
+  }
+  if (marcasNuevas.length || marcasQuitadas.length) {
+    const marcas = marcasOverlay(estado.overlay);
+    for (const [bolsa, id] of marcasNuevas) marcas[bolsa].push(id);
+    for (const [bolsa, id] of marcasQuitadas) {
+      const indice = marcas[bolsa].indexOf(id);
+      if (indice !== -1) marcas[bolsa].splice(indice, 1);
+    }
+    estado.overlay.marcas = marcas;
+  }
+  const partes = [];
+  if (celdas.length) partes.push(`${celdas.length} celda${celdas.length === 1 ? "" : "s"}`);
+  if (pinsNuevos.length) partes.push(`${pinsNuevos.length} insoluto${pinsNuevos.length === 1 ? "" : "s"} recalculado${pinsNuevos.length === 1 ? "" : "s"}`);
+  if (marcasNuevas.length) partes.push(`${marcasNuevas.length} marca${marcasNuevas.length === 1 ? "" : "s"}`);
+  if (marcasQuitadas.length) partes.push(`${marcasQuitadas.length} marca${marcasQuitadas.length === 1 ? "" : "s"} quitada${marcasQuitadas.length === 1 ? "" : "s"}`);
+  registrar(estado, "Propuesta de Nora", `${etiquetaFinal}: ${partes.join(", ")}`, { accion: etiquetaFinal });
+  return { ok: true, celdas: celdas.length, pins: pinsNuevos.length, marcas: marcasNuevas.length + marcasQuitadas.length };
+}
+
 export function puedeDeshacer(estado) {
   return Boolean(estado?.deshacer?.length);
 }
@@ -555,6 +679,10 @@ export function hayEdicionesOperaciones(overlay) {
 //   redondeado a dos decimales; el estado se re-deriva de ese
 //   insoluto. Si no se puede recalcular (falta un sumando), el
 //   insoluto y el estado quedan como venían en el XML.
+// - G3 — Un documento con pin de insoluto recalculado (propuesta de
+//   Nora aplicada) se recalcula igual aunque no tenga edición: su
+//   insoluto vigente ES anterior − pagado por aceptación explícita
+//   del usuario, y V2 ya no lo marca. Sin pin, el XML manda.
 // - El modelo cargado nunca se muta (está congelado): los documentos
 //   editados son copias. G2 — Las operaciones con edición también son
 //   copias (monto y banco efectivos); los complementos no cambian.
@@ -566,12 +694,17 @@ export function modeloEfectivoPagos(modelo, ediciones) {
   if (!modelo || typeof modelo !== "object" || !Array.isArray(modelo.documentos)) return modelo ?? null;
   const bolsa = ediciones?.documentos ?? {};
   const bolsaOperaciones = ediciones?.operaciones ?? {};
-  if (!Object.keys(bolsa).length && !Object.keys(bolsaOperaciones).length) return modelo;
+  // G3 — Los pins de insoluto recalculado también mueven el modelo
+  // efectivo: un documento con pin toma anterior − pagado aunque no
+  // tenga ninguna edición de celda.
+  const pins = new Set(pinsInsolutoOverlay(ediciones));
+  if (!Object.keys(bolsa).length && !Object.keys(bolsaOperaciones).length && !pins.size) return modelo;
   let documentos = modelo.documentos;
-  if (Object.keys(bolsa).length) {
+  if (Object.keys(bolsa).length || pins.size) {
     documentos = modelo.documentos.map((documento) => {
       const edicion = bolsa[documento?.id];
-      if (!edicion || (edicion.impSaldoAnt === undefined && edicion.impPagado === undefined)) return documento;
+      const conPin = pins.has(documento?.id);
+      if (!conPin && (!edicion || (edicion.impSaldoAnt === undefined && edicion.impPagado === undefined))) return documento;
       const ant = valorEfectivoRejilla(ediciones, documento.id, "impSaldoAnt", documento.impSaldoAnt);
       const pagado = valorEfectivoRejilla(ediciones, documento.id, "impPagado", documento.impPagado);
       const copia = { ...documento, impSaldoAnt: ant, impPagado: pagado };
