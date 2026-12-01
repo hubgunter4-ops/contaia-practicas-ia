@@ -168,6 +168,14 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
         ? pagosGuardado.ediciones
         : { documentos: {}, operaciones: {} };
       tablasHibridoState.pagosModoNora = pagosGuardado.modo === "ia" ? "ia" : "hibrido";
+      // C1 — Los artefactos creados se restauran con el borrador
+      // (ya saneados por pickPagosDraftState); solo valen con la
+      // sesión restaurada del mismo RFC: si la sesión se descartó
+      // por ser de otro RFC, sus artefactos tampoco se restauran
+      // (regla P2).
+      tablasHibridoState.artefactosCreados = tablasHibridoState.pagosSesion
+        ? pagosGuardado.artefactos
+        : [];
       tablasHibridoState.pagosRejilla = null;
       tablasHibridoState.pagosRejillaRegistro = null;
     }
@@ -213,6 +221,10 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       carga: tablasHibridoState.pagosCarga,
       ediciones: tablasHibridoState.pagosEdicionesRejilla,
       modo: tablasHibridoState.pagosModoNora,
+      // C1 — Los artefactos creados por Nora viajan en el borrador
+      // por las rutas que ya existen (local y remoto); un borrador
+      // viejo, sin el campo, da la lista vacía.
+      artefactos: tablasHibridoState.artefactosCreados,
     });
     const saved = saveTablasHibridoSession(storage, {
       template: tablasHibridoState.template,
@@ -245,6 +257,10 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       carga: tablasHibridoState.pagosCarga,
       ediciones: tablasHibridoState.pagosEdicionesRejilla,
       modo: tablasHibridoState.pagosModoNora,
+      // C1 — Los artefactos creados por Nora viajan en el borrador
+      // por las rutas que ya existen (local y remoto); un borrador
+      // viejo, sin el campo, da la lista vacía.
+      artefactos: tablasHibridoState.artefactosCreados,
     });
     if (!pagos?.sesion) return;
     const rfc = resolverRfcPagos({
@@ -420,6 +436,10 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       carga: tablasHibridoState.pagosCarga,
       ediciones: tablasHibridoState.pagosEdicionesRejilla,
       modo: tablasHibridoState.pagosModoNora,
+      // C1 — Los artefactos creados por Nora viajan en el borrador
+      // por las rutas que ya existen (local y remoto); un borrador
+      // viejo, sin el campo, da la lista vacía.
+      artefactos: tablasHibridoState.artefactosCreados,
     });
     if (!pagos?.sesion) return undefined;
     const rfc = resolverRfcPagos({
@@ -626,6 +646,10 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       ? picked.ediciones
       : { documentos: {}, operaciones: {} };
     tablasHibridoState.pagosModoNora = picked.modo === "ia" ? "ia" : "hibrido";
+    // C1 — El borrador descargado trae sus artefactos creados (ya
+    // saneados): el borrador es de la sesión activa, así que son de
+    // esta sesión por construcción.
+    tablasHibridoState.artefactosCreados = picked.artefactos;
     tablasHibridoState.pagosRejilla = null;
     tablasHibridoState.pagosRejillaRegistro = null;
     return true;

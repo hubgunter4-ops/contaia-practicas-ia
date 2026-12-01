@@ -1,11 +1,11 @@
 // Fase 2, Paso 6 — Pestañas Detalle y Registro (Resumen y Catálogo
 // llegan después).
 //
-// El área de Pagos muestra siempre las cinco pestañas, en el orden
+// El área de Pagos muestra siempre las seis pestañas, en el orden
 // del spec §8 (Resumen, Detalle, Registro, Catálogo) más Libro diario
-// (Reparación G, Problema 3). Fase 4, Paso 4 activa Resumen y Fase 5,
-// Paso 3 activa Catálogo: las cinco están activas, ninguna lleva
-// motivo de llegada. La pestaña activa vive en `pagosPestana`. Con la jerarquía incompleta, la
+// (Reparación G, Problema 3) y Creados (C1: los artefactos que crea
+// Nora). Fase 4, Paso 4 activa Resumen y Fase 5, Paso 3 activa
+// Catálogo: las seis están activas, ninguna lleva motivo de llegada. La pestaña activa vive en `pagosPestana`. Con la jerarquía incompleta, la
 // pestaña queda vacía con el motivo del breadcrumb (ya calculado,
 // sin recalcularlo); sin carga, vacía con su motivo; con carga,
 // Detalle muestra su tabla (Fase 2, Paso 7), Registro muestra la
@@ -76,8 +76,7 @@ function contenidoConVentana(args) {
   return renderContenidoPestanaPagos(args) + contenidoRejillaVentanaPagos(args);
 }
 
-test("pestanas: la activa nace en Detalle y las cuatro pueden ser la activa", () => {
-  resetTablasHibridoWorkspace();
+test("pestanas: la activa nace en Detalle y las cinco pueden ser la activa", () => {  resetTablasHibridoWorkspace();
   try {
     assert.equal(tablasHibridoState.pagosPestana, "detalle");
     assert.equal(cambiarPestanaPagos("registro"), true);
@@ -89,9 +88,12 @@ test("pestanas: la activa nace en Detalle y las cuatro pueden ser la activa", ()
     // Fase 5, Paso 3 — Catálogo ya es una pestaña activa.
     assert.equal(cambiarPestanaPagos("catalogo"), true, "Catálogo se activa en la Fase 5, Paso 3");
     assert.equal(tablasHibridoState.pagosPestana, "catalogo");
+    // C1 — Creados ya es una pestaña activa.
+    assert.equal(cambiarPestanaPagos("creados"), true, "Creados se activa en la C1");
+    assert.equal(tablasHibridoState.pagosPestana, "creados");
     assert.equal(cambiarPestanaPagos("excel"), false);
     assert.equal(cambiarPestanaPagos(null), false);
-    assert.equal(tablasHibridoState.pagosPestana, "catalogo");
+    assert.equal(tablasHibridoState.pagosPestana, "creados");
     assert.equal(cambiarPestanaPagos("detalle"), true);
     assert.equal(tablasHibridoState.pagosPestana, "detalle");
     resetTablasHibridoWorkspace();
@@ -101,9 +103,9 @@ test("pestanas: la activa nace en Detalle y las cuatro pueden ser la activa", ()
   }
 });
 
-test("pestanas: las cuatro se ven, en el orden del spec, con Detalle activa", () => {
+test("pestanas: las seis se ven, en el orden del spec, con Detalle activa", () => {
   const html = renderPestanasPagos("detalle");
-  const orden = ["Resumen", "Detalle", "Registro", "Catálogo"];
+  const orden = ["Resumen", "Detalle", "Registro", "Catálogo", "Libro diario", "Creados"];
   let ultimo = -1;
   for (const etiqueta of orden) {
     const posicion = html.indexOf(`>${etiqueta}`);
@@ -187,11 +189,11 @@ test("pestanas: con carga, Detalle muestra su tabla y Registro muestra la suya, 
   }
 });
 
-test("pestanas: el render muestra las cinco pestañas y el contenido vacío con el motivo del breadcrumb", () => {
+test("pestanas: el render muestra las seis pestañas y el contenido vacío con el motivo del breadcrumb", () => {
   resetTablasHibridoWorkspace();
   try {
     const html = renderTablasHibridoWorkspace({});
-    for (const clave of ["resumen", "detalle", "registro", "catalogo", "libro"]) {
+    for (const clave of ["resumen", "detalle", "registro", "catalogo", "libro", "creados"]) {
       assert.ok(html.includes(`data-th-pagos-pestana="${clave}"`), `la pestaña ${clave} se ve`);
     }
     assert.ok(!html.includes("Llega en la Fase 4"), "Resumen ya no explica cuándo llega");
