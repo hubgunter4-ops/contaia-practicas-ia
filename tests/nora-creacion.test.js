@@ -19,12 +19,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   CREADORES_NORA,
+  calcularRetencion,
   crearCatalogoCuentas,
   crearEsquemaMayor,
   crearPropuestaArtefacto,
   crearTablaDepreciacion,
   crearTablaDinamica,
   crearTablaNaturaleza,
+  crearTablaRetenciones,
   creadorNoraPorId,
   detectarCreacionNora,
   movimientosConciliacionDesdeEstado,
@@ -35,6 +37,9 @@ import {
 import { DEFAULT_JOURNAL_ACCOUNTS } from "../src/journal/catalog.js";
 import { MAPA_CUENTAS_SAT } from "../src/tablas-hibrido/pagos/datos/agrupadores-sat.js";
 import { TASAS_DEPRECIACION_ART34, TASAS_DEPRECIACION_ART35, TASAS_DEPRECIACION_META, TOPES_DEDUCIBLES_ART36 } from "../src/tablas-hibrido/pagos/datos/tasas-depreciacion-lisr.js";
+import { RETENCIONES_2026, RETENCIONES_META } from "../src/tablas-hibrido/pagos/datos/retenciones.js";
+import { SUBSIDIO_EMPLEO_2026, TARIFA_ISR_MENSUAL_2026, calcularIsrTarifa } from "../src/tablas-hibrido/pagos/datos/tarifas-isr-2026.js";
+import { EMPLOYMENT_SUBSIDY, ISR_MONTHLY_TARIFF } from "../src/payroll/tables.js";
 import {
   aplicarPropuestaRejilla,
   cambiarPestanaPagos,
@@ -258,12 +263,11 @@ test("creacion: la tabla dinámica del fixture resume Pagos y Libro diario con s
   }
 });
 
-test("creacion: sin carga no se crea la dinámica y un creador sin implementar no crea nada", async () => {
+test("creacion: sin carga no se crea la dinámica ni el mayor", async () => {
   resetTablasHibridoWorkspace();
   try {
     assert.equal(await ejecutarCreacionNora("dinamica"), null, "la dinámica necesita carga");
     assert.equal(await ejecutarCreacionNora("mayor"), null, "mayor necesita carga");
-    assert.equal(await ejecutarCreacionNora("retenciones"), null, "retenciones llega en la C5, no se inventa");
     assert.equal(await ejecutarCreacionNora("inexistente"), null);
     assert.equal(tablasHibridoState.propuestaRejilla, null, "sin artefacto no queda propuesta pendiente");
   } finally {
@@ -484,4 +488,72 @@ test("creacion: la revisión de DIOT solo trae su periodo y sus fuentes, sin mov
   assert.deepEqual(resumenDiotDesdeEstado({ context: {}, selectedSourceIds: [] }), { periodo: "", fuentes: 0 });
   assert.equal(resumenDiotDesdeEstado(null), null);
   assert.equal(resumenDiotDesdeEstado({}).periodo, "", "sin contexto, el periodo queda vacío");
+});
+
+// C5 — Retenciones e impuestos 2026 (LISR/LIVA/RLIVA/LIF, Anexo 8).
+
+test("creacion: la tabla de retenciones trae las 10 vigentes 2026 con su tasa y su fundamento", () => {
+  const artefacto = crearTablaRetenciones({ retenciones: { filas: RETENCIONES_2026, meta: RETENCIONES_META } });
+  assert.equal(artefacto.creadorId, "retenciones");
+  assert.equal(artefacto.filas.length, 10);
+  assert.deepEqual(artefacto.totales, { retenciones: 10, isr: 6, iva: 4 });
+  const porId = Object.fromEntries(RETENCIONES_2026.map((retencion, indice) => [retencion.id, artefacto.filas[indice]]));
+  assert.equal(porId["isr-honorarios-pf-a-pm"][4], "10%", "honorarios PF a PM, 10% (art. 106)");
+  assert.equal(porId["isr-arrendamiento-pf-a-pm"][4], "10%", "arrendamiento PF a PM, 10% (art. 116)");
+  assert.equal(porId["isr-resico-pf-a-pm"][4], "1.25%", "RESICO PF a PM, 1.25% (art. 113-J)");
+  assert.equal(porId["isr-dividendos"][4], "10%", "dividendos, 10% adicional (art. 140)");
+  assert.equal(porId["isr-intereses-sistema-financiero"][4], "0.90%", "intereses, 0.90% anual (LIF 2026 art. 24)");
+  assert.equal(porId["isr-salarios"][4], "—", "salarios no tiene tasa fija: tarifa progresiva");
+  assert.equal(porId["iva-dos-terceras-partes"][4], "2/3 del IVA trasladado", "IVA 2/3 partes (RLIVA art. 3-I)");
+  assert.equal(porId["iva-autotransporte-terrestre"][4], "4%", "autotransporte, 4% (RLIVA art. 3-II)");
+  assert.equal(porId["iva-extranjero-sin-establecimiento"][4], "100% del IVA trasladado", "extranjero sin establecimiento, 100% (LIVA 1-A-III)");
+  assert.equal(porId["iva-desperdicios"][4], "—", "desperdicios: porcentaje no verificado, sin tasa inventada");
+  assert.ok(!artefacto.filas.some((fila) => String(fila[1]).includes("subcontratacion")), "la retención derogada del 6% no está en la tabla");
+  assert.equal(artefacto.vigencia, "2026-01-01/2026-12-31");
+  assert.ok(artefacto.descripcion.includes("derogado"), "la descripción advierte de la derogación del 6%");
+});
+
+test("creacion: calcularRetencion calcula las tasas fijas y no calcula sin tasa única", () => {
+  const porId = Object.fromEntries(RETENCIONES_2026.map((retencion) => [retencion.id, retencion]));
+  assert.equal(calcularRetencion({ retencion: porId["isr-honorarios-pf-a-pm"], base: 50000 }), 5000);
+  assert.equal(calcularRetencion({ retencion: porId["isr-resico-pf-a-pm"], base: 80000 }), 1000);
+  assert.equal(calcularRetencion({ retencion: porId["isr-dividendos"], base: 100000 }), 10000);
+  assert.equal(calcularRetencion({ retencion: porId["iva-autotransporte-terrestre"], base: 10000 }), 400);
+  assert.equal(calcularRetencion({ retencion: porId["iva-dos-terceras-partes"], base: 16000 }), 10666.67, "2/3 de $16,000 de IVA trasladado");
+  assert.equal(calcularRetencion({ retencion: porId["iva-extranjero-sin-establecimiento"], base: 16000 }), 16000);
+  assert.equal(calcularRetencion({ retencion: porId["isr-salarios"], base: 20000 }), null, "salarios usa la tarifa, no una tasa");
+  assert.equal(calcularRetencion({ retencion: porId["isr-intereses-sistema-financiero"], base: 100000 }), null, "intereses: tasa anual, falta la proporción del tiempo");
+  assert.equal(calcularRetencion({ retencion: porId["iva-desperdicios"], base: 10000 }), null, "desperdicios: porcentaje no verificado");
+  assert.equal(calcularRetencion({ retencion: porId["isr-honorarios-pf-a-pm"], base: 0 }), null, "sin base no hay retención");
+  assert.equal(calcularRetencion({ retencion: null, base: 10000 }), null);
+});
+
+test("creacion: la tarifa ISR mensual de Nómina y la del Anexo 8 calculan lo mismo", () => {
+  // Base $20,000: renglón 6 (17,533.65–35,362.83), cuota 1,856.84 + 21.36% del excedente.
+  const porTarifa = calcularIsrTarifa(20000, TARIFA_ISR_MENSUAL_2026);
+  assert.ok(Math.abs(porTarifa - 2383.65) < 0.01, `la tarifa del Anexo 8 da $2,383.65 (dio ${porTarifa})`);
+  const renglon = ISR_MONTHLY_TARIFF[5];
+  const porNominaCents = renglon.fixedFeeCents + (renglon.ratePer100k / 100000) * (2000000 - renglon.lowerCents);
+  assert.ok(Math.abs(porNominaCents / 100 - 2383.65) < 0.01, `el módulo de Nómina da $2,383.65 (dio ${porNominaCents / 100})`);
+  assert.ok(Math.abs(porTarifa - porNominaCents / 100) < 0.01, "ambas tablas coinciden");
+  assert.equal(SUBSIDIO_EMPLEO_2026.montoMensualFebDic, 535.65, "subsidio feb–dic 2026");
+  assert.equal(EMPLOYMENT_SUBSIDY.monthlyCents, 53565, "Nómina trae el mismo subsidio, en centavos");
+  assert.equal(TARIFA_ISR_MENSUAL_2026.length, 11, "la tarifa mensual tiene 11 renglones");
+  assert.equal(ISR_MONTHLY_TARIFF.length, 11, "Nómina trae los mismos 11 renglones");
+});
+
+test("creacion: crear las retenciones desde Nora deja la tabla sin carga, en Creados", async () => {
+  resetTablasHibridoWorkspace();
+  try {
+    const propuesta = await ejecutarCreacionNora("retenciones");
+    assert.ok(propuesta, "la tabla de retenciones se crea sin carga");
+    assert.equal(propuesta.artefacto.creadorId, "retenciones");
+    assert.equal(propuesta.artefacto.filas.length, 10);
+    assert.equal(aplicarPropuestaRejilla().ok, true);
+    assert.equal(tablasHibridoState.artefactosCreados.length, 1);
+    const contenido = renderContenidoPestanaPagos({ pestana: "creados" });
+    assert.ok(contenido.includes("Retenciones e impuestos 2026"), "la tabla se ve en Creados");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
 });
