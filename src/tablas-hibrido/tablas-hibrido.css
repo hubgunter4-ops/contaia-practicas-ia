@@ -504,6 +504,132 @@
   min-width: 0;
 }
 
+/* F2 — Ventana flotante con la tabla editable y el lateral de Nora
+   (como el prototipo: Nora a la izquierda, hoja a la derecha; en
+   móvil, apilado). La capa es fija sobre la isla; el panel ocupa
+   casi toda la pantalla sin tapar el contexto detrás. */
+
+.tablas-hibrido .th-rejilla-flotante {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  z-index: 1100;
+  overflow: auto;
+}
+
+.tablas-hibrido .th-rejilla-flotante-panel {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  max-width: 1440px;
+  width: 100%;
+  height: min(92vh, 980px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tablas-hibrido .th-rejilla-flotante-cabecera {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-line);
+  flex: none;
+}
+
+.tablas-hibrido .th-rejilla-flotante-cabecera h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hojas {
+  display: flex;
+  gap: 4px;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja-tab,
+.tablas-hibrido .th-rejilla-flotante-nora-boton,
+.tablas-hibrido .th-rejilla-flotante-cerrar {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja-tab[aria-selected="true"] {
+  background: var(--color-sand-soft);
+  font-weight: 600;
+}
+
+.tablas-hibrido .th-rejilla-flotante-nora-boton {
+  margin-left: auto;
+}
+
+.tablas-hibrido .th-rejilla-flotante-cerrar {
+  font-size: 20px;
+  line-height: 1;
+  padding: 0 10px;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja-tab:focus-visible,
+.tablas-hibrido .th-rejilla-flotante-nora-boton:focus-visible,
+.tablas-hibrido .th-rejilla-flotante-cerrar:focus-visible {
+  outline: 2px solid var(--color-petrol);
+  outline-offset: 2px;
+}
+
+.tablas-hibrido .th-rejilla-flotante-cuerpo {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.tablas-hibrido .th-rejilla-flotante-nora {
+  width: 320px;
+  flex: none;
+  border-right: 1px solid var(--color-line);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 12px;
+}
+
+@media (max-width: 960px) {
+  .tablas-hibrido .th-rejilla-flotante-panel {
+    height: 94vh;
+  }
+
+  .tablas-hibrido .th-rejilla-flotante-cuerpo {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .tablas-hibrido .th-rejilla-flotante-nora {
+    width: 100%;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-line);
+    overflow: visible;
+  }
+
+  .tablas-hibrido .th-rejilla-flotante-hoja {
+    overflow: visible;
+  }
+}
+
 .tablas-hibrido .th-rejilla-bloque {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-lg);
