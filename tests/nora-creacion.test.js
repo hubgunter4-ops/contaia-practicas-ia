@@ -22,6 +22,7 @@ import {
   crearCatalogoCuentas,
   crearEsquemaMayor,
   crearPropuestaArtefacto,
+  crearTablaDepreciacion,
   crearTablaDinamica,
   crearTablaNaturaleza,
   creadorNoraPorId,
@@ -31,6 +32,7 @@ import {
 } from "../src/tablas-hibrido/pagos/nora-creacion.js";
 import { DEFAULT_JOURNAL_ACCOUNTS } from "../src/journal/catalog.js";
 import { MAPA_CUENTAS_SAT } from "../src/tablas-hibrido/pagos/datos/agrupadores-sat.js";
+import { TASAS_DEPRECIACION_ART34, TASAS_DEPRECIACION_ART35, TASAS_DEPRECIACION_META, TOPES_DEDUCIBLES_ART36 } from "../src/tablas-hibrido/pagos/datos/tasas-depreciacion-lisr.js";
 import {
   aplicarPropuestaRejilla,
   cambiarPestanaPagos,
@@ -84,6 +86,7 @@ test("creacion: detectarCreacionNora exige verbo de creación más el sustantivo
   assert.equal(detectarCreacionNora("hazme los esquemas de mayor"), "mayor");
   assert.equal(detectarCreacionNora("arma la tabla de naturaleza de las cuentas"), "naturaleza");
   assert.equal(detectarCreacionNora("prepara la tabla de depreciación"), "depreciacion");
+  assert.equal(detectarCreacionNora("crea una tabla de amortización"), "depreciacion");
   assert.equal(detectarCreacionNora("construye la tabla de retenciones e impuestos"), "retenciones");
   assert.equal(detectarCreacionNora("¿qué es el ISR?"), null, "una pregunta no crea nada");
   assert.equal(detectarCreacionNora("calcula el IVA de $1000"), null, "calcular no es crear una tabla");
@@ -255,7 +258,7 @@ test("creacion: sin carga no se crea la dinámica y un creador sin implementar n
   try {
     assert.equal(await ejecutarCreacionNora("dinamica"), null, "la dinámica necesita carga");
     assert.equal(await ejecutarCreacionNora("mayor"), null, "mayor necesita carga");
-    assert.equal(await ejecutarCreacionNora("depreciacion"), null, "depreciación llega en la C3, no se inventa");
+    assert.equal(await ejecutarCreacionNora("retenciones"), null, "retenciones llega en la C5, no se inventa");
     assert.equal(await ejecutarCreacionNora("inexistente"), null);
     assert.equal(tablasHibridoState.propuestaRejilla, null, "sin artefacto no queda propuesta pendiente");
   } finally {
@@ -334,6 +337,90 @@ test("creacion: la naturaleza se crea sin carga, desde Pólizas", async () => {
     const propuesta = await ejecutarCreacionNora("naturaleza");
     assert.ok(propuesta, "la naturaleza sale de Pólizas, sin carga");
     assert.equal(propuesta.artefacto.filas.length, 5);
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+// C3 — Depreciación y amortización (LISR arts. 34–36, vigencia 2026).
+
+const TASAS_C3 = {
+  art34: TASAS_DEPRECIACION_ART34,
+  art35: TASAS_DEPRECIACION_ART35,
+  topes: TOPES_DEDUCIBLES_ART36,
+  meta: TASAS_DEPRECIACION_META,
+};
+
+test("creacion: la tabla de depreciación sin activos trae las tasas oficiales de la LISR", () => {
+  const artefacto = crearTablaDepreciacion({ tasas: TASAS_C3 });
+  assert.equal(artefacto.creadorId, "depreciacion");
+  assert.equal(artefacto.filas.length, 43, "26 del art. 34 + 14 del art. 35 + 3 topes del art. 36");
+  assert.deepEqual(artefacto.totales, { renglones: 43, articulo34: 26, articulo35: 14, topes: 3 });
+  const porFraccion = Object.fromEntries(artefacto.filas.map((fila) => [`${fila[0]}-${fila[1]}`, fila]));
+  assert.equal(porFraccion["Art. 34-VII"][3], "30%", "computadoras personales, 30% anual");
+  assert.ok(porFraccion["Art. 34-VII"][2].includes("Computadoras"), "el bien es el del art. 34");
+  assert.equal(porFraccion["Art. 35-X"][3], "20%", "restaurantes, 20% anual");
+  assert.deepEqual(
+    artefacto.filas.filter((fila) => fila[0] === "Art. 36").map((fila) => fila[4]),
+    [175000, 250000, 8600000],
+    "topes del art. 36: automóviles, eléctricos y aviones",
+  );
+  assert.ok(artefacto.fuente.includes("Impuesto sobre la Renta"), "la fuente oficial va en el artefacto");
+  assert.equal(artefacto.vigencia, "2026-01-01/2026-12-31");
+  assert.ok(artefacto.descripcion.includes("2027"), "la advertencia de 2027 va en la descripción");
+});
+
+test("creacion: la cédula en línea recta programa cada activo año por año con su tasa", () => {
+  const artefacto = crearTablaDepreciacion({
+    activos: [{ descripcion: "Laptop", costo: 20000, tasa: 0.30 }],
+    tasas: TASAS_C3,
+  });
+  assert.equal(artefacto.creadorId, "depreciacion");
+  assert.deepEqual(artefacto.filas, [
+    ["Laptop", 1, 6000, 6000, 14000],
+    ["Laptop", 2, 6000, 12000, 8000],
+    ["Laptop", 3, 6000, 18000, 2000],
+    ["Laptop", 4, 2000, 20000, 0],
+  ]);
+  assert.deepEqual(artefacto.totales, { activos: 1, costoTotal: 20000, depreciacionPrimerAno: 6000 });
+});
+
+test("creacion: la cédula resuelve la tasa por fracción de la LISR y no programa sin tasa verificada", () => {
+  const artefacto = crearTablaDepreciacion({
+    activos: [
+      { descripcion: "Servidor", costo: 30000, tipoActivo: "VII" },
+      { descripcion: "Cosa rara", costo: 5000, tipoActivo: "no existe" },
+      { descripcion: "Sin costo", costo: 0, tasa: 0.25 },
+    ],
+    tasas: TASAS_C3,
+  });
+  assert.equal(artefacto.filas.length, 4, "solo el servidor se programa");
+  assert.equal(artefacto.filas[0][2], 9000, "30% de 30000 el primer año");
+  assert.equal(artefacto.filas[3][4], 0, "el último año el valor en libros llega a cero");
+  assert.ok(artefacto.descripcion.includes("1 activo sin tasa verificada"), "el activo sin tasa se cuenta, no se inventa");
+  assert.ok(artefacto.descripcion.includes("1 activo sin costo válido"), "el activo sin costo se cuenta");
+  assert.deepEqual(artefacto.totales, { activos: 1, costoTotal: 30000, depreciacionPrimerAno: 9000 });
+});
+
+test("creacion: la cédula con tasa del 100% deprecia el activo en un solo año", () => {
+  const artefacto = crearTablaDepreciacion({
+    activos: [{ descripcion: "Toro", costo: 10000, tipoActivo: "IX" }],
+    tasas: TASAS_C3,
+  });
+  assert.deepEqual(artefacto.filas, [["Toro", 1, 10000, 10000, 0]]);
+});
+
+test("creacion: crear la depreciación desde Nora deja la tabla de tasas sin carga, en Creados", async () => {
+  resetTablasHibridoWorkspace();
+  try {
+    const propuesta = await ejecutarCreacionNora("depreciacion");
+    assert.ok(propuesta, "la tabla de tasas se crea sin carga");
+    assert.equal(propuesta.artefacto.creadorId, "depreciacion");
+    assert.equal(propuesta.artefacto.filas.length, 43);
+    assert.equal(aplicarPropuestaRejilla().ok, true);
+    assert.equal(tablasHibridoState.artefactosCreados.length, 1);
+    const contenido = renderContenidoPestanaPagos({ pestana: "creados" });
+    assert.ok(contenido.includes("Depreciación y amortización"), "la tabla de tasas se ve en Creados");
   } finally {
     resetTablasHibridoWorkspace();
   }
