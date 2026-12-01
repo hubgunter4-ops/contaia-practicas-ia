@@ -55,6 +55,7 @@ import { deleteToolState, getToolStateClient } from "./app/tool-state-store.js";
 import { readToolsTheme, toggleToolsTheme } from "./app/tools-theme.js";
 import { renderDownloadsSection } from "./downloads/downloads.js";
 import { installButtonHTML, iosInstallHintHTML, isIOSDevice, registerServiceWorker, resolvePwaInstallState, shouldRegisterServiceWorker } from "./app/pwa.js";
+import { comprobarVersionNueva, versionBannerHTML, VERSION_CHECK_INTERVAL_MS } from "./app/version-check.js";
 import { renderToolFeatureSheet, renderToolTechSheet, renderToolsPanel } from "./tools/panel.js";
 import { TOOL_AVAILABILITY, TOOL_DEFINITIONS, TOOL_FLOW_STEPS, formatToolCounts, nextToolInFlow, toolByDescriptionSlug } from "./tools/catalog.js";
 import { closeToolsForms, loadProfileConnections, loadToolsWorkspace, openFiscalProfileForm, resetToolsWorkspace, saveFiscalProfile, toolsWorkspace } from "./tools/workspace.js";
@@ -1029,6 +1030,12 @@ const state = {
   // del contenido de cada vista) para sobrevivir a la navegación dentro
   // de la app; se cierra al entrar en la página completa del Asistente.
   assistantPanel: { open: false },
+  // Reparación N2 (AV 141): la página puede haber cargado antes de un
+  // despliegue y seguir corriendo código viejo (la SPA no vuelve a
+  // pedir los módulos). Cuando el chequeo de versión detecta una más
+  // nueva, este aviso ofrece recargar; no se recarga solo para no
+  // perder ediciones en memoria.
+  versionNueva: false,
   anam: { status: "idle", error: "", activity: "", client: null, abortController: null, lastUserMessageId: "", pendingTranscript: "" },
   activeModuleId: "modulo-01",
   coursePhaseIndex: 0,
@@ -3686,12 +3693,12 @@ function renderView() {
   if (descriptionAlias) window.history.replaceState(null, "", descriptionAlias);
   const publicInfoRoute = location.pathname.replace(/^\/+|\/+$/g, "");
   if (Object.prototype.hasOwnProperty.call(PUBLIC_INFO_PAGES, publicInfoRoute)) {
-    app.innerHTML = renderPublicInfoPage(publicInfoRoute) + renderNoraBubble({ assistantOpen: isAssistantPanelOpen() }) + renderFloatingAssistant();
+    app.innerHTML = renderPublicInfoPage(publicInfoRoute) + renderNoraBubble({ assistantOpen: isAssistantPanelOpen() }) + renderFloatingAssistant() + (state.versionNueva ? versionBannerHTML() : "");
     enhancePublicNavigation();
     return;
   }
   if (publicInfoRoute === "confirmar-correo") {
-    app.innerHTML = renderEmailConfirmationGate() + renderNoraBubble({ assistantOpen: isAssistantPanelOpen() }) + renderFloatingAssistant();
+    app.innerHTML = renderEmailConfirmationGate() + renderNoraBubble({ assistantOpen: isAssistantPanelOpen() }) + renderFloatingAssistant() + (state.versionNueva ? versionBannerHTML() : "");
     return;
   }
   if (!currentUser()) {
@@ -3703,7 +3710,7 @@ function renderView() {
     }
     const featureRoute = location.pathname.match(/^\/descripcion\/(cfdi|asistente|anam|curso|conciliacion|polizas|libro-diario|diot|papeles-trabajo|nomina|monitor|tablas-pagos|tablas-hibrido)\/?$/);
     const featureId = featureRoute?.[1] === "anam" ? "asistente" : featureRoute?.[1];
-    app.innerHTML = (location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding()) + renderNoraBubble({ assistantOpen: isAssistantPanelOpen() }) + renderFloatingAssistant();
+    app.innerHTML = (location.pathname === "/registro" ? renderRegistrationGate() : featureRoute ? renderPublicFeaturePage(featureId) : renderPublicLanding()) + renderNoraBubble({ assistantOpen: isAssistantPanelOpen() }) + renderFloatingAssistant() + (state.versionNueva ? versionBannerHTML() : "");
     enhancePublicNavigation();
     return;
   }
@@ -3738,7 +3745,7 @@ function renderView() {
   const showSidebar = ["lab", "study"].includes(state.section);
   const tutorPanel = ["advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "pagos", "hibrido", "tools", "downloads"].includes(state.section) ? "" : renderTutorPanel(getTutorContext());
   const fiscalTheme = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "payroll", "pagos", "hibrido", "downloads"].includes(state.section) ? "app-shell--fiscal" : "";
-  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}" data-tools-theme="${readToolsTheme()}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis), assistantOpen: isAssistantPanelOpen() })}${renderFloatingAssistant()}`;
+  app.innerHTML = `<div class="app-shell app-shell--platform ${fiscalTheme}" data-tools-theme="${readToolsTheme()}">${showSidebar ? sidebar() : ""}<div class="main-shell ${showSidebar ? "" : "main-shell-live"}">${topbar()}${content}</div>${tutorPanel}${renderAuthPanel()}${mobileNavigation()}</div>${renderNoraBubble({ section: state.section, hasCfdiAnalysis: state.section === "cfdi" && Boolean(cfdiState.analysis), assistantOpen: isAssistantPanelOpen() })}${renderFloatingAssistant()}${state.versionNueva ? versionBannerHTML() : ""}`;
   if (persistentVideo) {
     const placeholder = app.querySelector("[data-anam-video]");
     if (placeholder) placeholder.replaceWith(persistentVideo);
@@ -4442,6 +4449,13 @@ app.addEventListener("click", (event) => {
     }
     return;
   }
+  // Reparación N2 (AV 141): el botón del aviso de versión nueva
+  // recarga la página para correr el despliegue vigente.
+  const versionReload = event.target.closest?.("[data-action='version-reload']");
+  if (versionReload) {
+    location.reload();
+    return;
+  }
   // Fase 5e: interruptor de modo oscuro de Herramientas. No necesita
   // re-render: el atributo cambia las variables CSS y toggleToolsTheme
   // ya sincroniza la etiqueta de todos los botones.
@@ -5016,11 +5030,34 @@ async function promptPwaInstall() {
   }
 }
 
+// Reparación N2 (AV 141): una sesión que cargó antes de un despliegue
+// sigue corriendo el código viejo (la SPA no vuelve a pedir los
+// módulos). Se comprueba la versión desplegada al arrancar, cada 5
+// minutos y al volver a la pestaña; si hay una más nueva, se muestra
+// el aviso de versión y el usuario recarga cuando quiera. Nunca lanza:
+// comprobarVersionNueva devuelve «sin novedad» si la red falla.
+async function initVersionCheck() {
+  const revisar = async () => {
+    if (state.versionNueva) return;
+    const { hayNueva } = await comprobarVersionNueva({ urlEntrada: import.meta.url });
+    if (hayNueva) {
+      state.versionNueva = true;
+      render();
+    }
+  };
+  await revisar();
+  window.setInterval(() => { void revisar(); }, VERSION_CHECK_INTERVAL_MS);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void revisar();
+  });
+}
+
 render();
 app.addEventListener("pointerup", rememberTutorPanelSize, { passive: true });
 app.addEventListener("mouseup", rememberTutorPanelSize, { passive: true });
 void initializeAuthClient().catch(() => {});
 void initPwa();
+void initVersionCheck();
 initializeTutorConfig();
 if (state.section === "study") initializeStudyDatabase();
 function syncMobileKeyboardOffset() {
