@@ -461,13 +461,16 @@ let secuenciaPropuesta = 0;
 // `tablasHibridoState.propuestaRejilla` (estado NUEVO de la G3: no
 // toca la ruta `pendingProposal` de plantillas retiradas). `tipo` es
 // "revision" (solo hallazgos, sin ediciones), "recalculo" (pins de
-// insoluto), "marcas" (marcas de fila) o "saldos" (solo lista).
+// insoluto), "marcas" (marcas de fila), "saldos" (solo lista) o
+// "edicion" (N2: celdas de una tabla adjunta).
 // `accionable` dice si tiene algo que aplicar: la revisión y los
-// saldos son de solo lectura y se cierran; el recálculo y las marcas
-// se aplican como UNA entrada en la pila compartida de deshacer.
+// saldos son de solo lectura y se cierran; el recálculo, las marcas
+// y la edición se aplican como UNA entrada en la pila compartida de
+// deshacer.
 // `celdas` sigue el contrato `{ ref, hoja, id, campo, anterior,
 // nuevo }`: en la G3 llega vacío (ninguna acción edita celdas) y el
-// lote lo aplica igual cuando una acción futura lo llene.
+// lote lo aplica igual cuando una acción futura lo llene; en la N2
+// la tabla adjunta es esa acción futura.
 export function crearPropuestaRejilla({
   tipo,
   titulo,
@@ -480,7 +483,7 @@ export function crearPropuestaRejilla({
   filas = [],
 } = {}) {
   secuenciaPropuesta += 1;
-  const accionable = tipo === "recalculo" || tipo === "marcas";
+  const accionable = tipo === "recalculo" || tipo === "marcas" || tipo === "edicion";
   return {
     id: `prop-${tipo}-${secuenciaPropuesta}`,
     tipo,
