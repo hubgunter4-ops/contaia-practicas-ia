@@ -36,10 +36,16 @@
 //   servidor).
 
 import { PAGOS_ZIP_MAX_BYTES } from "./core/zip.js";
+import { normalizarImporte } from "./core/normalize.js";
+import { referenciaA1 } from "./nora-propuestas.js";
 
 export const NORA_ARCHIVO_MAX_BYTES = 8 * 1024 * 1024;
 export const NORA_ARCHIVO_CONTEXTO_MAX_CHARS = 2000;
 export const NORA_ARCHIVO_TEXTO_MAX_CHARS = 1500;
+// N2 — La tabla adjunta (XLSX/CSV) guarda como mucho 500 filas en
+// memoria; más allá se marca `truncado` (el lector ya topa en
+// 5.000). El fragmento de contexto lleva solo las 10 primeras.
+export const NORA_ARCHIVO_TABLA_MAX_FILAS = 500;
 
 export const TIPOS_ARCHIVO_NORA = Object.freeze({
   zip: Object.freeze({
@@ -125,6 +131,273 @@ export function crearArchivoNoraZip({ reporte } = {}) {
   };
 }
 
+// N2 — Tabla adjunta (XLSX/CSV): estado y emparejamiento.
+//
+// La tabla llega como `rawRows` del lector de `src/reconciliation/
+// parser.js` (`readBankFile`): la primera fila son los encabezados
+// y las demás son las filas, con los valores tal como vienen (números
+// en XLSX, cadenas en CSV). El estado guarda las columnas y las
+// filas como arreglos (no objetos) y topa en
+// `NORA_ARCHIVO_TABLA_MAX_FILAS`; el fragmento de contexto (más
+// abajo) las convierte a objetos por fila, que es la forma que el
+// saneador del servidor ya acepta.
+//
+// El emparejamiento es solo por folio (+ serie y parcialidad cuando
+// la tabla y el documento las tienen): un folio que casa con más de
+// un documento sin desempate queda sin emparejar (ambiguo) — nunca
+// se adivina. Las celdas propuestas siguen el contrato de G3
+// `{ ref, hoja, tabla, id, columna, campo, anterior, nuevo }` y
+// solo se proponen las que CAMBIAN el valor vigente del modelo
+// efectivo (con las ediciones ya aplicadas): un valor igual no es
+// celda. Columnas editables: Detalle 3 = impSaldoAnt, Detalle 4 =
+// impPagado, Registro 3 = monto, Registro 5 = nomBancoOrdExt
+// (las mismas de `campoVigenteRejillaActiva`).
+
+// Alias de encabezado por rol (normalizados: minúsculas, sin
+// acentos, un solo espacio). El primero que casa gana; sin columna
+// de folio no hay emparejamiento posible.
+export const COLUMNAS_TABLA_NORA = Object.freeze({
+  folio: Object.freeze(["folio", "folio fiscal", "documento", "docto", "factura", "no documento", "num documento", "numero documento", "serie folio", "serie-folio"]),
+  serie: Object.freeze(["serie"]),
+  parcialidad: Object.freeze(["parcialidad", "parc", "num parcialidad", "num de parcialidad", "numero parcialidad", "numero de parcialidad", "pago"]),
+  saldoAnt: Object.freeze(["saldo anterior", "saldo ant", "impsaldoant", "saldo inicial", "saldo"]),
+  pagado: Object.freeze(["pagado", "imppagado", "monto pagado", "importe pagado", "pago aplicado"]),
+  monto: Object.freeze(["monto", "importe", "total", "monto pago", "importe pago", "monto operacion", "importe operacion"]),
+  banco: Object.freeze(["banco", "nombancoordext", "banco ordenante", "banco ord", "banco emisor"]),
+});
+
+function normalizarEncabezadoTabla(valor) {
+  return String(valor ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replaceAll(/[\u0300-\u036f]/g, "")
+    .replaceAll(/[^a-z0-9]+/g, " ")
+    .replaceAll(/\s+/g, " ")
+    .trim();
+}
+
+export function detectarColumnasTabla(columnas) {
+  const lista = (Array.isArray(columnas) ? columnas : []).map(normalizarEncabezadoTabla);
+  const salida = {};
+  for (const [rol, alias] of Object.entries(COLUMNAS_TABLA_NORA)) {
+    salida[rol] = -1;
+    for (const nombre of alias) {
+      const indice = lista.indexOf(nombre);
+      if (indice !== -1) {
+        salida[rol] = indice;
+        break;
+      }
+    }
+  }
+  return salida;
+}
+
+// Estado de la tabla adjunta a partir de `rawRows` (primera fila =
+// encabezados). Las filas totalmente vacías se saltan; las celdas
+// se recortan (cadenas) y los valores quedan tal cual.
+export function crearArchivoNoraTabla({ tipo, rawRows, hoja = "" } = {}) {
+  if (!Array.isArray(rawRows) || rawRows.length < 2) {
+    throw new Error("La tabla necesita al menos una fila de encabezados y una fila de datos.");
+  }
+  const columnas = (Array.isArray(rawRows[0]) ? rawRows[0] : []).map((celda) =>
+    typeof celda === "string" ? celda.trim() : celda === null || celda === undefined ? "" : String(celda),
+  );
+  if (columnas.length < 2) {
+    throw new Error("La tabla necesita al menos dos columnas.");
+  }
+  const filas = [];
+  for (const filaCruda of rawRows.slice(1)) {
+    if (!Array.isArray(filaCruda)) continue;
+    const fila = columnas.map((_, indice) => {
+      const valor = filaCruda[indice];
+      return typeof valor === "string" ? valor.trim() : valor ?? "";
+    });
+    if (fila.every((celda) => celda === "" || celda === null || celda === undefined)) continue;
+    filas.push(fila);
+  }
+  if (filas.length === 0) {
+    throw new Error("La tabla no trae filas con datos.");
+  }
+  const truncado = filas.length > NORA_ARCHIVO_TABLA_MAX_FILAS;
+  return {
+    tipo,
+    hoja: typeof hoja === "string" ? hoja : "",
+    tabla: {
+      columnas,
+      filas: truncado ? filas.slice(0, NORA_ARCHIVO_TABLA_MAX_FILAS) : filas,
+      totalFilas: filas.length,
+      truncado,
+    },
+  };
+}
+
+// Normaliza un folio de la tabla para compararlo con el del
+// documento: mayúsculas, sin espacios. Un folio "A-1002" en una
+// sola columna se parte en serie + folio cuando la tabla no trae
+// columna de serie.
+function folioTablaNora(valor, conSerie) {
+  const texto = String(valor ?? "").trim().toUpperCase();
+  if (texto === "") return { serie: "", folio: "" };
+  if (!conSerie) {
+    const partes = texto.match(/^([A-Z0-9]+)-(.+)$/);
+    if (partes) return { serie: partes[1], folio: partes[2].trim() };
+  }
+  return { serie: "", folio: texto };
+}
+
+function folioIgualNora(a, b) {
+  const textoA = String(a ?? "").trim().toUpperCase();
+  const textoB = String(b ?? "").trim().toUpperCase();
+  return textoA !== "" && textoA === textoB;
+}
+
+function importeCeldaTablaNora(valor) {
+  if (typeof valor === "number") return normalizarImporte(valor);
+  if (typeof valor !== "string") return null;
+  // La presentación ("$1,234.56") se limpia antes del normalizador
+  // compartido, que es el que valida el importe.
+  const limpio = valor.trim().replace(/^\$\s?/, "").replace(/^\s*MXN\s*/i, "");
+  return normalizarImporte(limpio);
+}
+
+// Empareja las filas de la tabla con los documentos del modelo
+// efectivo (`filasDetalle` / `filasRegistro` de
+// `filasDetallePagos` / `filasRegistroPagos`) y construye las celdas
+// de la propuesta. `posiciones` es el mapa de citas
+// (`posicionesCitaEfectivoPagos`); sin él, `ref` queda en null y la
+// propuesta sigue siendo aplicable (el lote no usa `ref`).
+export function emparejarFilasTablaNora(
+  tabla,
+  { filasDetalle = [], filasRegistro = [], posiciones = null } = {},
+) {
+  // Acepta el estado del archivo (`{ tipo, tabla }`) o la tabla
+  // misma (`{ columnas, filas }`).
+  const tablaReal = tabla?.tabla ?? tabla;
+  const columnas = detectarColumnasTabla(tablaReal?.columnas);
+  const vacio = { columnas, emparejadas: [], sinEmparejar: [], totalCeldas: 0, motivo: "" };
+  if (columnas.folio === -1) return { ...vacio, motivo: "sin-columna-folio" };
+  if (
+    columnas.saldoAnt === -1 &&
+    columnas.pagado === -1 &&
+    columnas.monto === -1 &&
+    columnas.banco === -1
+  ) {
+    return { ...vacio, motivo: "sin-columnas-editables" };
+  }
+  const operacionesPorId = new Map(
+    (Array.isArray(filasRegistro) ? filasRegistro : []).map((fila) => [fila.id, fila]),
+  );
+  const emparejadas = [];
+  const sinEmparejar = [];
+  const filas = Array.isArray(tablaReal?.filas) ? tablaReal.filas : [];
+  filas.forEach((fila, indiceFila) => {
+    const celda = (rol) => (columnas[rol] === -1 ? "" : fila[columnas[rol]] ?? "");
+    const { serie, folio } = folioTablaNora(celda("folio"), columnas.serie !== -1);
+    const serieFila = columnas.serie === -1 ? "" : String(celda("serie") ?? "").trim().toUpperCase();
+    const parcialidadFila = Number.parseInt(String(celda("parcialidad") ?? "").trim(), 10);
+    const parcialidad = Number.isInteger(parcialidadFila) ? parcialidadFila : null;
+    if (folio === "") {
+      sinEmparejar.push({ indiceFila, motivo: "sin folio" });
+      return;
+    }
+    const candidatos = (Array.isArray(filasDetalle) ? filasDetalle : []).filter((documento) => {
+      if (!folioIgualNora(documento.folio, folio)) return false;
+      const serieDocumento = String(documento.serie ?? "").trim().toUpperCase();
+      const serieComparar = serieFila !== "" ? serieFila : serie;
+      if (serieComparar !== "" && serieDocumento !== "" && serieComparar !== serieDocumento) return false;
+      if (
+        parcialidad !== null &&
+        Number.isInteger(documento.numParcialidad) &&
+        documento.numParcialidad !== parcialidad
+      ) {
+        return false;
+      }
+      return true;
+    });
+    if (candidatos.length === 0) {
+      sinEmparejar.push({ indiceFila, motivo: "sin coincidencia" });
+      return;
+    }
+    if (candidatos.length > 1) {
+      sinEmparejar.push({ indiceFila, motivo: "ambiguo" });
+      return;
+    }
+    const documento = candidatos[0];
+    const celdas = [];
+    // Los importes se comparan ya normalizados (el vigente puede
+    // venir como número del modelo o como cadena del overlay): un
+    // "1000" vigente y un "1,000.00" de la tabla son el mismo valor
+    // y no generan celda.
+    const agregarCelda = ({ hoja, tabla: bolsa, id, columna, campo, anterior, nuevo }) => {
+      if (nuevo === null || nuevo === undefined || nuevo === "") return;
+      if (String(anterior ?? "") === String(nuevo)) return;
+      celdas.push({
+        ref: referenciaA1({ hoja, tabla: bolsa, id, columna }, posiciones),
+        hoja,
+        tabla: bolsa,
+        id,
+        columna,
+        campo,
+        anterior: anterior === null || anterior === undefined ? "" : anterior,
+        nuevo,
+      });
+    };
+    agregarCelda({
+      hoja: "Detalle",
+      tabla: "documentos",
+      id: documento.id,
+      columna: 3,
+      campo: "impSaldoAnt",
+      anterior: importeCeldaTablaNora(documento.impSaldoAnt),
+      nuevo: importeCeldaTablaNora(celda("saldoAnt")),
+    });
+    agregarCelda({
+      hoja: "Detalle",
+      tabla: "documentos",
+      id: documento.id,
+      columna: 4,
+      campo: "impPagado",
+      anterior: importeCeldaTablaNora(documento.impPagado),
+      nuevo: importeCeldaTablaNora(celda("pagado")),
+    });
+    const operacion = operacionesPorId.get(documento.operacionId);
+    if (operacion) {
+      agregarCelda({
+        hoja: "Registro",
+        tabla: "operaciones",
+        id: operacion.id,
+        columna: 3,
+        campo: "monto",
+        anterior: importeCeldaTablaNora(operacion.monto),
+        nuevo: importeCeldaTablaNora(celda("monto")),
+      });
+      const banco = String(celda("banco") ?? "").trim().slice(0, 200);
+      agregarCelda({
+        hoja: "Registro",
+        tabla: "operaciones",
+        id: operacion.id,
+        columna: 5,
+        campo: "nomBancoOrdExt",
+        anterior: operacion.nomBancoOrdExt,
+        nuevo: banco === "" ? null : banco,
+      });
+    }
+    if (celdas.length === 0) {
+      sinEmparejar.push({ indiceFila, motivo: "sin cambios" });
+      return;
+    }
+    emparejadas.push({ indiceFila, documentoId: documento.id, operacionId: documento.operacionId, folio, celdas });
+  });
+  return {
+    columnas,
+    emparejadas,
+    sinEmparejar,
+    totalCeldas: emparejadas.reduce((total, pareja) => total + pareja.celdas.length, 0),
+    motivo: "",
+  };
+}
+
 // Resumen legible del archivo adjunto (UI del panel y tutor local).
 export function resumenArchivoNora(archivo) {
   if (!archivo || typeof archivo !== "object") return "";
@@ -142,6 +415,13 @@ export function resumenArchivoNora(archivo) {
   if (archivo.tipo === "xlsx" || archivo.tipo === "csv") {
     const tabla = archivo.tabla ?? null;
     if (!tabla) return `${TIPOS_ARCHIVO_NORA[archivo.tipo].etiqueta} adjunto.`;
+    if (Array.isArray(tabla)) {
+      // Fragmento de contexto: la tabla ya es el arreglo de objetos
+      // por fila y los conteos viajan en totalFilas (el tutor local
+      // responde desde el fragmento, no desde el estado).
+      const columnas = tabla.length > 0 ? Object.keys(tabla[0]).length : 0;
+      return `${TIPOS_ARCHIVO_NORA[archivo.tipo].etiqueta}: ${archivo.totalFilas ?? tabla.length} filas × ${columnas} columnas${archivo.truncado ? " (recortado al tope)" : ""}.`;
+    }
     return `${TIPOS_ARCHIVO_NORA[archivo.tipo].etiqueta}: ${tabla.totalFilas ?? 0} filas × ${tabla.columnas?.length ?? 0} columnas${tabla.truncado ? " (recortado al tope)" : ""}.`;
   }
   if (archivo.tipo === "pdf") {
@@ -174,12 +454,29 @@ export function contextoArchivoNora(archivo) {
   }
   if ((archivo.tipo === "xlsx" || archivo.tipo === "csv") && archivo.tabla) {
     const tabla = archivo.tabla;
+    // La tabla viaja como objetos por fila (claves = encabezados),
+    // que es la forma que el saneador del servidor ya acepta
+    // (`sanitizeArchivoPagos`): la forma anterior (columnas +
+    // filas como arreglos) nunca llegaba al servidor.
+    const columnas = (Array.isArray(tabla.columnas) ? tabla.columnas : [])
+      .slice(0, 20)
+      .map((columna) => String(columna).slice(0, 40));
+    const filas = (Array.isArray(tabla.filas) ? tabla.filas : [])
+      .slice(0, 10)
+      .map((fila) => {
+        const objeto = {};
+        (Array.isArray(fila) ? fila : []).slice(0, 20).forEach((celda, indice) => {
+          const clave = columnas[indice] ?? `columna_${indice + 1}`;
+          if (typeof celda === "number" && Number.isFinite(celda)) objeto[clave] = celda;
+          else if (celda !== "" && celda !== null && celda !== undefined) {
+            objeto[clave] = String(celda).slice(0, 200);
+          }
+        });
+        return objeto;
+      });
     return {
       ...base,
-      columnas: (Array.isArray(tabla.columnas) ? tabla.columnas : []).slice(0, 20).map((columna) => String(columna).slice(0, 40)),
-      filas: (Array.isArray(tabla.filas) ? tabla.filas : []).slice(0, 10).map((fila) =>
-        (Array.isArray(fila) ? fila : []).slice(0, 20).map((celda) => String(celda ?? "").slice(0, 80)),
-      ),
+      tabla: filas,
       totalFilas: tabla.totalFilas ?? 0,
       truncado: tabla.truncado === true,
     };
@@ -193,7 +490,7 @@ export function contextoArchivoNora(archivo) {
 // ¿La pregunta es sobre el archivo adjunto? (no sobre la carga de la
 // sesión: «qué trae el ZIP» sin archivo es una pregunta de archivo,
 // «qué facturas quedan con saldo» no lo es).
-const PATRON_PREGUNTA_ARCHIVO = /\barchivo\b|adjunt[oa]|lo que (sub[ií]|cargu[eé]|adjunt[eé])|el (pdf|excel|csv|zip)\b|la tabla (adjunta|que (sub[ií]|cargu[eé]))|el documento (adjunto|que (sub[ií]|cargu[eé]))/i;
+const PATRON_PREGUNTA_ARCHIVO = /\barchivo\b|adjunt[oaé]|lo que (sub[ií]|cargu[eé]|adjunt[eé])|el (pdf|excel|csv|zip)\b|la tabla (adjunta|que (sub[ií]|cargu[eé]|adjunt[eé]))|el documento (adjunto|que (sub[ií]|cargu[eé]|adjunt[eé]))/i;
 
 export function esPreguntaArchivo(texto) {
   return PATRON_PREGUNTA_ARCHIVO.test(String(texto ?? ""));

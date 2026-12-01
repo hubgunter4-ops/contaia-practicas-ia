@@ -69,7 +69,8 @@ import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { resolvePagosConfig } from "./pagos/core/resolve-config.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 import { buildNoraPagosContext, citarHallazgo, contextoPagosVacio, esPreguntaAnomalia, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto, posicionesCita } from "./pagos/core/nora-context.js";
-import { contextoArchivoNora, crearArchivoNoraZip, NORA_ARCHIVO_FORMATOS_TEXTO, resumenArchivoNora, validarArchivoNora } from "./pagos/nora-archivos.js";
+import { contextoArchivoNora, crearArchivoNoraTabla, crearArchivoNoraZip, emparejarFilasTablaNora, NORA_ARCHIVO_FORMATOS_TEXTO, resumenArchivoNora, validarArchivoNora } from "./pagos/nora-archivos.js";
+import { readBankFile } from "../reconciliation/parser.js";
 import { answerLocalTutor } from "../tutor/local-tutor.js";
 import {
   aplicarBarraFormulas,
@@ -753,13 +754,14 @@ function renderNoraPanel(derived) {
     </div>`;
 }
 
-// N1 — Sección de adjuntar archivo en el panel de Nora. En N1 solo
-// ZIP: la subida reutiliza `cargarZipPagos` (mismo motor y mismos
-// topes que el botón «Subir ZIP de Pagos»); XLSX/CSV (N2) y PDF (N3)
-// amplían el `accept` y su rama en `procesarArchivoNora`. Sin sesión
-// activa el control va deshabilitado; mientras se procesa, también.
-// El resumen muestra el contenido (conteos), nunca el nombre del
-// archivo: el nombre no se comparte con Nora.
+// N1 — Sección de adjuntar archivo en el panel de Nora. N2 añade
+// XLSX/CSV: la subida lee la primera hoja con el lector de
+// conciliación y propone sus filas como borrador en la rejilla
+// (propuesta "edicion" de G3); PDF (N3) ampliará el `accept` y su
+// rama en `procesarArchivoNora`. Sin sesión activa el control va
+// deshabilitado; mientras se procesa, también. El resumen muestra el
+// contenido (conteos), nunca el nombre del archivo: el nombre no se
+// comparte con Nora.
 function renderArchivoNora() {
   const sesionActiva = Boolean(tablasHibridoState.pagosSesion);
   const procesando = tablasHibridoState.pagosCarga?.estado === "procesando";
@@ -779,8 +781,8 @@ function renderArchivoNora() {
     : "";
   return `
       <section class="th-nora-archivo" aria-label="Adjuntar archivo a Nora">
-        <div class="th-nora-archivo-head"><b>Adjuntar archivo</b><span>ZIP</span></div>
-        <label class="th-nora-archivo-select" for="th-nora-archivo-input">${archivo ? "Cambiar archivo" : "Elegir archivo"}<input id="th-nora-archivo-input" type="file" data-th-nora-archivo accept=".zip,application/zip" ${deshabilitado ? "disabled" : ""} hidden></label>
+        <div class="th-nora-archivo-head"><b>Adjuntar archivo</b><span>ZIP · Excel · CSV</span></div>
+        <label class="th-nora-archivo-select" for="th-nora-archivo-input">${archivo ? "Cambiar archivo" : "Elegir archivo"}<input id="th-nora-archivo-input" type="file" data-th-nora-archivo accept=".zip,.xlsx,.csv,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" ${deshabilitado ? "disabled" : ""} hidden></label>
         ${motivo ? `<p class="th-nora-archivo-motivo">${escapeHtml(motivo)}</p>` : ""}
         ${resumenHtml}
         ${errorHtml}
@@ -1166,7 +1168,11 @@ export async function procesarArchivoNora(file, { onUpdate } = {}) {
     onUpdate?.();
     return null;
   }
+  if (tipo === "xlsx" || tipo === "csv") {
+    return procesarArchivoTablaNora(file, tipo, { onUpdate });
+  }
   if (tipo !== "zip") {
+    // PDF: N3 (extracción de texto con el lector de documentos).
     tablasHibridoState.pagosArchivoError = `El formato ${NORA_ARCHIVO_FORMATOS_TEXTO} aún no está disponible aquí.`;
     onUpdate?.();
     return null;
@@ -1187,6 +1193,77 @@ export async function procesarArchivoNora(file, { onUpdate } = {}) {
   tablasHibridoState.assistant.messages.push(
     { role: "assistant", text: `Cargué el ZIP en esta sesión: ${resumenArchivoNora(tablasHibridoState.pagosArchivoNora)} Pregúntame por sus facturas, sus saldos o su resumen por forma de pago.` },
   );
+  tablasHibridoState.assistant.messages = tablasHibridoState.assistant.messages.slice(-20);
+  onUpdate?.();
+  return tablasHibridoState.pagosArchivoNora;
+}
+
+// N2 — Tabla adjunta (XLSX/CSV): lee la primera hoja con el lector
+// de conciliación (`readBankFile`: SheetJS para XLSX, CSV con
+// delimitador automático) y guarda la tabla en `pagosArchivoNora`.
+// Si hay carga lista, empareja sus filas con el modelo efectivo y
+// deja la propuesta "edicion" (G3) en `propuestaRejilla` para
+// Aplicar/Descartar con vista previa y deshacer compartido. Sin
+// carga lista la tabla queda adjunta para preguntar sobre ella, sin
+// propuesta. Las filas sin coincidencia, ambiguas o sin cambios se
+// listan en el mensaje, nunca se aplican.
+export async function procesarArchivoTablaNora(file, tipo, { onUpdate } = {}) {
+  let lectura;
+  try {
+    lectura = await readBankFile(file);
+  } catch (error) {
+    tablasHibridoState.pagosArchivoError = error instanceof Error ? error.message : "No se pudo leer la tabla.";
+    onUpdate?.();
+    return null;
+  }
+  let tabla;
+  try {
+    tabla = crearArchivoNoraTabla({ tipo, rawRows: lectura.rawRows, hoja: lectura.sheetNames?.[0] ?? "" });
+  } catch (error) {
+    tablasHibridoState.pagosArchivoError = error instanceof Error ? error.message : "No se pudo leer la tabla.";
+    onUpdate?.();
+    return null;
+  }
+  tablasHibridoState.pagosArchivoNora = tabla;
+  tablasHibridoState.pagosArchivoError = "";
+  const carga = tablasHibridoState.pagosCarga;
+  const efectivo = carga?.modelo ? modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla) : null;
+  const resumen = resumenArchivoNora(tabla);
+  let texto = `Adjunté la tabla: ${resumen}`;
+  if (carga?.estado !== "lista" || !efectivo) {
+    texto += " Carga un ZIP de Pagos en esta sesión para proponer sus filas como borrador en la rejilla; mientras, pregúntame por su contenido.";
+  } else {
+    const { posiciones } = posicionesCitaEfectivoPagos(efectivo);
+    const emparejamiento = emparejarFilasTablaNora(tabla, {
+      filasDetalle: filasDetallePagos(efectivo),
+      filasRegistro: filasRegistroPagos(efectivo),
+      posiciones,
+    });
+    const celdas = emparejamiento.emparejadas.flatMap((pareja) => pareja.celdas);
+    if (emparejamiento.motivo === "sin-columna-folio") {
+      texto += " La tabla no trae columna de folio, así que no puedo emparejar sus filas con la carga: pregúntame por su contenido o adjunta una tabla con folio.";
+    } else if (emparejamiento.motivo === "sin-columnas-editables") {
+      texto += " La tabla no trae columnas de saldos, montos ni banco para proponer: pregúntame por su contenido o adjunta una tabla con esas columnas.";
+    } else if (celdas.length > 0) {
+      tablasHibridoState.propuestaRejilla = crearPropuestaRejilla({
+        tipo: "edicion",
+        titulo: "Aplicar la tabla adjunta",
+        descripcion: `${emparejamiento.emparejadas.length} fila${emparejamiento.emparejadas.length === 1 ? "" : "s"} emparejada${emparejamiento.emparejadas.length === 1 ? "" : "s"} con la carga · ${celdas.length} celda${celdas.length === 1 ? "" : "s"} que cambia${celdas.length === 1 ? "" : "n"}. Revisa la vista previa y aplica o descarta: al aplicar queda en la pila de deshacer como una sola entrada.`,
+        ambito: { hoja: "Detalle", tipo: "toda", etiqueta: "Detalle y Registro" },
+        celdas,
+      });
+      texto += ` Emparejé ${emparejamiento.emparejadas.length} fila${emparejamiento.emparejadas.length === 1 ? "" : "s"} con la carga (${celdas.length} celda${celdas.length === 1 ? "" : "s"} que cambia${celdas.length === 1 ? "" : "n"}): revisa la propuesta y aplica o descarta.`;
+    } else {
+      texto += " Ninguna fila de la tabla cambia la carga: pregúntame por su contenido.";
+    }
+    if (emparejamiento.sinEmparejar.length > 0) {
+      const motivos = emparejamiento.sinEmparejar
+        .map(({ indiceFila, motivo }) => `fila ${indiceFila + 2} (${motivo})`)
+        .join(", ");
+      texto += ` Sin aplicar: ${motivos}.`;
+    }
+  }
+  tablasHibridoState.assistant.messages.push({ role: "assistant", text: texto });
   tablasHibridoState.assistant.messages = tablasHibridoState.assistant.messages.slice(-20);
   onUpdate?.();
   return tablasHibridoState.pagosArchivoNora;
@@ -5003,10 +5080,16 @@ export function bindTablasHibridoWorkspace(host, {
     }
     // N1 — Quitar el archivo adjunto a Nora: se retira su resumen y
     // su contexto (la carga de la sesión no se toca: el archivo ya
-    // cargó su modelo y Restablecer es quien lo vacía).
+    // cargó su modelo y Restablecer es quien lo vacía). N2 — Si la
+    // propuesta pendiente es la edición de esa tabla adjunta, también
+    // se retira: sus celdas ya no tienen archivo que las respalde.
+    // Las propuestas de las acciones rápidas nunca son "edicion".
     if (target.closest("[data-th-nora-archivo-quitar]")) {
       tablasHibridoState.pagosArchivoNora = null;
       tablasHibridoState.pagosArchivoError = "";
+      if (tablasHibridoState.propuestaRejilla?.tipo === "edicion") {
+        tablasHibridoState.propuestaRejilla = null;
+      }
       onUpdate?.();
       return;
     }
