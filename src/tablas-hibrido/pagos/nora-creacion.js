@@ -753,4 +753,80 @@ export function crearTablaDepreciacion({ activos = null, tasas = null } = {}) {
   });
 }
 
+// C5 — Retenciones e impuestos: la tabla oficial de retenciones
+// vigentes 2026 (ISR e IVA) con su retenedor, su base y su
+// fundamento. A BASE DE NÓMINA Y DE DIOT/CFDI, como pidió Manuel:
+// la retención por salarios no tiene tasa fija — usa la tarifa
+// mensual del Anexo 8, la misma que ya usa Nómina
+// (`src/payroll/tables.js`, ISR_MONTHLY_TARIFF, verificada
+// 2026-11-13): el artefacto la cita y el test comprueba que ambas
+// tablas calculan lo mismo (base $20,000 → ISR $2,383.65). Las
+// tasas de IVA (16% general, 0%, exento, 8% fronterizo por
+// estímulo) van en la descripción, no como renglones: el 8% no es
+// una tasa de la LIVA, es un crédito del 50%.
+// `retenciones`: `{ filas, meta }` (ver `datos/retenciones.js`,
+// LISR/LIVA/RLIVA/LIF 2026, vigencia 2026).
+// `calcularRetencion` calcula el importe para una retención de tasa
+// fija (honorarios, arrendamiento, RESICO, dividendos, IVA 2/3,
+// autotransporte, extranjero): devuelve null cuando no hay tasa
+// única que aplicar — salarios (tarifa progresiva), intereses
+// (tasa ANUAL del 0.90%: falta la proporción del tiempo, que el
+// dato verificado no fija) y desperdicios (porcentaje no
+// verificado). La retención derogada del 6% por subcontratación
+// (LIVA 1-A-IV, DOF 23-04-2021) NO está en la tabla: se documenta
+// en el archivo de datos para no aplicarla por error.
+function tasaRetencionTexto(retencion) {
+  if (retencion.id === "iva-dos-terceras-partes") return "2/3 del IVA trasladado";
+  if (retencion.id === "iva-extranjero-sin-establecimiento") return "100% del IVA trasladado";
+  if (typeof retencion.tasa !== "number" || !Number.isFinite(retencion.tasa)) return "—";
+  return porcentajeMaximo(retencion.tasa);
+}
+
+export function crearTablaRetenciones({ retenciones = null } = {}) {
+  const filasDatos = Array.isArray(retenciones?.filas) ? retenciones.filas : [];
+  const meta = retenciones?.meta ?? {};
+  const filas = filasDatos.map((retencion) => [
+    retencion.impuesto ?? "",
+    retencion.concepto ?? "",
+    retencion.retenedor ?? "",
+    retencion.retenido ?? "",
+    tasaRetencionTexto(retencion),
+    retencion.base ?? "—",
+    retencion.fundamento ?? "",
+  ]);
+  const totalIsr = filasDatos.filter((retencion) => retencion.impuesto === "ISR").length;
+  const totalIva = filasDatos.filter((retencion) => retencion.impuesto === "IVA").length;
+  return construirArtefacto({
+    creadorId: "retenciones",
+    titulo: "Retenciones e impuestos 2026",
+    descripcion: `${filas.length} retenciones vigentes 2026 (${totalIsr} ISR, ${totalIva} IVA) con retenedor, base y fundamento. Salarios: tarifa mensual del Anexo 8, sin tasa fija (la misma que usa Nómina). IVA 6% por subcontratación derogado (DOF 23-04-2021). Tasas IVA: 16% general, 0%, exento; 8% fronterizo es crédito del 50% hasta 31-12-2026.`,
+    columnas: [
+      { clave: "impuesto", etiqueta: "Impuesto", tipo: "texto" },
+      { clave: "concepto", etiqueta: "Concepto", tipo: "texto" },
+      { clave: "retenedor", etiqueta: "Retenedor", tipo: "texto" },
+      { clave: "retenido", etiqueta: "Retenido", tipo: "texto" },
+      { clave: "tasa", etiqueta: "Tasa", tipo: "texto" },
+      { clave: "base", etiqueta: "Base", tipo: "texto" },
+      { clave: "fundamento", etiqueta: "Fundamento", tipo: "texto" },
+    ],
+    filas,
+    totales: { retenciones: filas.length, isr: totalIsr, iva: totalIva },
+    fuente: "LISR arts. 54, 96, 106, 113-J, 116, 140; LIVA arts. 1, 1-A; RLIVA art. 3; LIF 2026 art. 24; Anexo 8 RMF 2026",
+    vigencia: typeof meta.vigencia === "string" ? meta.vigencia : "",
+    origen: "Nómina · DIOT · CFDI",
+  });
+}
+
+export function calcularRetencion({ retencion = null, base = null } = {}) {
+  if (!esObjetoPlano(retencion)) return null;
+  if (typeof base !== "number" || !Number.isFinite(base) || base <= 0) return null;
+  if (typeof retencion.tasa !== "number" || !Number.isFinite(retencion.tasa)) return null;
+  // Intereses del sistema financiero: la tasa del 0.90% es ANUAL y
+  // se aplica proporcionalmente al tiempo de la inversión; el dato
+  // verificado no fija la convención de días, así que no se calcula
+  // un importe aquí (se calcularía con días y base de días).
+  if (retencion.id === "isr-intereses-sistema-financiero") return null;
+  return redondearCentavos(base * retencion.tasa);
+}
+
 export { dineroPropuesta };
