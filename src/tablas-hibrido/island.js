@@ -169,6 +169,7 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
         : { documentos: {}, operaciones: {} };
       tablasHibridoState.pagosModoNora = pagosGuardado.modo === "ia" ? "ia" : "hibrido";
       tablasHibridoState.pagosRejilla = null;
+      tablasHibridoState.pagosRejillaRegistro = null;
     }
   } else if (initialCtx.selectedProfileId) {
     tablasHibridoState.clientId = initialCtx.selectedProfileId;
@@ -349,6 +350,7 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
           tablasHibridoState.pagosOperacionDetalle = null;
           tablasHibridoState.pagosEdicionesRejilla = { documentos: {}, operaciones: {} };
           tablasHibridoState.pagosRejilla = null;
+          tablasHibridoState.pagosRejillaRegistro = null;
         }
       }
     }
@@ -549,6 +551,7 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
             // de ediciones: es de otra sesión.
             tablasHibridoState.pagosEdicionesRejilla = { documentos: {}, operaciones: {} };
             tablasHibridoState.pagosRejilla = null;
+            tablasHibridoState.pagosRejillaRegistro = null;
           }
           tablasHibridoState.pagosSesion = fusionadas[0];
           descargarBorradorSesionActiva({ forzar: true });
@@ -624,6 +627,7 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
       : { documentos: {}, operaciones: {} };
     tablasHibridoState.pagosModoNora = picked.modo === "ia" ? "ia" : "hibrido";
     tablasHibridoState.pagosRejilla = null;
+    tablasHibridoState.pagosRejillaRegistro = null;
     return true;
   };
 

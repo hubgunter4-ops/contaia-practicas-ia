@@ -75,6 +75,7 @@ import {
   direccionCelda,
   etiquetaRango,
   fijarSeleccion,
+  hayEdicionesOperaciones,
   iniciarEdicion,
   limpiarSeleccion,
   modeloEfectivoPagos,
@@ -85,6 +86,7 @@ import {
   rehacer as rehacerRejilla,
   rellenarAbajo,
   sincronizarFilasRejilla,
+  COLUMNAS_REJILLA_REGISTRO,
 } from "./pagos/rejilla.js";
 import {
   idRemotoSesion,
@@ -195,6 +197,12 @@ export const tablasHibridoState = {
   // transitorio, se recrea al cambiar las filas visibles.
   pagosEdicionesRejilla: { documentos: {}, operaciones: {} },
   pagosRejilla: null,
+  // G2 — Estado de la sesión de edición de Registro (misma forma que
+  // `pagosRejilla`, con las columnas A–H de Registro). Comparte con
+  // Detalle el overlay y las pilas de deshacer/rehacer y el registro
+  // de cambios (una sola pila compartida, como el prototipo): cada
+  // rejilla guarda su propia selección y su edición abierta.
+  pagosRejillaRegistro: null,
   // G1 — Modo de Nora ("hibrido" | "ia"), elegido por el usuario en
   // el selector del panel. Híbrido es el valor por defecto: solo el
   // tutor local determinista, sin llamar a la ruta remota. IA es la
@@ -207,9 +215,11 @@ export const tablasHibridoState = {
   // muestra con su botón; al tocarlo cambia a IA y reenvía la
   // pregunta. Null sin sugerencia pendiente.
   pagosSugerenciaIa: null,
-  // G1 — Última selección enviada a Nora (rango + nº de celdas), para
-  // que la tarjeta de contexto del panel la marque como enviada. Se
-  // compara con la selección viva: al moverse, la marca desaparece.
+  // G1 — Última selección enviada a Nora (rango + nº de celdas + hoja),
+  // para que la tarjeta de contexto del panel la marque como enviada.
+  // Se compara con la selección viva: al moverse o cambiar de pestaña,
+  // la marca desaparece. G2 — La hoja distingue la selección de
+  // Detalle de la de Registro (mismas direcciones A1 en ambas).
   pagosSelNoraEnviada: null,
   assistant: {
     open: false,
@@ -251,6 +261,7 @@ export function resetTablasHibridoWorkspace() {
   tablasHibridoState.pagosExcelModal = null;
   tablasHibridoState.pagosEdicionesRejilla = { documentos: {}, operaciones: {} };
   tablasHibridoState.pagosRejilla = null;
+  tablasHibridoState.pagosRejillaRegistro = null;
   tablasHibridoState.pagosModoNora = "hibrido";
   tablasHibridoState.pagosSugerenciaIa = null;
   tablasHibridoState.pagosSelNoraEnviada = null;
@@ -669,16 +680,27 @@ function renderNoraPanel(derived) {
 // privacidad). Solo en Detalle y con la rejilla montada: en las demás
 // pestañas no hay selección que mostrar. La marca "enviada" aparece
 // cuando la selección viva es la que se envió con "Enviar a Nora".
+// G2 — La tarjeta refleja la selección de la rejilla de la PESTAÑA
+// ACTIVA (Detalle o Registro): en Registro el panel sigue en su sitio
+// (columna derecha, debajo del panel de Pagos) y solo cambia lo que
+// alimenta la tarjeta. La hoja se nombra para no confundir dos
+// selecciones con la misma dirección A1.
 function renderTarjetaContextoSeleccionRejilla() {
-  const rejilla = tablasHibridoState.pagosRejilla;
-  if (tablasHibridoState.pagosPestana !== "detalle" || !rejilla) return "";
+  const pestana = tablasHibridoState.pagosPestana;
+  const rejilla = pestana === "registro"
+    ? tablasHibridoState.pagosRejillaRegistro
+    : pestana === "detalle"
+      ? tablasHibridoState.pagosRejilla
+      : null;
+  if (!rejilla) return "";
+  const hoja = pestana === "registro" ? "Registro" : "Detalle";
   const rango = etiquetaRango(rejilla.seleccion);
   const celdas = celdasEnRango(rejilla.seleccion);
   const enviada = tablasHibridoState.pagosSelNoraEnviada;
-  const esEnviada = enviada && enviada.rango === rango && enviada.celdas === celdas;
+  const esEnviada = enviada && enviada.hoja === hoja && enviada.rango === rango && enviada.celdas === celdas;
   return `
       <div class="th-nora-sel" data-th-nora-sel>
-        <p class="th-nora-sel-titulo">Selección actual${esEnviada ? " · enviada a Nora" : ""}</p>
+        <p class="th-nora-sel-titulo">Selección actual · ${escapeHtml(hoja)}${esEnviada ? " · enviada a Nora" : ""}</p>
         <p class="th-nora-sel-valor">${escapeHtml(rango)} · ${celdas} celda${celdas === 1 ? "" : "s"}</p>
         <p class="th-nora-sel-nota">Al enviar, Nora recibe solo el texto de ${celdas === 1 ? "esta celda" : `estas ${celdas} celdas`}, nada más de la sesión.</p>
       </div>`;
@@ -1061,6 +1083,7 @@ export function limpiarAsistentePagos() {
 export function limpiarEdicionesRejillaPagos() {
   tablasHibridoState.pagosEdicionesRejilla = { documentos: {}, operaciones: {} };
   tablasHibridoState.pagosRejilla = null;
+  tablasHibridoState.pagosRejillaRegistro = null;
   tablasHibridoState.pagosSelNoraEnviada = null;
 }
 
@@ -1661,6 +1684,37 @@ function filasDetalleVisiblesPagos() {
   return filtrarFilasDetallePagos(filas, tablasHibridoState.pagosFiltroDetalle);
 }
 
+// G2 — Pila COMPARTIDA de deshacer/rehacer y registro de cambios
+// compartido entre Detalle y Registro (como el prototipo: "deshacer
+// compartido", entradas con su hoja). El overlay ya es uno solo; las
+// pilas y el registro son los mismos arrays en los dos estados, así
+// que deshacer en una pestaña restaura el overlay entero (documentos
+// y operaciones) y la otra pestaña lo ve al repintar. La pila
+// compartida es posible SIN reescribir el motor: `guardarHistorial`
+// y `deshacer`/`rehacer` operan sobre los arrays del estado que
+// reciben, y el overlay restaurado es el mismo objeto vivo. Si solo
+// existe una rejilla no hay nada que vincular; si existen las dos y
+// cada una trae sus propios arrays, manda el que tenga entradas (el
+// otro estaba vacío) y, si los dos tienen, mandan los de Detalle
+// (la pestaña por defecto): las entradas de Registro que se pierdan
+// en ese caso extremo ya estaban en el overlay restaurado, no en la
+// pila. Decisión documentada, no desviación: la pila es compartida.
+function vincularHistorialRejillasPagos() {
+  const detalle = tablasHibridoState.pagosRejilla;
+  const registro = tablasHibridoState.pagosRejillaRegistro;
+  if (!detalle || !registro) return;
+  if (detalle.deshacer === registro.deshacer && detalle.registro === registro.registro) return;
+  const detalleTiene = (detalle.deshacer?.length || 0) + (detalle.registro?.length || 0);
+  const registroTiene = (registro.deshacer?.length || 0) + (registro.registro?.length || 0);
+  const canonico = registroTiene > 0 && detalleTiene === 0 ? registro : detalle;
+  registro.deshacer = canonico.deshacer;
+  registro.rehacer = canonico.rehacer;
+  registro.registro = canonico.registro;
+  detalle.deshacer = canonico.deshacer;
+  detalle.rehacer = canonico.rehacer;
+  detalle.registro = canonico.registro;
+}
+
 // Sincroniza el estado de la sesión de edición con las filas visibles
 // (filtro, salto o carga nueva): lo crea si no existe y re-apunta el
 // overlay vivo si cambió de referencia (restauración del borrador),
@@ -1672,17 +1726,80 @@ function sincronizarRejillaDetallePagos(filas) {
     tablasHibridoState.pagosRejilla = crearEstadoRejilla({
       idsFila: ids,
       overlay: tablasHibridoState.pagosEdicionesRejilla,
+      hoja: "Detalle",
     });
+    vincularHistorialRejillasPagos();
     return tablasHibridoState.pagosRejilla;
   }
   const rejilla = tablasHibridoState.pagosRejilla;
   sincronizarFilasRejilla(rejilla, ids);
   if (rejilla.overlay !== tablasHibridoState.pagosEdicionesRejilla) {
     rejilla.overlay = tablasHibridoState.pagosEdicionesRejilla;
-    rejilla.deshacer = [];
-    rejilla.rehacer = [];
+    // G2 — El historial es compartido con Registro: se vacía EN SU
+    // SITIO (sin reasignar el array), para que la otra rejilla siga
+    // viendo la misma pila vacía en vez de una pila vieja huérfana.
+    rejilla.deshacer.length = 0;
+    rejilla.rehacer.length = 0;
   }
+  vincularHistorialRejillasPagos();
   return rejilla;
+}
+
+// G2 — Filas visibles de Registro (modelo efectivo, orden fechaPago
+// descendente de filasRegistroPagos), las mismas que dibuja la
+// rejilla. Sin carga lista no hay filas. La usan el render de
+// Registro, el repintado del workspace (para sincronizar la rejilla
+// antes del panel) y los manejadores de la rejilla.
+function filasRegistroVisiblesPagos() {
+  const carga = tablasHibridoState.pagosCarga;
+  if (!carga || carga.estado !== "lista" || !carga.modelo) return [];
+  const efectivo = modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla);
+  return filasRegistroPagos(efectivo);
+}
+
+// G2 — Sincroniza el estado de la sesión de edición de Registro,
+// espejo de la de Detalle con las columnas A–H de Registro. El
+// overlay es el mismo objeto vivo y el historial se vincula al
+// compartido (ver vincularHistorialRejillasPagos).
+function sincronizarRejillaRegistroPagos(filas) {
+  const ids = (Array.isArray(filas) ? filas : []).map((fila) => fila?.id);
+  if (!tablasHibridoState.pagosRejillaRegistro) {
+    tablasHibridoState.pagosRejillaRegistro = crearEstadoRejilla({
+      idsFila: ids,
+      columnas: COLUMNAS_REJILLA_REGISTRO,
+      overlay: tablasHibridoState.pagosEdicionesRejilla,
+      hoja: "Registro",
+    });
+    vincularHistorialRejillasPagos();
+    return tablasHibridoState.pagosRejillaRegistro;
+  }
+  const rejilla = tablasHibridoState.pagosRejillaRegistro;
+  sincronizarFilasRejilla(rejilla, ids);
+  if (rejilla.overlay !== tablasHibridoState.pagosEdicionesRejilla) {
+    rejilla.overlay = tablasHibridoState.pagosEdicionesRejilla;
+    rejilla.deshacer.length = 0;
+    rejilla.rehacer.length = 0;
+  }
+  vincularHistorialRejillasPagos();
+  return rejilla;
+}
+
+// G2 — La rejilla de la pestaña activa (Detalle o Registro), o null
+// en las demás pestañas. La usan los manejadores para no duplicar el
+// bloque de la toolbar, el teclado y el portapapeles por pestaña.
+function rejillaActivaPagos() {
+  if (tablasHibridoState.pagosPestana === "registro") return tablasHibridoState.pagosRejillaRegistro;
+  if (tablasHibridoState.pagosPestana === "detalle") return tablasHibridoState.pagosRejilla;
+  return null;
+}
+
+// G2 — Filas visibles de la rejilla activa, en el orden que muestra
+// la tabla. Es lo que leen los manejadores para traducir (fila,
+// columna) a documento u operación y para copiar, pegar y rellenar.
+function filasVisiblesRejillaActivaPagos() {
+  return tablasHibridoState.pagosPestana === "registro"
+    ? filasRegistroVisiblesPagos()
+    : filasDetalleVisiblesPagos();
 }
 
 // Dibuja la rejilla de Detalle: toolbar, barra de fórmulas, tabla
@@ -1793,7 +1910,269 @@ export function renderRejillaDetallePagos({ filas = [], v2 = null, v3 = null, v8
       <button type="button" data-th-rejilla-eb-enviar${hayFilas ? "" : " disabled"}>Enviar selección a Nora</button>
     </div>`;
   const franja = renderFranjaEstadoRejilla(lista, validaciones, invalidas);
-  return `<div class="th-rejilla" data-th-rejilla-bloque>${toolbar}${fxbar}${tabla}${editbar}${franja}</div>`;
+  const historial = renderHistorialCambiosRejilla(rejilla);
+  return `<div class="th-rejilla" data-th-rejilla-bloque>${toolbar}${fxbar}${tabla}${editbar}${franja}${historial}</div>`;
+}
+
+// G2 — Hora corta (HH:MM:SS local) de una entrada del registro de
+// cambios, que guarda la hora en ISO. Sin Intl disponible, la hora
+// UTC del ISO.
+function horaCortaHistorial(iso) {
+  try {
+    return new Date(iso).toLocaleTimeString("es-MX", { hour12: false });
+  } catch {
+    return String(iso ?? "").slice(11, 19) || "—";
+  }
+}
+
+// G2 — Bloque plegable "Historial de cambios" bajo la franja de
+// estado de la rejilla (Detalle y Registro lo comparten: el registro
+// es el mismo en las dos, con su hoja por entrada). Solo lectura del
+// log del motor, no un segundo estado: hora, hoja, celda, valor
+// anterior → valor nuevo y etiqueta de la acción, en el orden en que
+// ocurrieron (la más reciente primero). El botón "Deshacer" solo
+// está en la entrada que es la cima de la pila compartida (la única
+// que el motor puede deshacer: deshacer es por pila, no por entrada);
+// las demás entradas no llevan botón. Sin entradas, el motivo.
+export function renderHistorialCambiosRejilla(rejilla) {
+  const entradas = Array.isArray(rejilla?.registro) ? rejilla.registro : [];
+  const deshacer = Array.isArray(rejilla?.deshacer) ? rejilla.deshacer : [];
+  const accionTop = deshacer.length ? (deshacer[deshacer.length - 1]?.etiqueta ?? "") : "";
+  let yaConBoton = false;
+  const items = entradas.map((entrada) => {
+    const hora = horaCortaHistorial(entrada?.hora);
+    const hoja = entrada?.hoja ?? "Detalle";
+    const celda = entrada?.celda || "—";
+    const tieneCambio = entrada?.anterior !== null && entrada?.anterior !== undefined
+      || entrada?.nuevo !== null && entrada?.nuevo !== undefined;
+    const cambio = tieneCambio
+      ? `${escapeHtml(entrada?.anterior == null ? "(vacío)" : String(entrada.anterior))} → ${escapeHtml(entrada?.nuevo == null || String(entrada.nuevo).trim() === "" ? "(vacío)" : String(entrada.nuevo))}`
+      : escapeHtml(entrada?.texto ?? "");
+    const esTop = Boolean(accionTop) && entrada?.accion === accionTop && !yaConBoton;
+    if (esTop) yaConBoton = true;
+    const boton = esTop
+      ? ` <button type="button" class="th-rejilla-historial-deshacer" data-th-rejilla-historial-deshacer title="Deshacer esta acción">Deshacer</button>`
+      : "";
+    return `<li><span class="th-rejilla-historial-hora">${escapeHtml(hora)}</span> <span class="th-rejilla-historial-hoja">${escapeHtml(hoja)}</span> <strong>${escapeHtml(celda)}</strong> <span>${cambio}</span> <span class="th-rejilla-historial-etiqueta">${escapeHtml(entrada?.etiqueta ?? "")}</span>${boton}</li>`;
+  }).join("");
+  const cuerpo = entradas.length
+    ? `<p class="th-rejilla-historial-nota">Solo la última acción se puede deshacer: la pila es compartida entre Detalle y Registro.</p><ul class="th-rejilla-historial-lista">${items}</ul>`
+    : `<p class="th-rejilla-historial-nota">Todavía no hay cambios en esta sesión.</p>`;
+  return `<details class="th-rejilla-historial" data-th-rejilla-historial><summary>Historial de cambios (${entradas.length})</summary>${cuerpo}</details>`;
+}
+
+const TITULOS_REJILLA_REGISTRO = ["Fecha de pago", "Forma de pago", "Moneda", "Monto", "Número de operación", "Banco", "Cuenta ordenante", "Cuenta beneficiaria"];
+
+// G2 — Texto plano de una celda de Registro: lo que copian el TSV y
+// el rellenar, lo que muestra la barra de fórmulas y con lo que
+// arranca el editor. En D (monto) y F (banco), el texto crudo del
+// overlay si hay edición; si no, el valor tal cual (el monto sin
+// formato de moneda: "$1,000.00" no se puede volver a pegar como
+// importe). Las cuentas van enmascaradas, como en la tabla. Función pura.
+export function textoCeldaRejillaRegistroPagos(fila, columna, ediciones) {
+  if (!fila) return "";
+  if (columna === 0) return fila.fechaPago ?? "—";
+  if (columna === 1) {
+    if (fila.formaPago == null) return "—";
+    const nombre = nombreFormaPago(fila.formaPago);
+    return nombre ? `${fila.formaPago} — ${nombre}` : String(fila.formaPago);
+  }
+  if (columna === 2) return fila.moneda ?? "—";
+  if (columna === 3) {
+    const crudo = ediciones?.operaciones?.[fila.id]?.monto;
+    if (crudo !== undefined) return String(crudo);
+    return fila.monto == null ? "" : String(fila.monto);
+  }
+  if (columna === 4) return fila.numOperacion == null || fila.numOperacion === "" ? "Ver documentos" : String(fila.numOperacion);
+  if (columna === 5) {
+    const crudo = ediciones?.operaciones?.[fila.id]?.nomBancoOrdExt;
+    if (crudo !== undefined) return String(crudo);
+    return fila.nomBancoOrdExt ?? "—";
+  }
+  if (columna === 6) return enmascararCuenta(fila.ctaOrdenante) ?? "—";
+  return enmascararCuenta(fila.ctaBeneficiario) ?? "—";
+}
+
+// G2 — Franja de estado bajo la rejilla de Registro: operaciones
+// visibles, total pagado efectivo e incidencias V1–V8 sobre el
+// modelo efectivo (más las celdas con importe no válido). Sin saldo
+// insoluto: es de Detalle, no de Registro. Función pura.
+export function renderFranjaEstadoRejillaRegistro(filas, validaciones, invalidas = 0) {
+  const lista = Array.isArray(filas) ? filas : [];
+  let totalPagado = 0;
+  for (const fila of lista) {
+    if (Number.isFinite(fila?.monto)) totalPagado += fila.monto;
+  }
+  const reglas = Array.isArray(validaciones?.reglas) ? validaciones.reglas : [];
+  const incidencias = reglas.reduce((total, regla) => total + (regla?.conError || 0) + (regla?.conAviso || 0), 0);
+  const incidenciasHtml = incidencias === 0
+    ? `<span class="th-rejilla-estado-ok">✓ Validaciones V1–V8 sin observaciones</span>`
+    : `<span class="th-rejilla-estado-issues">${incidencias} observación${incidencias === 1 ? "" : "es"} V1–V8</span>`;
+  const invalidasHtml = (invalidas || 0) > 0
+    ? ` <span class="th-rejilla-estado-issues">${invalidas} celda${invalidas === 1 ? "" : "s"} con importe no válido</span>`
+    : "";
+  return `<div class="th-rejilla-estado" data-th-rejilla-estado><span>Operaciones: <b>${lista.length}</b></span><span>Total pagado: <b>${escapeHtml(fmtCell(totalPagado))}</b></span>${incidenciasHtml}${invalidasHtml}</div>`;
+}
+
+// G2 — Dibuja la rejilla de Registro: mismo motor que Detalle (misma
+// toolbar, barra de fórmulas, franja, historial y barra de edición
+// móvil), con las 8 columnas A–H de renderTablaRegistroPagos y las
+// mismas marcas V1/V4/V6/V7. `filas` son las de Registro sobre el
+// modelo efectivo; `validaciones` es el resultado sobre ese mismo
+// modelo; `ediciones` es el overlay; `rejilla` es el estado de la
+// sesión de edición de Registro. El número de operación sigue siendo
+// el botón del salto a Detalle (Paso 10): el salto no es una celda
+// editable y el clic en el botón cambia de pestaña como antes. Las
+// cuentas se muestran enmascaradas y no se editan. Función pura
+// salvo la lectura del estado de la sesión de edición, que recibe
+// explícito.
+export function renderRejillaRegistroPagos({ filas = [], v1 = null, v4 = null, v6 = null, v7 = null, validaciones = null, ediciones = null, rejilla = null } = {}) {
+  const lista = Array.isArray(filas) ? filas : [];
+  const overlay = ediciones ?? { documentos: {}, operaciones: {} };
+  const sel = rejilla?.seleccion ?? { r1: 0, c1: 0, r2: 0, c2: 0 };
+  const selR1 = Math.min(sel.r1, sel.r2);
+  const selR2 = Math.max(sel.r1, sel.r2);
+  const selC1 = Math.min(sel.c1, sel.c2);
+  const selC2 = Math.max(sel.c1, sel.c2);
+  const activaR = sel.r2;
+  const activaC = sel.c2;
+  const invalidas = contarEdicionesInvalidas(overlay);
+  const puedeDeshacer = rejilla ? puedeDeshacerRejilla(rejilla) : false;
+  const puedeRehacer = rejilla ? puedeRehacerRejilla(rejilla) : false;
+  const hayFilas = lista.length > 0;
+  const filaActiva = hayFilas ? lista[Math.max(0, Math.min(lista.length - 1, activaR))] || null : null;
+  const activaEditable = Boolean(filaActiva) && (activaC === 3 || activaC === 5);
+  const textoFx = filaActiva ? textoCeldaRejillaRegistroPagos(filaActiva, activaC, overlay) : "";
+  const nombreColumnaActiva = TITULOS_REJILLA_REGISTRO[activaC] || "";
+  const fallosV1 = new Map(
+    (v1 && Array.isArray(v1.fallos) ? v1.fallos : []).map((fallo) => [fallo.operacionId, fallo]),
+  );
+  const fallosV4 = new Map(
+    (v4 && Array.isArray(v4.fallos) ? v4.fallos : []).map((fallo) => [fallo.operacionId, fallo]),
+  );
+  const avisosV4 = new Map(
+    (v4 && Array.isArray(v4.avisos) ? v4.avisos : []).map((aviso) => [aviso.operacionId, aviso]),
+  );
+  const fallosV6 = new Map(
+    (v6 && Array.isArray(v6.fallos) ? v6.fallos : []).map((fallo) => [fallo.operacionId, fallo]),
+  );
+  const fallosV7 = new Map(
+    (v7 && Array.isArray(v7.fallos) ? v7.fallos : []).map((fallo) => [fallo.complementoId, fallo]),
+  );
+  const toolbar = `
+    <div class="th-rejilla-toolbar" role="toolbar" aria-label="Herramientas de edición de Registro">
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-deshacer${puedeDeshacer ? "" : " disabled"} title="Deshacer (Ctrl+Z)">Deshacer</button>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-rehacer${puedeRehacer ? "" : " disabled"} title="Rehacer (Ctrl+Y)">Rehacer</button>
+      <span class="th-rejilla-sep" aria-hidden="true"></span>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-cortar${hayFilas ? "" : " disabled"} title="Cortar (Ctrl+X)">Cortar</button>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-copiar${hayFilas ? "" : " disabled"} title="Copiar (Ctrl+C)">Copiar</button>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-pegar${hayFilas ? "" : " disabled"} title="Pegar (Ctrl+V)">Pegar</button>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-limpiar${hayFilas ? "" : " disabled"} title="Borrar contenido de la selección (Supr)">Limpiar</button>
+      <span class="th-rejilla-sep" aria-hidden="true"></span>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-rellenar${hayFilas ? "" : " disabled"} title="Rellenar hacia abajo: copia la primera fila de la selección a las demás (Ctrl+D)">Rellenar ↓</button>
+      <button type="button" class="th-rejilla-boton" data-th-rejilla-pantalla title="Pantalla completa">Pantalla completa</button>
+      <span class="th-rejilla-sep" aria-hidden="true"></span>
+      <button type="button" class="th-rejilla-boton is-primario" data-th-rejilla-enviar-nora${hayFilas ? "" : " disabled"} title="Enviar la selección actual a Nora">Enviar a Nora</button>
+      <span class="th-rejilla-export-wrap">${renderPildoraExportacionRejilla(validaciones, invalidas)}</span>
+    </div>`;
+  const fxbar = `
+    <div class="th-rejilla-fxbar">
+      <span class="th-rejilla-namebox" data-th-rejilla-namebox>${escapeHtml(hayFilas ? etiquetaRango(sel) : "—")}</span>
+      <span class="th-rejilla-fx" aria-hidden="true">fx</span>
+      <input class="th-rejilla-fx-input" data-th-rejilla-fx type="text" aria-label="Contenido de la celda activa" value="${escapeHtml(textoFx)}"${activaEditable ? "" : " readonly"}>
+      <button type="button" class="th-rejilla-fx-aplicar" data-th-rejilla-fx-aplicar${activaEditable ? "" : " disabled"}>Aplicar ↵</button>
+    </div>`;
+  const letras = `<tr class="th-rejilla-letras"><th class="th-rejilla-esquina" aria-hidden="true"></th>${["A", "B", "C", "D", "E", "F", "G", "H"].map((letra) => `<th>${letra}</th>`).join("")}</tr>`;
+  const titulos = `<tr class="th-rejilla-titulos"><th class="th-rejilla-esquina" aria-hidden="true"></th>${TITULOS_REJILLA_REGISTRO.map((titulo) => `<th>${escapeHtml(titulo)}</th>`).join("")}</tr>`;
+  const cuerpo = lista.map((fila, r) => {
+    const falloV1 = fallosV1.get(fila.id) || null;
+    const falloV4 = fallosV4.get(fila.id) || null;
+    const avisoV4 = avisosV4.get(fila.id) || null;
+    const falloV6 = fallosV6.get(fila.id) || null;
+    const falloV7 = fallosV7.get(fila.complementoId) || null;
+    const claseFila = (falloV1 || falloV4 || falloV6 || falloV7) ? ` class="is-error"` : (avisoV4 ? ` class="is-aviso"` : "");
+    const celdas = [0, 1, 2, 3, 4, 5, 6, 7].map((c) => {
+      const enSeleccion = r >= selR1 && r <= selR2 && c >= selC1 && c <= selC2;
+      const esActiva = r === activaR && c === activaC;
+      const clases = ["th-rejilla-celda"];
+      if (c === 3) clases.push("is-num");
+      if (enSeleccion) clases.push("in-sel");
+      if (esActiva) clases.push("active-cell");
+      let contenido = "";
+      let tituloCelda = "";
+      if (c === 0) {
+        contenido = falloV6
+          ? `${escapeHtml(fila.fechaPago ?? "—")} <small class="th-pagos-validacion">V6: pago posterior a su comprobante (${escapeHtml(String(falloV6.fechaComprobante))})</small>`
+          : escapeHtml(fila.fechaPago ?? "—");
+      } else if (c === 1) {
+        const nombre = nombreFormaPago(fila.formaPago);
+        const formaTexto = fila.formaPago == null ? "—" : (nombre ? `${fila.formaPago} — ${nombre}` : String(fila.formaPago));
+        contenido = falloV4
+          ? `${escapeHtml(formaTexto)} <small class="th-pagos-validacion">V4: clave ${escapeHtml(String(falloV4.formaPago))} fuera del catálogo</small>`
+          : (avisoV4
+            ? `${escapeHtml(formaTexto)} <small class="th-pagos-validacion">V4: por definir, se revisa</small>`
+            : escapeHtml(formaTexto));
+      } else if (c === 2) {
+        contenido = escapeHtml(fila.moneda ?? "—");
+      } else if (c === 3) {
+        const crudo = overlay?.operaciones?.[fila.id]?.monto;
+        if (crudo !== undefined) {
+          const valido = validarImporteExcelModal(crudo).valido;
+          if (valido) clases.push("is-editada");
+          else clases.push("is-invalida");
+          contenido = escapeHtml(String(crudo));
+          tituloCelda = valido ? "Editada en esta sesión" : "Importe no válido: debe ser un número mayor o igual a cero";
+        } else {
+          contenido = escapeHtml(fmtCell(fila.monto));
+        }
+        if (falloV1) contenido += ` <small class="th-pagos-validacion">V1: documentos suman ${escapeHtml(fmtCell(falloV1.sumaDocumentos))}; diferencia ${escapeHtml(fmtCell(falloV1.diferencia))}</small>`;
+      } else if (c === 4) {
+        const operacion = fila.numOperacion == null || fila.numOperacion === "" ? "Ver documentos" : String(fila.numOperacion);
+        contenido = `<button type="button" class="th-pagos-salto" data-th-pagos-salto="${fila.id}" title="Ver sus documentos en Detalle">${escapeHtml(operacion)}</button>`
+          + (falloV7 ? ` <small class="th-pagos-validacion">V7: UUID duplicado</small>` : "");
+      } else if (c === 5) {
+        const crudo = overlay?.operaciones?.[fila.id]?.nomBancoOrdExt;
+        if (crudo !== undefined) {
+          clases.push("is-editada");
+          contenido = escapeHtml(String(crudo));
+          tituloCelda = "Editada en esta sesión";
+        } else {
+          contenido = escapeHtml(fila.nomBancoOrdExt ?? "—");
+        }
+      } else if (c === 6) {
+        contenido = escapeHtml(enmascararCuenta(fila.ctaOrdenante) ?? "—");
+      } else {
+        contenido = escapeHtml(enmascararCuenta(fila.ctaBeneficiario) ?? "—");
+      }
+      const editando = rejilla?.edicion && rejilla.edicion.fila === r && rejilla.edicion.columna === c;
+      if (editando) {
+        const inicial = rejilla.edicion.inicial;
+        const valorEditor = inicial != null ? String(inicial) : textoCeldaRejillaRegistroPagos(fila, c, overlay);
+        contenido = `<input class="th-rejilla-editor" data-th-rejilla-editor type="text" value="${escapeHtml(valorEditor)}" aria-label="Editar ${direccionCelda(r, c)}">`;
+      }
+      const activaAttr = esActiva ? ` tabindex="0" data-th-rejilla-activa` : "";
+      const tituloAttr = tituloCelda ? ` title="${escapeHtml(tituloCelda)}"` : "";
+      const ariaLabel = `${direccionCelda(r, c)} · ${TITULOS_REJILLA_REGISTRO[c]}: ${escapeHtml(textoCeldaRejillaRegistroPagos(fila, c, overlay) || "—")}`;
+      return `<td data-th-rejilla-r="${r}" data-th-rejilla-c="${c}" class="${clases.join(" ")}"${activaAttr}${tituloAttr} aria-label="${ariaLabel}">${contenido}</td>`;
+    }).join("");
+    return `<tr${claseFila}><th class="th-rejilla-numfila">${r + 2}</th>${celdas}</tr>`;
+  }).join("");
+  const tabla = `
+    <div class="th-rejilla-scroll" data-th-rejilla-scroll>
+      <table class="th-pagos-registro th-rejilla" data-th-pagos-registro data-th-rejilla aria-label="Registro de Pagos 2.0 editable">
+        <thead>${letras}${titulos}</thead>
+        <tbody>${cuerpo}</tbody>
+      </table>
+    </div>`;
+  const editbar = `
+    <div class="th-rejilla-editbar" data-th-rejilla-editbar>
+      <span data-th-rejilla-eb-addr>${escapeHtml(hayFilas ? `${etiquetaRango(sel)} · ${nombreColumnaActiva}` : "—")}</span>
+      <button type="button" data-th-rejilla-eb-editar${activaEditable ? "" : " disabled"}>Editar celda</button>
+      <button type="button" data-th-rejilla-eb-enviar${hayFilas ? "" : " disabled"}>Enviar selección a Nora</button>
+    </div>`;
+  const franja = renderFranjaEstadoRejillaRegistro(lista, validaciones, invalidas);
+  const historial = renderHistorialCambiosRejilla(rejilla);
+  return `<div class="th-rejilla" data-th-rejilla-bloque>${toolbar}${fxbar}${tabla}${editbar}${franja}${historial}</div>`;
 }
 
 // Fase 2, Paso 8 — Filtro rápido por estado sobre Detalle. Los
@@ -2035,7 +2414,13 @@ export function renderLibroDiarioPagos(libro) {
   const cuadre = balanceado
     ? `<p class="th-pagos-motivo">Cuadrado: Debe = Haber (${escapeHtml(money(totales.debe))}).</p>`
     : `<p class="th-pagos-motivo">Descuadre: Debe ${escapeHtml(money(totales.debe))} ≠ Haber ${escapeHtml(money(totales.haber))}.</p>`;
-  return `<div class="th-pagos-libro" data-th-pagos-libro><p class="th-pagos-motivo">${escapeHtml(fuente)}</p><table class="th-pagos-libro-tabla">${head}<tbody>${cuerpo}${totalesHtml}</tbody></table>${cuadre}</div>`;
+  // G2 — Con ediciones en la rejilla de Registro, los montos son los
+  // vigentes (modelo efectivo), no los guardados en el servidor: el
+  // servidor no sabe de las ediciones del overlay.
+  const avisoEdiciones = libro?.conEdiciones
+    ? `<p class="th-pagos-motivo">Con ediciones en la rejilla de Registro: los montos son los vigentes en pantalla, no los guardados en el servidor.</p>`
+    : "";
+  return `<div class="th-pagos-libro" data-th-pagos-libro><p class="th-pagos-motivo">${escapeHtml(fuente)}</p>${avisoEdiciones}<table class="th-pagos-libro-tabla">${head}<tbody>${cuerpo}${totalesHtml}</tbody></table>${cuadre}</div>`;
 }
 
 // Dibuja la tabla de Registro: una fila por operación, con las ocho
@@ -2969,17 +3354,26 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // 3, sin duplicarlo). `resumen` es el ya calculado por quien
     // renderiza (una sola vez por repintado, como `validaciones`);
     // sin él (llamada directa, como en los tests) se calcula aquí.
+    // G2 — El Resumen se deriva del MODELO EFECTIVO (overlay
+    // aplicado): una edición de monto en Registro mueve el total
+    // pagado y la distribución por forma de pago, como en el
+    // prototipo ("si editas una celda, este resumen se mueve con
+    // ella"). Sin `modeloEfectivo` (llamada directa) se calcula
+    // aquí desde el overlay vivo.
     // Fase 4, Paso 5 — `config` es la configuración efectiva de la
     // sesión, que resuelve quien renderiza; el gráfico del tablero
     // toma de ahí su medida.
-    contenido = renderResumenPagos(resumen ?? resumenPagos(carga.modelo), config);
+    const efectivoResumen = modeloEfectivo ?? modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla);
+    contenido = renderResumenPagos(resumen ?? resumenPagos(efectivoResumen), config);
   } else if (activa === "detalle") {
     // G1 — Detalle es la rejilla editable: las filas se leen del
     // MODELO EFECTIVO (overlay aplicado + insoluto recalculado) y las
     // validaciones V2/V3/V8 se juzgan sobre ese mismo modelo. El
     // reporte de parseo sigue sobre el modelo cargado (lo que entró,
-    // no los valores vigentes) y Resumen/Libro/Catálogo no se tocan
-    // (G2). Sin `modeloEfectivo` (llamada directa, como en los tests)
+    // no los valores vigentes). G2 — Resumen y Libro también se
+    // derivan del modelo efectivo; el Catálogo no deriva nada del
+    // modelo (es el catálogo de escenarios, Fase 5 Paso 3) y no se
+    // toca. Sin `modeloEfectivo` (llamada directa, como en los tests)
     // se calcula aquí desde el overlay vivo.
     const efectivo = modeloEfectivo ?? modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla);
     const filas = filtrarFilasDetallePorOperacion(filasDetallePagos(efectivo), operacion);
@@ -3047,18 +3441,39 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // esas filas —traen el folio del asiento— solo si cuadran en
     // número con la carga en pantalla: una re-subida posterior a la
     // ingesta dejaría el libro guardado desactualizado.
-    const libroLocal = libroDiarioPagosDesdeModelo(carga.modelo, { rfc: tablasHibridoState.clientId || "", sesion: nombreSesionPagos(tablasHibridoState.pagosSesion) });
+    // G2 — La derivación local se hace sobre el MODELO EFECTIVO: un
+    // monto editado en la rejilla de Registro mueve su asiento. Y
+    // con ediciones en la rejilla de Registro, la derivación local
+    // manda SIEMPRE: las filas del servidor reflejan la carga SIN
+    // editar (el servidor no sabe de las ediciones del overlay), así
+    // que preferirlas mostraría montos viejos. Sin ediciones, la
+    // regla de la Reparación G sigue igual. El aviso lo dice en la
+    // vista: los montos son los vigentes, no los guardados.
+    const efectivoLibro = modeloEfectivo ?? modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla);
+    const libroLocal = libroDiarioPagosDesdeModelo(efectivoLibro, { rfc: tablasHibridoState.clientId || "", sesion: nombreSesionPagos(tablasHibridoState.pagosSesion) });
     const remoto = normalizarLibroDiarioRemoto(libroRemoto);
-    const operaciones = Array.isArray(carga.modelo.operaciones) ? carga.modelo.operaciones.length : 0;
-    const libro = remoto.asientos.length && remoto.asientos.length === operaciones * 2 ? remoto : libroLocal;
+    const operaciones = Array.isArray(efectivoLibro.operaciones) ? efectivoLibro.operaciones.length : 0;
+    const hayEdicionesRegistro = hayEdicionesOperaciones(tablasHibridoState.pagosEdicionesRejilla);
+    const libro = !hayEdicionesRegistro && remoto.asientos.length && remoto.asientos.length === operaciones * 2 ? remoto : libroLocal;
+    if (hayEdicionesRegistro) libro.conEdiciones = true;
     contenido = renderLibroDiarioPagos(libro);
   } else {
-    const filas = filasRegistroPagos(carga.modelo);
+    // G2 — Registro es la rejilla editable, con el mismo motor que
+    // Detalle: las filas se leen del MODELO EFECTIVO (monto y banco
+    // editados) y las validaciones V1/V4/V5/V6/V7 se juzgan sobre ese
+    // mismo modelo. Sin `modeloEfectivo` (llamada directa, como en
+    // los tests) se calcula aquí desde el overlay vivo.
+    // V1 juzga el monto EFECTIVO contra la suma de documentos (su
+    // contrato, sin romper: editar el monto de una operación puede
+    // hacer que deje de cuadrar y la fila queda marcada con su
+    // diferencia, como antes con el monto cargado).
+    const efectivo = modeloEfectivo ?? modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla);
+    const filas = filasRegistroPagos(efectivo);
     // Fase 2, Paso 20 — Igual que en Detalle: las validaciones se
     // calculan por computeValidationsPagos y se comparten con el
     // panel; una regla desactivada se muestra como "desactivada en
     // esta sesión" y no marca filas.
-    // Fase 2, Paso 12 — V1 se calcula sobre el modelo cargado y se
+    // Fase 2, Paso 12 — V1 se calcula sobre el modelo efectivo y se
     // presenta junto a la tabla que juzga: el bloque nombra la
     // operación infractora con su diferencia exacta y su fila queda
     // marcada. El panel completo de V1–V8 es el Paso 20.
@@ -3084,7 +3499,7 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // operaciones de la copia duplicada quedan marcadas junto al
     // número de operación. Como V1, V4, V5 y V6, juzga la carga
     // completa.
-    const lista = validaciones ?? computeValidationsPagos(carga.modelo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas });
+    const lista = validaciones ?? computeValidationsPagos(efectivo, { validacionesActivas: tablasHibridoState.pagosValidacionesActivas });
     const v1 = lista.reglas[0];
     const v4 = lista.reglas[3];
     const v5 = lista.reglas[4];
@@ -3093,7 +3508,18 @@ export function renderContenidoPestanaPagos({ pestana = "detalle", breadcrumb = 
     // Fase 4, Paso 11 — El botón "Ver tabla en Excel" abre la
     // ventana flotante con la tabla de esta pestaña. Va antes de
     // los bloques de validación y de la tabla.
-    contenido = renderBotonExcelModal({ breadcrumb: ruta, carga }) + renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderValidacionV5Pagos(v5) + renderValidacionV6Pagos(v6) + renderValidacionV7Pagos(v7) + renderTablaRegistroPagos(filas, { v1, v4, v6, v7 });
+    const rejillaRegistro = sincronizarRejillaRegistroPagos(filas);
+    const rejillaRegistroHtml = renderRejillaRegistroPagos({
+      filas,
+      v1,
+      v4,
+      v6,
+      v7,
+      validaciones: lista,
+      ediciones: tablasHibridoState.pagosEdicionesRejilla,
+      rejilla: rejillaRegistro,
+    });
+    contenido = renderBotonExcelModal({ breadcrumb: ruta, carga }) + renderValidacionV1Pagos(v1) + renderValidacionV4Pagos(v4) + renderValidacionV5Pagos(v5) + renderValidacionV6Pagos(v6) + renderValidacionV7Pagos(v7) + rejillaRegistroHtml;
   }
   return `<div class="th-pagos-contenido" data-th-pagos-contenido="${activa}">${contenido}</div>`;
 }
@@ -3210,8 +3636,11 @@ function renderPagosUpload(derived = {}, { noraHtml = "" } = {}) {
   // `operacion`: Detalle muestra solo los documentos de esa
   // operación, con su breadcrumb interno. El resumen se calcula una
   // sola vez por repintado con `resumenPagos` sobre el modelo
-  // cargado (mismo cálculo que la ruta del Paso 3) y se pasa como
+  // efectivo (mismo cálculo que la ruta del Paso 3) y se pasa como
   // `resumen`, igual que las validaciones.
+  // G2 — El resumen se calcula sobre el MODELO EFECTIVO (arriba):
+  // una edición de monto en Registro mueve el total pagado y la
+  // distribución por forma de pago.
   // Fase 4, Paso 5 — La configuración efectiva de la sesión se
   // resuelve una sola vez por repintado con `resolvePagosConfig`
   // (Sección 0, Paso 5): hoy solo existe la capa del sistema
@@ -3220,7 +3649,7 @@ function renderPagosUpload(derived = {}, { noraHtml = "" } = {}) {
   // defecto ("importe"), y el punto donde una capa de sesión
   // entraría es esta misma llamada. `PAGOS_DEFAULTS` solo trae
   // claves conocidas, así que la resolución no lanza aquí.
-  const resumen = carga.estado === "lista" && carga.modelo ? resumenPagos(carga.modelo) : null;
+  const resumen = modeloEfectivo ? resumenPagos(modeloEfectivo) : null;
   const config = resolvePagosConfig({ sistema: PAGOS_DEFAULTS });
   const pestanasHtml = renderPestanasPagos(tablasHibridoState.pagosPestana);
   const contenidoHtml = renderContenidoPestanaPagos({ pestana: tablasHibridoState.pagosPestana, breadcrumb, carga, filtro: tablasHibridoState.pagosFiltroDetalle, operacion: tablasHibridoState.pagosOperacionDetalle, validaciones, resumen, config, libroRemoto: tablasHibridoState.pagosLibroDiarioRemoto, modeloEfectivo, noraHtml });
@@ -3270,10 +3699,18 @@ export function renderTablasHibridoWorkspace(ctx = {}) {
   // La rejilla se sincroniza ANTES del panel: la tarjeta de selección
   // del panel lee la selección viva, y sin sincronizarla aquí no
   // existiría hasta el segundo repintado.
+  // G2 — En Registro pasa lo mismo: la tarjeta del panel (que queda
+  // en .th-layout) lee la selección de la rejilla de Registro, así
+  // que también se sincroniza aquí antes del panel.
   const noraEnDetalle = tablasHibridoState.pagosPestana === "detalle"
     && tablasHibridoState.pagosCarga?.estado === "lista"
     && Boolean(tablasHibridoState.pagosCarga?.modelo);
   if (noraEnDetalle) sincronizarRejillaDetallePagos(filasDetalleVisiblesPagos());
+  if (tablasHibridoState.pagosPestana === "registro"
+    && tablasHibridoState.pagosCarga?.estado === "lista"
+    && Boolean(tablasHibridoState.pagosCarga?.modelo)) {
+    sincronizarRejillaRegistroPagos(filasRegistroVisiblesPagos());
+  }
   const noraHtml = renderNoraPanel(derived);
   return `
     <section class="tablas-hibrido" data-tablas-hibrido>
@@ -3324,26 +3761,50 @@ export function bindTablasHibridoWorkspace(host, {
   // Registro + filtro por estado), en el orden que muestra la tabla.
   // Es lo que leen los manejadores para traducir (fila, columna) a
   // documento y para copiar, pegar y rellenar.
-  const filasVisiblesRejillaPagos = () => filasDetalleVisiblesPagos();
+  // G2 — Los manejadores trabajan sobre la rejilla ACTIVA (Detalle o
+  // Registro): las filas, el texto de celda y el campo vigente se
+  // resuelven por pestaña, sin duplicar el bloque por pestaña.
   const leerValorCeldaRejilla = (filas, fila, columna) =>
     textoCeldaRejillaPagos(filas[fila], columna, tablasHibridoState.pagosEdicionesRejilla);
+  const leerValorCeldaRejillaActiva = (filas, fila, columna) => {
+    if (tablasHibridoState.pagosPestana === "registro") {
+      return textoCeldaRejillaRegistroPagos(filas[fila], columna, tablasHibridoState.pagosEdicionesRejilla);
+    }
+    return leerValorCeldaRejilla(filas, fila, columna);
+  };
+  // G2 — Campo editable y valor vigente de una celda de la rejilla
+  // activa, para confirmar la edición y la barra de fórmulas. En
+  // Detalle, D/E son impSaldoAnt/impPagado; en Registro, D es monto
+  // y F es nomBancoOrdExt. Fuera de esas celdas, null: no hay campo
+  // que confirmar (el motor rechaza la edición igual).
+  const campoVigenteRejillaActiva = (filas, fila, columna) => {
+    const filaDatos = filas[fila] || null;
+    if (!filaDatos) return null;
+    if (tablasHibridoState.pagosPestana === "registro") {
+      if (columna === 3) return { campo: "monto", vigente: filaDatos.monto ?? null };
+      if (columna === 5) return { campo: "nomBancoOrdExt", vigente: filaDatos.nomBancoOrdExt ?? null };
+      return null;
+    }
+    if (columna === 3) return { campo: "impSaldoAnt", vigente: filaDatos.impSaldoAnt ?? null };
+    if (columna === 4) return { campo: "impPagado", vigente: filaDatos.impPagado ?? null };
+    return null;
+  };
 
   // G1 — Confirma la edición abierta de la rejilla con el valor que
   // lleva el editor, si la hay. La llaman los manejadores ANTES de su
   // propia acción (clic en un botón, cambio de selector, envío a
   // Nora): hacer clic fuera del editor confirma la edición, como en
   // una hoja de cálculo. No repinta: la acción que sigue repinta.
+  // G2 — Confirma la de la rejilla activa (Detalle o Registro).
   const confirmarEdicionAbiertaRejilla = () => {
-    const rejilla = tablasHibridoState.pagosRejilla;
+    const rejilla = rejillaActivaPagos();
     if (!rejilla?.edicion) return false;
     const editor = host.querySelector("[data-th-rejilla-editor]");
     const valor = editor ? editor.value : "";
     const { fila, columna } = rejilla.edicion;
-    const filas = filasVisiblesRejillaPagos();
-    const filaDatos = filas[fila] || null;
-    const campo = columna === 3 ? "impSaldoAnt" : "impPagado";
-    const vigente = filaDatos ? (filaDatos[campo] ?? null) : null;
-    return confirmarEdicion(rejilla, valor, vigente).ok;
+    const filas = filasVisiblesRejillaActivaPagos();
+    const campoVigente = campoVigenteRejillaActiva(filas, fila, columna);
+    return confirmarEdicion(rejilla, valor, campoVigente ? campoVigente.vigente : null).ok;
   };
   const enfocarCeldaActivaRejilla = () => {
     const celda = host.querySelector("[data-th-rejilla-activa]");
@@ -3504,10 +3965,13 @@ export function bindTablasHibridoWorkspace(host, {
     }
     // G1 — Toolbar de la rejilla: cada acción repinta y devuelve el
     // foco a la celda activa, para que el teclado siga mandando.
-    const rejilla = tablasHibridoState.pagosRejilla;
-    if (rejilla && tablasHibridoState.pagosPestana === "detalle") {
-      const filas = filasVisiblesRejillaPagos();
-      const leer = (r, c) => leerValorCeldaRejilla(filas, r, c);
+    // G2 — La toolbar es la misma en Detalle y en Registro: se
+    // resuelve la rejilla activa y sus filas visibles, sin duplicar
+    // el bloque por pestaña.
+    const rejilla = rejillaActivaPagos();
+    if (rejilla) {
+      const filas = filasVisiblesRejillaActivaPagos();
+      const leer = (r, c) => leerValorCeldaRejillaActiva(filas, r, c);
       const accionRejilla = (selector, accion) => {
         const el = target.closest(selector);
         if (!el) return false;
@@ -3516,11 +3980,27 @@ export function bindTablasHibridoWorkspace(host, {
         enfocarCeldaActivaRejilla();
         return true;
       };
+      // G2 — Botón "Deshacer" del Historial de cambios: deshace la
+      // última acción de la pila compartida (la entrada que lleva el
+      // botón es la cima de la pila).
+      const historialDeshacer = target.closest("[data-th-rejilla-historial-deshacer]");
+      if (historialDeshacer) {
+        if (deshacerRejilla(rejilla).ok) onUpdate?.();
+        enfocarCeldaActivaRejilla();
+        return;
+      }
       if (accionRejilla("[data-th-rejilla-deshacer]", () => deshacerRejilla(rejilla).ok)) return;
       if (accionRejilla("[data-th-rejilla-rehacer]", () => rehacerRejilla(rejilla).ok)) return;
       if (accionRejilla("[data-th-rejilla-cortar]", () => {
         const rango = normalizarRango(rejilla.seleccion);
-        if (rango.c1 > 4 || rango.c2 < 3) return false;
+        // G2 — Cortar solo si el rango toca una columna editable
+        // (D/E en Detalle, D/F en Registro): la regla de la G1
+        // (c1 > 4 || c2 < 3) era solo de Detalle.
+        let tocaEditable = false;
+        for (let c = rango.c1; c <= rango.c2; c += 1) {
+          if (rejilla.columnas[c]?.editable) { tocaEditable = true; break; }
+        }
+        if (!tocaEditable) return false;
         const tsv = copiarSeleccion(rejilla, leer, { cortar: true });
         copiarPortapapelesRejilla(tsv);
         tablasHibridoState.notice = `Cortado ${etiquetaRango(rejilla.seleccion)} (${celdasEnRango(rejilla.seleccion)} celdas)`;
@@ -3564,6 +4044,7 @@ export function bindTablasHibridoWorkspace(host, {
         tablasHibridoState.pagosSelNoraEnviada = {
           rango: etiquetaRango(rejilla.seleccion),
           celdas: celdasEnRango(rejilla.seleccion),
+          hoja: tablasHibridoState.pagosPestana === "registro" ? "Registro" : "Detalle",
         };
         onUpdate?.();
         const inputNora = host.querySelector("[data-th-nora-input]");
@@ -3573,9 +4054,8 @@ export function bindTablasHibridoWorkspace(host, {
       const fxAplicar = target.closest("[data-th-rejilla-fx-aplicar]");
       if (fxAplicar) {
         const fx = host.querySelector("[data-th-rejilla-fx]");
-        const fila = filas[rejilla.seleccion.r2] || null;
-        const campo = rejilla.seleccion.c2 === 3 ? "impSaldoAnt" : "impPagado";
-        if (aplicarBarraFormulas(rejilla, fx?.value ?? "", fila ? (fila[campo] ?? null) : null).ok) onUpdate?.();
+        const campoVigente = campoVigenteRejillaActiva(filas, rejilla.seleccion.r2, rejilla.seleccion.c2);
+        if (aplicarBarraFormulas(rejilla, fx?.value ?? "", campoVigente ? campoVigente.vigente : null).ok) onUpdate?.();
         enfocarCeldaActivaRejilla();
         return;
       }
@@ -3592,6 +4072,7 @@ export function bindTablasHibridoWorkspace(host, {
         tablasHibridoState.pagosSelNoraEnviada = {
           rango: etiquetaRango(rejilla.seleccion),
           celdas: celdasEnRango(rejilla.seleccion),
+          hoja: tablasHibridoState.pagosPestana === "registro" ? "Registro" : "Detalle",
         };
         onUpdate?.();
         const inputNora = host.querySelector("[data-th-nora-input]");
@@ -3996,7 +4477,7 @@ export function bindTablasHibridoWorkspace(host, {
     const target = event.target instanceof Element ? event.target : null;
     const celda = target?.closest("[data-th-rejilla-r]");
     if (!celda) return;
-    const rejilla = tablasHibridoState.pagosRejilla;
+    const rejilla = rejillaActivaPagos();
     if (!rejilla) return;
     const r = Number(celda.getAttribute("data-th-rejilla-r"));
     const c = Number(celda.getAttribute("data-th-rejilla-c"));
@@ -4014,7 +4495,7 @@ export function bindTablasHibridoWorkspace(host, {
     const target = event.target instanceof Element ? event.target : null;
     const celda = target?.closest("[data-th-rejilla-r]");
     if (!celda) return;
-    const rejilla = tablasHibridoState.pagosRejilla;
+    const rejilla = rejillaActivaPagos();
     if (!rejilla) return;
     const r = Number(celda.getAttribute("data-th-rejilla-r"));
     const c = Number(celda.getAttribute("data-th-rejilla-c"));
@@ -4035,7 +4516,7 @@ export function bindTablasHibridoWorkspace(host, {
     const target = event.target instanceof Element ? event.target : null;
     const celda = target?.closest("[data-th-rejilla-r]");
     if (!celda) return;
-    const rejilla = tablasHibridoState.pagosRejilla;
+    const rejilla = rejillaActivaPagos();
     if (!rejilla) return;
     const r = Number(celda.getAttribute("data-th-rejilla-r"));
     const c = Number(celda.getAttribute("data-th-rejilla-c"));
@@ -4054,8 +4535,8 @@ export function bindTablasHibridoWorkspace(host, {
   // nunca secuestra las teclas de otro campo (inputs, textarea, el
   // formulario de Nora) ni del editor salvo Enter/Escape.
   add(host, "keydown", (event) => {
-    const rejilla = tablasHibridoState.pagosRejilla;
-    if (!rejilla || tablasHibridoState.pagosPestana !== "detalle") return;
+    const rejilla = rejillaActivaPagos();
+    if (!rejilla) return;
     if (tablasHibridoState.pagosExcelModal?.abierto) return;
     const target = event.target instanceof Element ? event.target : null;
     const esEditor = target?.matches?.("[data-th-rejilla-editor]") ?? false;
@@ -4080,10 +4561,9 @@ export function bindTablasHibridoWorkspace(host, {
     if (esFx) {
       if (event.key === "Enter") {
         event.preventDefault();
-        const filas = filasVisiblesRejillaPagos();
-        const fila = filas[rejilla.seleccion.r2] || null;
-        const campo = rejilla.seleccion.c2 === 3 ? "impSaldoAnt" : "impPagado";
-        if (aplicarBarraFormulas(rejilla, target.value ?? "", fila ? (fila[campo] ?? null) : null).ok) onUpdate?.();
+        const filas = filasVisiblesRejillaActivaPagos();
+        const campoVigente = campoVigenteRejillaActiva(filas, rejilla.seleccion.r2, rejilla.seleccion.c2);
+        if (aplicarBarraFormulas(rejilla, target.value ?? "", campoVigente ? campoVigente.vigente : null).ok) onUpdate?.();
         enfocarCeldaActivaRejilla();
       } else if (event.key === "Escape") {
         target.blur();
@@ -4094,8 +4574,8 @@ export function bindTablasHibridoWorkspace(host, {
     if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return;
     const enCelda = target.matches?.("[data-th-rejilla-activa]") || target.closest?.("[data-th-rejilla-scroll]");
     if (!enCelda) return;
-    const filas = filasVisiblesRejillaPagos();
-    const leer = (r, c) => leerValorCeldaRejilla(filas, r, c);
+    const filas = filasVisiblesRejillaActivaPagos();
+    const leer = (r, c) => leerValorCeldaRejillaActiva(filas, r, c);
     const repintar = () => { onUpdate?.(); enfocarCeldaActivaRejilla(); };
     if (mod && event.key.toLowerCase() === "z" && !event.shiftKey) {
       event.preventDefault();
@@ -4166,7 +4646,7 @@ export function bindTablasHibridoWorkspace(host, {
   add(host, "focusout", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target?.matches?.("[data-th-rejilla-editor]")) return;
-    if (!tablasHibridoState.pagosRejilla?.edicion) return;
+    if (!tablasHibridoState.pagosRejilla?.edicion && !tablasHibridoState.pagosRejillaRegistro?.edicion) return;
     const destino = event.relatedTarget instanceof Element ? event.relatedTarget : null;
     if (destino && typeof host.contains === "function" && host.contains(destino)) return;
     confirmarEdicionAbiertaRejilla();
@@ -4178,8 +4658,8 @@ export function bindTablasHibridoWorkspace(host, {
   // plano para repegar como importes); pegar solo toca D/E. No
   // interfiere con copiar texto de otros campos ni del panel de Nora.
   const enRejillaPortapapeles = (event) => {
-    const rejilla = tablasHibridoState.pagosRejilla;
-    if (!rejilla || tablasHibridoState.pagosPestana !== "detalle") return null;
+    const rejilla = rejillaActivaPagos();
+    if (!rejilla) return null;
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return null;
     if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return null;
@@ -4189,8 +4669,8 @@ export function bindTablasHibridoWorkspace(host, {
   add(host, "copy", (event) => {
     const rejilla = enRejillaPortapapeles(event);
     if (!rejilla || !event.clipboardData) return;
-    const filas = filasVisiblesRejillaPagos();
-    const leer = (r, c) => leerValorCeldaRejilla(filas, r, c);
+    const filas = filasVisiblesRejillaActivaPagos();
+    const leer = (r, c) => leerValorCeldaRejillaActiva(filas, r, c);
     event.preventDefault();
     event.clipboardData.setData("text/plain", copiarSeleccion(rejilla, leer));
     tablasHibridoState.notice = `Copiado ${etiquetaRango(rejilla.seleccion)} (${celdasEnRango(rejilla.seleccion)} celdas)`;
@@ -4200,8 +4680,8 @@ export function bindTablasHibridoWorkspace(host, {
   add(host, "cut", (event) => {
     const rejilla = enRejillaPortapapeles(event);
     if (!rejilla || !event.clipboardData) return;
-    const filas = filasVisiblesRejillaPagos();
-    const leer = (r, c) => leerValorCeldaRejilla(filas, r, c);
+    const filas = filasVisiblesRejillaActivaPagos();
+    const leer = (r, c) => leerValorCeldaRejillaActiva(filas, r, c);
     event.preventDefault();
     event.clipboardData.setData("text/plain", copiarSeleccion(rejilla, leer, { cortar: true }));
     onUpdate?.();

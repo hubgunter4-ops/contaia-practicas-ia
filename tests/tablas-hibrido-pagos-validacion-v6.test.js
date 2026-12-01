@@ -307,7 +307,9 @@ test("V6: Registro muestra V1, V4, V5 y V6 con el fixture, sin marcas", async ()
   assert.match(html, /10 de 10 complementos cuadran/);
   assert.match(html, /data-th-pagos-validacion-v6/);
   assert.match(html, /11 de 11 operaciones cuadran/);
-  assert.equal((html.match(/<tr/g) || []).length, 12);
+  // G2 — Registro es la rejilla: 2 filas de encabezado (letras A–H
+  // + títulos) y 11 de datos, no 1 + 11 como la tabla de solo lectura.
+  assert.equal((html.match(/<tr/g) || []).length, 13);
   assert.equal((html.match(/<tr class="is-error"/g) || []).length, 0);
   assert.equal((html.match(/<tr class="is-aviso"/g) || []).length, 0);
 

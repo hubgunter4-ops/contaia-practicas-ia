@@ -762,6 +762,84 @@
   font-weight: 600;
 }
 
+/* G2 — Historial de cambios bajo la franja de estado de la rejilla
+   (Detalle y Registro lo comparten). Plegable, solo lectura del log
+   del motor; el botón "Deshacer" solo está en la última acción. */
+.tablas-hibrido .th-rejilla-historial {
+  padding: 8px 12px;
+  border-top: 1px solid var(--color-line);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.tablas-hibrido .th-rejilla-historial summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.tablas-hibrido .th-rejilla-historial summary:focus-visible {
+  outline: 2px solid var(--color-petrol);
+  outline-offset: 2px;
+}
+
+.tablas-hibrido .th-rejilla-historial-nota {
+  margin: 6px 0;
+}
+
+.tablas-hibrido .th-rejilla-historial-lista {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tablas-hibrido .th-rejilla-historial-lista li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.tablas-hibrido .th-rejilla-historial-hora {
+  font-family: var(--font-mono);
+}
+
+.tablas-hibrido .th-rejilla-historial-hoja {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.tablas-hibrido .th-rejilla-historial-etiqueta {
+  color: var(--color-muted);
+}
+
+.tablas-hibrido .th-rejilla-historial-deshacer {
+  padding: 2px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-sand-soft);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tablas-hibrido .th-rejilla-historial-deshacer:focus-visible {
+  outline: 2px solid var(--color-petrol);
+  outline-offset: 2px;
+}
+
+/* G2 — El botón del salto a Detalle dentro de una celda de la
+   rejilla de Registro hereda el tamaño de la celda, no el de la
+   tabla de solo lectura. */
+.tablas-hibrido .th-rejilla-celda .th-pagos-salto {
+  font-size: inherit;
+  padding: 0;
+}
+
 .tablas-hibrido .th-nora-modo {
   display: inline-flex;
   border: 1px solid var(--color-line);
