@@ -23,6 +23,20 @@
 //   con el insoluto recalculado (`modeloEfectivoPagos`, que la G2
 //   reutilizará para Resumen y Libro).
 //
+// G2 — Registro como rejilla con este mismo motor (sin duplicarlo):
+// - Columnas A–H de Registro (`COLUMNAS_REJILLA_REGISTRO`): solo D
+//   (monto, importe) y F (nomBancoOrdExt, texto libre) son editables
+//   (contrato CAMPOS_EDITABLES.registro de excel-modal.js). La
+//   columna lleva su `bolsa` ("documentos" | "operaciones") y su
+//   `tipo` ("importe" | "texto"): el motor escribe en la bolsa que
+//   toca y valida según el tipo, sin saber qué hoja es.
+// - El estado lleva su `hoja` ("Detalle" | "Registro") y cada entrada
+//   del registro de cambios la anota, con su celda y su valor anterior
+//   → valor nuevo, para el bloque "Historial de cambios".
+// - `modeloEfectivoPagos` aplica también las ediciones de operaciones
+//   (monto y banco); sin ediciones en ninguna bolsa, el modelo
+//   efectivo ES el cargado, como antes.
+//
 // El overlay tiene la misma forma que el borrador de la ventana de
 // Excel (`{ documentos: {}, operaciones: {} }`, valores crudos tal
 // como los escribió el usuario, por id de documento u operación) para
@@ -52,14 +66,35 @@ export const REJILLA_MAX_REGISTRO = 200;
 // documento que alimenta la columna; solo D (impSaldoAnt) y E
 // (impPagado) son editables, con el tipo "importe" del contrato
 // CAMPOS_EDITABLES. F (insoluto) es derivada y G (estado) también.
+// `bolsa` es la bolsa del overlay donde vive la edición ("documentos").
 export const COLUMNAS_REJILLA_PAGOS = Object.freeze([
-  Object.freeze({ letra: "A", clave: "factura", campo: null, editable: false, tipo: null }),
-  Object.freeze({ letra: "B", clave: "complemento", campo: null, editable: false, tipo: null }),
-  Object.freeze({ letra: "C", clave: "parcialidad", campo: null, editable: false, tipo: null }),
-  Object.freeze({ letra: "D", clave: "impSaldoAnt", campo: "impSaldoAnt", editable: true, tipo: "importe" }),
-  Object.freeze({ letra: "E", clave: "impPagado", campo: "impPagado", editable: true, tipo: "importe" }),
-  Object.freeze({ letra: "F", clave: "impSaldoInsoluto", campo: null, editable: false, tipo: null }),
-  Object.freeze({ letra: "G", clave: "estado", campo: null, editable: false, tipo: null }),
+  Object.freeze({ letra: "A", clave: "factura", campo: null, editable: false, tipo: null, bolsa: "documentos" }),
+  Object.freeze({ letra: "B", clave: "complemento", campo: null, editable: false, tipo: null, bolsa: "documentos" }),
+  Object.freeze({ letra: "C", clave: "parcialidad", campo: null, editable: false, tipo: null, bolsa: "documentos" }),
+  Object.freeze({ letra: "D", clave: "impSaldoAnt", campo: "impSaldoAnt", editable: true, tipo: "importe", bolsa: "documentos" }),
+  Object.freeze({ letra: "E", clave: "impPagado", campo: "impPagado", editable: true, tipo: "importe", bolsa: "documentos" }),
+  Object.freeze({ letra: "F", clave: "impSaldoInsoluto", campo: null, editable: false, tipo: null, bolsa: "documentos" }),
+  Object.freeze({ letra: "G", clave: "estado", campo: null, editable: false, tipo: null, bolsa: "documentos" }),
+]);
+
+// G2 — Columnas reales A–H de Registro, en su orden (las de
+// renderTablaRegistroPagos): fecha de pago, forma de pago, moneda,
+// monto, número de operación, banco, cuenta ordenante y cuenta
+// beneficiaria. Solo D (monto, importe ≥ 0) y F (nomBancoOrdExt,
+// texto libre) son editables (contrato CAMPOS_EDITABLES.registro).
+// Nunca UUID, folio, fechas, RFCs, claves SAT, moneda, número de
+// operación ni cuentas (las cuentas se muestran enmascaradas y no se
+// editan). La bolsa es "operaciones": las ediciones se clavean por id
+// de operación.
+export const COLUMNAS_REJILLA_REGISTRO = Object.freeze([
+  Object.freeze({ letra: "A", clave: "fechaPago", campo: null, editable: false, tipo: null, bolsa: "operaciones" }),
+  Object.freeze({ letra: "B", clave: "formaPago", campo: null, editable: false, tipo: null, bolsa: "operaciones" }),
+  Object.freeze({ letra: "C", clave: "moneda", campo: null, editable: false, tipo: null, bolsa: "operaciones" }),
+  Object.freeze({ letra: "D", clave: "monto", campo: "monto", editable: true, tipo: "importe", bolsa: "operaciones" }),
+  Object.freeze({ letra: "E", clave: "numOperacion", campo: null, editable: false, tipo: null, bolsa: "operaciones" }),
+  Object.freeze({ letra: "F", clave: "nomBancoOrdExt", campo: "nomBancoOrdExt", editable: true, tipo: "texto", bolsa: "operaciones" }),
+  Object.freeze({ letra: "G", clave: "ctaOrdenante", campo: null, editable: false, tipo: null, bolsa: "operaciones" }),
+  Object.freeze({ letra: "H", clave: "ctaBeneficiario", campo: null, editable: false, tipo: null, bolsa: "operaciones" }),
 ]);
 
 // Letra de columna (A, B, …, Z, AA, …) para un índice 0-based.
@@ -120,11 +155,20 @@ function restaurarOverlay(overlay, instantanea) {
   return destino;
 }
 
-function registrar(estado, etiqueta, texto) {
+function registrar(estado, etiqueta, texto, detalles = {}) {
   estado.registro.unshift({
     hora: new Date().toISOString(),
+    hoja: estado.hoja ?? "Detalle",
     etiqueta,
     texto,
+    celda: detalles.celda ?? "",
+    anterior: detalles.anterior ?? null,
+    nuevo: detalles.nuevo ?? null,
+    // G2 — La etiqueta de la acción en la pila de deshacer (p. ej.
+    // "Edición manual en E2"): el Historial de cambios usa este
+    // campo para ponerle el botón "Deshacer" solo a la entrada que
+    // es la cima de la pila (la única que el motor puede deshacer).
+    accion: detalles.accion ?? "",
   });
   if (estado.registro.length > REJILLA_MAX_REGISTRO) estado.registro.length = REJILLA_MAX_REGISTRO;
 }
@@ -140,11 +184,13 @@ function guardarHistorial(estado, etiqueta) {
 // posición), así que un filtro o un salto no mueve las ediciones de
 // fila. `overlay` es el objeto vivo del estado de la isla (misma
 // referencia); `columnas` es la especificación de columnas (por
-// defecto, las A–G de Pagos).
-export function crearEstadoRejilla({ idsFila = [], columnas = COLUMNAS_REJILLA_PAGOS, overlay = null } = {}) {
+// defecto, las A–G de Pagos). `hoja` es el nombre de la hoja que
+// alimenta el registro de cambios ("Detalle" | "Registro").
+export function crearEstadoRejilla({ idsFila = [], columnas = COLUMNAS_REJILLA_PAGOS, overlay = null, hoja = "Detalle" } = {}) {
   return {
     idsFila: [...idsFila],
     columnas,
+    hoja,
     overlay: overlay ?? { documentos: {}, operaciones: {} },
     seleccion: { r1: 0, c1: 0, r2: 0, c2: 0 },
     edicion: null,
@@ -243,12 +289,27 @@ export function cancelarEdicion(estado) {
   return true;
 }
 
+// Valida el valor de una celda según el tipo de su columna: un
+// importe sigue la regla del contrato (vacío = sin valor; si hay
+// texto, número ≥ 0); un texto libre siempre es válido (vacío = sin
+// valor). Devuelve { valido, numero } (numero solo para importes).
+function validarValorCelda(tipo, valor) {
+  if (tipo === "texto") return { valido: true, numero: null };
+  return validarImporteExcelModal(valor);
+}
+
 // El valor nuevo equivale al vigente (mismo número, o ambos sin
-// valor): no hay cambio que guardar ni que deshacer. `valorVigente`
-// lo aporta quien renderiza (el valor efectivo de la celda): el
-// motor no conoce el modelo cargado. Un valor no válido sí es un
-// cambio: marca la celda aunque no entre en el modelo efectivo.
-function mismoValorEfectivo(valor, valorVigente) {
+// valor; en texto, mismo texto recortado, o ambos sin valor): no hay
+// cambio que guardar ni que deshacer. `valorVigente` lo aporta quien
+// renderiza (el valor efectivo de la celda): el motor no conoce el
+// modelo cargado. Un valor no válido sí es un cambio: marca la celda
+// aunque no entre en el modelo efectivo.
+function mismoValorCelda(tipo, valor, valorVigente) {
+  if (tipo === "texto") {
+    const nuevo = String(valor ?? "").trim();
+    const vigente = valorVigente == null ? "" : String(valorVigente).trim();
+    return nuevo === vigente;
+  }
   const validacion = validarImporteExcelModal(valor);
   if (!validacion.valido) return false;
   return validacion.numero === (valorVigente ?? null);
@@ -256,9 +317,13 @@ function mismoValorEfectivo(valor, valorVigente) {
 
 function escribirOverlay(estado, fila, columna, valor) {
   const id = estado.idsFila[fila];
-  const campo = estado.columnas[columna]?.campo;
+  const columnaSpec = estado.columnas[columna] || {};
+  const campo = columnaSpec.campo;
   if (id === undefined || !campo) return false;
-  const bolsa = estado.overlay.documentos ?? (estado.overlay.documentos = {});
+  // G2 — La bolsa la marca la columna: "documentos" en Detalle,
+  // "operaciones" en Registro.
+  const bolsaNombre = columnaSpec.bolsa === "operaciones" ? "operaciones" : "documentos";
+  const bolsa = estado.overlay[bolsaNombre] ?? (estado.overlay[bolsaNombre] = {});
   bolsa[id] ||= {};
   bolsa[id][campo] = typeof valor === "string" ? valor : (valor ?? "");
   return true;
@@ -276,12 +341,18 @@ export function confirmarEdicion(estado, valor, valorVigente = null) {
   const { fila, columna } = estado.edicion;
   estado.edicion = null;
   if (!celdaEditable(estado, fila, columna)) return { ok: false, valido: false, etiqueta: "" };
-  if (mismoValorEfectivo(valor, valorVigente)) return { ok: true, valido: true, etiqueta: "" };
-  const validacion = validarImporteExcelModal(valor);
+  const tipo = estado.columnas[columna]?.tipo ?? "importe";
+  if (mismoValorCelda(tipo, valor, valorVigente)) return { ok: true, valido: true, etiqueta: "" };
+  const validacion = validarValorCelda(tipo, valor);
   const etiqueta = `Edición manual en ${direccionCelda(fila, columna)}`;
   guardarHistorial(estado, etiqueta);
   escribirOverlay(estado, fila, columna, valor);
-  registrar(estado, "Edición", `${direccionCelda(fila, columna)} ahora vale «${String(valor ?? "").trim() || "(vacío)"}»`);
+  registrar(estado, "Edición", `${direccionCelda(fila, columna)} ahora vale «${String(valor ?? "").trim() || "(vacío)"}»`, {
+    celda: direccionCelda(fila, columna),
+    anterior: valorVigente ?? null,
+    nuevo: valor,
+    accion: etiqueta,
+  });
   return { ok: true, valido: validacion.valido, etiqueta };
 }
 
@@ -291,12 +362,18 @@ export function aplicarBarraFormulas(estado, valor, valorVigente = null) {
   if (!estado) return { ok: false, valido: false, etiqueta: "" };
   const { r2, c2 } = estado.seleccion;
   if (!celdaEditable(estado, r2, c2)) return { ok: false, valido: false, etiqueta: "" };
-  if (mismoValorEfectivo(valor, valorVigente)) return { ok: true, valido: true, etiqueta: "" };
-  const validacion = validarImporteExcelModal(valor);
+  const tipo = estado.columnas[c2]?.tipo ?? "importe";
+  if (mismoValorCelda(tipo, valor, valorVigente)) return { ok: true, valido: true, etiqueta: "" };
+  const validacion = validarValorCelda(tipo, valor);
   const etiqueta = `Edición desde barra de fórmulas en ${direccionCelda(r2, c2)}`;
   guardarHistorial(estado, etiqueta);
   escribirOverlay(estado, r2, c2, valor);
-  registrar(estado, "Edición", `${direccionCelda(r2, c2)} editada desde la barra de fórmulas`);
+  registrar(estado, "Edición", `${direccionCelda(r2, c2)} editada desde la barra de fórmulas`, {
+    celda: direccionCelda(r2, c2),
+    anterior: valorVigente ?? null,
+    nuevo: valor,
+    accion: etiqueta,
+  });
   return { ok: true, valido: validacion.valido, etiqueta };
 }
 
@@ -325,7 +402,7 @@ export function limpiarSeleccion(estado, leerValor) {
       if (celdaEditable(estado, fila, columna)) escribirOverlay(estado, fila, columna, "");
     }
   }
-  registrar(estado, "Edición", `Contenido borrado en ${etiquetaRango(estado.seleccion)}`);
+  registrar(estado, "Edición", `Contenido borrado en ${etiquetaRango(estado.seleccion)}`, { celda: etiquetaRango(estado.seleccion), accion: etiqueta });
   return { ok: true, celdas };
 }
 
@@ -355,7 +432,7 @@ export function copiarSeleccion(estado, leerValor, { cortar = false } = {}) {
         if (celdaEditable(estado, fila, columna)) escribirOverlay(estado, fila, columna, "");
       }
     }
-    registrar(estado, "Edición", `Cortado ${etiquetaRango(estado.seleccion)}`);
+    registrar(estado, "Edición", `Cortado ${etiquetaRango(estado.seleccion)}`, { celda: etiquetaRango(estado.seleccion), accion: etiqueta });
   }
   return tsv;
 }
@@ -391,7 +468,7 @@ export function pegarTSV(estado, texto) {
     });
   });
   estado.seleccion = { r1: filaOrigen, c1: columnaOrigen, r2: maxFila, c2: maxColumna };
-  registrar(estado, "Edición", `Pegado desde ${direccionCelda(filaOrigen, columnaOrigen)}`);
+  registrar(estado, "Edición", `Pegado desde ${direccionCelda(filaOrigen, columnaOrigen)}`, { celda: direccionCelda(filaOrigen, columnaOrigen), accion: etiqueta });
   return { ok: true, celdas };
 }
 
@@ -414,7 +491,7 @@ export function rellenarAbajo(estado, leerValor) {
       celdas += 1;
     }
   }
-  registrar(estado, "Edición", `Relleno hacia abajo en ${etiquetaRango(estado.seleccion)}`);
+  registrar(estado, "Edición", `Relleno hacia abajo en ${etiquetaRango(estado.seleccion)}`, { celda: etiquetaRango(estado.seleccion), accion: etiqueta });
   return { ok: true, celdas };
 }
 
@@ -453,9 +530,17 @@ export function contarEdicionesInvalidas(overlay) {
 
 // Valor efectivo de un campo editable de Detalle: el overlay si hay
 // edición, el valor cargado si no. Un importe no válido da null (la
-// celda queda marcada y el modelo no lo toma).
-export function valorEfectivoRejilla(overlay, id, campo, valorCargado) {
-  return valorEfectivoExcelModal({ ediciones: overlay ?? { documentos: {}, operaciones: {} } }, "detalle", id, campo, valorCargado);
+// celda queda marcada y el modelo no lo toma). `hoja` es "detalle"
+// por defecto; "registro" lee la bolsa de operaciones (monto y banco).
+export function valorEfectivoRejilla(overlay, id, campo, valorCargado, hoja = "detalle") {
+  return valorEfectivoExcelModal({ ediciones: overlay ?? { documentos: {}, operaciones: {} } }, hoja, id, campo, valorCargado);
+}
+
+// G2 — Hay ediciones en la bolsa de operaciones (rejilla de
+// Registro): el libro remoto refleja la carga SIN editar, así que
+// con ediciones aquí la derivación local manda.
+export function hayEdicionesOperaciones(overlay) {
+  return Object.keys(overlay?.operaciones ?? {}).length > 0;
 }
 
 // Modelo efectivo: el modelo cargado con el overlay aplicado.
@@ -471,9 +556,8 @@ export function valorEfectivoRejilla(overlay, id, campo, valorCargado) {
 //   insoluto. Si no se puede recalcular (falta un sumando), el
 //   insoluto y el estado quedan como venían en el XML.
 // - El modelo cargado nunca se muta (está congelado): los documentos
-//   editados son copias. Las operaciones y los complementos no
-//   cambian en G1 (el overlay de operaciones lo llenará la rejilla
-//   de Registro en G2).
+//   editados son copias. G2 — Las operaciones con edición también son
+//   copias (monto y banco efectivos); los complementos no cambian.
 // - Consecuencia: V2 sobre el modelo efectivo ya no puede fallar en
 //   un documento editado (su insoluto ES anterior − pagado por
 //   construcción); V3 sigue juzgando la continuidad de la secuencia,
@@ -481,18 +565,42 @@ export function valorEfectivoRejilla(overlay, id, campo, valorCargado) {
 export function modeloEfectivoPagos(modelo, ediciones) {
   if (!modelo || typeof modelo !== "object" || !Array.isArray(modelo.documentos)) return modelo ?? null;
   const bolsa = ediciones?.documentos ?? {};
-  if (!Object.keys(bolsa).length) return modelo;
-  const documentos = modelo.documentos.map((documento) => {
-    const edicion = bolsa[documento?.id];
-    if (!edicion || (edicion.impSaldoAnt === undefined && edicion.impPagado === undefined)) return documento;
-    const ant = valorEfectivoRejilla(ediciones, documento.id, "impSaldoAnt", documento.impSaldoAnt);
-    const pagado = valorEfectivoRejilla(ediciones, documento.id, "impPagado", documento.impPagado);
-    const copia = { ...documento, impSaldoAnt: ant, impPagado: pagado };
-    if (Number.isFinite(ant) && Number.isFinite(pagado)) {
-      copia.impSaldoInsoluto = redondearADosDecimales(ant - pagado);
-      copia.estado = derivarEstadoDocumento(copia.impSaldoInsoluto);
-    }
-    return copia;
-  });
-  return { ...modelo, documentos };
+  const bolsaOperaciones = ediciones?.operaciones ?? {};
+  if (!Object.keys(bolsa).length && !Object.keys(bolsaOperaciones).length) return modelo;
+  let documentos = modelo.documentos;
+  if (Object.keys(bolsa).length) {
+    documentos = modelo.documentos.map((documento) => {
+      const edicion = bolsa[documento?.id];
+      if (!edicion || (edicion.impSaldoAnt === undefined && edicion.impPagado === undefined)) return documento;
+      const ant = valorEfectivoRejilla(ediciones, documento.id, "impSaldoAnt", documento.impSaldoAnt);
+      const pagado = valorEfectivoRejilla(ediciones, documento.id, "impPagado", documento.impPagado);
+      const copia = { ...documento, impSaldoAnt: ant, impPagado: pagado };
+      if (Number.isFinite(ant) && Number.isFinite(pagado)) {
+        copia.impSaldoInsoluto = redondearADosDecimales(ant - pagado);
+        copia.estado = derivarEstadoDocumento(copia.impSaldoInsoluto);
+      }
+      return copia;
+    });
+  }
+  // G2 — Las ediciones de operaciones (rejilla de Registro) se
+  // aplican igual: el monto toma su valor efectivo (null si la
+  // edición está vacía o no es un importe válido) y el banco su
+  // texto efectivo (null si se vació). Sin ediciones de operaciones,
+  // la lista es la misma referencia. Consecuencia: V1 juzga el monto
+  // efectivo contra la suma de documentos (su contrato, sin romper:
+  // editar el monto puede hacer que una operación deje de cuadrar)
+  // y V5, el Resumen y el libro diario leen ese mismo monto.
+  let operaciones = modelo.operaciones;
+  if (Object.keys(bolsaOperaciones).length && Array.isArray(modelo.operaciones)) {
+    operaciones = modelo.operaciones.map((operacion) => {
+      const edicion = bolsaOperaciones[operacion?.id];
+      if (!edicion || (edicion.monto === undefined && edicion.nomBancoOrdExt === undefined)) return operacion;
+      return {
+        ...operacion,
+        monto: valorEfectivoRejilla(ediciones, operacion.id, "monto", operacion.monto, "registro"),
+        nomBancoOrdExt: valorEfectivoRejilla(ediciones, operacion.id, "nomBancoOrdExt", operacion.nomBancoOrdExt, "registro"),
+      };
+    });
+  }
+  return { ...modelo, documentos, operaciones };
 }
