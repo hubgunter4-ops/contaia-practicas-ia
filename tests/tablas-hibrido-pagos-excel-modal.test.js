@@ -56,6 +56,7 @@ import {
   resetTablasHibridoWorkspace,
   tablasHibridoState,
 } from "../src/tablas-hibrido/workspace.js";
+import { modeloEfectivoPagos } from "../src/tablas-hibrido/pagos/rejilla.js";
 
 const ZIP_BYTES = readFileSync(new URL("./fixtures/pagos-demo.zip", import.meta.url));
 const ESPERADO = JSON.parse(
@@ -702,4 +703,95 @@ test("integracion: cambiar de RFC o de sesión cierra la ventana", async () => {
   } finally {
     resetTablasHibridoWorkspace();
   }
+});
+
+// ---------- Ediciones de la rejilla en la ventana de Excel ----------
+//
+// Hallazgo AV 138 (verificado en vivo 2026-11-30): con E3 editado en
+// la rejilla flotante (A-1002, impPagado 600 → 500, insoluto
+// 150 → 250), la vista previa y la descarga mostraban los valores
+// originales. La ventana leía el modelo cargado; ahora lee el modelo
+// efectivo (rejilla + insoluto recalculado). La fila 1 de la rejilla
+// es el encabezado, así que A-1002 es la fila E3/F3 aunque sea el
+// segundo documento en orden de Detalle.
+
+function edicionesRejillaE3() {
+  return {
+    documentos: { 1: { impPagado: "500" } },
+    operaciones: { 0: { monto: "700" } },
+  };
+}
+
+test("rejilla: la vista previa muestra las ediciones de la rejilla (E3 600→500, F3 150→250)", async () => {
+  const ctx = await conCarga();
+  try {
+    tablasHibridoState.pagosEdicionesRejilla = edicionesRejillaE3();
+    tablasHibridoState.pagosExcelModal = crearEstadoExcelModal();
+    const html = renderTablasHibridoWorkspace(ctx);
+    const inicioModal = html.indexOf('data-th-pagos-excel-tabla="detalle"');
+    assert.ok(inicioModal >= 0, "la ventana de Excel se dibuja en Detalle");
+    const modal = html.slice(inicioModal);
+    const fila = modal.indexOf("A-1002");
+    assert.ok(fila >= 0, "la vista previa trae A-1002");
+    const renglon = modal.slice(Math.max(0, fila - 100), fila + 900);
+    assert.ok(renglon.includes("$500.00"), "la vista previa muestra el importe editado ($500.00)");
+    assert.ok(renglon.includes("$250.00"), "la vista previa muestra el insoluto recalculado ($250.00)");
+    assert.ok(!renglon.includes("$600.00"), "la vista previa ya no muestra el importe original ($600.00)");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("rejilla: la vista previa de Registro muestra el monto editado", async () => {
+  const ctx = await conCarga();
+  try {
+    tablasHibridoState.pagosEdicionesRejilla = edicionesRejillaE3();
+    const modal = crearEstadoExcelModal();
+    tablasHibridoState.pagosExcelModal = modal;
+    assert.equal(cambiarHojaExcelModal(modal, "registro"), true, "cambiar a Registro funciona");
+    const html = renderTablasHibridoWorkspace(ctx);
+    const inicioModal = html.indexOf('data-th-pagos-excel-tabla="registro"');
+    assert.ok(inicioModal >= 0, "la ventana de Excel se dibuja en Registro");
+    const segmento = html.slice(inicioModal);
+    assert.ok(segmento.includes("$700.00"), "la vista previa de Registro muestra el monto editado ($700.00)");
+    assert.ok(!segmento.includes("$683.45"), "la vista previa de Registro ya no muestra el monto original ($683.45)");
+  } finally {
+    resetTablasHibridoWorkspace();
+  }
+});
+
+test("rejilla: la descarga lleva los valores editados y el insoluto recalculado", async () => {
+  const modelo = await modeloDelFixture();
+  const efectivo = modeloEfectivoPagos(modelo, edicionesRejillaE3());
+  const estado = crearEstadoExcelModal();
+  const spec = construirEspecificacionDescargaExcelModal({ modelo: efectivo, config: configEfectiva(), estado, rfc: "AAA010101AAA", sesion: "Cobranza enero" });
+  const detalle = hojaPorNombre(spec, "Detalle_DoctosRelacionados");
+  const filaExcel = detalle.rows.find((row) => row[0] === "A-1002");
+  assert.equal(filaExcel[9], 500, "la descarga lleva el importe editado");
+  assert.deepEqual(filaExcel[10], { f: "I5-J5" }, "el insoluto de la descarga es la fórmula de resta sobre las celdas nuevas");
+  const registro = hojaPorNombre(spec, "Registro_Pagos_CFD");
+  const filaOp0 = registro.rows.find((row) => row[9]?.v === "A-1001");
+  assert.equal(filaOp0[4], 700, "la descarga lleva el monto editado de la operación");
+});
+
+test("rejilla: una edición dentro de la ventana de Excel gana sobre la de la rejilla", async () => {
+  const modelo = await modeloDelFixture();
+  const efectivo = modeloEfectivoPagos(modelo, edicionesRejillaE3());
+  const estado = crearEstadoExcelModal();
+  assert.equal(editarCeldaExcelModal(estado, { hoja: "detalle", id: 1, campo: "impPagado", valor: "283.45" }).ok, true);
+  const { filas } = filasDetalleExcelModal(efectivo, estado);
+  const fila = filas.find((item) => item.factura === "A-1002");
+  assert.equal(fila.importePagado, 283.45, "el borrador de la ventana manda sobre la edición de la rejilla");
+  assert.equal(insolutoMostradoExcelModal(fila, estado), 466.55, "el insoluto recalcula sobre la edición de la ventana: 750 − 283.45");
+});
+
+test("rejilla: descargar con el modelo efectivo no muta el modelo cargado", async () => {
+  const modelo = await modeloDelFixture();
+  const antes = JSON.stringify(modelo);
+  const efectivo = modeloEfectivoPagos(modelo, edicionesRejillaE3());
+  const estado = crearEstadoExcelModal();
+  construirEspecificacionDescargaExcelModal({ modelo: efectivo, config: configEfectiva(), estado, rfc: "AAA010101AAA", sesion: "Cobranza enero" });
+  assert.equal(JSON.stringify(modelo), antes, "el modelo cargado queda intacto");
+  assert.equal(modelo.documentos[1].impPagado, 600, "el documento cargado sigue con su importe");
+  assert.equal(modelo.operaciones[0].monto, 683.45, "la operación cargada sigue con su monto");
 });
