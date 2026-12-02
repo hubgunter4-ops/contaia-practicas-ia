@@ -4754,8 +4754,14 @@ function renderPagosUpload(derived = {}, { noraHtml = "" } = {}) {
   // Fase 4, Paso 11 — La ventana flotante con Excel se dibuja
   // aquí, al final del área de Pagos: es un diálogo sobre el
   // contenido, no una pestaña. Solo hay HTML cuando está abierta.
+  // La ventana lee el MODELO EFECTIVO (con las ediciones de la
+  // rejilla y el insoluto recalculado), no el cargado: con el
+  // cargado, la vista previa mostraba los valores originales
+  // aunque la rejilla ya mostrara los editados. Sin ediciones el
+  // efectivo ES el cargado, así que nada cambia en ese caso; el
+  // borrador propio de la ventana se sigue aplicando encima.
   const modalExcelHtml = renderExcelModal(tablasHibridoState.pagosExcelModal, {
-    modelo: carga.modelo,
+    modelo: modeloEfectivo ?? carga.modelo,
     rfc: derived.clientCtx?.rfc || derived.clientCtx?.name || tablasHibridoState.clientId,
     sesion: nombreSesionPagos(tablasHibridoState.pagosSesion),
   });
@@ -6003,8 +6009,14 @@ export function bindTablasHibridoWorkspace(host, {
     try {
       const derived = deriveTablasHibrido(getContext());
       const config = resolvePagosConfig({ sistema: PAGOS_DEFAULTS });
+      // La descarga se construye sobre el MODELO EFECTIVO (con las
+      // ediciones de la rejilla y el insoluto recalculado), no sobre
+      // el cargado: con el cargado, el .xlsx llevaba los valores
+      // originales aunque la rejilla ya mostrara los editados. Sin
+      // ediciones el efectivo ES el cargado; el borrador propio de
+      // la ventana se sigue aplicando encima.
       const spec = construirEspecificacionDescargaExcelModal({
-        modelo: carga.modelo,
+        modelo: modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla),
         config,
         estado: modal,
         rfc: derived.clientCtx?.rfc || derived.clientCtx?.name || tablasHibridoState.clientId,
