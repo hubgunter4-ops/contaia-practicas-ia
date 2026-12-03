@@ -232,6 +232,26 @@ export function crearArchivoNoraTabla({ tipo, rawRows, hoja = "" } = {}) {
   };
 }
 
+// N3 — PDF adjunto: estado a partir del texto extraído por
+// `extractDocumentText` (`src/tutor/document-reader.js`, tope
+// 8 MB y 14.000 caracteres). El texto se guarda íntegro en
+// `extracto`; el fragmento de contexto (más abajo) lo acota a
+// `NORA_ARCHIVO_TEXTO_MAX_CHARS`. Un PDF no es una tabla: su
+// texto nunca propone ediciones de rejilla, solo queda para
+// preguntar sobre él.
+export function crearArchivoNoraPdf({ texto = "", paginas = null, truncado = false } = {}) {
+  const extracto = String(texto ?? "").trim();
+  if (!extracto) {
+    throw new Error("El PDF no contiene texto legible.");
+  }
+  return {
+    tipo: "pdf",
+    extracto,
+    paginas: Number.isInteger(paginas) && paginas > 0 ? paginas : null,
+    truncado: truncado === true,
+  };
+}
+
 // Normaliza un folio de la tabla para compararlo con el del
 // documento: mayúsculas, sin espacios. Un folio "A-1002" en una
 // sola columna se parte en serie + folio cuando la tabla no trae
@@ -482,7 +502,19 @@ export function contextoArchivoNora(archivo) {
     };
   }
   if (archivo.tipo === "pdf" && typeof archivo.extracto === "string" && archivo.extracto) {
-    return { ...base, extracto: archivo.extracto.slice(0, NORA_ARCHIVO_TEXTO_MAX_CHARS) };
+    // N3 — El texto viaja como `texto`: es la clave que el
+    // saneador del servidor (`sanitizeArchivoPagos`) deja pasar y
+    // la que su instrucción lee ("su texto"); con `extracto` el
+    // texto se quedaría fuera del contexto remoto. Las páginas y
+    // el truncado viajan también (como `totalFilas` en la tabla)
+    // para que el resumen local no pierda el conteo: el servidor
+    // ignora los campos que no sanea.
+    return {
+      ...base,
+      texto: archivo.extracto.slice(0, NORA_ARCHIVO_TEXTO_MAX_CHARS),
+      paginas: Number.isInteger(archivo.paginas) && archivo.paginas > 0 ? archivo.paginas : null,
+      truncado: archivo.truncado === true,
+    };
   }
   return base;
 }
