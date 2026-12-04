@@ -528,6 +528,93 @@ export function esPreguntaArchivo(texto) {
   return PATRON_PREGUNTA_ARCHIVO.test(String(texto ?? ""));
 }
 
+// N3 — Reparación en vivo (AV 149): la rama PDF del tutor local
+// devolvía solo los metadatos del adjunto («PDF adjunto · N
+// páginas. Pregúntame qué dice…») y nunca citaba el texto
+// extraído, así que cada pregunta —«¿qué dice el pdf que
+// adjunté?» incluida— devolvía la misma respuesta enlatada. El
+// texto sí llega: `procesarArchivoPdfNora` lo guarda en `extracto`
+// y `contextoArchivoNora` lo pasa como `texto` al fragmento que
+// recibe el tutor local. Esta rama responde con ese texto: si la
+// pregunta pide el contenido, cita el principio; si pide un dato
+// concreto, cita las líneas que lo contienen; si el texto no trae
+// ese dato, lo dice sin inventar. Sin texto legible vuelve a la
+// respuesta de metadatos.
+
+// Palabras de la pregunta que no buscan nada en el texto (la
+// pregunta misma, no su tema): se ignoran al emparejar líneas.
+const PALABRAS_VACIAS_PDF = new Set([
+  "adjunta", "adjunto", "adjunte", "al", "archivo", "con", "contenido",
+  "cual", "cuanto", "cuanta", "dato", "datos", "de", "del", "dice",
+  "dime", "dame", "el", "en", "es", "esta", "este", "esto", "hay",
+  "la", "las", "le", "lo", "los", "me", "mis", "no", "pdf", "por",
+  "pregunta", "que", "se", "si", "son", "sobre", "su", "sus",
+  "trae", "tiene", "un", "una", "unos", "y",
+]);
+
+function normalizarPdf(texto) {
+  return String(texto ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+}
+
+function lineasPdf(archivo) {
+  const texto = String(archivo?.texto ?? archivo?.extracto ?? "").trim();
+  if (!texto) return [];
+  return texto.split(/\r?\n+/).map((linea) => linea.trim()).filter(Boolean);
+}
+
+function citarLineasPdf(lineas, maximo = 5) {
+  return lineas.slice(0, maximo).map((linea) => linea.slice(0, 200)).join("\n");
+}
+
+// Responde con el texto extraído del PDF. Devuelve null si no hay
+// texto legible (entonces la rama PDF vuelve a los metadatos).
+function responderPdfLocal(pregunta, archivo, donde) {
+  const lineas = lineasPdf(archivo);
+  if (!lineas.length) return null;
+  const resumen = resumenArchivoNora(archivo);
+  const textoPregunta = normalizarPdf(pregunta);
+  // 1) La pregunta nombra un folio concreto: solo las líneas que
+  // lo contienen responden (una factura, no todo el PDF).
+  const folio = String(pregunta ?? "").match(/([A-Za-z]{1,4}-\d{2,6})/)?.[1];
+  if (folio) {
+    const clave = normalizarPdf(folio);
+    const halladas = lineas.filter((linea) => normalizarPdf(linea).includes(clave));
+    if (halladas.length) {
+      return { texto: `Del PDF adjunto${donde} (${resumen}):\n${citarLineasPdf(halladas)}`, intent: "pagos_archivo_pdf" };
+    }
+    return { texto: `En el texto del PDF adjunto${donde} (${resumen}) no aparece la factura ${folio}.`, intent: "pagos_archivo_pdf" };
+  }
+  // 2) Palabras con contenido de la pregunta: las líneas que
+  // contienen alguna responden; «saldo» busca también «insoluto»
+  // y «monto»/«importe»/«total» buscan también el signo $.
+  const palabras = textoPregunta.split(/[^a-z0-9$]+/).filter((palabra) => palabra.length >= 3 && !PALABRAS_VACIAS_PDF.has(palabra));
+  const terminos = new Set(palabras);
+  if (terminos.has("saldo")) terminos.add("insoluto");
+  if (terminos.has("insoluto")) terminos.add("saldo");
+  if (terminos.has("monto") || terminos.has("importe") || terminos.has("total")) terminos.add("$");
+  const halladas = lineas.filter((linea) => {
+    const normalizada = normalizarPdf(linea);
+    return [...terminos].some((termino) => normalizada.includes(termino));
+  });
+  if (halladas.length) {
+    return { texto: `Del PDF adjunto${donde} (${resumen}):\n${citarLineasPdf(halladas)}`, intent: "pagos_archivo_pdf" };
+  }
+  // 3) Pregunta genérica («¿qué dice el pdf?», «resúmelo») o sin
+  // palabra que buscar: se cita el principio del texto. El patrón
+  // genérico no incluye «qué trae»: «¿qué RFC trae el pdf?» es una
+  // pregunta concreta, no genérica.
+  if (!palabras.length || /que dice|de que trata|resum|lee el|revisa el|que hay en el/.test(textoPregunta)) {
+    const principio = lineas.join("\n").slice(0, 1200);
+    return { texto: `El PDF adjunto${donde} (${resumen}) dice:\n${principio}`, intent: "pagos_archivo_pdf" };
+  }
+  // 4) Pregunta concreta sin respuesta en el texto: se dice sin
+  // inventar.
+  return { texto: `En el texto del PDF adjunto${donde} (${resumen}) no aparece eso. Pregúntame qué dice el PDF para ver su contenido.`, intent: "pagos_archivo_pdf" };
+}
+
 // Respuesta local sobre el archivo adjunto (tutor local, modo
 // híbrido). Devuelve null si la pregunta no es sobre el archivo;
 // con archivo responde con su resumen y sus cifras; sin archivo lo
@@ -557,6 +644,8 @@ export function respuestaArchivoLocal(pregunta, archivo, { rfc = "", sesion = ""
     };
   }
   if (archivo.tipo === "pdf") {
+    const conTexto = responderPdfLocal(pregunta, archivo, donde);
+    if (conTexto) return conTexto;
     return {
       texto: `El archivo adjunto${donde} es un PDF: ${resumenArchivoNora(archivo)} Pregúntame qué dice o por un dato concreto y te respondo con su texto.`,
       intent: "pagos_archivo_pdf",
