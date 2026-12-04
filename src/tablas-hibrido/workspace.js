@@ -69,7 +69,7 @@ import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { resolvePagosConfig } from "./pagos/core/resolve-config.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 import { buildNoraPagosContext, citarHallazgo, contextoPagosVacio, esPreguntaAnomalia, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto, posicionesCita } from "./pagos/core/nora-context.js";
-import { contextoArchivoNora, crearArchivoNoraTabla, crearArchivoNoraZip, emparejarFilasTablaNora, NORA_ARCHIVO_FORMATOS_TEXTO, resumenArchivoNora, validarArchivoNora } from "./pagos/nora-archivos.js";
+import { contextoArchivoNora, crearArchivoNoraPdf, crearArchivoNoraTabla, crearArchivoNoraZip, emparejarFilasTablaNora, resumenArchivoNora, validarArchivoNora } from "./pagos/nora-archivos.js";
 import { readBankFile } from "../reconciliation/parser.js";
 import { answerLocalTutor } from "../tutor/local-tutor.js";
 import {
@@ -798,11 +798,12 @@ function renderNoraPanel(derived) {
 // N1 — Sección de adjuntar archivo en el panel de Nora. N2 añade
 // XLSX/CSV: la subida lee la primera hoja con el lector de
 // conciliación y propone sus filas como borrador en la rejilla
-// (propuesta "edicion" de G3); PDF (N3) ampliará el `accept` y su
-// rama en `procesarArchivoNora`. Sin sesión activa el control va
-// deshabilitado; mientras se procesa, también. El resumen muestra el
-// contenido (conteos), nunca el nombre del archivo: el nombre no se
-// comparte con Nora.
+// (propuesta "edicion" de G3); N3 añade PDF: el `accept` lo admite
+// y su rama en `procesarArchivoNora` extrae su texto para
+// preguntar sobre él, sin proponer ediciones. Sin sesión activa el
+// control va deshabilitado; mientras se procesa, también. El resumen
+// muestra el contenido (conteos), nunca el nombre del archivo: el
+// nombre no se comparte con Nora.
 function renderArchivoNora() {
   const sesionActiva = Boolean(tablasHibridoState.pagosSesion);
   const procesando = tablasHibridoState.pagosCarga?.estado === "procesando";
@@ -822,8 +823,8 @@ function renderArchivoNora() {
     : "";
   return `
       <section class="th-nora-archivo" aria-label="Adjuntar archivo a Nora">
-        <div class="th-nora-archivo-head"><b>Adjuntar archivo</b><span>ZIP · Excel · CSV</span></div>
-        <label class="th-nora-archivo-select" for="th-nora-archivo-input">${archivo ? "Cambiar archivo" : "Elegir archivo"}<input id="th-nora-archivo-input" type="file" data-th-nora-archivo accept=".zip,.xlsx,.csv,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" ${deshabilitado ? "disabled" : ""} hidden></label>
+        <div class="th-nora-archivo-head"><b>Adjuntar archivo</b><span>ZIP · Excel · PDF · CSV</span></div>
+        <label class="th-nora-archivo-select" for="th-nora-archivo-input">${archivo ? "Cambiar archivo" : "Elegir archivo"}<input id="th-nora-archivo-input" type="file" data-th-nora-archivo accept=".zip,.xlsx,.csv,.pdf,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,application/pdf" ${deshabilitado ? "disabled" : ""} hidden></label>
         ${motivo ? `<p class="th-nora-archivo-motivo">${escapeHtml(motivo)}</p>` : ""}
         ${resumenHtml}
         ${errorHtml}
@@ -1252,9 +1253,10 @@ export async function cargarZipPagos(file, { onUpdate } = {}) {
 // del ZIP en `pagosArchivoNora` y anuncia la carga en la
 // conversación de Nora, para preguntar sobre ella. Un ZIP que falla
 // deja el estado de carga en "error" (como el botón) y el archivo
-// no se adjunta: `pagosArchivoNora` sigue en null. XLSX/CSV (N2) y
-// PDF (N3) añaden su rama aquí.
-export async function procesarArchivoNora(file, { onUpdate } = {}) {
+// no se adjunta: `pagosArchivoNora` sigue en null. XLSX/CSV (N2)
+// van a `procesarArchivoTablaNora` y PDF (N3) a
+// `procesarArchivoPdfNora`.
+export async function procesarArchivoNora(file, { onUpdate, extraerTexto } = {}) {
   if (!tablasHibridoState.pagosSesion) return null;
   if (tablasHibridoState.pagosCarga.estado === "procesando") return null;
   if (!file) return null;
@@ -1269,12 +1271,11 @@ export async function procesarArchivoNora(file, { onUpdate } = {}) {
   if (tipo === "xlsx" || tipo === "csv") {
     return procesarArchivoTablaNora(file, tipo, { onUpdate });
   }
-  if (tipo !== "zip") {
-    // PDF: N3 (extracción de texto con el lector de documentos).
-    tablasHibridoState.pagosArchivoError = `El formato ${NORA_ARCHIVO_FORMATOS_TEXTO} aún no está disponible aquí.`;
-    onUpdate?.();
-    return null;
+  if (tipo === "pdf") {
+    return procesarArchivoPdfNora(file, { onUpdate, extraerTexto });
   }
+  // Aquí tipo solo puede ser "zip": la validación solo devuelve
+  // zip, xlsx, csv o pdf, y las otras tres ya volvieron arriba.
   tablasHibridoState.pagosArchivoError = "";
   const modelo = await cargarZipPagos(file, { onUpdate });
   if (!modelo) {
@@ -1362,6 +1363,46 @@ export async function procesarArchivoTablaNora(file, tipo, { onUpdate } = {}) {
     }
   }
   tablasHibridoState.assistant.messages.push({ role: "assistant", text: texto });
+  tablasHibridoState.assistant.messages = tablasHibridoState.assistant.messages.slice(-20);
+  onUpdate?.();
+  return tablasHibridoState.pagosArchivoNora;
+}
+
+// N3 — PDF adjunto: extrae su texto con el lector de documentos
+// (`extractDocumentText`: pdfjs con worker local, tope 8 MB y
+// 14.000 caracteres) y guarda el extracto en `pagosArchivoNora`.
+// Un PDF no es una tabla: no empareja filas ni propone ediciones
+// de rejilla; su texto queda en el contexto de Nora (local y
+// remoto, vía `contextoArchivoNora`) para preguntar sobre él.
+// El lector se carga como en main.js (import dinámico del bundle
+// preconstruido en /vendor): importar el módulo de src aquí
+// metería el bare `pdfjs-dist` en el grafo de la isla y rompería
+// el importmap. `extraerTexto` solo existe para los tests (como
+// `loadXlsx` en `readBankFile`).
+export async function procesarArchivoPdfNora(file, { onUpdate, extraerTexto } = {}) {
+  const extraer = extraerTexto ?? (async (archivo, opciones) => {
+    const { extractDocumentText } = await import("/vendor/document-reader.js");
+    return extractDocumentText(archivo, opciones);
+  });
+  let lectura;
+  try {
+    lectura = await extraer(file);
+  } catch (error) {
+    tablasHibridoState.pagosArchivoError = error instanceof Error ? error.message : "No se pudo leer el PDF.";
+    onUpdate?.();
+    return null;
+  }
+  let pdf;
+  try {
+    pdf = crearArchivoNoraPdf({ texto: lectura.text, paginas: lectura.pageCount, truncado: lectura.truncated });
+  } catch (error) {
+    tablasHibridoState.pagosArchivoError = error instanceof Error ? error.message : "No se pudo leer el PDF.";
+    onUpdate?.();
+    return null;
+  }
+  tablasHibridoState.pagosArchivoNora = pdf;
+  tablasHibridoState.pagosArchivoError = "";
+  tablasHibridoState.assistant.messages.push({ role: "assistant", text: `Adjunté el PDF: ${resumenArchivoNora(pdf)} Pregúntame qué dice o por un dato concreto y te respondo con su texto.` });
   tablasHibridoState.assistant.messages = tablasHibridoState.assistant.messages.slice(-20);
   onUpdate?.();
   return tablasHibridoState.pagosArchivoNora;
