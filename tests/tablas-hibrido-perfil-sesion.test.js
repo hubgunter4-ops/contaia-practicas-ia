@@ -164,10 +164,10 @@ test("sesión: salir y volver de inmediato conserva la edición hecha hace menos
   // llamada; su ciclo ya está cubierto en tablas-hibrido-island.test.js.
   const instance = await mountIsland({ host, islandId: "hibrido", session: { storage }, capabilities: caps });
   // La edición ya no puede ser un cambio de plantilla: desde la Fase 6
-  // las plantillas retiradas no se pueden aplicar desde el toolbar
-  // (TEMPLATES_OFRECIDAS está vacía), así que ese clic se ignora y el
-  // test quedaba en rojo. La edición es ahora un cambio de periodo, que
-  // también programa el autoguardado con debounce de 600 ms.
+  // las plantillas retiradas no se pueden aplicar (no hay botones ni
+  // ruta de propuesta desde el Paso 9), así que la edición es ahora un
+  // cambio de periodo, que también programa el autoguardado con
+  // debounce de 600 ms.
   class FakeSelect {
     constructor() { this.value = "2026-01"; }
     matches(selector) { return selector === "[data-th-period]"; }

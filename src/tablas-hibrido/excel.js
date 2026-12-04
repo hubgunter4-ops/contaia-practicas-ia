@@ -2,7 +2,7 @@
 // src/pagos-tabla/excel.js). La hoja lleva fórmulas vivas de totales (SUMA por
 // columna), no valores pegados.
 
-import { FIELDS, TPL_NAMES } from "./table.js";
+import { FIELDS } from "./table.js";
 
 const PETROL = "123B43";
 export const MONEY_FORMAT = "#,##0.00";
@@ -22,8 +22,10 @@ function cellValueForXlsx(value) {
   return typeof value === "number" ? value : value;
 }
 
-export function buildTablasHibridoWorkbookSpec({ aoa = [], cols = [], template = "cfdi", title = "", generatedAt = new Date() } = {}) {
-  const templateName = (TPL_NAMES[template] || "Tabla").slice(0, 28);
+export function buildTablasHibridoWorkbookSpec({ aoa = [], cols = [], template = "vacia", title = "", generatedAt = new Date() } = {}) {
+  // Fase 6, Paso 9 — Ya no hay plantillas ni nombres de plantilla: la
+  // hoja se llama "Tabla" (el nombre venía de TPL_NAMES).
+  const templateName = "Tabla";
   const widths = cols.map((key) => {
     if (key === "uuid") return 38;
     if (FIELDS[key]?.kind === "money") return 15;

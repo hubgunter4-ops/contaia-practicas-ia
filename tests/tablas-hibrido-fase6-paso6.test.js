@@ -15,10 +15,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mountIsland } from "../src/tablas-hibrido/island.js";
 import {
-  TEMPLATES,
-  avisoBorradorRetirado,
-} from "../src/tablas-hibrido/table.js";
-import {
   crearSesionPagos,
   resetTablasHibridoWorkspace,
   tablasHibridoState,
@@ -395,7 +391,7 @@ test("Fase 6 Paso 6: reutiliza la sesión remota del mismo nombre sin crear otra
   assert.equal(servidor.llamadasDe("PUT", "/api/pagos/borrador").length, 1);
 });
 
-test("Fase 6 Paso 6: los borradores de plantillas retiradas no llaman a ninguna ruta", async () => {
+test("Fase 6 Paso 9: un borrador sin estado de Pagos no llama a ninguna ruta", async () => {
   const getAccessToken = async () => TOKEN;
   const profiles = [{ id: RFC, name: "Empresa Demo SA de CV", rfc: RFC }];
   for (const template of ["cfdi", "conciliacion", "polizas", "libro", "vacia"]) {
@@ -675,7 +671,7 @@ test("Fase 6 Paso 6: al abrir el Creador, el borrador de Pagos sembrado migra en
   resetTablasHibridoWorkspace();
 });
 
-test("Fase 6 Paso 6: abrir el Creador con borrador de plantilla retirada no sube nada", async () => {
+test("Fase 6 Paso 9: abrir el Creador con un borrador viejo no sube nada", async () => {
   const storage = fakeStorage();
   const servidor = new FakePagosServer();
   sembrarBorrador(storage, { template: "cfdi", columns: ["fecha", "total"], pagos: null });
@@ -690,156 +686,9 @@ test("Fase 6 Paso 6: abrir el Creador con borrador de plantilla retirada no sube
   assert.equal(servidor.llamadasDe("POST", "/api/pagos/empresas").length, 0);
   assert.ok(servidor.llamadas.every((llamada) => llamada.method === "GET" && llamada.ruta === "/api/pagos/sesiones"));
   // Y el borrador local sigue ahí: la migración no borra nada.
-  assert.equal(loadTablasHibridoSession(storage).template, "cfdi");
-  assert.deepEqual(await instance.destroy("navigation"), []);
-  resetTablasHibridoWorkspace();
-});
-
-// --- Aviso de borrador retirado ---
-//
-// El aviso de la Fase 5 anuncia el retiro de las plantillas pero no
-// dice que las tablas guardadas con ellas se pierdan, y "el aviso del
-// Paso 8" del plan no existe. El aviso se muestra al abrir el Creador
-// con un borrador retirado con columnas, en el momento en que la tabla
-// todavía está delante del usuario y se puede exportar: con filas, la
-// exportación existe; sin filas, el aviso dice dónde volver a cargar
-// los datos de origen en vez de prometer una exportación que el botón
-// no puede cumplir (la exportación exige filas cargadas y el borrador
-// solo guarda plantilla y columnas).
-
-test("Fase 6 Paso 6: avisoBorradorRetirado dice el texto exacto por plantilla y por filas", () => {
-  assert.equal(
-    avisoBorradorRetirado("cfdi", true),
-    "Esta tabla (CFDI) es de una plantilla retirada y dejará de verse. Expórtala a Excel (.xlsx) o CSV antes de cerrar la pestaña.",
-  );
-  assert.equal(
-    avisoBorradorRetirado("cfdi", false),
-    "Esta tabla (CFDI) es de una plantilla retirada y dejará de verse. La hoja está vacía porque no hay datos de origen cargados: vuelve a cargar los datos en CFDI 4.0 y la tabla volverá a verse para exportarla a Excel o CSV antes de cerrar la pestaña.",
-  );
-  assert.equal(
-    avisoBorradorRetirado("conciliacion", false),
-    "Esta tabla (Conciliación) es de una plantilla retirada y dejará de verse. La hoja está vacía porque no hay datos de origen cargados: vuelve a cargar los datos en Conciliación bancaria y la tabla volverá a verse para exportarla a Excel o CSV antes de cerrar la pestaña.",
-  );
-  assert.equal(
-    avisoBorradorRetirado("polizas", false),
-    "Esta tabla (Pólizas) es de una plantilla retirada y dejará de verse. La hoja está vacía porque no hay datos de origen cargados: vuelve a cargar los datos en Pólizas sugeridas y la tabla volverá a verse para exportarla a Excel o CSV antes de cerrar la pestaña.",
-  );
-  assert.equal(
-    avisoBorradorRetirado("libro", false),
-    "Esta tabla (Libro diario) es de una plantilla retirada y dejará de verse. La hoja está vacía porque no hay datos de origen cargados: vuelve a cargar los datos en Libro diario y la tabla volverá a verse para exportarla a Excel o CSV antes de cerrar la pestaña.",
-  );
-  // "vacia" nunca tiene filas: su variante no promete exportación.
-  assert.equal(
-    avisoBorradorRetirado("vacia", false),
-    "Esta tabla (En blanco) es de una plantilla retirada y dejará de verse. No tiene filas que exportar.",
-  );
-  assert.equal(avisoBorradorRetirado("vacia", true), avisoBorradorRetirado("vacia", false));
-  assert.equal(avisoBorradorRetirado("inexistente", true), "");
-  assert.equal(avisoBorradorRetirado("", false), "");
-});
-
-const ANALISIS_CFDI = {
-  facturas: [
-    { fecha: "2026-11-03", rfcEmisor: "AAA010101AAA", rfcReceptor: "BBB020202BBB", uuid: "UUID-1", subtotal: 100, iva16: 16, total: 116 },
-  ],
-  conceptos: [],
-};
-
-test("Fase 6 Paso 6: borrador retirado con filas muestra el aviso con la exportación", async () => {
-  const storage = fakeStorage();
-  const servidor = new FakePagosServer();
-  sembrarBorrador(storage, { template: "cfdi", columns: [...TEMPLATES.cfdi], pagos: null });
-  const host = fakeHost();
-  const instance = await mount(host, storage, servidor, RFC, { getAnalysis: () => ANALISIS_CFDI });
-  assert.equal(host.innerHTML.includes("th-aviso-borrador"), true);
-  assert.equal(
-    host.innerHTML.includes("Esta tabla (CFDI) es de una plantilla retirada y dejará de verse. Expórtala a Excel (.xlsx) o CSV antes de cerrar la pestaña."),
-    true,
-  );
-  // El aviso de Libro sigue al lado: los dos avisos conviven.
-  assert.equal(host.innerHTML.includes("th-aviso-libro"), true);
-  assert.deepEqual(await instance.destroy("navigation"), []);
-  resetTablasHibridoWorkspace();
-});
-
-test("Fase 6 Paso 6: borrador retirado sin filas dice dónde recargar los datos de origen", async () => {
-  const storage = fakeStorage();
-  const servidor = new FakePagosServer();
-  sembrarBorrador(storage, { template: "cfdi", columns: [...TEMPLATES.cfdi], pagos: null });
-  const host = fakeHost();
-  const instance = await mount(host, storage, servidor);
-  assert.equal(host.innerHTML.includes("th-aviso-borrador"), true);
-  assert.equal(
-    host.innerHTML.includes("Esta tabla (CFDI) es de una plantilla retirada y dejará de verse. La hoja está vacía porque no hay datos de origen cargados: vuelve a cargar los datos en CFDI 4.0 y la tabla volverá a verse para exportarla a Excel o CSV antes de cerrar la pestaña."),
-    true,
-  );
-  assert.deepEqual(await instance.destroy("navigation"), []);
-  resetTablasHibridoWorkspace();
-});
-
-test("Fase 6 Paso 6: el aviso no se muestra para un borrador de Pagos ni para el Creador vacío", async () => {
-  const storage = fakeStorage();
-  const servidor = new FakePagosServer();
-  const sesion = sesionLocal();
-  sembrarBorrador(storage, {
-    template: "vacia",
-    columns: [],
-    pagos: estadoPagos({ sesion, sesiones: { [RFC]: [sesion] } }),
-  });
-  const host = fakeHost();
-  const instance = await mount(host, storage, servidor);
-  assert.equal(host.innerHTML.includes("th-aviso-borrador"), false);
-  assert.deepEqual(await instance.destroy("navigation"), []);
-  resetTablasHibridoWorkspace();
-  // Creador vacío: sin borrador, estado inicial "vacia" sin columnas.
-  const storageVacio = fakeStorage();
-  const hostVacio = fakeHost();
-  const instanceVacio = await mount(hostVacio, storageVacio, servidor);
-  assert.equal(hostVacio.innerHTML.includes("th-aviso-borrador"), false);
-  assert.deepEqual(await instanceVacio.destroy("navigation"), []);
-  resetTablasHibridoWorkspace();
-  // "vacia" sin columnas tampoco tiene nada que perder.
-  const storageBlanco = fakeStorage();
-  sembrarBorrador(storageBlanco, { template: "vacia", columns: [], pagos: null });
-  const hostBlanco = fakeHost();
-  const instanceBlanco = await mount(hostBlanco, storageBlanco, servidor);
-  assert.equal(hostBlanco.innerHTML.includes("th-aviso-borrador"), false);
-  assert.deepEqual(await instanceBlanco.destroy("navigation"), []);
-  resetTablasHibridoWorkspace();
-});
-
-test("Fase 6 Paso 6: el aviso reaparece al reabrir con el mismo borrador retirado", async () => {
-  const storage = fakeStorage();
-  const servidor = new FakePagosServer();
-  sembrarBorrador(storage, { template: "polizas", columns: [...TEMPLATES.polizas], pagos: null });
-  const host = fakeHost();
-  const instance = await mount(host, storage, servidor);
-  assert.equal(host.innerHTML.includes("Pólizas sugeridas"), true);
-  assert.deepEqual(await instance.destroy("navigation"), []);
-  resetTablasHibridoWorkspace();
-  const host2 = fakeHost();
-  const instance2 = await mount(host2, storage, servidor);
-  assert.equal(host2.innerHTML.includes("th-aviso-borrador"), true);
-  assert.equal(
-    host2.innerHTML.includes("vuelve a cargar los datos en Pólizas sugeridas"),
-    true,
-  );
-  assert.deepEqual(await instance2.destroy("navigation"), []);
-  resetTablasHibridoWorkspace();
-});
-
-test("Fase 6 Paso 6: un borrador En blanco con columnas avisa sin prometer exportación", async () => {
-  const storage = fakeStorage();
-  const servidor = new FakePagosServer();
-  sembrarBorrador(storage, { template: "vacia", columns: ["fecha", "total"], pagos: null });
-  const host = fakeHost();
-  const instance = await mount(host, storage, servidor);
-  assert.equal(host.innerHTML.includes("th-aviso-borrador"), true);
-  assert.equal(
-    host.innerHTML.includes("Esta tabla (En blanco) es de una plantilla retirada y dejará de verse. No tiene filas que exportar."),
-    true,
-  );
-  assert.equal(host.innerHTML.includes("Expórtala a Excel"), false);
+  // Fase 6, Paso 9 — El borrador viejo traía plantilla "cfdi": al cargar
+  // se normaliza al estado neutro "vacia" y el borrador sigue ahí.
+  assert.equal(loadTablasHibridoSession(storage).template, "vacia");
   assert.deepEqual(await instance.destroy("navigation"), []);
   resetTablasHibridoWorkspace();
 });

@@ -23,18 +23,16 @@
 // Detalle/Registro); aquí solo se comprueba que la fuente Pagos,
 // expresada en filas canónicas, satisface el registro.
 //
-// Pagos NO está en TEMPLATES: no es plantilla del selector todavía (eso
-// es la Fase 6), así que este paso no cambia el toolbar ni retira
-// ninguna plantilla.
+// Fase 6, Paso 9 — Ya no hay plantillas: Pagos es la única fuente
+// registrada en TPL_REQUIRES y la única entrada de
+// uploadedByTemplate.
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  TEMPLATES,
   TPL_REQUIRES,
   matchesUploaded,
-  rowsFromCfdiAnalysis,
   uploadedFields,
 } from "../src/tablas-hibrido/table.js";
 import {
@@ -125,28 +123,4 @@ test("una fuente Pagos incompleta no satisface el registro", () => {
     matchesUploaded(TPL_REQUIRES.pagos, derived.uploadedByTemplate.pagos),
     false,
   );
-});
-
-test("el registro no cambia el toolbar: Pagos no es plantilla del selector", () => {
-  assert.equal(Object.hasOwn(TEMPLATES, "pagos"), false);
-  assert.deepEqual(Object.keys(TEMPLATES), ["cfdi", "conciliacion", "polizas", "libro", "vacia"]);
-});
-
-test("las demás fuentes no cambian con el registro", async () => {
-  const cfdiRows = rowsFromCfdiAnalysis({
-    facturas: [{ uuid: "U", fecha: "2026-11-01", rfcEmisor: "AAA010101AAA", rfcReceptor: "BBB020202BBB", subtotal: 1, iva16: 0.16, total: 1.16 }],
-    conceptos: [],
-  });
-  const filasPagos = await filasPagosDelFixture();
-  const derived = deriveTablasHibrido({ sourceRows: { cfdi: cfdiRows, pagos: filasPagos } });
-  assert.deepEqual(
-    Object.keys(derived.uploadedByTemplate),
-    ["cfdi", "conciliacion", "polizas", "libro", "vacia", "pagos"],
-  );
-  for (const campo of TPL_REQUIRES.cfdi) {
-    assert.equal(derived.uploadedByTemplate.cfdi[campo], true);
-  }
-  for (const campo of TPL_REQUIRES.pagos) {
-    assert.equal(derived.uploadedByTemplate.pagos[campo], true);
-  }
 });

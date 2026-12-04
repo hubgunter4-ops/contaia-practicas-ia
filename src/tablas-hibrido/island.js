@@ -25,13 +25,6 @@ import {
   resolverRazonSocialPagos,
   resolverRfcPagos,
 } from "./pagos-borrador-remoto.js";
-import {
-  TEMPLATES,
-  rowsFromCfdiAnalysis,
-  rowsFromJournalDrafts,
-  rowsFromLedgerEntries,
-  rowsFromReconciliationResults,
-} from "./table.js";
 
 function getStorage(session) {
   try {
@@ -39,22 +32,6 @@ function getStorage(session) {
   } catch {
     return null;
   }
-}
-
-function buildSourceRows(capabilities = {}) {
-  const accountLabel = typeof capabilities.getAccountLabel === "function"
-    ? capabilities.getAccountLabel
-    : (id) => id;
-  const analysis = typeof capabilities.getAnalysis === "function" ? capabilities.getAnalysis() : null;
-  const drafts = typeof capabilities.getJournalDrafts === "function" ? capabilities.getJournalDrafts() : [];
-  const entries = typeof capabilities.getLedgerEntries === "function" ? capabilities.getLedgerEntries() : [];
-  const results = typeof capabilities.getReconciliationResults === "function" ? capabilities.getReconciliationResults() : [];
-  return {
-    cfdi: rowsFromCfdiAnalysis(analysis || {}),
-    conciliacion: rowsFromReconciliationResults(results),
-    polizas: rowsFromJournalDrafts(drafts, { accountLabel }),
-    libro: rowsFromLedgerEntries(entries, { accountLabel }),
-  };
 }
 
 function buildContext(capabilities = {}, session = {}) {
@@ -87,7 +64,12 @@ function buildContext(capabilities = {}, session = {}) {
     ? capabilities.getTutorIa()
     : null;
   return {
-    sourceRows: buildSourceRows(capabilities),
+    // Fase 6, Paso 9 — La isla ya no copia los datos de las demás
+    // herramientas (CFDI, Conciliación, Pólizas, Libro diario) a
+    // sourceRows: esas fuentes alimentaban plantillas retiradas. La
+    // única fuente registrada es Pagos, que carga su modelo por su
+    // propio flujo (ZIP) y no pasa por sourceRows.
+    sourceRows: {},
     profiles: Array.isArray(profiles) ? profiles : [],
     selectedProfileId: selectedProfileId || "",
     usuario,
@@ -119,7 +101,7 @@ export async function mountIsland({ host, islandId = "hibrido", session = {}, si
   if (restored) {
     const picked = pickTablasHibridoState(restored);
     tablasHibridoState.template = picked.template;
-    tablasHibridoState.columns = picked.columns.length ? picked.columns : [...TEMPLATES[picked.template]];
+    tablasHibridoState.columns = [...picked.columns];
     tablasHibridoState.period = picked.period;
     tablasHibridoState.clientId = initialCtx.selectedProfileId
       || (initialCtx.profiles.some((profile) => profile.id === picked.clientId) ? picked.clientId : "");

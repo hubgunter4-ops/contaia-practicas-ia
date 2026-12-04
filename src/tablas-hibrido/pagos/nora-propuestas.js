@@ -458,8 +458,7 @@ export function analizarSaldosPendientes(modelo, { idsDocumentos = new Set(), po
 let secuenciaPropuesta = 0;
 
 // La propuesta estructurada que vive en
-// `tablasHibridoState.propuestaRejilla` (estado NUEVO de la G3: no
-// toca la ruta `pendingProposal` de plantillas retiradas). `tipo` es
+// `tablasHibridoState.propuestaRejilla` (estado NUEVO de la G3). `tipo` es
 // "revision" (solo hallazgos, sin ediciones), "recalculo" (pins de
 // insoluto), "marcas" (marcas de fila), "saldos" (solo lista) o
 // "edicion" (N2: celdas de una tabla adjunta).
