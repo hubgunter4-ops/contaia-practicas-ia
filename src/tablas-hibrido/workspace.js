@@ -3,14 +3,7 @@ import { renderToolGuidance, renderToolHeader } from "../tools/tool-shell.js";
 import { downloadLocalArtifact } from "../diot/exporter.js";
 import {
   AVISO_LIBRO_DERIVADO,
-  AVISO_PLANTILLAS_RETIRADAS,
-  EXAMPLES,
   FIELDS,
-  TEMPLATES,
-  TEMPLATES_OFRECIDAS,
-  TPL_NAMES,
-  TPL_REQUIRES,
-  avisoBorradorRetirado,
   buildTableAoa,
   buildTableCsv,
   cellValue,
@@ -19,10 +12,7 @@ import {
   fileBase,
   filterRowsByPeriod,
   fmtCell,
-  matchesUploaded,
   money,
-  noraPropose,
-  parseNoraProposal,
   periodLabelFor,
   periodOptions,
   resolveTitle,
@@ -146,26 +136,18 @@ import {
 } from "./pagos-borrador-remoto.js";
 
 export const tablasHibridoState = {
-  // Fase 6, Paso 1 — La plantilla inicial es "vacia": CFDI ya no se
-  // ofrece y el Creador no puede abrir por defecto con una plantilla
-  // retirada. Un borrador guardado con CFDI se restaura igual
-  // (mountIsland respeta picked.template): lo cargado no se borra.
-  // Fase 6, Paso 5 — "vacia" ya no es una acción ofrecida (la lista
-  // ofrecida está vacía y no hay botón que la aplique), pero sigue
-  // siendo el estado inicial interno: "sin plantilla", con columnas
-  // vacías. Sin selector no hay plantilla que elegir, así que el
-  // Creador abre con este estado neutro y el flujo Pagos es la
-  // entrada. Un borrador guardado con cualquier plantilla (incluida
-  // "vacia") se restaura igual.
+  // Fase 6, Paso 9 — "vacia" es el estado inicial interno: "sin
+  // plantilla", con columnas vacías. No hay selector ni plantilla que
+  // elegir: el Creador abre con este estado neutro y el flujo Pagos
+  // es la entrada. Un borrador guardado con una plantilla retirada se
+  // normaliza a este estado al cargar (session-persistence.js).
   template: "vacia",
-  columns: [...TEMPLATES.vacia],
+  columns: [],
   period: "all",
   clientId: "",
   sel: null,
   noraUsed: false,
   noraText: "",
-  pendingProposal: null,
-  parsedAssistantCount: 0,
   notice: "",
   error: "",
   exportBusy: false,
@@ -282,8 +264,7 @@ export const tablasHibridoState = {
   // G3 — Propuesta estructurada de Nora pendiente o aplicada
   // (`crearPropuestaRejilla` en `nora-propuestas.js`): las acciones
   // rápidas la crean y el panel la muestra con su vista previa y sus
-  // botones Aplicar / Descartar / "Deshacer esta propuesta". No toca
-  // `pendingProposal` (plantillas retiradas, Paso 9). Null sin
+  // botones Aplicar / Descartar / "Deshacer esta propuesta". Null sin
   // propuesta. Se limpia al cambiar de RFC o de sesión y al
   // restablecer: sus referencias son de la carga anterior.
   propuestaRejilla: null,
@@ -325,14 +306,12 @@ export const tablasHibridoState = {
 export function resetTablasHibridoWorkspace() {
   limpiarCacheListasRemotasPagos();
   tablasHibridoState.template = "vacia";
-  tablasHibridoState.columns = [...TEMPLATES.vacia];
+  tablasHibridoState.columns = [];
   tablasHibridoState.period = "all";
   tablasHibridoState.clientId = "";
   tablasHibridoState.sel = null;
   tablasHibridoState.noraUsed = false;
   tablasHibridoState.noraText = "";
-  tablasHibridoState.pendingProposal = null;
-  tablasHibridoState.parsedAssistantCount = 0;
   tablasHibridoState.notice = "";
   tablasHibridoState.error = "";
   tablasHibridoState.exportBusy = false;
@@ -400,7 +379,7 @@ function columnLetter(index) {
 }
 
 export function deriveTablasHibrido(ctx = {}) {
-  const sourceRows = ctx.sourceRows || { cfdi: [], conciliacion: [], polizas: [], libro: [] };
+  const sourceRows = ctx.sourceRows || {};
   const profiles = Array.isArray(ctx.profiles) ? ctx.profiles : [];
   const clientId = tablasHibridoState.clientId || ctx.selectedProfileId || profiles[0]?.id || "";
   const profile = profiles.find((item) => item.id === clientId) || null;
@@ -410,16 +389,12 @@ export function deriveTablasHibrido(ctx = {}) {
   const template = tablasHibridoState.template;
   const activeRows = template === "vacia" ? [] : (sourceRows[template] || []);
   const uploaded = uploadedFields(activeRows);
-  const uploadedByTemplate = {};
-  for (const tpl of Object.keys(TEMPLATES)) {
-    uploadedByTemplate[tpl] = uploadedFields(sourceRows[tpl] || []);
-  }
-  // Fase 1, Paso 12 — Pagos se registra por el mecanismo común, con el
-  // mismo patrón que las demás fuentes: uploadedFields sobre su fila de
-  // sourceRows, al completar una carga. No está en TEMPLATES, así que el
-  // toolbar no cambia (no es plantilla del selector todavía: eso es la
-  // Fase 6). Sin carga de Pagos, sourceRows.pagos no existe y queda {}.
-  uploadedByTemplate.pagos = uploadedFields(sourceRows.pagos || []);
+  // Fase 1, Paso 12 — Pagos es la única fuente registrada:
+  // uploadedFields sobre su fila de sourceRows, al completar una
+  // carga. Sin carga de Pagos, sourceRows.pagos no existe y queda {}.
+  const uploadedByTemplate = {
+    pagos: uploadedFields(sourceRows.pagos || []),
+  };
   const filteredRows = filterRowsByPeriod(activeRows, tablasHibridoState.period);
   const periodLabel = periodLabelFor(activeRows, tablasHibridoState.period);
   const periodOpts = periodOptions(activeRows);
@@ -450,57 +425,6 @@ export function deriveTablasHibrido(ctx = {}) {
   };
 }
 
-// Validez de una propuesta de Nora: se valida contra la fuente de la
-// plantilla DESTINO, no contra la fuente de la plantilla activa. Antes se
-// usaba derived.uploaded (solo la plantilla activa), así que pedir Pólizas,
-// Conciliación o Libro estando en CFDI fallaba siempre aunque existieran
-// los datos de destino (P0-2).
-// Una columna propuesta es aceptable si está presente en la fuente destino
-// o si es una columna declarada por la propia plantilla: las plantillas se
-// aplican con sus columnas aunque la fuente no traiga datos para alguna
-// (por ejemplo, UUID en Pólizas; los borradores nunca traen UUID y la tabla
-// lo muestra vacío, igual que al aplicar la plantilla desde el toolbar).
-// Las columnas que no están ni en la fuente destino ni en la plantilla
-// siguen siendo inválidas, y sin datos de destino la propuesta es inválida
-// porque TPL_REQUIRES[proposal.tpl] no se cumple.
-export function isNoraProposalValid(proposal, derived = {}) {
-  // Fase 6, Paso 1 — Una propuesta para una plantilla retirada no es
-  // válida: aplicarla crearía una tabla nueva con esa plantilla, y el
-  // retiro cierra todos los caminos de creación, no solo el toolbar.
-  if (!proposal || !TEMPLATES_OFRECIDAS.includes(proposal.tpl)) return false;
-  const target = derived?.uploadedByTemplate?.[proposal.tpl] || {};
-  if (!matchesUploaded(TPL_REQUIRES[proposal.tpl], target)) return false;
-  const templateCols = new Set(TEMPLATES[proposal.tpl]);
-  return (proposal.cols || []).every(
-    (key) => templateCols.has(key) || Boolean(target[key]),
-  );
-}
-
-// Motivo de un botón de plantilla deshabilitado (P1-2, Paso 2): los botones
-// ya no se ocultan, se deshabilitan con motivo. El gating de fondo no cambia:
-// una plantilla está disponible cuando cumple TPL_REQUIRES en su propia
-// fuente (matchesUploaded, igual que antes). Lo único que cambia es la
-// presentación: en vez de no renderizar el botón, se renderiza deshabilitado
-// y se explica qué campos de TPL_REQUIRES faltan en esa fuente, con las
-// etiquetas de FIELDS. "vacia" nunca tiene requisitos, así que nunca tiene
-// motivo. Los campos variables ({{RFC}} y similares) cuentan como presentes,
-// igual que en matchesUploaded, así que nunca aparecen como faltantes.
-// Fase 6, Paso 5 — Sin selector ya no hay botones de plantilla que
-// deshabilitar ni motivos que mostrar: estas dos funciones quedan sin
-// uso en el toolbar y se conservan como ayudantes exportados; su
-// borrado es el Paso 9.
-export function missingTemplateFields(tpl, uploaded = {}) {
-  if (!Object.hasOwn(TEMPLATES, tpl) || tpl === "vacia") return [];
-  return (TPL_REQUIRES[tpl] || []).filter(
-    (key) => !Boolean(uploaded[key]) && !Boolean(FIELDS[key]?.variable),
-  );
-}
-
-export function templateButtonReason(tpl, uploaded = {}) {
-  const missing = missingTemplateFields(tpl, uploaded);
-  if (!missing.length) return "";
-  return `Faltan: ${missing.map((key) => FIELDS[key]?.label || key).join(", ")}`;
-}
 function detectKind(value) {
   if (value == null || value === "") return "text";
   if (typeof value === "number") return "money";
@@ -519,18 +443,6 @@ const KIND_LABELS = Object.freeze({
   text: "Texto detectado",
 });
 
-function syncPendingProposal(derived) {
-  const messages = tablasHibridoState.assistant.messages || [];
-  if (messages.length === tablasHibridoState.parsedAssistantCount) return;
-  tablasHibridoState.parsedAssistantCount = messages.length;
-  const last = messages[messages.length - 1];
-  if (!last || last.role !== "assistant") return;
-  const proposal = parseNoraProposal(last.text || "");
-  if (!proposal) return;
-  const valid = isNoraProposalValid(proposal, derived);
-  tablasHibridoState.pendingProposal = { ...proposal, valid };
-}
-
 function renderToolbar(derived) {
   const { profiles, clientId, profile, periodOpts } = derived;
   const clientOptions = profiles.length
@@ -541,7 +453,6 @@ function renderToolbar(derived) {
     : "Sin perfil fiscal: la tabla sigue disponible; el título y el RFC del cliente quedan vacíos.";
   const periodOptionsHtml = periodOpts.map((option) =>
     `<option value="${escapeHtml(option.value)}"${option.value === tablasHibridoState.period ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("");
-  // Fase 6, Paso 1 — El toolbar ofrecía solo TEMPLATES_OFRECIDAS.
   // Fase 6, Paso 5 — El selector se cierra: el grupo .th-templates
   // (que ya solo contenía el aviso de Libro y el botón de En blanco)
   // deja de dibujarse y con él desaparece el último botón de
@@ -559,34 +470,6 @@ function renderToolbar(derived) {
   // lleva data-th-tpl, así que ningún clic sobre él puede aplicar una
   // plantilla ni crear una tabla.
   const avisoLibro = `<p class="th-aviso-libro" role="note">${escapeHtml(AVISO_LIBRO_DERIVADO)}</p>`;
-  // Fase 6, Paso 6 — Aviso de borrador retirado: si el Creador abrió
-  // con un borrador guardado de una plantilla retirada que todavía
-  // tiene columnas, se avisa aquí, junto al aviso de Libro, para que
-  // el usuario lo vea antes de que la tabla deje de verse. La regla
-  // es la del borrador, no la de la vista: plantilla conocida y ya no
-  // ofrecida (la lista está vacía, así que lo son las cinco), con
-  // columnas, y sin sesión de Pagos activa (un borrador de Pagos no
-  // es una tabla retirada, tenga o no columnas). Sin columnas no hay
-  // nada que perder: el Creador vacío y "vacia" sin columnas no
-  // muestran nada. El texto depende de si la hoja tiene filas
-  // (filteredRows es lo mismo que exporta el botón: si está vacío,
-  // la exportación no hace nada, así que el aviso no puede prometer
-  // exportar sin más). Sin botón de descartar, a propósito: el aviso
-  // se deriva del estado en cada repintado, así que sigue visible
-  // mientras el borrador retirado esté cargado y vuelve a aparecer
-  // al reabrir con el mismo borrador; descartarlo sería recrear la
-  // pérdida en silencio. Desaparece solo cuando el borrador deja de
-  // estar cargado (Restablecer, cambio de cliente).
-  const templateRetirado = Object.prototype.hasOwnProperty.call(TEMPLATES, tablasHibridoState.template)
-    && !TEMPLATES_OFRECIDAS.includes(tablasHibridoState.template);
-  const textoAvisoBorrador = templateRetirado
-    && tablasHibridoState.columns.length > 0
-    && !tablasHibridoState.pagosSesion
-    ? avisoBorradorRetirado(tablasHibridoState.template, derived.filteredRows.length > 0)
-    : "";
-  const avisoBorrador = textoAvisoBorrador
-    ? `<p class="th-aviso-borrador" role="note">${escapeHtml(textoAvisoBorrador)}</p>`
-    : "";
   return `
     <div class="th-toolbar">
       <label class="th-field">Cliente activo
@@ -598,7 +481,6 @@ function renderToolbar(derived) {
         <select data-th-period>${periodOptionsHtml}</select>
       </label>
       ${avisoLibro}
-      ${avisoBorrador}
     </div>`;
 }
 
@@ -694,51 +576,6 @@ function renderNoraPanel(derived) {
   const errorHtml = assistant.error
     ? `<p class="th-nora-error">${escapeHtml(assistant.error)}</p>`
     : "";
-  const proposal = tablasHibridoState.pendingProposal;
-  let proposalHtml = "";
-  if (proposal) {
-    if (proposal.valid) {
-      const colsLabel = proposal.cols.map((key) => FIELDS[key].label).join(", ");
-      const whyItems = (proposal.why || []).map((line) => `<li>${escapeHtml(line)}</li>`).join("");
-      proposalHtml = `
-        <div class="th-proposal">
-          <p><strong>Propuesta de Nora</strong></p>
-          <p>Plantilla: ${escapeHtml(TPL_NAMES[proposal.tpl] || proposal.tpl)} · ${proposal.cols.length} columnas: ${escapeHtml(colsLabel)}</p>
-          ${whyItems ? `<ul>${whyItems}</ul>` : ""}
-          <div class="th-proposal-actions">
-            <button type="button" class="th-btn" data-th-nora-apply>Aplicar propuesta</button>
-            <button type="button" class="th-btn th-btn-ghost" data-th-nora-dismiss>Descartar</button>
-          </div>
-        </div>`;
-    } else {
-      // Fase 6, Paso 5 — Con la lista ofrecida vacía, toda propuesta
-      // inválida lo es por el retiro, así que el mensaje genérico de
-      // antes ("no coincide con los campos…; ajusta tu mensaje o
-      // selecciona columnas en la hoja") se sustituye por el aviso de
-      // retirada: ajustar el mensaje ya no puede ayudar y la hoja ya
-      // no es un camino de creación. La rama válida de arriba queda
-      // inalcanzable (el gate rechaza cualquier tpl) y se conserva
-      // como respaldo; su borrado es el Paso 9.
-      proposalHtml = `
-        <div class="th-proposal">
-          <p>${escapeHtml(AVISO_PLANTILLAS_RETIRADAS)}</p>
-          <div class="th-proposal-actions">
-            <button type="button" class="th-btn th-btn-ghost" data-th-nora-dismiss>Descartar</button>
-          </div>
-        </div>`;
-    }
-  }
-  // Fase 6, Paso 5 — Los ejemplos ya no se dibujan: los cuatro
-  // ("Pagos de noviembre", "IVA", "Pólizas del mes", "Conciliar banco
-  // contra CFDI") proponían plantillas retiradas a través de propose()
-  // y desembocaban en propuesta inválida. Son sugerencias de Nora, no
-  // creación, pero mantenían vivas plantillas sin mantenimiento, así
-  // que se ocultan en vez de reorientarse: no hay ejemplo que
-  // reorientar al flujo Pagos sin inventar una acción nueva. Los datos
-  // EXAMPLES y EXAMPLE_REQUIRES se conservan congelados en table.js
-  // (no se borra nada en este paso); su borrado es el Paso 9. El
-  // manejador de clic [data-th-example] queda sin botones que lo
-  // disparen y también se conserva.
   // G1 — Selector de modo Híbrido/IA, tarjeta de contexto de la
   // selección de la rejilla y sugerencia de cambio a IA.
   const modoNora = tablasHibridoState.pagosModoNora === "ia" ? "ia" : "hibrido";
@@ -766,8 +603,7 @@ function renderNoraPanel(derived) {
   // (ver `renderAccionesRapidasNora` y `renderPropuestaRejillaNora`).
   // Van en el panel, junto a la tarjeta de selección: no son una
   // pestaña ni un modo aparte. La propuesta vive en su propio estado
-  // (`propuestaRejilla`); el bloque `pendingProposal` de abajo es la
-  // ruta de plantillas retiradas y se conserva intacto (Paso 9).
+  // (`propuestaRejilla`).
   const accionesHtml = renderAccionesRapidasNora();
   const propuestaRejillaHtml = renderPropuestaRejillaNora();
   // N1 — Adjuntar archivo a Nora (ZIP, XLSX, PDF, CSV). Sin sesión
@@ -791,7 +627,6 @@ function renderNoraPanel(derived) {
         <input type="text" data-th-nora-input placeholder="Ej.: ¿qué pagos tienen saldo en esta sesión?" value="${escapeHtml(tablasHibridoState.noraText)}" autocomplete="off">
         <button type="submit" class="th-btn" data-th-nora-go>Preguntar a Nora</button>
       </form>
-      ${proposalHtml}
     </div>`;
 }
 
@@ -943,8 +778,7 @@ function botonRefNora(ref, etiqueta) {
 // o la lista con su referencia clicable), con Aplicar / Descartar y,
 // tras aplicar, "Deshacer esta propuesta". La revisión y los saldos
 // son de solo lectura: solo llevan Cerrar. Es un bloque propio, con
-// su propio estado (`propuestaRejilla`); la ruta `pendingProposal`
-// de plantillas retiradas queda intacta debajo.
+// su propio estado (`propuestaRejilla`).
 function renderPropuestaRejillaNora() {
   const propuesta = tablasHibridoState.propuestaRejilla;
   if (!propuesta) return "";
@@ -1035,7 +869,7 @@ function renderLivePanel(derived) {
   const totals = computeTotals(filteredRows, cols, clientCtx, periodLabel);
   const validations = computeValidations(filteredRows, cols, clientCtx);
   const title = resolveTitle(derived.template, clientCtx, periodLabel);
-  const meta = `${clientCtx.name || "Cliente"} · RFC ${clientCtx.rfc || "sin RFC"} · ${TPL_NAMES[derived.template] || derived.template} · ${filteredRows.length} fila(s) · ${periodLabel}`;
+  const meta = `${clientCtx.name || "Cliente"} · RFC ${clientCtx.rfc || "sin RFC"} · ${filteredRows.length} fila(s) · ${periodLabel}`;
 
   const colsBar = cols.length
     ? cols.map((key) =>
@@ -1613,8 +1447,7 @@ export function cambiarModoNoraPagos(modo) {
 // Las acciones rápidas son SIEMPRE deterministas (motor híbrido),
 // en ambos modos: el modo gobierna solo la ruta de RESPUESTA en
 // texto libre (`propose`), nunca las propuestas de edición. No pasan
-// por `parseNoraProposal` (que solo extrae plantillas de `table.js`)
-// ni por la ruta remota, y no disparan la sugerencia de cambio a IA.
+// por la ruta remota, y no disparan la sugerencia de cambio a IA.
 // Cada acción corre su analizador sobre el MODELO EFECTIVO y deja
 // su propuesta en `tablasHibridoState.propuestaRejilla`, que el panel
 // muestra con su vista previa.
@@ -4828,7 +4661,6 @@ function renderPagosUpload(derived = {}, { noraHtml = "" } = {}) {
 export function renderTablasHibridoWorkspace(ctx = {}) {
   const tool = toolById("tablas-hibrido");
   const derived = deriveTablasHibrido(ctx);
-  syncPendingProposal(derived);
   const notice = tablasHibridoState.notice
     ? `<p class="th-issue is-notice">${escapeHtml(tablasHibridoState.notice)}</p>`
     : "";
@@ -5039,7 +4871,7 @@ export function bindTablasHibridoWorkspace(host, {
     tablasHibridoState.pagosSugerenciaIa = null;
     if (typeof onAssistantSend === "function") {
       // Reparación G — La pregunta viaja tal cual, sin envolverla en
-      // buildNoraProposalPrompt: el envoltorio ("elegir un RFC y una
+      // el envoltorio de propuesta de plantillas (retirado en el Paso 9) ("elegir un RFC y una
       // sesión y subir el ZIP…") disparaba el límite real-data del
       // tutor local (/(curp|rfc|cuenta).{0,30}(subo|subir|…)/) y la
       // respuesta era un rechazo en vez de la respuesta de Pagos;
@@ -5049,23 +4881,14 @@ export function bindTablasHibridoWorkspace(host, {
       // así que el envoltorio no aporta nada en ninguna vía.
       onAssistantSend(value);
     } else {
-      // Fase 6, Paso 5 — Sin asistente real, la propuesta local ya no
-      // existe: noraPropose devuelve null porque no queda ninguna
-      // plantilla que proponer. No se deja una propuesta pendiente con
-      // plantilla (no hay nada que aplicar ni descartar): se deja un
-      // marcador inválido para que el panel muestre el aviso de
-      // retirada con su botón Descartar, el mismo que muestra la rama
-      // inválida cuando el asistente real devuelve una plantilla. La
-      // rama válida no se puede alcanzar: el gate rechaza cualquier
-      // tpl. La rama else se conserva por si noraPropose volviera a
-      // devolver algo: el gate decidiría.
-      const proposal = noraPropose(value, derived.periodLabel);
-      if (!proposal) {
-        tablasHibridoState.pendingProposal = { tpl: "", cols: [], why: [], valid: false };
-      } else {
-        const valid = isNoraProposalValid(proposal, derived);
-        tablasHibridoState.pendingProposal = { ...proposal, valid };
-      }
+      // Fase 6, Paso 9 — Sin asistente real no hay ruta remota: se
+      // responde en el panel que Nora no está configurada y que el
+      // modo Híbrido es la vía local. Ya no se deja una propuesta
+      // pendiente: las plantillas se retiraron y no hay nada que
+      // aplicar ni descartar.
+      const assistant = tablasHibridoState.assistant;
+      assistant.messages.push({ role: "user", text: value }, { role: "assistant", text: "Nora no está configurada en este momento. Cambia al modo Híbrido para preguntar con el tutor local sobre tu sesión de Pagos." });
+      assistant.messages = assistant.messages.slice(-20);
     }
     onUpdate?.();
   };
@@ -5081,27 +4904,6 @@ export function bindTablasHibridoWorkspace(host, {
     // src/tools/workspace.js y se persisten en el servidor).
     if (target.closest("[data-th-add-profile]")) {
       if (typeof onAddFiscalProfile === "function") onAddFiscalProfile();
-      return;
-    }
-    const tplButton = target.closest("[data-th-tpl]");
-    if (tplButton) {
-      // Un botón deshabilitado no debería disparar clic en el navegador, pero
-      // se ignora también aquí por si el evento llega por vía programática:
-      // una plantilla sin sus datos no se puede aplicar desde el toolbar.
-      if (tplButton.disabled) return;
-      const tpl = tplButton.getAttribute("data-th-tpl");
-      // Fase 6, Paso 1 — Solo una plantilla ofrecida se puede aplicar
-      // desde el toolbar. El botón de una retirada no existe en el DOM,
-      // pero se ignora también aquí por si el evento llega por vía
-      // programática (igual que el botón deshabilitado de arriba).
-      if (tpl && TEMPLATES_OFRECIDAS.includes(tpl)) {
-        tablasHibridoState.template = tpl;
-        tablasHibridoState.columns = [...TEMPLATES[tpl]];
-        tablasHibridoState.sel = null;
-        tablasHibridoState.noraUsed = false;
-        tablasHibridoState.pendingProposal = null;
-        onUpdate?.();
-      }
       return;
     }
     const delCol = target.closest("[data-th-del-col]");
@@ -5554,33 +5356,6 @@ export function bindTablasHibridoWorkspace(host, {
     }
     if (target.closest("[data-th-sel-clear]")) {
       tablasHibridoState.sel = null;
-      onUpdate?.();
-      return;
-    }
-    // Fase 6, Paso 5 — Sin botones de ejemplo en el panel, este
-    // manejador ya no se puede disparar (ningún elemento lleva
-    // data-th-example). Se conserva con su import de EXAMPLES para no
-    // borrar el camino en este paso; su borrado es el Paso 9.
-    const example = target.closest("[data-th-example]");
-    if (example) {
-      const exampleId = example.getAttribute("data-th-example");
-      const found = EXAMPLES.find((item) => item.id === exampleId);
-      if (found) propose(found.label);
-      return;
-    }
-    if (target.closest("[data-th-nora-apply]")) {
-      const proposal = tablasHibridoState.pendingProposal;
-      if (proposal?.valid) {
-        tablasHibridoState.template = proposal.tpl;
-        tablasHibridoState.columns = [...proposal.cols];
-        tablasHibridoState.noraUsed = true;
-        tablasHibridoState.pendingProposal = null;
-        onUpdate?.();
-      }
-      return;
-    }
-    if (target.closest("[data-th-nora-dismiss]")) {
-      tablasHibridoState.pendingProposal = null;
       onUpdate?.();
       return;
     }

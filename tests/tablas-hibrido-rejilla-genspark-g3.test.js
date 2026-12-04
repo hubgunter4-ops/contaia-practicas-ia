@@ -732,9 +732,9 @@ test("render Registro: la fila marcada lleva is-marcada y la franja la cuenta", 
   assert.ok(html.includes("1 fila marcada por Nora"), "la franja cuenta la marca de Registro");
 });
 
-// --- Panel: acciones rápidas y pendingProposal intacto ---------------------------
+// --- Panel: acciones rápidas (la ruta pendingProposal se borró en el Paso 9) ---
 
-test("panel: las 4 acciones rápidas están, con su ámbito, y la ruta pendingProposal sigue intacta", () => {
+test("panel: las 4 acciones rápidas están, con su ámbito, y ya no hay ruta de propuesta de plantillas", () => {
   const html = renderWorkspacePestana("detalle", modeloFixture());
   for (const titulo of ["Revisar toda la hoja", "Recalcular saldos", "Marcar filas", "Saldos por cobrar"]) {
     assert.ok(html.includes(titulo), `la acción «${titulo}» está en el panel`);
@@ -747,14 +747,13 @@ test("panel: las 4 acciones rápidas están, con su ámbito, y la ruta pendingPr
     tablasHibridoState.pagosSesion = { id: "s1", nombre: "Cobranza enero", tipo: "sesion", rfc: "AAA010101AAA" };
     tablasHibridoState.pagosCarga = { estado: "lista", procesados: 1, total: 1, modelo: modeloFixture(), errores: [], error: "" };
     tablasHibridoState.pagosPestana = "detalle";
-    tablasHibridoState.pendingProposal = { tpl: "", cols: [], why: [], valid: false };
-    const htmlRetirada = renderTablasHibridoWorkspace({
+    const htmlSinPropuesta = renderTablasHibridoWorkspace({
       usuario: "manuel",
       profiles: [{ id: "AAA010101AAA", name: "Comercial Ficticia", rfc: "AAA010101AAA", regimen: "" }],
       selectedProfileId: "AAA010101AAA",
     });
-    assert.ok(htmlRetirada.includes("plantillas"), "la rama pendingProposal de plantillas retiradas sigue dibujándose");
-    assert.ok(!htmlRetirada.includes("data-th-nora-propuesta"), "sin propuestaRejilla no hay bloque de propuesta estructurada");
+    assert.ok(!htmlSinPropuesta.includes("Las plantillas de tabla se retiraron"), "ya no se dibuja el aviso de retirada");
+    assert.ok(!htmlSinPropuesta.includes("data-th-nora-propuesta"), "sin propuestaRejilla no hay bloque de propuesta estructurada");
   } finally {
     resetTablasHibridoWorkspace();
   }

@@ -1,4 +1,3 @@
-import { TEMPLATES } from "./table.js";
 import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { CAMPOS_EDITABLES } from "./pagos/views/excel-modal.js";
 import { sanearArtefactosCreados } from "./pagos/nora-creacion.js";
@@ -17,10 +16,12 @@ function clampText(value, max = 4000) {
 
 export function pickTablasHibridoState(state = {}) {
   const source = isPlainObject(state) ? state : {};
-  const template = Object.hasOwn(TEMPLATES, source.template) ? source.template : "cfdi";
-  const knownCols = new Set(Object.keys(TEMPLATES[template] || []));
-  // Las columnas se validan contra los campos conocidos al guardar/cargar:
-  // se conservan solo claves de campo válidas y sin duplicados.
+  // Fase 6, Paso 9 — Ya no hay plantillas: la plantilla guardada en
+  // un borrador viejo (cfdi, conciliacion, polizas, libro o cualquier
+  // otro valor) se normaliza al estado neutro "vacia"; solo "pagos"
+  // se conserva como valor. Las columnas se limpian al guardar/cargar:
+  // se conservan solo claves no vacías y sin duplicados.
+  const template = source.template === "pagos" ? "pagos" : "vacia";
   return {
     template,
     columns: (Array.isArray(source.columns) ? source.columns : [])
@@ -274,7 +275,3 @@ export function clearTablasHibridoSession(storage) {
     return false;
   }
 }
-
-export const __test = {
-  knownCols: () => Object.keys(TEMPLATES),
-};

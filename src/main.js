@@ -2523,7 +2523,7 @@ async function sendHibridoAssistantMessage(text) {
   const assistant = tablasHibridoState.assistant;
   if (!question || assistant.pending) return;
   if (!state.tutor.providers.length) {
-    assistant.error = "Nora no está configurada en este momento. Puedes armar la tabla desde la hoja o con una propuesta local.";
+    assistant.error = "Nora no está configurada en este momento. Puedes seguir trabajando en Pagos 2.0: elige un RFC y una sesión y sube el ZIP con los complementos.";
     refreshHibridoIsland();
     return;
   }
