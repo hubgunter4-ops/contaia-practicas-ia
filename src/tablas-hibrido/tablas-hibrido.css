@@ -1725,3 +1725,145 @@ Eliminar), su meta (origen, fuente, vigencia) y su tabla. */
   .tablas-hibrido .th-pagos-filtro-detalle,
   .tablas-hibrido .th-rejilla-fx-aplicar { transition: none; }
 }
+
+/* ── Capa: modal de Excel y rejilla flotante (clases que iban sin estilo) ───
+   El shell del modal conserva sus estilos en línea; aquí se diseña todo el
+   contenido interno: cabecera, pestañas de hoja, acciones, tabla con dos
+   filas de encabezado pegajosas, inputs de edición, saltos de fila, avisos,
+   sección de exportación y confirmación de cierre. Solo presentación. */
+
+/* Botón «Ver tabla en Excel» y «Abrir tabla» (rejilla flotante). */
+.tablas-hibrido .th-pagos-excel-boton,
+.tablas-hibrido .th-pagos-rejilla-flotante-boton {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border: 1px solid var(--color-jade);
+  border-radius: var(--radius-md);
+  background: var(--color-jade);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-boton:hover:not(:disabled),
+.tablas-hibrido .th-pagos-rejilla-flotante-boton:hover:not(:disabled) { border-color: var(--color-jade-ink); background: var(--color-jade-ink); }
+.tablas-hibrido .th-pagos-excel-boton:disabled,
+.tablas-hibrido .th-pagos-rejilla-flotante-boton:disabled { border-color: var(--color-line); background: var(--color-surface); color: var(--color-muted); cursor: not-allowed; }
+.tablas-hibrido .th-pagos-excel-boton-motivo,
+.tablas-hibrido .th-pagos-rejilla-flotante-boton-motivo { font-size: 10px; font-weight: 400; opacity: .85; }
+
+/* Cabecera del modal. */
+.tablas-hibrido .th-pagos-excel-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.tablas-hibrido .th-pagos-excel-cabecera h3 { margin: 0; color: var(--color-petrol); font-size: 16px; letter-spacing: -.01em; }
+.tablas-hibrido .th-pagos-excel-cabecera button {
+  display: grid; width: 30px; height: 30px; place-items: center;
+  border: 1px solid var(--color-line); border-radius: 7px;
+  background: var(--color-surface); color: var(--color-muted);
+  font-size: 15px; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-cabecera button:hover { border-color: var(--color-coral); color: var(--color-coral-ink); }
+
+/* Pestañas de hoja (Detalle / Registro). */
+.tablas-hibrido .th-pagos-excel-selector { display: flex; gap: 6px; margin: 0 0 12px; }
+.tablas-hibrido .th-pagos-excel-selector button {
+  padding: 5px 12px; border: 1px solid var(--color-line); border-radius: 999px;
+  background: var(--color-surface); color: var(--color-ink);
+  font: inherit; font-size: 11px; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-selector button[aria-selected="true"] { border-color: var(--color-jade); background: var(--color-jade-soft); color: var(--color-jade-ink); font-weight: 600; }
+.tablas-hibrido .th-pagos-excel-selector button:hover { border-color: #9fc8b8; }
+
+/* Acciones del modal (Modificar / Restablecer / Descargar). */
+.tablas-hibrido .th-pagos-excel-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.tablas-hibrido .th-pagos-excel-acciones button {
+  padding: 6px 11px; border: 1px solid var(--color-line); border-radius: var(--radius-md);
+  background: var(--color-surface); color: var(--color-ink);
+  font: inherit; font-size: 12px; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-acciones button:hover:not(:disabled) { border-color: var(--color-jade); background: var(--color-jade-soft); }
+.tablas-hibrido .th-pagos-excel-acciones button:disabled { opacity: .55; cursor: not-allowed; }
+.tablas-hibrido .th-pagos-excel-descarga-motivo { color: var(--color-muted); font-size: 10px; }
+
+/* Tabla con dos filas de encabezado (temas + columnas), ambas pegajosas. */
+.tablas-hibrido .th-pagos-excel-tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11px; }
+.tablas-hibrido .th-pagos-excel-tabla th {
+  position: sticky; z-index: 2; padding: 6px 9px;
+  background: var(--color-petrol); color: #fff;
+  text-align: left; white-space: nowrap; font-weight: 600;
+}
+.tablas-hibrido .th-pagos-excel-tabla thead tr:first-child th { top: 0; }
+.tablas-hibrido .th-pagos-excel-tabla thead tr:last-child th { top: 29px; background: var(--color-petrol-soft); }
+.tablas-hibrido .th-pagos-excel-tabla td { padding: 6px 9px; border-bottom: 1px solid var(--color-line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tablas-hibrido .th-pagos-excel-tabla tbody tr:hover { background: rgba(22, 134, 111, .05); transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+.tablas-hibrido .th-pagos-excel-tabla input[data-th-pagos-excel-editar] {
+  width: 110px; padding: 3px 7px; border: 1px solid var(--color-line); border-radius: 5px;
+  background: var(--color-surface); color: var(--color-ink);
+  font: inherit; font-size: 11px; text-align: right; font-variant-numeric: tabular-nums;
+}
+.tablas-hibrido .th-pagos-excel-tabla input[data-th-pagos-excel-editar].is-invalido { border-color: var(--color-coral); background: var(--color-coral-soft); }
+
+/* Saltos de fila (botones tipo enlace dentro de las celdas). */
+.tablas-hibrido .th-pagos-excel-salto {
+  padding: 2px 8px; border: 1px solid #b7d9ce; border-radius: 999px;
+  background: var(--color-jade-soft); color: var(--color-jade-ink);
+  font: inherit; font-size: 10px; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-salto:hover { border-color: var(--color-jade); }
+
+/* Avisos del modal. */
+.tablas-hibrido .th-pagos-excel-aviso { margin: 0 0 10px; padding: 8px 11px; border-left: 3px solid #e4d48f; border-radius: 6px; background: #fffbec; color: #695516; font-size: 11px; line-height: 1.5; }
+.tablas-hibrido .th-pagos-excel-salto-activo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 11px; border-left: 3px solid var(--color-jade); border-radius: 6px; background: var(--color-jade-soft); color: var(--color-jade-ink); font-size: 11px; line-height: 1.5; }
+.tablas-hibrido .th-pagos-excel-salto-activo button {
+  padding: 3px 9px; border: 1px solid var(--color-jade); border-radius: 999px;
+  background: var(--color-surface); color: var(--color-jade-ink);
+  font: inherit; font-size: 10px; cursor: pointer;
+}
+.tablas-hibrido .th-pagos-excel-salto-activo button:hover { background: var(--color-jade-soft); }
+
+/* Sección «Qué exportar». */
+.tablas-hibrido .th-pagos-excel-exportar { margin-top: 14px; padding: 12px; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-sand-soft); }
+.tablas-hibrido .th-pagos-excel-exportar h4 { margin: 0 0 9px; color: var(--color-petrol); font-size: 12px; }
+.tablas-hibrido .th-pagos-excel-exportar-rapidos { display: flex; gap: 6px; margin-bottom: 9px; }
+.tablas-hibrido .th-pagos-excel-exportar-rapidos button {
+  padding: 3px 10px; border: 1px solid var(--color-line); border-radius: 999px;
+  background: var(--color-surface); color: var(--color-ink);
+  font: inherit; font-size: 10px; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-exportar-rapidos button:hover { border-color: var(--color-jade); }
+.tablas-hibrido .th-pagos-excel-exportar-hoja { display: grid; gap: 6px; margin: 0 0 8px; }
+.tablas-hibrido .th-pagos-excel-exportar-hoja > label { display: flex; align-items: center; gap: 6px; color: var(--color-ink); font-size: 11px; }
+.tablas-hibrido .th-pagos-excel-exportar-temas { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-left: 20px; }
+.tablas-hibrido .th-pagos-excel-exportar-temas label { display: flex; align-items: center; gap: 5px; color: var(--color-muted); font-size: 10px; }
+.tablas-hibrido .th-pagos-excel-exportar-motivo { color: var(--color-muted); font-size: 10px; }
+.tablas-hibrido .th-pagos-excel-exportar-nota { margin: 6px 0 0; color: var(--color-muted); font-size: 10px; line-height: 1.45; }
+
+/* Confirmación de cierre con ediciones sin guardar. */
+.tablas-hibrido .th-pagos-excel-confirmar-cierre { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 12px; padding: 10px 12px; border: 1px solid #edc0b3; border-radius: var(--radius-md); background: var(--color-coral-soft); }
+.tablas-hibrido .th-pagos-excel-confirmar-cierre p { flex: 1 1 260px; margin: 0; color: var(--color-coral-ink); font-size: 11px; line-height: 1.5; }
+.tablas-hibrido .th-pagos-excel-confirmar-cierre button {
+  padding: 5px 10px; border: 1px solid var(--color-line); border-radius: var(--radius-md);
+  background: var(--color-surface); color: var(--color-ink);
+  font: inherit; font-size: 11px; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-confirmar-cierre button:hover { border-color: var(--color-petrol); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tablas-hibrido .th-pagos-excel-boton,
+  .tablas-hibrido .th-pagos-rejilla-flotante-boton,
+  .tablas-hibrido .th-pagos-excel-selector button,
+  .tablas-hibrido .th-pagos-excel-acciones button,
+  .tablas-hibrido .th-pagos-excel-tabla tbody tr,
+  .tablas-hibrido .th-pagos-excel-salto,
+  .tablas-hibrido .th-pagos-excel-salto-activo button,
+  .tablas-hibrido .th-pagos-excel-exportar-rapidos button,
+  .tablas-hibrido .th-pagos-excel-confirmar-cierre button { transition: none; }
+}
