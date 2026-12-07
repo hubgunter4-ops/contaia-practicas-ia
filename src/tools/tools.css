@@ -529,3 +529,67 @@
   .tool-shell-foot .button { width: 100%; }
 }
 
+
+/* Reacomodo del centro de Herramientas: menos saturación sin quitar
+   información ni tocar acciones. Tres zonas por tarjeta (identidad,
+   evidencia, acción), paso sin duplicar (el eyebrow ya lo dice), ficha
+   técnica como sección secundaria y rejilla que iguala alturas. Solo
+   CSS: markup, handlers y textos quedan intactos. */
+.app-shell--fiscal .tools-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.app-shell--fiscal .tools-grid { grid-template-columns: repeat(auto-fill, minmax(315px, 1fr)); gap: 13px; }
+.app-shell--fiscal .tools-card { padding: 15px 16px 13px; }
+
+/* Zona 1 · Identidad: icono compacto, paso una sola vez (el eyebrow
+   "PASO N · CATEGORÍA" ya lo comunica; la pastilla repetida se retira
+   de la vista) y título con aire. */
+.app-shell--fiscal .tools-card-head { margin-bottom: 0; }
+.app-shell--fiscal .tools-card .tools-card-step { display: none; }
+.app-shell--fiscal .tools-card-icon { width: 46px; height: 46px; border-radius: 8px; }
+.app-shell--fiscal .tools-card[data-tool-card="cfdi"] .tools-ui-icon,
+.app-shell--fiscal .tools-card[data-tool-card="accounting"] .tools-ui-icon,
+.app-shell--fiscal .tools-card[data-tool-card="payroll"] .tools-ui-icon,
+.app-shell--fiscal .tools-card[data-tool-card="diot"] .tools-ui-icon,
+.app-shell--fiscal .tools-card[data-tool-card="monitor"] .tools-ui-icon { width: 24px; height: 24px; }
+.app-shell--fiscal .tools-card-eyebrow { margin: 13px 0 3px; }
+.app-shell--fiscal .tools-card h3 { margin: 0 0 5px; font-size: 17px; line-height: 1.2; }
+.app-shell--fiscal .tools-card-description { min-height: 0; font-size: 12px; line-height: 1.5; }
+
+/* Zona 2 · Evidencia: conexión y ficha técnica visualmente secundarias,
+   separadas por hairline, con filas compactas de una sola lectura. */
+.app-shell--fiscal .tools-card-connection { margin-top: 11px; padding: 8px 9px; }
+.app-shell--fiscal .tools-card .tools-card-tech { margin-top: 12px; padding: 10px 0 0; border: 0; border-top: 1px dashed var(--fiscal-line); border-radius: 0; background: transparent; }
+.app-shell--fiscal .tools-card .tools-card-tech-title { margin-bottom: 7px; font-size: 8px; }
+.app-shell--fiscal .tools-card .tools-card-tech-list { gap: 5px; }
+.app-shell--fiscal .tools-card .tools-card-tech-list > div { grid-template-columns: 84px minmax(0, 1fr); gap: 8px; }
+.app-shell--fiscal .tools-card .tools-card-tech-list dt { font-size: 9px; line-height: 1.45; }
+.app-shell--fiscal .tools-card .tools-card-tech-list dd { font-size: 10.5px; line-height: 1.45; }
+.app-shell--fiscal .tools-card-next { margin-top: 10px; font-size: 11px; }
+
+/* Zona 3 · Acción: pie estable con hairline sólida, detalle y CTA. */
+.app-shell--fiscal .tools-card-foot { padding-top: 11px; border-top: 1px solid var(--fiscal-line); }
+
+/* Recorrido recomendado: chips más compactos y grupos bien delimitados
+   para que el orden del flujo se lea de un vistazo. */
+.app-shell--fiscal .tools-flow-steps li { padding: 5px 9px; }
+.app-shell--fiscal .tools-flow-steps li b { font-size: 11px; }
+.app-shell--fiscal .tools-flow-steps li small { font-size: 9px; }
+.app-shell--fiscal .tools-objective { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--fiscal-line); }
+.app-shell--fiscal .tools-objective-heading { margin-bottom: 11px; }
+
+@media (max-width: 760px) {
+  .app-shell--fiscal .tools-card-icon { width: 48px; height: 48px; }
+  .app-shell--fiscal .tools-card h3 { font-size: 16px; }
+  .app-shell--fiscal .tools-card .tools-card-tech-list > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .app-shell--fiscal .tools-objective { margin-top: 20px; padding-top: 14px; }
+}
+
+
+/* ── Capa: secciones del shell de herramienta y acento de conexión ──────────
+   Los wrappers summary/results/history iban sin layout (los bloques quedaban
+   pegados); se les da ritmo vertical. Las variantes --local/--ai de la
+   tarjeta de conexión reciben un acento sutil. Solo presentación. */
+.tool-shell-summary { margin-top: 14px; }
+.tool-shell-results { margin-top: 14px; }
+.tool-shell-history { margin-top: 14px; }
+.tools-card-connection--local { border-left: 3px solid var(--fiscal-jade); }
+.tools-connection-status-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
