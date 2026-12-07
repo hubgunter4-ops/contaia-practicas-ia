@@ -85,3 +85,26 @@
   .ledger-taccounts, .ledger-summary, .ledger-origin-choice { grid-template-columns: 1fr; }
   .ledger-balance { grid-template-columns: 1fr 1fr; }
 }
+
+/* ── Capa: legibilidad financiera y contenedor en crudo ─────────────────────
+   Cifras alineadas en columna, fila de acciones de asientos guardados con
+   layout, motion estándar y reduced-motion explícito. Solo presentación. */
+
+.ledger-journal-page {
+  --ledger-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ledger-dur: 180ms;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Acciones de los asientos guardados (antes botones sueltos sin contenedor). */
+.ledger-saved-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+
+/* Motion estándar en botones, tarjetas de origen y filas. */
+.ledger-journal-page .button { transition: transform 150ms var(--ledger-ease), background-color var(--ledger-dur) var(--ledger-ease), border-color var(--ledger-dur) var(--ledger-ease), box-shadow var(--ledger-dur) var(--ledger-ease); }
+.ledger-journal-page .button:active { transform: translateY(1px); }
+.ledger-origin-card, .ledger-source-card, .ledger-saved-item, .ledger-taccount { transition: border-color var(--ledger-dur) var(--ledger-ease), box-shadow var(--ledger-dur) var(--ledger-ease), background-color var(--ledger-dur) var(--ledger-ease); }
+.ledger-origin-card:hover, .ledger-saved-item:hover { box-shadow: 0 3px 12px rgba(18, 59, 67, .07); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ledger-journal-page *, .ledger-journal-page *::before, .ledger-journal-page *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
