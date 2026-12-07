@@ -829,3 +829,21 @@
 .app-shell--fiscal .cfdi-page .cfdi-load-more { border-color: #9fc8b8; color: var(--fiscal-jade-ink); }
 .app-shell--fiscal .cfdi-page .cfdi-load-more:hover { border-color: var(--fiscal-jade); background: rgba(22, 134, 111, .08); }
 .app-shell--fiscal .cfdi-page .cfdi-load-more:focus-visible { border-color: var(--fiscal-jade); box-shadow: 0 0 0 3px rgba(22, 134, 111, .12); }
+
+/* ── Capa: distribución de resultados (menos saturación visual) ─────────────
+   A partir de 1101px, la sección de resultados pasa a dos columnas: los
+   paneles medianos (asistente IA, exportación XLSX, continuar en otra
+   herramienta, importes por moneda) se emparejan; los bloques anchos
+   (métricas, nota ZIP, reporte fiscal, alertas y la zona de pestañas)
+   siguen ocupando todo el ancho. En pantallas menores no cambia nada.
+   Solo presentación: ningún handler ni markup cambia. */
+@media (min-width: 1101px) {
+  .cfdi-page .cfdi-results { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; grid-auto-flow: row dense; }
+  .cfdi-page .cfdi-results > .cfdi-metrics,
+  .cfdi-page .cfdi-results > .cfdi-zip-note,
+  .cfdi-page .cfdi-results > .cfdi-tax-report,
+  .cfdi-page .cfdi-results > .cfdi-alert-list,
+  .cfdi-page .cfdi-results > .cfdi-result-tabs,
+  .cfdi-page .cfdi-results > .cfdi-tab-panel,
+  .cfdi-page .cfdi-results > .cfdi-reset { grid-column: 1 / -1; }
+}
