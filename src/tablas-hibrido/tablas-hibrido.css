@@ -1867,3 +1867,200 @@ Eliminar), su meta (origen, fuente, vigencia) y su tabla. */
   .tablas-hibrido .th-pagos-excel-exportar-rapidos button,
   .tablas-hibrido .th-pagos-excel-confirmar-cierre button { transition: none; }
 }
+
+/* ── Capa: rejilla flotante tipo artifact/tablero (estética Genspark) ──
+   Rediseño 4.ª pasada: panel flotante pulido (esquinas grandes, sombra
+   difusa multicapa, borde sutil), cabecera como toolbar con pestañas
+   segmentadas tipo pill, lateral de Nora integrado y rejilla limpia con
+   divisores finos, cifras tabulares y hover suave. Solo presentación:
+   handlers y markup intactos; todo scoped a .th-rejilla-flotante para
+   no tocar la rejilla embebida en la página. Motion 150–250ms con
+   cubic-bezier(0.16, 1, 0.3, 1) y respeto por prefers-reduced-motion. */
+
+.tablas-hibrido .th-rejilla-flotante {
+  --flotante-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --flotante-dur: 200ms;
+  background: rgba(18, 59, 67, 0.38);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  padding: 28px;
+}
+
+.tablas-hibrido .th-rejilla-flotante-panel {
+  border-radius: 16px;
+  border: 1px solid rgba(18, 59, 67, 0.1);
+  box-shadow:
+    0 24px 60px rgba(18, 59, 67, 0.2),
+    0 8px 20px rgba(18, 59, 67, 0.1);
+  animation: th-flotante-entrada 240ms var(--flotante-ease) both;
+}
+
+@keyframes th-flotante-entrada {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.tablas-hibrido .th-rejilla-flotante-cabecera {
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--color-surface);
+}
+
+.tablas-hibrido .th-rejilla-flotante-cabecera h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-petrol);
+  white-space: nowrap;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hojas {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--color-sand-soft);
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja-tab {
+  min-height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-muted);
+  transition:
+    background var(--flotante-dur) var(--flotante-ease),
+    color var(--flotante-dur) var(--flotante-ease),
+    box-shadow var(--flotante-dur) var(--flotante-ease);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja-tab:hover {
+  color: var(--color-petrol);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja-tab[aria-selected="true"] {
+  background: var(--color-surface);
+  color: var(--color-petrol);
+  font-weight: 600;
+  box-shadow:
+    0 1px 3px rgba(18, 59, 67, 0.14),
+    inset 0 0 0 1px rgba(22, 134, 111, 0.22);
+}
+
+.tablas-hibrido .th-rejilla-flotante-nora-boton,
+.tablas-hibrido .th-rejilla-flotante-cerrar {
+  min-height: 32px;
+  border-radius: 999px;
+  border-color: transparent;
+  font-weight: 600;
+  transition:
+    background var(--flotante-dur) var(--flotante-ease),
+    color var(--flotante-dur) var(--flotante-ease),
+    transform 120ms var(--flotante-ease);
+}
+
+.tablas-hibrido .th-rejilla-flotante-nora-boton:hover,
+.tablas-hibrido .th-rejilla-flotante-cerrar:hover {
+  background: var(--color-sand-soft);
+  color: var(--color-petrol);
+}
+
+.tablas-hibrido .th-rejilla-flotante-nora-boton:active,
+.tablas-hibrido .th-rejilla-flotante-cerrar:active {
+  transform: translateY(1px);
+}
+
+.tablas-hibrido .th-rejilla-flotante-cerrar {
+  width: 32px;
+  padding: 0;
+  font-size: 18px;
+  color: var(--color-muted);
+}
+
+.tablas-hibrido .th-rejilla-flotante-cuerpo {
+  background:
+    linear-gradient(180deg, rgba(242, 244, 238, 0.5), rgba(242, 244, 238, 0) 160px),
+    var(--color-surface);
+}
+
+.tablas-hibrido .th-rejilla-flotante-nora {
+  width: 320px;
+  padding: 12px;
+  background: var(--color-surface);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja {
+  padding: 16px;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla-bloque {
+  border-radius: 12px;
+  border-color: rgba(18, 59, 67, 0.12);
+  box-shadow: 0 1px 3px rgba(18, 59, 67, 0.08);
+  overflow: hidden;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla {
+  font-variant-numeric: tabular-nums;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla th,
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla td {
+  border-right-color: rgba(18, 59, 67, 0.07);
+  border-bottom-color: rgba(18, 59, 67, 0.07);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla-letras th {
+  background: #f4f6f2;
+  letter-spacing: 0.04em;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla-titulos th {
+  background: var(--color-surface);
+  font-weight: 600;
+  color: var(--color-petrol);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla tbody tr:hover td {
+  background: rgba(234, 245, 240, 0.55);
+  transition: background 150ms var(--flotante-ease);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla-celda.is-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla-celda.active-cell {
+  outline: 2px solid var(--color-jade);
+  background: var(--color-jade-soft);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla-celda.is-editada {
+  box-shadow: inset 2px 0 0 var(--color-jade);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tablas-hibrido .th-rejilla-flotante-panel {
+    animation: none;
+  }
+
+  .tablas-hibrido .th-rejilla-flotante-hoja-tab,
+  .tablas-hibrido .th-rejilla-flotante-nora-boton,
+  .tablas-hibrido .th-rejilla-flotante-cerrar,
+  .tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla tbody tr:hover td {
+    transition: none;
+  }
+}
