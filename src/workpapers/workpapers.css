@@ -239,3 +239,6 @@
 }
 .workpapers-download-actions .button { flex: none; }
 .workpapers-download-actions small { flex: 1 1 260px; min-width: 0; color: var(--island-text-secondary); font-size: 11px; line-height: 1.45; }
+
+/* Métricas del panel demostrativo: acento jade cuando el tono es "ready" (saldo positivo). */
+.workpapers-metric-grid article.is-ready b { color: var(--fiscal-jade-ink); }
