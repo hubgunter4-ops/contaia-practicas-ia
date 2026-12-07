@@ -3667,3 +3667,54 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .tutor-mode-badge { display:flex; gap:8px; align-items:center; padding:8px 15px 0; font-size:11px; }
 .tutor-mode-badge b { color:#123B43; background:#E4E6D8; padding:2px 8px; border-radius:999px; font-weight:700; }
 .tutor-mode-badge span { color:#5a6d6b; }
+
+/* ── Capa: elementos que se renderizaban en crudo (shell, estudio y público) ─
+   Diseño mínimo con los tokens existentes; ningún handler ni markup cambia. */
+
+/* Contenedor de «Práctica en curso» en la portada privada. */
+.overview-row { display: grid; gap: 4px; }
+
+/* Botón «Mostrar más» de la base de estudio (button sin clases de skin). */
+.study-load-more {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 34px; margin: 14px auto 0; padding: 7px 14px;
+  border: 1px solid var(--color-line, #d8ded5); border-radius: 999px;
+  background: #fff; color: var(--color-petrol, #123b43);
+  font: 600 12px inherit; font-family: inherit; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.study-load-more:hover { border-color: var(--color-jade, #16866f); background: var(--color-jade-soft, #eaf5f0); }
+
+/* Procedencia del caso de estudio (bloque de texto suelto). */
+.study-source {
+  display: grid; gap: 3px; margin-top: 12px; padding: 10px 12px;
+  border: 1px solid var(--color-line, #d8ded5); border-radius: 8px;
+  background: var(--color-sand-soft, #f2f4ee);
+}
+.study-source b { color: var(--color-petrol, #123b43); font-size: 11px; }
+.study-source span { color: var(--color-ink, #123b43); font-size: 12px; }
+.study-source small { color: var(--color-muted, #5f716e); font-size: 10px; line-height: 1.4; }
+
+/* Aviso de sección interna en la página pública. */
+.public-hash-notice {
+  max-width: 760px; margin: 22px auto; padding: 11px 14px;
+  border: 1px solid #b7d9ce; border-left: 3px solid var(--color-jade, #16866f);
+  border-radius: 8px; background: var(--color-jade-soft, #eaf5f0);
+  color: #21634f; font-size: 12px; line-height: 1.55;
+}
+.public-hash-notice a { color: #126a57; font-weight: 600; }
+
+/* Rejillas y ritmos de secciones públicas. */
+.public-flow-steps { display: grid; gap: 24px; }
+.public-feed-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+
+/* Descarga de documento en el asistente público. */
+.open-document-download {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-top: 8px; min-height: 28px; padding: 5px 9px;
+  border: 1px solid #e5dac8; border-radius: 2px;
+  background: #fbf7ef; color: #665c4d;
+  font-size: 11px; font-weight: 600; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.open-document-download:hover { border-color: var(--gold, #d9a93d); }
