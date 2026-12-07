@@ -222,3 +222,20 @@
   .workpapers-metric-grid article { transition: none; }
   .workpapers-bars i { animation: none; }
 }
+
+/* Papeles de trabajo IA · la fila de descarga de XLSX se mostraba como
+   texto en crudo (botón + nota sin contenedor ni alineación). Solo
+   presentación; no toca handlers ni markup. */
+.workpapers-download-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: var(--island-space-4);
+  padding: var(--island-space-4);
+  border: 1px solid #d2e0d8;
+  border-radius: 9px;
+  background: #f8faf6;
+}
+.workpapers-download-actions .button { flex: none; }
+.workpapers-download-actions small { flex: 1 1 260px; min-width: 0; color: var(--island-text-secondary); font-size: 11px; line-height: 1.45; }
