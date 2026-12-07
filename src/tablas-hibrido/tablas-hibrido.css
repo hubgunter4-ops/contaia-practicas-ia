@@ -1333,3 +1333,132 @@ Eliminar), su meta (origen, fuente, vigencia) y su tabla. */
   outline: 2px solid var(--color-petrol);
   outline-offset: 2px;
 }
+
+/* Reacomodo del área de Pagos 2.0: tres zonas (carga, dictamen,
+   vistas) sin cambiar handlers ni contenido. Cifras alineadas en
+   columna con tabular-nums y transiciones breves con la curva del
+   sistema; se apagan con prefers-reduced-motion. */
+.tablas-hibrido {
+  font-variant-numeric: tabular-nums;
+}
+
+.tablas-hibrido .th-pagos-area {
+  display: grid;
+  gap: 14px;
+}
+
+.tablas-hibrido .th-pagos-subida .th-panel-head {
+  margin-bottom: 4px;
+}
+
+.tablas-hibrido .th-pagos-ruta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-sand-soft);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.tablas-hibrido .th-pagos-ruta-nivel.is-pendiente {
+  color: var(--color-muted);
+  font-style: italic;
+}
+
+.tablas-hibrido .th-pagos-controles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  align-items: start;
+  margin: 0 0 12px;
+}
+
+.tablas-hibrido .th-pagos-sesion-nueva {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.tablas-hibrido .th-pagos-sesion-nueva input {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.tablas-hibrido .th-pagos-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.tablas-hibrido .th-pagos-motivo {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.tablas-hibrido .th-pagos-motivo.is-error {
+  color: var(--color-coral-ink);
+}
+
+/* Dictamen: reporte de parseo y validaciones comparten fila cuando
+   ambos existen; en pantallas angostas se apilan solos. */
+.tablas-hibrido .th-pagos-dictamen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+/* Vistas: la barra de pestañas queda pegajosa sobre tablas largas. */
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestanas {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 6px 0;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestana {
+  cursor: pointer;
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tablas-hibrido .th-panel,
+.tablas-hibrido .th-btn,
+.tablas-hibrido .th-field select {
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (max-width: 760px) {
+  .tablas-hibrido .th-pagos-controles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tablas-hibrido .th-pagos-vistas .th-pagos-pestana,
+  .tablas-hibrido .th-panel,
+  .tablas-hibrido .th-btn,
+  .tablas-hibrido .th-field select {
+    transition: none;
+  }
+}
