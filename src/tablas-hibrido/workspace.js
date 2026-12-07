@@ -59,7 +59,7 @@ import { PAGOS_DEFAULTS } from "./pagos/core/defaults.js";
 import { resolvePagosConfig } from "./pagos/core/resolve-config.js";
 import { nombreFormaPago } from "./pagos/core/formas-pago.js";
 import { buildNoraPagosContext, citarHallazgo, contextoPagosVacio, esPreguntaAnomalia, esPreguntaLibroDiario, extraerPeriodoLibro, libroDiarioEnContexto, posicionesCita } from "./pagos/core/nora-context.js";
-import { contextoArchivoNora, crearArchivoNoraPdf, crearArchivoNoraTabla, crearArchivoNoraZip, emparejarFilasTablaNora, resumenArchivoNora, validarArchivoNora } from "./pagos/nora-archivos.js";
+import { contextoArchivoNora, crearArchivoNoraPdf, crearArchivoNoraTabla, crearArchivoNoraZip, emparejarFilasTablaNora, emparejarPdfNora, resumenArchivoNora, validarArchivoNora } from "./pagos/nora-archivos.js";
 import { readBankFile } from "../reconciliation/parser.js";
 import { answerLocalTutor } from "../tutor/local-tutor.js";
 import {
@@ -1205,9 +1205,15 @@ export async function procesarArchivoTablaNora(file, tipo, { onUpdate } = {}) {
 // N3 — PDF adjunto: extrae su texto con el lector de documentos
 // (`extractDocumentText`: pdfjs con worker local, tope 8 MB y
 // 14.000 caracteres) y guarda el extracto en `pagosArchivoNora`.
-// Un PDF no es una tabla: no empareja filas ni propone ediciones
-// de rejilla; su texto queda en el contexto de Nora (local y
-// remoto, vía `contextoArchivoNora`) para preguntar sobre él.
+// N3b: si hay carga lista y el texto trae pares (folio, importe),
+// empareja por folio contra el modelo efectivo (la misma maquinaria
+// de N2, `emparejarPdfNora`) y deja la propuesta "edicion" en
+// `propuestaRejilla` para Aplicar/Descartar con vista previa y
+// deshacer compartido, sin aplicación automática, jamás. Sin folios
+// emparejables —o sin carga lista— el PDF queda adjunto para
+// preguntar sobre él, como en la N3: la rama de preguntas
+// (`responderPdfLocal`) no cambia. Los folios sin coincidencia,
+// ambiguos o sin cambios se listan en el mensaje, nunca se aplican.
 // El lector se carga como en main.js (import dinámico del bundle
 // preconstruido en /vendor): importar el módulo de src aquí
 // metería el bare `pdfjs-dist` en el grafo de la isla y rompería
@@ -1236,7 +1242,49 @@ export async function procesarArchivoPdfNora(file, { onUpdate, extraerTexto } = 
   }
   tablasHibridoState.pagosArchivoNora = pdf;
   tablasHibridoState.pagosArchivoError = "";
-  tablasHibridoState.assistant.messages.push({ role: "assistant", text: `Adjunté el PDF: ${resumenArchivoNora(pdf)} Pregúntame qué dice o por un dato concreto y te respondo con su texto.` });
+  let texto = `Adjunté el PDF: ${resumenArchivoNora(pdf)}`;
+  const carga = tablasHibridoState.pagosCarga;
+  const efectivo = carga?.modelo ? modeloEfectivoPagos(carga.modelo, tablasHibridoState.pagosEdicionesRejilla) : null;
+  if (carga?.estado !== "lista" || !efectivo) {
+    texto += " Pregúntame qué dice o por un dato concreto y te respondo con su texto.";
+  } else {
+    const { posiciones } = posicionesCitaEfectivoPagos(efectivo);
+    const resultado = emparejarPdfNora(pdf, {
+      filasDetalle: filasDetallePagos(efectivo),
+      filasRegistro: filasRegistroPagos(efectivo),
+      posiciones,
+    });
+    const emparejamiento = resultado.emparejamiento;
+    const celdas = emparejamiento ? emparejamiento.emparejadas.flatMap((pareja) => pareja.celdas) : [];
+    if (resultado.motivo === "sin-folios") {
+      texto += " El PDF no trae facturas con importe, así que no puedo proponer cambios en la rejilla: pregúntame qué dice o por un dato concreto y te respondo con su texto.";
+    } else if (celdas.length > 0) {
+      tablasHibridoState.propuestaRejilla = crearPropuestaRejilla({
+        tipo: "edicion",
+        titulo: "Aplicar el PDF adjunto",
+        descripcion: `${emparejamiento.emparejadas.length} folio${emparejamiento.emparejadas.length === 1 ? "" : "s"} emparejado${emparejamiento.emparejadas.length === 1 ? "" : "s"} con la carga · ${celdas.length} celda${celdas.length === 1 ? "" : "s"} que cambia${celdas.length === 1 ? "" : "n"}. Revisa la vista previa y aplica o descarta: al aplicar queda en la pila de deshacer como una sola entrada.`,
+        ambito: { hoja: "Detalle", tipo: "toda", etiqueta: "Detalle y Registro" },
+        celdas,
+      });
+      texto += ` Emparejé ${emparejamiento.emparejadas.length} folio${emparejamiento.emparejadas.length === 1 ? "" : "s"} con la carga (${celdas.length} celda${celdas.length === 1 ? "" : "s"} que cambia${celdas.length === 1 ? "" : "n"}): revisa la propuesta y aplica o descarta.`;
+    } else {
+      texto += " Ningún folio del PDF cambia la carga: pregúntame por su contenido.";
+    }
+    const sinAplicar = [];
+    if (emparejamiento) {
+      for (const { indiceFila, motivo } of emparejamiento.sinEmparejar) {
+        const folio = resultado.tabla.filas[indiceFila]?.[0] ?? `fila ${indiceFila + 2}`;
+        sinAplicar.push(`${folio} (${motivo})`);
+      }
+    }
+    for (const { folio, motivo } of resultado.descartados) {
+      sinAplicar.push(`${folio} (${motivo})`);
+    }
+    if (sinAplicar.length > 0) {
+      texto += ` Sin aplicar: ${sinAplicar.join(", ")}.`;
+    }
+  }
+  tablasHibridoState.assistant.messages.push({ role: "assistant", text: texto });
   tablasHibridoState.assistant.messages = tablasHibridoState.assistant.messages.slice(-20);
   onUpdate?.();
   return tablasHibridoState.pagosArchivoNora;
