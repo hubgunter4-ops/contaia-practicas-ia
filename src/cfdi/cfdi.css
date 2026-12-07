@@ -712,3 +712,86 @@
   .cfdi-sat-toolbar > .button { width: 100%; }
   .cfdi-table td .cfdi-sat-badge + small, .cfdi-table td .cfdi-sat-btn + small { max-width: none; }
 }
+
+
+/* Legibilidad financiera y motion del analizador CFDI.
+   Todo vive dentro de .cfdi-page: no toca :root ni otras áreas.
+   · Cifras: font-variant-numeric tabular-nums heredado en toda la página
+     (montos, impuestos y balances quedan alineados en columna).
+   · Tablas: encabezados sticky con scroll interno en lotes grandes,
+     resaltado suave de la fila activa y bordes estables.
+   · Motion: 150-250ms con cubic-bezier(0.16,1,0.3,1); nunca bloquea la
+     captura de datos y se apaga con prefers-reduced-motion. */
+.cfdi-page {
+  --cfdi-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --cfdi-dur-fast: 150ms;
+  --cfdi-dur: 180ms;
+  --cfdi-dur-slow: 250ms;
+  font-variant-numeric: tabular-nums;
+}
+.cfdi-page .cfdi-table,
+.cfdi-page .cfdi-metrics,
+.cfdi-page .cfdi-currency-grid,
+.cfdi-page .cfdi-tax-rate-grid,
+.cfdi-page .cfdi-ieps-breakdown,
+.cfdi-page .cfdi-ai-stat-grid { font-variant-numeric: tabular-nums; }
+
+/* Encabezados sticky: separación de bordes para que la línea inferior
+   acompañe al th durante el scroll del lote. */
+.cfdi-page .cfdi-table-wrap { max-height: 72vh; }
+.cfdi-page .cfdi-table { border-collapse: separate; border-spacing: 0; }
+.cfdi-page .cfdi-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 #314156;
+}
+.cfdi-page .cfdi-table tbody tr { transition: background-color var(--cfdi-dur-fast) ease; }
+.cfdi-page .cfdi-table tbody tr:hover { background: rgba(178, 217, 109, .06); }
+.cfdi-page .cfdi-status-tag { transition: border-color var(--cfdi-dur-fast) ease, background-color var(--cfdi-dur-fast) ease, color var(--cfdi-dur-fast) ease; }
+.cfdi-page .cfdi-result-tabs button { transition: color var(--cfdi-dur) var(--cfdi-ease), border-color var(--cfdi-dur) var(--cfdi-ease); }
+
+/* Drag & drop: confirmación espacial del estado de arrastre. */
+.cfdi-page .cfdi-dropzone {
+  transition: border-color .16s ease, background-color .16s ease, transform var(--cfdi-dur) var(--cfdi-ease), box-shadow var(--cfdi-dur) var(--cfdi-ease);
+}
+.cfdi-page .cfdi-dropzone.is-dragging {
+  transform: scale(1.012);
+  border-style: solid;
+  box-shadow: 0 0 0 4px rgba(178, 217, 109, .14);
+}
+
+/* Feedback al guardar: un pulso breve en el aviso de éxito. */
+@keyframes cfdi-save-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(178, 217, 109, .32); }
+  100% { box-shadow: 0 0 0 10px rgba(178, 217, 109, 0); }
+}
+.cfdi-page .cfdi-success,
+.cfdi-page .cfdi-workbook-message.is-success { animation: cfdi-save-pulse 480ms var(--cfdi-ease) 1; }
+
+/* Skeletons en el tema oscuro AuditPro: mismo shimmer, en pizarra. */
+.cfdi-page .skeleton { background: linear-gradient(90deg, #1b2a3d 25%, #263a52 50%, #1b2a3d 75%); background-size: 200% 100%; }
+.cfdi-page .skeleton-card { border-color: #2a3b4f; background: #152235; }
+
+/* Equivalentes en el shell fiscal claro. */
+.app-shell--fiscal .cfdi-page .cfdi-table th { box-shadow: inset 0 -1px 0 var(--fiscal-line); }
+.app-shell--fiscal .cfdi-page .cfdi-table tbody tr:hover { background: #f3f7f1; }
+.app-shell--fiscal .cfdi-page .cfdi-dropzone.is-dragging { box-shadow: 0 0 0 4px rgba(22, 134, 111, .12); }
+@keyframes cfdi-save-pulse-fiscal {
+  0% { box-shadow: 0 0 0 0 rgba(22, 134, 111, .28); }
+  100% { box-shadow: 0 0 0 10px rgba(22, 134, 111, 0); }
+}
+.app-shell--fiscal .cfdi-page .cfdi-success,
+.app-shell--fiscal .cfdi-page .cfdi-workbook-message.is-success { animation-name: cfdi-save-pulse-fiscal; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cfdi-page .cfdi-dropzone,
+  .cfdi-page .cfdi-table tbody tr,
+  .cfdi-page .cfdi-status-tag,
+  .cfdi-page .cfdi-result-tabs button { transition: none; }
+  .cfdi-page .cfdi-dropzone.is-dragging { transform: none; }
+  .cfdi-page .cfdi-success,
+  .cfdi-page .cfdi-workbook-message.is-success,
+  .cfdi-page .skeleton { animation: none; }
+}
