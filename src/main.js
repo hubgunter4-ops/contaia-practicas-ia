@@ -3768,7 +3768,7 @@ function renderView() {
       : state.section === "payroll" ? `<div data-payroll-island-host aria-live="polite">${skeletonModuleList()}</div>`
       : state.section === "pagos" ? `<div data-pagos-island-host aria-live="polite">${skeletonTable()}</div>`
       : state.section === "hibrido" ? `<div data-hibrido-island-host aria-live="polite">${skeletonTable()}</div>`
-      : state.section === "downloads" ? renderDownloadsSection({ user: currentUser() })
+      : state.section === "downloads" ? renderDownloadsSection({ user: currentUser(), authReady: authState.ready })
       : state.section === "tools" ? renderToolsPanel({ notice: state.toolsNotice, workspace: toolsWorkspace })
       : state.section === "study" ? renderStudy()
         : exercise ? renderExercise(exercise) : renderHome();
@@ -4771,6 +4771,19 @@ app.addEventListener("click", (event) => {
     authState.error = false;
     render();
     document.querySelector("#auth-identifier")?.focus({ preventScroll: true });
+    return;
+  }
+  if (action.dataset.action === "downloads-copy-sha256") {
+    const sha = action.dataset.sha || "";
+    if (!sha || !navigator.clipboard?.writeText) return;
+    navigator.clipboard.writeText(sha).then(() => {
+      action.classList.add("is-copied");
+      action.textContent = "Copiado";
+      window.setTimeout(() => {
+        action.classList.remove("is-copied");
+        action.textContent = "Copiar";
+      }, 1600);
+    }).catch(() => {});
     return;
   }
   if (action.dataset.action === "auth-password-toggle") {
