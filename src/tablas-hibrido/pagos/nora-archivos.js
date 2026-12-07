@@ -18,7 +18,9 @@
 //   (`esPreguntaArchivo` / `respuestaArchivoLocal`): el ZIP responde
 //   con su reporte de parseo; sin archivo, Nora dice que no hay
 //   ninguno adjunto en la sesión. Las ramas de tabla (XLSX/CSV, N2)
-//   y de PDF (N3) se añaden aquí mismo.
+//   y de PDF (N3) se añaden aquí mismo. La N3b (PDF con folios)
+//   convierte el texto del PDF en propuesta «edicion» por folio
+//   (`emparejarPdfNora`), reutilizando el matcher de N2.
 //
 // Topes:
 // - ZIP: el del motor (`PAGOS_ZIP_MAX_BYTES`, 25 MB; por XML 5 MB),
@@ -236,9 +238,10 @@ export function crearArchivoNoraTabla({ tipo, rawRows, hoja = "" } = {}) {
 // `extractDocumentText` (`src/tutor/document-reader.js`, tope
 // 8 MB y 14.000 caracteres). El texto se guarda íntegro en
 // `extracto`; el fragmento de contexto (más abajo) lo acota a
-// `NORA_ARCHIVO_TEXTO_MAX_CHARS`. Un PDF no es una tabla: su
-// texto nunca propone ediciones de rejilla, solo queda para
-// preguntar sobre él.
+// `NORA_ARCHIVO_TEXTO_MAX_CHARS`. Un PDF no es una tabla: su texto
+// queda para preguntar sobre él (N3); con folios e importes, la
+// N3b lo convierte además en propuesta «edicion» por folio
+// (`emparejarPdfNora`), sin tocar la rama de preguntas.
 export function crearArchivoNoraPdf({ texto = "", paginas = null, truncado = false } = {}) {
   const extracto = String(texto ?? "").trim();
   if (!extracto) {
@@ -416,6 +419,123 @@ export function emparejarFilasTablaNora(
     totalCeldas: emparejadas.reduce((total, pareja) => total + pareja.celdas.length, 0),
     motivo: "",
   };
+}
+
+// N3b — PDF con folios: propuesta «edicion» por folio.
+//
+// La N3 dejó el PDF solo para preguntar: un informe en PDF que
+// lista facturas con su importe no podía corregir la rejilla. La
+// N3b extrae del texto los pares (folio, importe) y
+// los empareja por folio contra los documentos de la sesión activa
+// REUTILIZANDO `emparejarFilasTablaNora`: el texto se convierte en
+// una tabla sintética de dos columnas (Folio, Monto) y el matcher
+// hace el resto, con sus mismas reglas — sin columna de folio no
+// hay emparejamiento, un folio ambiguo no se adivina y solo se
+// proponen las celdas que CAMBIAN el valor vigente (un valor igual
+// no es celda, contrato G3).
+//
+// El importe del PDF se propone SOLO como Monto de la operación
+// (Registro 3): es el importe pagado por ese folio, y el reparto
+// por documento (impPagado) no lo dice el PDF y nunca se adivina.
+// Un folio que aparece dos veces con el mismo importe cuenta una
+// sola vez; con importes distintos se descarta como ambiguo y se
+// lista sin aplicar. La rama de preguntas del PDF (N3,
+// `responderPdfLocal`) no se toca: sin folios emparejables el PDF
+// sigue siendo solo para preguntar.
+
+// Folio tipo A-1002 (la misma forma que la rama de preguntas) y un
+// importe con signo $: sin $ el número podría ser una fecha, una
+// cantidad o un número de página, y no se toma.
+const PATRON_FOLIO_PDF = /([A-Za-z]{1,4}-\d{2,6})/g;
+const PATRON_IMPORTE_PDF = /\$\s*([\d,]+(?:\.\d{1,2})?)/;
+
+// Extrae los pares (folio, importe) del texto del PDF: un par por
+// folio, con el primer importe con $ que sigue al folio, antes del
+// siguiente folio (o a 120 caracteres). El texto extraído por
+// `extractDocumentText` junta las líneas de cada página con
+// espacios, así que no se puede confiar en los saltos de línea:
+// lo que separa un par del siguiente es el folio siguiente, no la
+// línea. Un folio sin importe detrás, o con un importe que no
+// normaliza, se salta, sin inventar nada. `linea` es la línea
+// (0-based) donde aparece el folio, solo para ubicarlo.
+export function extraerFoliosImportesPdf(texto) {
+  const textoPlano = String(texto ?? "");
+  const folios = [...textoPlano.matchAll(PATRON_FOLIO_PDF)];
+  const pares = [];
+  folios.forEach((coincidencia, indice) => {
+    const inicio = coincidencia.index + coincidencia[0].length;
+    // La ventana termina en el siguiente folio, en el salto de
+    // línea o a 120 caracteres: un importe de otra línea (por
+    // ejemplo el total del informe) nunca se atribuye a este folio.
+    const finLinea = textoPlano.indexOf("\n", inicio);
+    const siguienteFolio = indice + 1 < folios.length ? folios[indice + 1].index : inicio + 120;
+    const fin = Math.min(
+      inicio + 120,
+      siguienteFolio,
+      finLinea === -1 ? inicio + 120 : finLinea,
+    );
+    const ventana = textoPlano.slice(inicio, fin);
+    const importeTexto = ventana.match(PATRON_IMPORTE_PDF)?.[1];
+    if (!importeTexto) return;
+    const importe = normalizarImporte(importeTexto);
+    if (importe === null) return;
+    const linea = textoPlano.slice(0, coincidencia.index).split("\n").length - 1;
+    pares.push({ folio: coincidencia[1], importe, linea });
+  });
+  return pares;
+}
+
+// La tabla sintética que alimenta al matcher de N2: dos columnas
+// (Folio, Monto). Los folios repetidos con el mismo importe
+// colapsan en una fila; con importes distintos se descartan como
+// ambiguos y se listan en `descartados`, nunca se adivinan.
+export function tablaDesdeFoliosPdf(pares) {
+  const vistos = new Map();
+  const descartados = [];
+  const descartadosSet = new Set();
+  for (const par of Array.isArray(pares) ? pares : []) {
+    const clave = String(par?.folio ?? "").trim().toUpperCase();
+    if (clave === "" || typeof par?.importe !== "number" || !Number.isFinite(par.importe)) continue;
+    if (descartadosSet.has(clave)) continue;
+    const visto = vistos.get(clave);
+    if (!visto) {
+      vistos.set(clave, par);
+      continue;
+    }
+    if (visto.importe === par.importe) continue;
+    vistos.delete(clave);
+    descartadosSet.add(clave);
+    descartados.push({ folio: par.folio, motivo: "importes distintos en el PDF" });
+  }
+  return {
+    columnas: ["Folio", "Monto"],
+    filas: [...vistos.values()].map((par) => [par.folio, par.importe]),
+    descartados,
+  };
+}
+
+// Empareja el PDF con el modelo efectivo reutilizando el matcher
+// de N2. Acepta el estado del PDF (`{ extracto }`) o su fragmento
+// de contexto (`{ texto }`). Devuelve los pares extraídos, la
+// tabla sintética, los descartados por ambigüedad y el resultado
+// del matcher (null cuando el PDF no trae ningún par folio+importe:
+// `motivo` es entonces "sin-folios" y la isla cae a la rama de
+// preguntas sin cambiar su comportamiento).
+export function emparejarPdfNora(pdf, { filasDetalle = [], filasRegistro = [], posiciones = null } = {}) {
+  const texto = String(pdf?.extracto ?? pdf?.texto ?? "");
+  const pares = extraerFoliosImportesPdf(texto);
+  if (pares.length === 0) {
+    return {
+      pares,
+      tabla: { columnas: ["Folio", "Monto"], filas: [], descartados: [] },
+      descartados: [],
+      emparejamiento: null,
+      motivo: "sin-folios",
+    };
+  }
+  const tabla = tablaDesdeFoliosPdf(pares);
+  const emparejamiento = emparejarFilasTablaNora(tabla, { filasDetalle, filasRegistro, posiciones });
+  return { pares, tabla, descartados: tabla.descartados, emparejamiento, motivo: "" };
 }
 
 // Resumen legible del archivo adjunto (UI del panel y tutor local).
