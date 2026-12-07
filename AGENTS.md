@@ -15,10 +15,10 @@ Repositorios hermanos (NO están en este repo, no mezclar):
 `hubgunter4-ops/contaiaAPP` (app Android Motor IA) y
 `hubgunter4-ops/portal-empresa-contaia` (Portal Empresa, browdb.space).
 
-## Estado actual (2026-12-06)
+## Estado actual (2026-12-07)
 
-- `main` HEAD `223d261b` (merge PR #205, Gemini como respaldo de Kimi).
-  `ASSET_VERSION` **151**.
+- `main` `ASSET_VERSION` **152**; el PR de rediseño de Descargas
+  (instalador .exe) lo sube a **153** (ver conflicto de AV abajo).
 - PRs abiertos que se pisan: **#207** N3b (el PDF adjunto propone
   ediciones de rejilla por folio, AV 152) y **#206** borrador
   (legibilidad CFDI + reacomodo del panel + distribución Pagos 2.0 +
