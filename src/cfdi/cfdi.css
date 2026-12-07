@@ -795,3 +795,37 @@
   .cfdi-page .cfdi-workbook-message.is-success,
   .cfdi-page .skeleton { animation: none; }
 }
+
+/* CFDI · elementos que se mostraban como texto en crudo: el aviso de
+   confirmación de operación (retirar resultado, etc.) y el botón
+   «Cargar otros archivos» dentro de la barra de progreso. Solo presentación. */
+.cfdi-page .cfdi-operation-confirmation {
+  margin: 7px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid #b2d96d;
+  border-radius: 6px;
+  background: #19271d;
+  color: #dce9dc;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cfdi-page .cfdi-load-more {
+  min-height: 28px;
+  margin-left: 8px;
+  padding: 4px 11px;
+  border: 1px solid #345b4a;
+  border-radius: 999px;
+  background: transparent;
+  color: #a4ddbc;
+  font: 600 11px/1.2 "Alegreya Sans", system-ui, sans-serif;
+  cursor: pointer;
+  transition: border-color var(--cfdi-dur) var(--cfdi-ease), background-color var(--cfdi-dur) var(--cfdi-ease);
+}
+.cfdi-page .cfdi-load-more:hover { border-color: #b2d96d; background: rgba(178, 217, 109, .1); }
+.cfdi-page .cfdi-load-more:focus-visible { border-color: #b2d96d; box-shadow: 0 0 0 3px rgba(178, 217, 109, .16); outline: none; }
+
+/* Equivalentes en el shell fiscal claro. */
+.app-shell--fiscal .cfdi-page .cfdi-operation-confirmation { border-left-color: var(--fiscal-jade); background: #eaf5f0; color: #17493e; }
+.app-shell--fiscal .cfdi-page .cfdi-load-more { border-color: #9fc8b8; color: var(--fiscal-jade-ink); }
+.app-shell--fiscal .cfdi-page .cfdi-load-more:hover { border-color: var(--fiscal-jade); background: rgba(22, 134, 111, .08); }
+.app-shell--fiscal .cfdi-page .cfdi-load-more:focus-visible { border-color: var(--fiscal-jade); box-shadow: 0 0 0 3px rgba(22, 134, 111, .12); }
