@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  Version="4.0" Serie="A" Folio="1042" Fecha="2026-02-10T10:15:00"
+                  Sello="DEMO" FormaPago="01" NoCertificado="30001000000500003416"
+                  Certificado="DEMO" SubTotal="15000.00" Moneda="MXN" Total="17400.00"
+                  TipoDeComprobante="I" MetodoPago="PUE" LugarExpedicion="64000">
+  <cfdi:Emisor Rfc="GEC950210AB1" Nombre="Grúas y Equipos del Centro SA de CV" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="IMP980315XY2" Nombre="Importadora del Norte SA de CV"
+                 DomicilioFiscalReceptor="64000" RegimenFiscalReceptor="601" UsoCFDI="G03"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto ClaveProdServ="81111500" NoIdentificacion="SERV-01" Cantidad="1.00"
+                   ClaveUnidad="E48" Unidad="Servicio" Descripcion="Servicio de grúa"
+                   ValorUnitario="15000.00" Importe="15000.00" ObjetoImp="02">
+      <cfdi:Impuestos>
+        <cfdi:Traslados>
+          <cfdi:Traslado Base="15000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="2400.00"/>
+        </cfdi:Traslados>
+      </cfdi:Impuestos>
+    </cfdi:Concepto>
+  </cfdi:Conceptos>
+  <cfdi:Impuestos TotalImpuestosTrasladados="2400.00">
+    <cfdi:Traslados>
+      <cfdi:Traslado Base="15000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="2400.00"/>
+    </cfdi:Traslados>
+  </cfdi:Impuestos>
+  <cfdi:Complemento>
+    <tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital"
+                             xsi:schemaLocation="http://www.sat.gob.mx/TimbreFiscalDigital"
+                             Version="1.1" UUID="A1B2C3D4-E5F6-4A2B-9C1D-DEMO000001042"
+                             FechaTimbrado="2026-02-10T10:16:12" SelloCFD="DEMO"
+                             NoCertificadoSAT="30001000000500003417" SelloSAT="DEMO"/>
+  </cfdi:Complemento>
+</cfdi:Comprobante>

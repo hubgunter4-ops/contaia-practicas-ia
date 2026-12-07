@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  Version="4.0" Serie="P" Folio="0451" Fecha="2026-02-20T12:00:00"
+                  Sello="DEMO" Certificado="DEMO" SubTotal="0.00" Moneda="XXX" Total="0.00"
+                  TipoDeComprobante="P" LugarExpedicion="64000">
+  <cfdi:Emisor Rfc="GEC950210AB1" Nombre="Grúas y Equipos del Centro SA de CV" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="IMP980315XY2" Nombre="Importadora del Norte SA de CV"
+                 DomicilioFiscalReceptor="64000" RegimenFiscalReceptor="601" UsoCFDI="CP01"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto ClaveProdServ="84111506" Cantidad="1" ClaveUnidad="ACT"
+                   Descripcion="Pago" ValorUnitario="0.00" Importe="0.00" ObjetoImp="01"/>
+  </cfdi:Conceptos>
+  <cfdi:Complemento>
+    <pago20:Pagos xmlns:pago20="http://www.sat.gob.mx/Pagos20" Version="2.0">
+      <pago20:Totales TotalTrasladosBaseIVA16="15000.00" TotalTrasladosImpuestoIVA16="2400.00" MontoTotalPagos="17400.00"/>
+      <pago20:Pago FechaPago="2026-02-20T12:00:00" FormaDePagoP="03" MonedaP="MXN" Monto="17400.00">
+        <pago20:DoctoRelacionado IdDocumento="A1B2C3D4-E5F6-4A2B-9C1D-DEMO000001042"
+                                 Serie="A" Folio="1042" MonedaDR="MXN" MetodoDePagoDR="PPD"
+                                 NumParcialidad="1" ImpSaldoAnt="17400.00" ImpPagado="17400.00" ImpSaldoInsoluto="0.00"/>
+      </pago20:Pago>
+    </pago20:Pagos>
+    <tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital"
+                             Version="1.1" UUID="B2C3D4E5-F6A7-4B3C-8D2E-DEMO000002451"
+                             FechaTimbrado="2026-02-20T12:01:00" SelloCFD="DEMO" SelloSAT="DEMO"
+                             NoCertificadoSAT="30001000000500003417"/>
+  </cfdi:Complemento>
+</cfdi:Comprobante>

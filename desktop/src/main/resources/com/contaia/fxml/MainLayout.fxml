@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.ProgressIndicator?>
+<?import javafx.scene.control.SplitPane?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.contaia.controller.MainController"
+            stylesheets="@../css/styles.css">
+
+  <top>
+    <HBox fx:id="topbar" styleClass="topbar" spacing="20" alignment="CENTER_LEFT" BorderPane.alignment="CENTER">
+      <padding><Insets top="10" right="20" bottom="10" left="20"/></padding>
+      <VBox spacing="1">
+        <Label text="ContaIA Desktop" styleClass="brand"/>
+        <Label text="v2.1 • Local Edition" styleClass="brand-sub"/>
+      </VBox>
+      <HBox spacing="6" alignment="CENTER_LEFT">
+        <Button fx:id="tabPanel" text="Portada / Panel" styleClass="nav-tab,nav-tab-active" onAction="#mostrarPanel"/>
+        <Button fx:id="tabCfdi" text="Analizador CFDI" styleClass="nav-tab" onAction="#mostrarCfdi"/>
+        <Button fx:id="tabPagos" text="Creador de Pagos 2.0" styleClass="nav-tab" onAction="#mostrarPagos"/>
+        <Button fx:id="tabDiot" text="DIOT" styleClass="nav-tab" onAction="#mostrarDiot"/>
+        <Button fx:id="tabPolizas" text="Pólizas" styleClass="nav-tab" onAction="#mostrarPolizas"/>
+      </HBox>
+      <Region HBox.hgrow="ALWAYS"/>
+      <HBox spacing="8" alignment="CENTER_LEFT">
+        <Region styleClass="status-dot"/>
+        <Label text="Motor XML/SAT Listo" styleClass="status-ok"/>
+      </HBox>
+    </HBox>
+  </top>
+
+  <center>
+    <SplitPane fx:id="split" dividerPositions="0.22, 0.78">
+      <!-- Columna izquierda: panel de herramientas -->
+      <ScrollPane fitToWidth="true" styleClass="tool-panel">
+        <VBox spacing="10">
+          <padding><Insets top="16" right="12" bottom="16" left="16"/></padding>
+          <Label text="Herramientas" styleClass="panel-title"/>
+          <FlowPane fx:id="toolGrid" hgap="8" vgap="8" prefWrapLength="240"/>
+        </VBox>
+      </ScrollPane>
+
+      <!-- Columna central: área de trabajo activa -->
+      <StackPane fx:id="centerArea" styleClass="center-area">
+
+        <!-- Portada / Panel -->
+        <VBox fx:id="viewPanel" spacing="16">
+          <padding><Insets top="20" right="20" bottom="20" left="20"/></padding>
+          <Label text="Portada / Panel" styleClass="view-title"/>
+          <Label text="Suite local de herramientas fiscales. Todo se procesa en este equipo; nada sale de tu máquina."
+                 styleClass="view-subtitle" wrapText="true"/>
+          <HBox spacing="14">
+            <VBox styleClass="card,summary-card" spacing="4">
+              <padding><Insets top="14" right="18" bottom="14" left="18"/></padding>
+              <Label text="Analizador CFDI" styleClass="card-title"/>
+              <Label text="Lectura masiva de XML 4.0 y ZIP con exportación a Excel." styleClass="card-text" wrapText="true"/>
+            </VBox>
+            <VBox styleClass="card,summary-card" spacing="4">
+              <padding><Insets top="14" right="18" bottom="14" left="18"/></padding>
+              <Label text="Creador de Pagos 2.0" styleClass="card-title"/>
+              <Label text="Importa tu base .xlsx, dictamina RFC y genera pólizas sugeridas." styleClass="card-text" wrapText="true"/>
+            </VBox>
+            <VBox styleClass="card,summary-card" spacing="4">
+              <padding><Insets top="14" right="18" bottom="14" left="18"/></padding>
+              <Label text="DIOT y Pólizas" styleClass="card-title"/>
+              <Label text="Módulos en construcción sobre el mismo motor XML/SAT." styleClass="card-text" wrapText="true"/>
+            </VBox>
+          </HBox>
+          <HBox spacing="10">
+            <Button text="Abrir Analizador CFDI" styleClass="btn-primary" onAction="#mostrarCfdi"/>
+            <Button text="Abrir Creador de Pagos" styleClass="btn-secondary" onAction="#mostrarPagos"/>
+          </HBox>
+        </VBox>
+
+        <!-- Analizador CFDI -->
+        <VBox fx:id="viewCfdi" spacing="14" visible="false" managed="false"
+              fx:controller="com.contaia.controller.CfdiAnalyzerController">
+          <padding><Insets top="20" right="20" bottom="20" left="20"/></padding>
+          <HBox spacing="12" alignment="CENTER_LEFT">
+            <VBox spacing="2">
+              <Label text="Analizador CFDI 4.0" styleClass="view-title"/>
+              <Label text="Arrastra, selecciona o carga una muestra. Lectura local con StAX y exportación Apache POI."
+                     styleClass="view-subtitle"/>
+            </VBox>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button fx:id="btnSeleccionar" text="Seleccionar archivos" styleClass="btn-secondary" onAction="#seleccionarArchivos"/>
+            <Button fx:id="btnDemo" text="Cargar muestra demo" styleClass="btn-secondary" onAction="#cargarMuestraDemo"/>
+          </HBox>
+
+          <StackPane fx:id="dropZone" styleClass="dropzone">
+            <VBox spacing="6" alignment="CENTER">
+              <padding><Insets top="22" bottom="22" left="22" right="22"/></padding>
+              <Label text="⬇  Arrastra aquí tus archivos .xml o .zip" styleClass="dropzone-title"/>
+              <Label text="Se procesan en memoria, sin conexión externa." styleClass="dropzone-sub"/>
+            </VBox>
+          </StackPane>
+
+          <HBox spacing="14">
+            <VBox styleClass="card,summary-card" spacing="2">
+              <padding><Insets top="12" right="16" bottom="12" left="16"/></padding>
+              <Label text="XML válidos" styleClass="card-label"/>
+              <Label fx:id="lblValidos" text="0 / 0" styleClass="card-value"/>
+            </VBox>
+            <VBox styleClass="card,summary-card" spacing="2">
+              <padding><Insets top="12" right="16" bottom="12" left="16"/></padding>
+              <Label text="RFCs con alertas" styleClass="card-label"/>
+              <Label fx:id="lblRfcAlertas" text="0" styleClass="card-value,warn-text"/>
+            </VBox>
+            <VBox styleClass="card,summary-card" spacing="2">
+              <padding><Insets top="12" right="16" bottom="12" left="16"/></padding>
+              <Label text="Complementos de pago" styleClass="card-label"/>
+              <Label fx:id="lblPagos" text="0" styleClass="card-value"/>
+            </VBox>
+            <VBox styleClass="card,summary-card" spacing="2">
+              <padding><Insets top="12" right="16" bottom="12" left="16"/></padding>
+              <Label text="Monto total" styleClass="card-label"/>
+              <Label fx:id="lblMontoTotal" text="$0.00" styleClass="card-value,positive-text"/>
+            </VBox>
+          </HBox>
+
+          <StackPane fx:id="areaTabla" VBox.vgrow="ALWAYS">
+            <TableView fx:id="tablaCfdi" styleClass="data-table">
+              <columns>
+                <TableColumn text="Clasificación" prefWidth="170"/>
+                <TableColumn text="Folio" prefWidth="90"/>
+                <TableColumn text="RFC Emisor" prefWidth="130"/>
+                <TableColumn text="RFC Receptor" prefWidth="130"/>
+                <TableColumn text="Fecha" prefWidth="100"/>
+                <TableColumn text="Subtotal" prefWidth="120"/>
+                <TableColumn text="IVA" prefWidth="110"/>
+                <TableColumn text="Total" prefWidth="130"/>
+                <TableColumn text="Estado" prefWidth="110"/>
+              </columns>
+              <columnResizePolicy><TableView fx:constant="UNCONSTRAINED_RESIZE_POLICY"/></columnResizePolicy>
+            </TableView>
+
+            <VBox fx:id="estadoVacio" spacing="8" alignment="CENTER" visible="false" managed="false" styleClass="empty-state">
+              <Label text="Sin comprobantes cargados" styleClass="empty-title"/>
+              <Label text="Carga archivos .xml, un lote .zip o la muestra demo para comenzar el análisis."
+                     styleClass="empty-sub" wrapText="true"/>
+            </VBox>
+
+            <VBox fx:id="cargando" spacing="10" alignment="CENTER" visible="false" managed="false" styleClass="skeleton-panel">
+              <ProgressIndicator prefWidth="36" prefHeight="36"/>
+              <Label text="Leyendo comprobantes…" styleClass="empty-sub"/>
+            </VBox>
+          </StackPane>
+
+          <HBox spacing="12" alignment="CENTER_LEFT" styleClass="card,findings-bar">
+            <padding><Insets top="10" right="14" bottom="10" left="14"/></padding>
+            <Label text="Hallazgos" styleClass="card-title"/>
+            <Label text="Exporta el análisis completo con formato de marca." styleClass="card-text"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button fx:id="btnExportar" text="Exportar a Excel (.xlsx)" styleClass="btn-primary" onAction="#exportarExcel"/>
+          </HBox>
+        </VBox>
+
+        <!-- Creador de Pagos 2.0 -->
+        <VBox fx:id="viewPagos" spacing="14" visible="false" managed="false"
+              fx:controller="com.contaia.controller.PagosController">
+          <padding><Insets top="20" right="20" bottom="20" left="20"/></padding>
+          <Label text="Creador de Pagos 2.0" styleClass="view-title"/>
+          <Label text="Flujo en 3 pasos: carga tu base .xlsx, ejecuta el dictamen y genera las pólizas sugeridas."
+                 styleClass="view-subtitle" wrapText="true"/>
+
+          <HBox spacing="14" alignment="TOP">
+            <!-- Paso 1: Carga -->
+            <VBox fx:id="pasoCarga" styleClass="card,paso-card" spacing="8">
+              <padding><Insets top="14" right="16" bottom="14" left="16"/></padding>
+              <Label text="1 · Carga" styleClass="card-title"/>
+              <Label fx:id="lblArchivoCargado" text="Sin archivo base" styleClass="card-text"/>
+              <Label fx:id="lblFilasLeidas" text="0 filas de datos" styleClass="card-label"/>
+              <Button text="Importar .xlsx base" styleClass="btn-primary" onAction="#importarBase"/>
+            </VBox>
+
+            <!-- Paso 2: Dictamen -->
+            <VBox fx:id="pasoDictamen" styleClass="card,paso-card" spacing="8" HBox.hgrow="ALWAYS">
+              <padding><Insets top="14" right="16" bottom="14" left="16"/></padding>
+              <Label text="2 · Dictamen" styleClass="card-title"/>
+              <TableView fx:id="tablaDictamen" prefHeight="170">
+                <columns>
+                  <TableColumn text="Hallazgo del dictamen" prefWidth="420"/>
+                </columns>
+              </TableView>
+              <Button fx:id="btnPasoDictamen" text="Ejecutar dictamen" styleClass="btn-secondary" onAction="#ejecutarDictamen"/>
+            </VBox>
+
+            <!-- Paso 3: Vistas -->
+            <VBox fx:id="pasoVistas" styleClass="card,paso-card" spacing="8" HBox.hgrow="ALWAYS">
+              <padding><Insets top="14" right="16" bottom="14" left="16"/></padding>
+              <Label text="3 · Vistas" styleClass="card-title"/>
+              <TableView fx:id="tablaPoliza" prefHeight="170">
+                <columns>
+                  <TableColumn text="Folio" prefWidth="80"/>
+                  <TableColumn text="Cuenta" prefWidth="140"/>
+                  <TableColumn text="Concepto" prefWidth="260"/>
+                  <TableColumn text="Cargo" prefWidth="120"/>
+                  <TableColumn text="Abono" prefWidth="120"/>
+                </columns>
+              </TableView>
+              <HBox spacing="8">
+                <Button fx:id="btnPasoVistas" text="Generar pólizas sugeridas" styleClass="btn-primary" onAction="#generarPolizasSugeridas"/>
+                <Button fx:id="btnGuardarBorrador" text="Guardar borrador" styleClass="btn-secondary" onAction="#guardarBorrador"/>
+              </HBox>
+            </VBox>
+          </HBox>
+        </VBox>
+
+        <!-- DIOT -->
+        <VBox fx:id="viewDiot" spacing="14" visible="false" managed="false">
+          <padding><Insets top="20" right="20" bottom="20" left="20"/></padding>
+          <Label text="DIOT" styleClass="view-title"/>
+          <VBox styleClass="card" spacing="8" maxWidth="520">
+            <padding><Insets top="18" right="18" bottom="18" left="18"/></padding>
+            <Label text="Módulo en construcción" styleClass="card-title"/>
+            <Label text="La DIOT se generará a partir del IVA acumulado por receptor en el Analizador CFDI, con exportación al formato del SAT." styleClass="card-text" wrapText="true"/>
+          </VBox>
+        </VBox>
+
+        <!-- Pólizas -->
+        <VBox fx:id="viewPolizas" spacing="14" visible="false" managed="false">
+          <padding><Insets top="20" right="20" bottom="20" left="20"/></padding>
+          <Label text="Pólizas Sugeridas" styleClass="view-title"/>
+          <VBox styleClass="card" spacing="8" maxWidth="520">
+            <padding><Insets top="18" right="18" bottom="18" left="18"/></padding>
+            <Label text="Módulo en construcción" styleClass="card-title"/>
+            <Label text="Las pólizas sugeridas por documento CFDI (cargo/abono con IVA y retenciones) llegarán con el mismo motor del Creador de Pagos." styleClass="card-text" wrapText="true"/>
+          </VBox>
+        </VBox>
+
+        <!-- Placeholder genérico -->
+        <VBox fx:id="viewPlaceholder" spacing="14" visible="false" managed="false">
+          <padding><Insets top="20" right="20" bottom="20" left="20"/></padding>
+          <Label fx:id="placeholderTitulo" text="Módulo" styleClass="view-title"/>
+          <VBox styleClass="card" spacing="8" maxWidth="520">
+            <padding><Insets top="18" right="18" bottom="18" left="18"/></padding>
+            <Label text="Módulo en construcción" styleClass="card-title"/>
+            <Label text="Esta herramienta se habilitará en una próxima versión local de ContaIA Desktop." styleClass="card-text" wrapText="true"/>
+          </VBox>
+        </VBox>
+      </StackPane>
+
+      <!-- Columna derecha: avisos y actividad -->
+      <VBox spacing="12">
+        <padding><Insets top="16" right="16" bottom="16" left="12"/></padding>
+        <VBox spacing="6" VBox.vgrow="ALWAYS">
+          <Label text="Alertas de validación" styleClass="panel-title"/>
+          <ListView fx:id="listaAlertas" styleClass="alert-list" VBox.vgrow="ALWAYS"/>
+        </VBox>
+        <VBox spacing="6" VBox.vgrow="ALWAYS">
+          <Label text="Actividad reciente" styleClass="panel-title"/>
+          <ListView fx:id="listaActividad" styleClass="activity-list" VBox.vgrow="ALWAYS"/>
+        </VBox>
+      </VBox>
+    </SplitPane>
+  </center>
+</BorderPane>

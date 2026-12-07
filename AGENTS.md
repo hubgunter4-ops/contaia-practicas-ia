@@ -97,6 +97,7 @@ src/
 tests/                   node --test; fixtures en tests/fixtures/
   fixtures/pagos-demo.zip  lote de prueba: 15 complementos, 11 operaciones,
                            10 documentos, $7,703.45
+desktop/                 ContaIA Desktop (Java 21 + JavaFX + Maven, instalador jpackage)
 ```
 
 ## Comandos
@@ -141,6 +142,10 @@ node -e "JSON.parse(require('fs').readFileSync('vercel.json','utf8'))"  # valida
 
 ## Datos de prueba y cuentas
 
+- Subproyecto `desktop/` (2026-12-07): ContaIA Desktop, suite de escritorio
+  Java 21 + Maven + JavaFX (Analizador CFDI 4.0 y Creador de Pagos 2.0).
+  Carpeta independiente: se compila con Maven aparte, **no toca la app web**
+  (sin cambios de `ASSET_VERSION`, ni rutas Vercel, ni tests `npm`).
 - Lote de prueba: `tests/fixtures/pagos-demo.zip`
   (15 complementos, 11 operaciones, 10 documentos, $7,703.45).
 - Cuenta de pruebas: `hubgunter4@gmail.com`. Sesiones
