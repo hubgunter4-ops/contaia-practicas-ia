@@ -712,3 +712,30 @@
   .cfdi-sat-toolbar > .button { width: 100%; }
   .cfdi-table td .cfdi-sat-badge + small, .cfdi-table td .cfdi-sat-btn + small { max-width: none; }
 }
+
+/* Asistente IA CFDI · reacomodo del panel de consulta (solo presentación;
+   handlers y textos intactos). Separa la cabecera explicativa del panel
+   operativo, compacta las consultas rápidas como chips y hace visible el
+   foco del textarea: la zona de preguntas se lee de arriba hacia abajo
+   sin que el párrafo largo tape los controles. */
+.cfdi-ai-query { gap: 10px; }
+.cfdi-ai-query .cfdi-section-title { padding-bottom: 10px; border-bottom: 1px dashed #3a5244; }
+.cfdi-ai-panel { display: grid; gap: 10px; }
+.cfdi-ai-query .cfdi-ai-quick-actions { gap: 6px; }
+.cfdi-ai-query .cfdi-ai-quick-actions .button { min-height: 30px; padding: 5px 10px; font-size: 12px; transition: border-color var(--cfdi-dur, 180ms) var(--cfdi-ease, cubic-bezier(0.16, 1, 0.3, 1)), background-color var(--cfdi-dur, 180ms) var(--cfdi-ease, cubic-bezier(0.16, 1, 0.3, 1)); }
+.cfdi-ai-form { gap: 8px; padding: 12px; }
+.cfdi-ai-form textarea { transition: border-color var(--cfdi-dur, 180ms) var(--cfdi-ease, cubic-bezier(0.16, 1, 0.3, 1)), box-shadow var(--cfdi-dur, 180ms) var(--cfdi-ease, cubic-bezier(0.16, 1, 0.3, 1)); }
+.cfdi-ai-form textarea:focus-visible { border-color: #b2d96d; box-shadow: 0 0 0 3px rgba(178, 217, 109, .14); outline: none; }
+.cfdi-ai-form-actions { gap: 12px; }
+.cfdi-ai-form-actions small { flex: 1 1 260px; }
+.cfdi-ai-progress { animation: cfdi-ai-progress-in var(--cfdi-dur, 180ms) var(--cfdi-ease, cubic-bezier(0.16, 1, 0.3, 1)) 1; }
+@keyframes cfdi-ai-progress-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+/* Equivalentes en el shell fiscal claro. */
+.app-shell--fiscal .cfdi-page .cfdi-ai-query .cfdi-section-title { border-bottom-color: var(--fiscal-line); }
+.app-shell--fiscal .cfdi-page .cfdi-ai-form textarea:focus-visible { border-color: var(--fiscal-jade); box-shadow: 0 0 0 3px rgba(22, 134, 111, .12); }
+@media (prefers-reduced-motion: reduce) {
+  .cfdi-page .cfdi-ai-progress { animation: none; }
+}
