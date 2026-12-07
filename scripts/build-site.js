@@ -15,6 +15,9 @@ const output = path.join(root, "dist");
 // El HTML se sirve con max-age=0, así que la URL versionada llega en la
 // siguiente visita y es un fallo de caché en todos los niveles: quien
 // visitó el sitio recientemente ya no ve los archivos viejos de 4 h.
+// Esa ventana de 4 h la define vercel.json (Cache-Control de /src/* y
+// /vendor/*); sin ella el navegador revalidaba el grafo entero en cada
+// visita y la portada tardaba varios segundos en montar.
 const assetVersion = readFileSync(path.join(root, "ASSET_VERSION"), "utf8").trim();
 if (!/^\d+$/.test(assetVersion)) {
   throw new Error(`ASSET_VERSION inválido: ${JSON.stringify(assetVersion)} (se espera un entero)`);
