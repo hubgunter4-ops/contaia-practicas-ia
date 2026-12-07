@@ -164,3 +164,61 @@
 .workpapers-confirm-card b { color: var(--fiscal-petroleum); font-size: 14px; }
 .workpapers-confirm-card small { color: var(--island-text-secondary); font-size: 11px; line-height: 1.35; }
 @media (max-width: 760px) { .workpapers-type-strip, .workpapers-source-summary { grid-template-columns: 1fr; } .workpapers-book-heading { flex-direction: column; } .workpapers-confirm-card .button { width: 100%; } }
+
+/* Papeles de trabajo IA · capa de legibilidad financiera y motion (solo CSS;
+   no toca handlers, markup ni textos).
+   · Cifras: tabular-nums heredado en toda la página (KPIs, tablas y totales
+     quedan alineados en columna).
+   · Tablas: scroll interno con encabezado fijo y resaltado suave de la fila
+     activa.
+   · Tabs y rail de etapas: transiciones de 150-250 ms con curva natural y
+     foco visible; la barra de tabs queda fija al hacer scroll en escritorio.
+   · Tendencia: las barras crecen al recalcular (feedback del cambio de
+     periodo), con transform (sin recálculo de layout).
+   · Todo se apaga con prefers-reduced-motion. */
+.workpapers-page {
+  --wp-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --wp-dur: 180ms;
+  font-variant-numeric: tabular-nums;
+}
+.workpapers-page .button { transition: transform var(--wp-dur) var(--wp-ease), box-shadow var(--wp-dur) var(--wp-ease), background-color var(--wp-dur) var(--wp-ease), border-color var(--wp-dur) var(--wp-ease); }
+.workpapers-page .button:active { transform: translateY(1px); }
+
+/* Tabla de la póliza demo y del papel: encabezado fijo con scroll interno. */
+.workpapers-table-wrap { max-height: 60vh; overflow: auto; }
+.workpapers-entry-table, .workpapers-sheet-table { border-collapse: separate; border-spacing: 0; }
+.workpapers-entry-table thead th, .workpapers-sheet-table thead th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 #b9d2c9; }
+.workpapers-entry-table tbody tr, .workpapers-sheet-table tbody tr { transition: background-color var(--wp-dur) var(--wp-ease); }
+.workpapers-entry-table tbody tr:hover, .workpapers-sheet-table tbody tr:hover { background: #f3f7f1; }
+
+/* Tabs de práctica: fijas al hacer scroll (solo escritorio; en móvil la
+   sidebar es sticky y se pisarían). */
+@media (min-width: 761px) {
+  .workpapers-tabs { position: sticky; top: 8px; z-index: 3; box-shadow: 0 6px 16px rgba(18, 59, 67, .07); }
+}
+.workpapers-tabs button, .workpapers-stage-rail button { transition: border-color var(--wp-dur) var(--wp-ease), background-color var(--wp-dur) var(--wp-ease), color var(--wp-dur) var(--wp-ease), box-shadow var(--wp-dur) var(--wp-ease); }
+.workpapers-tabs button:hover:not([aria-selected="true"]) { border-color: #b9d2c9; background: #fff; }
+.workpapers-stage-rail button:hover { border-color: #8fbfac; }
+.workpapers-tabs button:focus-visible, .workpapers-stage-rail button:focus-visible { border-color: var(--fiscal-jade); box-shadow: 0 0 0 3px rgba(22, 134, 111, .14); outline: none; }
+.workpapers-period-control select:focus-visible { border-color: var(--fiscal-jade); box-shadow: 0 0 0 3px rgba(22, 134, 111, .14); outline: none; }
+
+/* KPIs: rescaldo sutil al pasar el cursor. */
+.workpapers-metric-grid article { transition: background-color var(--wp-dur) var(--wp-ease); }
+.workpapers-metric-grid article:hover { background: #f7faf6; }
+
+/* Tendencia: crecimiento de barras al recalcular el periodo. */
+@keyframes workpapers-bar-grow {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+.workpapers-bars i { transform-origin: bottom; animation: workpapers-bar-grow 250ms var(--wp-ease) 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .workpapers-page .button,
+  .workpapers-tabs button,
+  .workpapers-stage-rail button,
+  .workpapers-entry-table tbody tr,
+  .workpapers-sheet-table tbody tr,
+  .workpapers-metric-grid article { transition: none; }
+  .workpapers-bars i { animation: none; }
+}
