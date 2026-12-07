@@ -1462,3 +1462,196 @@ Eliminar), su meta (origen, fuente, vigencia) y su tabla. */
     transition: none;
   }
 }
+
+/* Pagos 2.0 · componentes que se mostraban como texto en crudo (KPIs, gráfico
+   de distribución, tablas de libro/catálogo/distribución/detalle simple,
+   validaciones, avisos, pestañas sin skin y el chat de Nora). Solo
+   presentación con la gramática del módulo (tokens --color-*, .th-panel);
+   no toca handlers ni markup. */
+.tablas-hibrido .th-pagos-contenido {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+
+/* Pestañas de vistas: skin completo con estados activa, deshabilitada y foco. */
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestana {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font: 600 12px/1.2 var(--font-sans);
+}
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestana:hover:not(:disabled) { border-color: var(--color-jade); color: var(--color-ink); }
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestana.is-activa { border-color: var(--color-jade); background: var(--color-jade-soft); color: var(--color-jade-ink); }
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestana:disabled { opacity: .55; cursor: not-allowed; }
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestana:focus-visible { border-color: var(--color-jade); box-shadow: 0 0 0 3px rgba(22, 134, 111, .16); outline: none; }
+.tablas-hibrido .th-pagos-pestana-motivo { display: block; margin-top: 2px; font: 400 9px/1.3 var(--font-sans); }
+
+/* Resumen: KPIs en tarjetas + gráfico de barras por forma de pago. */
+.tablas-hibrido .th-pagos-resumen { display: grid; gap: 14px; }
+.tablas-hibrido .th-pagos-kpi {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tablas-hibrido .th-pagos-kpi-tarjeta {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+.tablas-hibrido .th-pagos-kpi-etiqueta { color: var(--color-muted); font-size: 10px; letter-spacing: .04em; text-transform: uppercase; }
+.tablas-hibrido .th-pagos-kpi-valor { color: var(--color-petrol); font-size: 17px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.tablas-hibrido .th-pagos-kpi-moneda { display: block; color: var(--color-petrol); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.tablas-hibrido .th-pagos-grafico { display: grid; gap: 16px; }
+.tablas-hibrido .th-pagos-grafico-grupo { min-width: 0; }
+.tablas-hibrido .th-pagos-grafico-grupo h4 { margin: 0 0 8px; color: var(--color-petrol); font-size: 12px; }
+.tablas-hibrido .th-pagos-grafico-grupo ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tablas-hibrido .th-pagos-grafico-barra {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(96px, 180px) minmax(120px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.tablas-hibrido .th-pagos-grafico-etiqueta { overflow: hidden; color: var(--color-ink); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.tablas-hibrido .th-pagos-grafico-riel { min-width: 0; height: 14px; overflow: hidden; border-radius: 999px; background: var(--color-sand-soft); }
+.tablas-hibrido .th-pagos-grafico-relleno { border-radius: 999px; transition: width 250ms cubic-bezier(0.16, 1, 0.3, 1); }
+.tablas-hibrido .th-pagos-grafico-valor { color: var(--color-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Tablas de distribución, libro derivado, catálogo y detalle simple (sin
+   rejilla editable): mismo skin que th-sheet, con scroll horizontal propio. */
+.tablas-hibrido .th-pagos-distribucion,
+.tablas-hibrido .th-pagos-libro-tabla,
+.tablas-hibrido .th-pagos-catalogo-tabla,
+.tablas-hibrido .th-pagos-detalle:not(.th-rejilla) {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-size: 12px;
+}
+.tablas-hibrido .th-pagos-distribucion th,
+.tablas-hibrido .th-pagos-libro-tabla th,
+.tablas-hibrido .th-pagos-catalogo-tabla th,
+.tablas-hibrido .th-pagos-detalle:not(.th-rejilla) th {
+  position: sticky;
+  top: 0;
+  background: var(--color-petrol);
+  color: #fff;
+  padding: 7px 10px;
+  text-align: left;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.tablas-hibrido .th-pagos-distribucion td,
+.tablas-hibrido .th-pagos-libro-tabla td,
+.tablas-hibrido .th-pagos-catalogo-tabla td,
+.tablas-hibrido .th-pagos-detalle:not(.th-rejilla) td {
+  padding: 6px 10px;
+  border-top: 1px solid var(--color-line);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tablas-hibrido .th-pagos-distribucion tbody tr:hover,
+.tablas-hibrido .th-pagos-libro-tabla tbody tr:hover,
+.tablas-hibrido .th-pagos-catalogo-tabla tbody tr:hover,
+.tablas-hibrido .th-pagos-detalle:not(.th-rejilla) tbody tr:hover { background: rgba(22, 134, 111, .05); transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+
+.tablas-hibrido .th-pagos-libro { min-width: 0; display: grid; gap: 10px; }
+.tablas-hibrido .th-pagos-catalogo { min-width: 0; display: grid; gap: 8px; }
+.tablas-hibrido .th-pagos-catalogo-nota { margin: 0; color: var(--color-muted); font-size: 11px; line-height: 1.5; }
+
+/* Validaciones y avisos. */
+.tablas-hibrido .th-pagos-validacion {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 7px;
+  border: 1px solid #e4d48f;
+  border-radius: 999px;
+  background: #fffbec;
+  color: #695516;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.tablas-hibrido .th-pagos-panel-validaciones {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e4d48f;
+  border-radius: var(--radius-lg);
+  background: #fffbec;
+}
+.tablas-hibrido .th-pagos-panel-validaciones h3 { margin: 0; color: #695516; font-size: 13px; }
+.tablas-hibrido .th-pagos-panel-validaciones ul { display: grid; gap: 5px; margin: 0; padding-left: 18px; color: #695516; font-size: 12px; line-height: 1.45; }
+.tablas-hibrido .th-pagos-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #b7d9ce;
+  border-radius: var(--radius-md);
+  background: var(--color-jade-soft);
+  color: var(--color-jade-ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.tablas-hibrido .th-pagos-confirmar {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 12px;
+  border: 1px solid #edc0b3;
+  border-radius: var(--radius-lg);
+  background: var(--color-coral-soft);
+}
+.tablas-hibrido .th-pagos-confirmar p { margin: 0; color: var(--color-coral-ink); font-size: 12px; line-height: 1.5; }
+.tablas-hibrido .th-aviso-libro {
+  margin: 0;
+  padding: 9px 11px;
+  border-left: 3px solid #e4d48f;
+  border-radius: 6px;
+  background: #fffbec;
+  color: #695516;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.tablas-hibrido .th-pagos-filtros-detalle { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.tablas-hibrido .th-pagos-ruta-motivo { margin: 2px 0 0; color: var(--color-muted); font-size: 11px; line-height: 1.4; }
+.tablas-hibrido .th-pagos-ruta-sep { color: var(--color-muted); }
+
+/* Chat de Nora dentro de la herramienta: bitácora con scroll y error visible. */
+.tablas-hibrido .th-nora-messages { min-width: 0; display: grid; gap: 8px; max-height: 320px; overflow-y: auto; }
+.tablas-hibrido .th-nora-error {
+  margin: 0;
+  padding: 9px 11px;
+  border-left: 3px solid var(--color-coral);
+  border-radius: 6px;
+  background: var(--color-coral-soft);
+  color: var(--color-coral-ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tablas-hibrido .th-pagos-grafico-relleno,
+  .tablas-hibrido .th-pagos-distribucion tbody tr,
+  .tablas-hibrido .th-pagos-libro-tabla tbody tr,
+  .tablas-hibrido .th-pagos-catalogo-tabla tbody tr,
+  .tablas-hibrido .th-pagos-detalle:not(.th-rejilla) tbody tr { transition: none; }
+}
