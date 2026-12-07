@@ -1,0 +1,67 @@
+/* ContaIA · Descargas. Capa: la página se renderizaba completamente en crudo. */
+
+.downloads-page {
+  --downloads-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  width: min(100%, 1380px);
+  margin-inline: auto;
+  padding: 22px clamp(14px, 2.6vw, 34px) 56px;
+  font-variant-numeric: tabular-nums;
+}
+.downloads-page > .eyebrow { margin: 0 0 4px; color: var(--fiscal-jade); font: 700 9px var(--mono); letter-spacing: .09em; }
+.downloads-page h1 { margin: 0; color: var(--fiscal-petroleum); font-size: clamp(24px, 3vw, 34px); font-weight: 650; letter-spacing: -.03em; }
+.downloads-page > p { max-width: 760px; margin: 9px 0 0; color: var(--fiscal-muted, #5f716e); font-size: 13px; line-height: 1.55; }
+.downloads-content { display: grid; gap: 14px; margin-top: 16px; }
+
+/* Tarjeta del instalador: ficha técnica con tabla legible. */
+.downloads-card {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: clamp(14px, 2vw, 22px);
+  border: 1px solid var(--fiscal-line);
+  border-radius: 10px;
+  background: #fffefa;
+  box-shadow: 0 5px 18px rgba(18, 59, 67, .045);
+}
+.downloads-card h2 { margin: 0; color: var(--fiscal-petroleum); font-size: 17px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.downloads-card table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.downloads-card th {
+  padding: 7px 9px;
+  background: #edf2eb;
+  color: #47615f;
+  text-align: left;
+  font: 700 9px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.downloads-card td { padding: 7px 9px; border-top: 1px solid #e8ece5; color: #33494a; }
+.downloads-card td code { padding: 1px 5px; border: 1px solid #e1e6de; border-radius: 5px; background: #f5f7f1; font-size: 10px; overflow-wrap: anywhere; }
+.downloads-card .button:active { transform: translateY(1px); }
+.downloads-card .button { transition: transform 150ms var(--downloads-ease), background-color 180ms var(--downloads-ease), border-color 180ms var(--downloads-ease); }
+
+/* Estado y aviso de beta sin firmar. */
+.downloads-card .status-pill {
+  display: inline-flex;
+  padding: 4px 9px;
+  border: 1px solid #a9d0bf;
+  border-radius: 999px;
+  background: #edf7f1;
+  color: #21634f;
+  font: 700 9px var(--mono);
+  letter-spacing: .05em;
+}
+.downloads-card .hint {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid #e4d48f;
+  border-left: 3px solid #e4d48f;
+  border-radius: 6px;
+  background: #fffbec;
+  color: #695516;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .downloads-page * { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
