@@ -583,3 +583,13 @@
   .app-shell--fiscal .tools-objective { margin-top: 20px; padding-top: 14px; }
 }
 
+
+/* ── Capa: secciones del shell de herramienta y acento de conexión ──────────
+   Los wrappers summary/results/history iban sin layout (los bloques quedaban
+   pegados); se les da ritmo vertical. Las variantes --local/--ai de la
+   tarjeta de conexión reciben un acento sutil. Solo presentación. */
+.tool-shell-summary { margin-top: 14px; }
+.tool-shell-results { margin-top: 14px; }
+.tool-shell-history { margin-top: 14px; }
+.tools-card-connection--local { border-left: 3px solid var(--fiscal-jade); }
+.tools-connection-status-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
