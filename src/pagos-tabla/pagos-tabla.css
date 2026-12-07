@@ -255,3 +255,80 @@
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
 }
+
+/* ── Capa: microinteracciones del Creador de tablas de complementos ──
+   Única sección con diseño completo pero sin ninguna transición. Capa
+   de motion 150–250 ms con cubic-bezier(0.16, 1, 0.3, 1): hover de
+   filas, KPIs, botones, chips de estado y feedback del input de edición.
+   Solo presentación; selectores ya existentes. */
+
+.pagos-tabla-workspace {
+  min-width: 0;
+}
+
+.pagos-tabla-workspace .button {
+  transition:
+    background 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pagos-tabla-workspace .button:active {
+  transform: translateY(1px);
+}
+
+.pagos-tabla-kpi {
+  transition:
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pagos-tabla-kpi:hover {
+  box-shadow: 0 4px 14px rgba(18, 59, 67, 0.12);
+  transform: translateY(-1px);
+}
+
+.pagos-tabla-kpi strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.pagos-tabla-table td {
+  transition: background 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pagos-tabla-table tbody tr:hover td {
+  background: rgba(22, 134, 111, 0.06);
+}
+
+.pagos-tabla-table input {
+  transition:
+    border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  font-variant-numeric: tabular-nums;
+}
+
+.pagos-tabla-status {
+  transition:
+    background 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pagos-tabla-issue {
+  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pagos-tabla-issue:hover {
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pagos-tabla-workspace .button,
+  .pagos-tabla-kpi,
+  .pagos-tabla-table td,
+  .pagos-tabla-table input,
+  .pagos-tabla-status,
+  .pagos-tabla-issue {
+    transition: none;
+  }
+}

@@ -99,3 +99,43 @@
 @media (max-width: 980px) { .diot-source-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } .diot-form-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } .diot-row-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
 @media (max-width: 700px) { .diot-page { padding: 14px 12px 54px; } .diot-section-heading, .diot-row-heading { align-items: flex-start; flex-direction: column; } .diot-source-grid, .diot-form-grid, .diot-row-grid, .diot-row-amounts, .diot-review-grid, .diot-preview-grid { grid-template-columns: minmax(0,1fr); } .diot-stepper { margin-inline: -12px; padding-inline: 12px; } .diot-stepper button { min-height: 44px; } .diot-section-heading .button, .diot-download-actions .button { width: 100%; justify-content: center; } .diot-global-card { grid-column: auto; } }
 @media (prefers-reduced-motion: reduce) { .diot-page *, .diot-page *::before, .diot-page *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* ── Capa: legibilidad financiera, motion y componentes en crudo ────────────
+   Cifras alineadas en columna (tabular-nums), transiciones con la curva
+   estándar cubic-bezier(0.16, 1, 0.3, 1) a 150–250 ms, y diseño para el
+   checklist de presentación manual y el manifiesto del archivo oficial
+   (antes texto y listas planas). Solo presentación: ningún handler cambia. */
+
+.diot-page {
+  --diot-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --diot-dur: 180ms;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Montos capturados: alineados a la derecha y en columna. */
+.diot-row-amounts input { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Motion: tarjetas de fuente, filas, stepper y filtros. */
+.diot-source-card, .diot-row, .diot-filter, .diot-stepper button, .diot-assistant-toggle { transition: border-color var(--diot-dur) var(--diot-ease), background-color var(--diot-dur) var(--diot-ease), box-shadow var(--diot-dur) var(--diot-ease), color var(--diot-dur) var(--diot-ease); }
+.diot-row:hover { box-shadow: 0 3px 12px rgba(18, 59, 67, .07); }
+.diot-page .button:active { transform: translateY(1px); }
+.diot-page .button { transition: transform 150ms var(--diot-ease), background-color var(--diot-dur) var(--diot-ease), border-color var(--diot-dur) var(--diot-ease), box-shadow var(--diot-dur) var(--diot-ease); }
+
+/* Manifiesto del archivo oficial (antes texto en crudo dentro del paso 05). */
+.diot-official-manifesto { padding: 12px; border: 1px solid var(--tools-line-soft); border-radius: 8px; background: var(--tools-panel); }
+.diot-official-manifesto h3 { margin: 0 0 6px; color: var(--fiscal-petroleum); font-size: 14px; }
+.diot-official-manifesto p { margin: 0; color: var(--tools-muted); font-size: 11px; line-height: 1.5; }
+.diot-official-manifesto .diot-field { margin: 11px 0 4px; }
+
+/* Checklist de presentación manual (antes ol con marcas en crudo). */
+.diot-filing-checklist { padding: 12px; border: 1px solid var(--tools-line-soft); border-left: 3px solid var(--fiscal-jade); border-radius: 8px; background: var(--tools-panel); }
+.diot-filing-checklist h3 { margin: 0 0 4px; color: var(--fiscal-petroleum); font-size: 14px; }
+.diot-filing-checklist > p { margin: 0; color: var(--tools-muted); font-size: 11px; line-height: 1.5; }
+.diot-filing-checklist ol { display: grid; gap: 7px; margin: 11px 0 0; padding: 0; list-style: none; }
+.diot-filing-checklist li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 9px; align-items: start; padding: 8px 9px; border: 1px solid var(--tools-line-soft); border-radius: 7px; background: var(--tools-hover); transition: border-color var(--diot-dur) var(--diot-ease), background-color var(--diot-dur) var(--diot-ease); }
+.diot-filing-checklist li > span { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; font-size: 12px; font-weight: 800; }
+.diot-filing-checklist li.is-done { border-color: #a9d0bf; background: #f2f8f3; }
+.diot-filing-checklist li.is-done > span { border: 1px solid var(--fiscal-jade); background: var(--fiscal-jade); color: #fff; }
+.diot-filing-checklist li.is-pending > span { border: 1px solid var(--tools-line-soft); background: var(--tools-panel); color: var(--tools-muted); }
+.diot-filing-checklist li b { display: block; color: var(--fiscal-petroleum); font-size: 12px; }
+.diot-filing-checklist li small { display: block; margin-top: 2px; color: var(--tools-muted); font-size: 10px; line-height: 1.4; }
