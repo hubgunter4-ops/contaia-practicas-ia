@@ -276,3 +276,26 @@
   .journal-credit-note-head { flex-direction: column; }
   .journal-credit-note .journal-status { align-self: flex-start; }
 }
+
+/* ── Capa: legibilidad financiera y contenedores en crudo ───────────────────
+   Cifras alineadas en columna, contenedor de totales del cierre y fila de
+   acciones de revisión con layout, y motion estándar. Solo presentación. */
+
+.journal-page {
+  --journal-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --journal-dur: 180ms;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Totales del cierre: bloques con ritmo y subtítulos jerarquizados. */
+.journal-totals-block { display: grid; gap: 10px; }
+.journal-totals-block h4 { margin: 4px 0 0; color: var(--fiscal-petroleum); font-size: 13px; }
+
+/* Fila de acciones de la revisión (antes botones sueltos sin contenedor). */
+.journal-review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+
+/* Motion estándar en botones y filas. */
+.journal-page .button { transition: transform 150ms var(--journal-ease), background-color var(--journal-dur) var(--journal-ease), border-color var(--journal-dur) var(--journal-ease), box-shadow var(--journal-dur) var(--journal-ease); }
+.journal-page .button:active { transform: translateY(1px); }
+.journal-lines tbody tr { transition: background-color var(--journal-dur) var(--journal-ease); }
+.journal-lines tbody tr:hover { background: rgba(22, 134, 111, .05); }
