@@ -3083,7 +3083,7 @@ function renderPublicLanding() {
         ${cfdiDemoVideoHTML()}
       </section>
       <section class="public-feed" id="avisos" aria-labelledby="public-feed-title" data-reveal>
-        <div data-feed-host><p class="public-feed-empty" role="status">Cargando avisos…</p></div>
+        <div data-feed-host>${skeletonStudyList(2, { slowNote: true })}</div>
       </section>
       ${renderPublicToolFlow()}
       <section class="public-trust" aria-labelledby="public-trust-title" data-reveal>
