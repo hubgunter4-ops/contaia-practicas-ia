@@ -193,3 +193,38 @@
 @media (prefers-reduced-motion: reduce) {
   .recon-page *, .recon-page *::before, .recon-page *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ── Capa: legibilidad financiera y motion ──────────────────────────────────
+   Cifras alineadas en columna (tabular-nums), encabezados pegajosos en las
+   tablas largas, hover de fila con transición suave y feedback de presión en
+   las decisiones. Curva estándar cubic-bezier(0.16, 1, 0.3, 1), 150–250 ms.
+   Solo presentación: ningún handler ni markup cambia. */
+
+.recon-page {
+  --recon-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --recon-dur: 180ms;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tabla de candidatos y tablero de retiros: scroll interno + th pegajoso. */
+@media (min-width: 681px) {
+  .recon-table-wrap { max-height: 70vh; overflow-y: auto; }
+  .recon-table th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 #dce3da; }
+}
+.recon-table tbody tr { transition: background-color var(--recon-dur) var(--recon-ease); }
+
+/* KPIs del resumen: rescaldo sutil al pasar el cursor. */
+.recon-summary-card { transition: border-color var(--recon-dur) var(--recon-ease), box-shadow var(--recon-dur) var(--recon-ease); }
+.recon-summary-card:hover { box-shadow: 0 4px 14px rgba(18, 59, 67, .08); }
+
+/* Botones de decisión: feedback de presión y transición de estado. */
+.recon-decide { transition: background-color var(--recon-dur) var(--recon-ease), border-color var(--recon-dur) var(--recon-ease), transform 150ms var(--recon-ease); }
+.recon-decide:active { transform: translateY(1px); }
+
+/* Pestañas de vista y dropzone: curva estándar. */
+.recon-view-tabs button { transition: color var(--recon-dur) var(--recon-ease), border-color var(--recon-dur) var(--recon-ease); }
+.recon-dropzone { transition: border-color var(--recon-dur) var(--recon-ease), background-color var(--recon-dur) var(--recon-ease); }
+.recon-dropzone.is-dragging { border-style: solid; }
+
+/* Contenedor del tablero de retiros. */
+.recon-withdrawals { min-width: 0; }
