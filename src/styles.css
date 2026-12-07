@@ -3455,6 +3455,7 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
   .hero-title-neon .hero-title-word { animation: none !important; background: none; color: inherit; }
   .nora-bubble { transition: none; }
   .nora-bubble:hover { transform: none; }
+  .topbar { backdrop-filter: none; -webkit-backdrop-filter: none; }
   .classroom-content .classroom-clear-progress { transition: none; }
   [data-feed-host] > .public-feed-list,
   [data-feed-host] > .public-feed-empty { animation: none; }
@@ -3670,6 +3671,66 @@ select { appearance: none; padding-right: 28px !important; background-image: lin
 .tutor-mode-badge { display:flex; gap:8px; align-items:center; padding:8px 15px 0; font-size:11px; }
 .tutor-mode-badge b { color:#123B43; background:#E4E6D8; padding:2px 8px; border-radius:999px; font-weight:700; }
 .tutor-mode-badge span { color:#5a6d6b; }
+
+/* ── Capa: navegación sin saturación (topbar y desplegables) ──
+   Tres ajustes de navegación, solo presentación:
+   1) Topbar pegajoso: en páginas largas (CFDI, pólizas, libro) la nav
+      desaparecía al hacer scroll y había que volver arriba para cambiar
+      de herramienta. z-index 900: por encima del contenido normal y por
+      debajo de modales/rejilla flotante (1100), Nora (1300) y popovers.
+   2) Desplegable de Herramientas en 2 columnas ≥1001px: 13 ítems en una
+      sola columna de 280px obligaban a hacer scroll dentro del menú.
+   3) Desplegable de Clases en 2 columnas ≥1001px: misma razón.
+   En ≤1000px se conserva el comportamiento móvil existente (topbar que
+   se reacomoda y popovers fijos). Los anclajes reciben scroll-margin
+   para que el topbar pegajoso no tape el destino. La regla de
+   movimiento reducido va en el último bloque de movimiento reducido
+   ya existente del archivo. */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 900;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+#contenido,
+#classroom-stage,
+#herramientas,
+#avisos {
+  scroll-margin-top: 72px;
+}
+
+@media (min-width: 1001px) {
+  .tools-menu-popover {
+    width: min(540px, calc(100vw - 48px));
+  }
+
+  .tools-menu[open] > .tools-menu-popover {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 18px;
+  }
+
+  .tools-menu[open] > .tools-menu-popover .tools-menu-group + .tools-menu-group {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .class-menu-popover {
+    width: min(640px, calc(100vw - 48px));
+  }
+
+  .class-menu[open] > .class-menu-popover {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 14px;
+  }
+
+  .class-menu-popover > p {
+    grid-column: 1 / -1;
+  }
+}
 
 /* ── Capa: elementos del aula (Aprende) que se veían en crudo ──
    Video de instrucciones embebido, botón "Reiniciar curso" (destructivo
