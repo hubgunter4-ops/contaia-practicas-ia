@@ -110,8 +110,11 @@ test("fase 0 · el render conserva los textos intocables: ayuda sin inferencia y
   assert.match(html, /MXN · IVA explícito 0%\/16% · IVA PPD pendiente\. REP reclasifica solo impuestos DR originales/);
   assert.match(html, /no convierte FormaPago en banco\/efectivo/);
   assert.match(html, /Reconocimiento y liquidación separados/);
-  assert.match(html, /Configurar cuentas contables de esta empresa y sesión/);
-  assert.match(html, /Cuenta de caja\/banco por forma de pago/);
+  // Fase 3 · El <summary> «Configurar cuentas contables…» y el <h3>
+  // «Cuenta de caja/banco por forma de pago» los sustituyen los 4
+  // acordeones del mapa; ninguno es texto intocable y ya no se pintan.
+  assert.doesNotMatch(html, /Configurar cuentas contables de esta empresa y sesión/);
+  assert.doesNotMatch(html, /Cuenta de caja\/banco por forma de pago/);
 });
 
 test("fase 0 · estado de referencia: Empresa Prueba Paso 8, 0 fuentes, 0/19 cuentas, 0 borradores", () => {
@@ -119,8 +122,9 @@ test("fase 0 · estado de referencia: Empresa Prueba Paso 8, 0 fuentes, 0/19 cue
   const changed = applyFiscalProfile({ id: "profile-paso-8", rfc: "XAXX010101000", name: "Empresa Prueba Paso 8" });
   assert.equal(changed, true);
   // Fase 2 · el estado de referencia abre en Fuentes: el bloque de
-  // fuentes y su mensaje vacío viven ahí; borradores, reglas y los 19
-  // desplegables viven en Revisar y aprobar.
+  // fuentes y su mensaje vacío viven ahí; borradores y reglas viven en
+  // Revisar y aprobar. Fase 3 · los 19 desplegables viven solo en
+  // Configuración (4 acordeones), ya no en Revisar y aprobar.
   const html = renderJournalWorkspace();
   assert.match(html, /Empresa Prueba Paso 8/);
   assert.match(html, /RFC XAXX010101000/);
@@ -135,6 +139,9 @@ test("fase 0 · estado de referencia: Empresa Prueba Paso 8, 0 fuentes, 0/19 cue
   assert.match(reviewHtml, /Aún no hay borradores/);
   assert.match(reviewHtml, /Aún no hay pólizas contabilizadas/);
   assert.match(reviewHtml, /Aún no hay reglas confirmadas para este perfil fiscal/);
-  assert.equal(countOccurrences(reviewHtml, "Sin configurar"), 19, "los 19 desplegables en «Sin configurar» (0/19)");
+  assert.equal(countOccurrences(reviewHtml, "Sin configurar"), 0, "en Revisar y aprobar ya no hay desplegables de cuentas (Fase 3)");
+  journalState.activeTab = "config";
+  const configHtml = renderJournalWorkspace();
+  assert.equal(countOccurrences(configHtml, "Sin configurar"), 19, "los 19 desplegables en «Sin configurar» (0/19) viven en Configuración");
   resetJournalWorkspace();
 });

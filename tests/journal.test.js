@@ -71,8 +71,9 @@ test("una cuenta desactivada invalida nuevas propuestas pero no borra el catálo
 test("el workspace comunica revisión humana, borradores locales y ayuda sin adjuntos", () => {
   resetJournalWorkspace();
   // Fase 2 · «Catálogo de cuentas» vive en la configuración del motor
-  // (Revisar y aprobar), no en Fuentes.
-  journalState.activeTab = "review";
+  // (Revisar y aprobar), no en Fuentes. Fase 3 · la configuración del
+  // motor vive solo en Configuración.
+  journalState.activeTab = "config";
   const html = renderJournalWorkspace({ analysis: { facturas: [{ uuid: "uuid-1", serieFolio: "A-100", fecha: "2025-03-10", total: 1250, moneda: "MXN" }] } });
   assert.match(html, /Pólizas contables sugeridas/);
   assert.match(html, /Trabajo guardado en tu cuenta/);

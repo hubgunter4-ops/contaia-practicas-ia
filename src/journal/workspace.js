@@ -23,7 +23,7 @@ import { validateJournalDraft } from "./validation.js";
 import { JOURNAL_ACCOUNT_ROLES, PAYMENT_FORM_LABELS, emptyLifecycleAccounts } from "./cfdi-policy.js";
 import { generateLifecycleDrafts, mergeLifecycleDrafts, suggestPaymentPolicies } from "./journal-events.js";
 import { stableSnapshotKey } from "./cfdi-lifecycle.js";
-import { renderLifecycleConfiguration } from "./lifecycle-panel.js";
+import { defaultConfigOpenCategories, renderLifecycleConfiguration } from "./lifecycle-panel.js";
 import { buildCfdiAudit, filterAuditFindings } from "./audit-engine.js";
 import { createAuditFilters, DEFAULT_AUDIT_FILTERS, describeAuditScope, filterAuditSources } from "./audit-filters.js";
 import { buildAuditReportSpec, buildAuditWorkbookDownload } from "./audit-exporter.js";
@@ -42,6 +42,11 @@ function emptyState() {
     profileId: "", profileName: "", profileRfc: "", profileWorkspaces: {},
     activeTab: "drafts", selectedRuleId: "invoice-sale-example", selectedSourceIds: [], sources: [], sourcesFingerprint: "", bankFileName: "", handoffAnalysis: null, handoffSourceIds: [], handoffNotice: "", handoffBankRows: [], handoffBankSourceIds: [], handoffBankNotice: "",
     generationMode: "lifecycle", businessRfc: "", lifecycleAccounts: emptyLifecycleAccounts(), lifecycleConfigured: false,
+    // Fase 3 · Acordeones de Configuración abiertos (ids de categoría).
+    // null = sin elegir: al renderizar se deriva el primer incompleto.
+    // Solo UI en memoria: NO se incluye en snapshotProfileWorkspace (al
+    // cambiar de perfil vuelve al defecto).
+    configOpenCategories: null,
     catalog: createJournalCatalog(), rules: cloneJournalRules(), drafts: [], activeDraftId: "", notice: "", error: "", catalogError: "", ruleError: "",
     ruleGenerator: { proposals: [], blocked: [], confirmedRules: [], metrics: createRuleMetrics(), loaded: false, notice: "", error: "" },
     creditNoteApplications: {}, auditFilters: createAuditFilters(), auditDecisions: {}, auditActiveFindingId: "", auditExportBusy: false, auditExportNotice: "", auditExportError: false,
@@ -126,12 +131,19 @@ function restoreProfileWorkspace(profileId) {
   journalState.ruleGenerator.loaded = true;
   journalState.creditNoteApplications = clone(snapshot.creditNoteApplications, {});
   journalState.auditDecisions = clone(snapshot.auditDecisions, {});
+  // Fase 3 · Los acordeones abiertos son solo UI en memoria: al
+  // restaurar un perfil vuelven al defecto (primer incompleto).
+  journalState.configOpenCategories = null;
   return true;
 }
 
 function freshProfileWorkspace(profile) {
   // Perfil nuevo: se empieza limpio; los borradores y reglas del perfil
-  // anterior no se mezclan. El catálogo y las cuentas se conservan.
+  // anterior no se mezclan. El catálogo se conserva (las cuentas del
+  // catálogo son de la sesión), pero las cuentas de configuración del
+  // motor NO: son por empresa y sesión, y heredarlas mezclaría valores
+  // entre perfiles (Fase 3, paso 8 del plan). Al volver al perfil
+  // anterior se restauran desde su espacio guardado.
   journalState.drafts = [];
   journalState.activeDraftId = "";
   journalState.ruleGenerator.confirmedRules = [];
@@ -139,11 +151,15 @@ function freshProfileWorkspace(profile) {
   journalState.ruleGenerator.loaded = true;
   journalState.creditNoteApplications = {};
   journalState.auditDecisions = {};
+  journalState.lifecycleAccounts = emptyLifecycleAccounts();
+  journalState.lifecycleConfigured = false;
   journalState.period = "";
   journalState.businessRfc = String(profile?.rfc || "").trim().toUpperCase();
   journalState.companyName = String(profile?.name || "");
   journalState.companyLocalId = profile?.id ? `company-${profile.id}` : createCompanyLocalId();
   journalState.catalog.companyLocalId = journalState.companyLocalId;
+  // Fase 3 · Perfil nuevo: los acordeones abiertos vuelven al defecto.
+  journalState.configOpenCategories = null;
 }
 
 // Cambia el perfil fiscal activo en Pólizas: guarda el espacio actual y
@@ -165,6 +181,8 @@ export function applyFiscalProfile(profile) {
   } else if (!restoreProfileWorkspace("manual")) {
     journalState.businessRfc = "";
     journalState.companyLocalId = createCompanyLocalId();
+    // Fase 3 · Sin perfil guardado tampoco se heredan acordeones abiertos.
+    journalState.configOpenCategories = null;
   }
   journalState.selectedSourceIds = [];
   journalState.activeTab = "drafts";
@@ -439,8 +457,9 @@ function renderRuleGeneratorSection() {
 // evidencia de esta revisión: el bloque de selección de fuentes (con su
 // contador y sus dos salidas: Analizador CFDI y Conciliación) y el modo
 // de generación junto a las fuentes que alimenta. Fuera de esta pestaña
-// ya no aparece ningún control de fuentes; Revisar y aprobar y
-// Configuración muestran el resto de renderDraftsTab() sin cambios.
+// ya no aparece ningún control de fuentes. Fase 3 · Revisar y aprobar
+// muestra renderDraftsTab() sin la configuración del motor y
+// Configuración muestra renderConfigTab() con los 4 acordeones.
 // Fase 2 · Avisos de error y nota: se muestran en las tres pestañas
 // principales (antes vivían en renderDraftsTab, que las tres
 // renderizaban). Así, p. ej., la confirmación de «Limpiar selección»
@@ -454,10 +473,32 @@ function renderSourcesTab() {
   return `${renderJournalNotices()}${renderSourceSelector()}${modeSelector}`;
 }
 
+// Fase 3 · Acordeones abiertos de Configuración: lo elegido por el
+// usuario, o el primer incompleto si aún no eligió (null).
+function openConfigCategories() {
+  return journalState.configOpenCategories ?? defaultConfigOpenCategories(journalState.lifecycleAccounts);
+}
+
+// Fase 3 · La pestaña Configuración es la única que muestra la
+// configuración del motor (19 cuentas en 4 acordeones) o el selector
+// de regla en modo manual. Revisar y aprobar ya no la muestra.
+function renderConfigTab() {
+  return `${renderJournalNotices()}${journalState.generationMode === "lifecycle" ? renderLifecycleConfiguration(journalState, openConfigCategories()) : renderRuleSelector()}`;
+}
+
+// Fase 3 · Alterna un acordeón de Configuración. Función pura para
+// tests: si ya estaba abierto se cierra; si no, se abre (en viewport
+// angosto cierra los demás, en escritorio se permite más de uno).
+export function toggleConfigCategoryOpen(open, id, singleOpen) {
+  const current = Array.isArray(open) ? open : [];
+  if (current.includes(id)) return current.filter((entry) => entry !== id);
+  return singleOpen ? [id] : [...current, id];
+}
+
 function renderDraftsTab() {
   const notices = renderJournalNotices();
   const postedCount = postedJournalDrafts(journalState.drafts).length;
-  return `${notices}${journalState.generationMode === "lifecycle" ? renderLifecycleConfiguration(journalState) : renderRuleSelector()}<section class="journal-review-stage" aria-labelledby="journal-review-title"><div class="journal-section-heading"><div><p class="eyebrow">03 · BORRADORES LOCALES</p><h2 id="journal-review-title">Revisa antes de aprobar</h2></div><div class="journal-review-actions"><button type="button" class="button button-primary" data-journal-generate ${journalState.selectedSourceIds.length ? "" : "disabled"}>${journalState.generationMode === "lifecycle" ? "Generar pólizas del ciclo CFDI" : "Generar borrador"}</button><button type="button" class="button button-quiet" data-journal-export-posted-xlsx ${postedCount ? "" : "disabled"}>Exportar contabilizadas (XLSX)</button><button type="button" class="button button-quiet" data-journal-export-posted-csv ${postedCount ? "" : "disabled"}>Exportar contabilizadas (CSV)</button></div></div><p class="journal-inline-note">${postedCount ? `${postedCount} póliza(s) contabilizada(s), cada una con su asiento en Libro diario, lista(s) para exportar.` : "Aún no hay pólizas contabilizadas: aprueba un borrador y pulsa «Contabilizar» para crear su asiento en Libro diario."}</p>${renderPaymentSuggestions()}<div class="journal-review-layout"><div>${renderDraftList()}</div><div>${renderDraftDetail()}</div></div></section>${renderRuleGeneratorSection()}`;
+  return `${notices}<section class="journal-review-stage" aria-labelledby="journal-review-title"><div class="journal-section-heading"><div><p class="eyebrow">03 · BORRADORES LOCALES</p><h2 id="journal-review-title">Revisa antes de aprobar</h2></div><div class="journal-review-actions"><button type="button" class="button button-primary" data-journal-generate ${journalState.selectedSourceIds.length ? "" : "disabled"}>${journalState.generationMode === "lifecycle" ? "Generar pólizas del ciclo CFDI" : "Generar borrador"}</button><button type="button" class="button button-quiet" data-journal-export-posted-xlsx ${postedCount ? "" : "disabled"}>Exportar contabilizadas (XLSX)</button><button type="button" class="button button-quiet" data-journal-export-posted-csv ${postedCount ? "" : "disabled"}>Exportar contabilizadas (CSV)</button></div></div><p class="journal-inline-note">${postedCount ? `${postedCount} póliza(s) contabilizada(s), cada una con su asiento en Libro diario, lista(s) para exportar.` : "Aún no hay pólizas contabilizadas: aprueba un borrador y pulsa «Contabilizar» para crear su asiento en Libro diario."}</p>${renderPaymentSuggestions()}<div class="journal-review-layout"><div>${renderDraftList()}</div><div>${renderDraftDetail()}</div></div></section>${renderRuleGeneratorSection()}`;
 }
 
 function renderMonthCloseTab() {
@@ -598,9 +639,11 @@ function renderAssistantPanel() {
 
 // Fase 1 · La estructura: pestañas principales del flujo de pólizas y
 // vistas secundarias que ya existían. Desde la Fase 2, Fuentes tiene su
-// propio contenido (renderSourcesTab()); Revisar y aprobar y
-// Configuración muestran renderDraftsTab(). El contenido de esas dos se
-// mueve a su pestaña en las Fases 3–4.
+// propio contenido (renderSourcesTab()). Desde la Fase 3, Configuración
+// tiene el suyo (renderConfigTab(): motor en 4 acordeones o selector de
+// regla) y Revisar y aprobar muestra solo borradores y reglas
+// (renderDraftsTab()). El aviso de cuentas faltantes de la Fase 4 va en
+// Revisar y aprobar.
 const MAIN_JOURNAL_TABS = [["sources", "1 · Fuentes"], ["review", "2 · Revisar y aprobar"], ["config", "3 · Configuración"]];
 const SECONDARY_JOURNAL_TABS = [["rules", "Reglas"], ["adjustments", "Notas de crédito"], ["close", "Cierre del mes"], ["audit-global", "Auditoría global"], ["audit-partial", "Auditoría parcial"], ["catalog", "Catálogo"]];
 
@@ -668,11 +711,12 @@ export function renderJournalWorkspace({ analysis = null, bankRows = [], bankFil
   const header = renderToolHeader({ id: "accounting-journal", eyebrow: "CONTAIA HERRAMIENTAS · CONTABILIDAD Y AUDITORÍA LOCAL", title: "Pólizas contables sugeridas", description: "Reconstruye factura, pago y ajuste desde fuentes seleccionadas; la auditoría CFDI local muestra evidencia y pendientes. Revisa antes de aprobar; nada se contabiliza automáticamente.", statusLabel, statusKind: draftCount ? "attention" : sourceCount ? "ready" : "info", className: "journal-header", actions: [{ label: "Volver a Herramientas", section: "tools", arrow: false }] });
   // Fase 1 · el id heredado "drafts" se resuelve por contexto en tiempo
   // de render (resolveJournalTab). Fase 2 · Fuentes ya tiene su propio
-  // contenido (renderSourcesTab()); Revisar y aprobar y Configuración
-  // muestran renderDraftsTab().
+  // contenido (renderSourcesTab()). Fase 3 · Configuración tiene el suyo
+  // (renderConfigTab()); Revisar y aprobar muestra renderDraftsTab()
+  // sin la configuración del motor.
   const resolvedTab = resolveJournalTab(journalState.activeTab);
   const tabs = [...MAIN_JOURNAL_TABS, ...SECONDARY_JOURNAL_TABS];
-  const activeContent = resolvedTab === "sources" ? renderSourcesTab() : resolvedTab === "catalog" ? renderCatalogTab() : resolvedTab === "rules" ? renderRulesTab() : resolvedTab === "adjustments" ? renderCreditNotesTab() : resolvedTab === "close" ? renderMonthCloseTab() : resolvedTab === "audit-global" ? renderGlobalAuditTab() : resolvedTab === "audit-partial" ? renderPartialAuditTab() : renderDraftsTab();
+  const activeContent = resolvedTab === "sources" ? renderSourcesTab() : resolvedTab === "config" ? renderConfigTab() : resolvedTab === "catalog" ? renderCatalogTab() : resolvedTab === "rules" ? renderRulesTab() : resolvedTab === "adjustments" ? renderCreditNotesTab() : resolvedTab === "close" ? renderMonthCloseTab() : resolvedTab === "audit-global" ? renderGlobalAuditTab() : resolvedTab === "audit-partial" ? renderPartialAuditTab() : renderDraftsTab();
   // Punto 4: arriba siempre se ve en qué cliente/RFC y periodo se
   // trabaja. Con perfil fiscal, el nombre y el RFC vienen del perfil y
   // no se editan aquí; sin perfil, el trabajo es manual y local.
@@ -871,6 +915,9 @@ export function bindJournalWorkspace(app, { onUpdate = () => {}, onAssistantSend
         journalState.catalog.companyLocalId = journalState.companyLocalId;
         journalState.lifecycleAccounts = emptyLifecycleAccounts();
         journalState.lifecycleConfigured = false;
+        // Fase 3 · Al cambiar de empresa se vacían las cuentas y los
+        // acordeones abiertos vuelven al defecto.
+        journalState.configOpenCategories = null;
         clearAssistantContext();
         app.querySelectorAll?.("[data-journal-source]").forEach((input) => { input.checked = false; input.closest(".journal-source-card")?.classList.remove("is-selected"); });
         app.querySelectorAll?.("[data-journal-lifecycle-account]").forEach((input) => { input.innerHTML = accountOptions(); input.value = ""; });
@@ -932,6 +979,16 @@ export function bindJournalWorkspace(app, { onUpdate = () => {}, onAssistantSend
     }
   });
   addListener("click", (event) => {
+    // Fase 3 · Acordeón de Configuración: alterna la categoría y
+    // re-renderiza; en viewport angosto abrir una cierra las demás.
+    // Va antes del manejador genérico de pestaña.
+    const configCategory = event.target.closest?.("[data-journal-config-category]");
+    if (configCategory) {
+      const id = configCategory.dataset.journalConfigCategory || "";
+      const singleOpen = typeof window !== "undefined" && window.matchMedia?.("(max-width: 760px)").matches;
+      journalState.configOpenCategories = toggleConfigCategoryOpen(openConfigCategories(), id, singleOpen);
+      onUpdate(); return;
+    }
     const tab = event.target.closest("[data-journal-tab]");
     if (tab) { journalState.activeTab = tab.dataset.journalTab || "drafts"; journalState.auditActiveFindingId = ""; onUpdate(); return; }
     if (event.target.closest("[data-journal-clear-selection]")) { journalState.selectedSourceIds = []; journalState.notice = "Selección vaciada localmente; las fuentes originales no se eliminaron."; onUpdate(); return; }
