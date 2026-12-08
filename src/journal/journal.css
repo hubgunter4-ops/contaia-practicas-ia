@@ -20,14 +20,30 @@
 .journal-tabs button:hover, .journal-tabs button:focus-visible { color: var(--fiscal-petroleum); background: #edf3ef; }
 .journal-tabs button.is-active { border-bottom-color: var(--fiscal-jade); color: var(--fiscal-petroleum); background: #edf3ef; }
 /* Fase 1 · Barra resumen fija: queda bajo el topbar del sitio (59px en
-   escritorio, 45px a ≤760px; z-index 900) y por encima del contenido. */
+   escritorio, z-index 900) y por encima del contenido.
+   Fase 6 · El topbar NO mide 59px/45px en angosto: a ≤1000px se
+   reacomoda en dos filas (styles.css, Bloque 36: .section-tabs pasa a
+   una fila propia de ancho completo; min-height 59px a ≤1000px y 78px
+   a ≤760px, pero la altura real de dos filas es ~80px y ~90px: fila 1
+   logo 38px/32px + controles de sesión ~36px, fila 2 pestañas
+   38px/36px, más gaps y padding). Con top: 45px la barra quedaba
+   45px por debajo del topbar pegajoso (z-index 900 > 50): tapada al
+   hacer scroll en el teléfono. Desplazamientos con margen para que
+   la barra siga visible sin adivinar el píxel exacto: 86px a
+   ≤1000px y 98px a ≤760px. El anclaje #contenido recibe el mismo
+   margen (su scroll-margin-top global es 72px y tampoco libra las
+   dos filas en móvil). */
 .journal-summary-bar { position: sticky; top: 59px; z-index: 50; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 14px; padding: 10px 15px; border: 1px solid var(--fiscal-line); border-radius: 9px; background: #fffefa; box-shadow: 0 5px 18px rgba(18,59,67,.06); color: #395253; font-size: 12px; line-height: 1.45; }
 .journal-summary-counters { display: flex; flex-wrap: wrap; gap: 4px 2px; margin: 0; }
 .journal-summary-counters b { color: var(--fiscal-petroleum); font-family: var(--mono); }
 .journal-summary-next { flex: 1; min-width: 220px; margin: 0; color: #627270; }
 .journal-summary-next b { color: var(--fiscal-petroleum); }
+@media (max-width: 1000px) {
+  .journal-summary-bar { top: 86px; }
+  #contenido.journal-page { scroll-margin-top: 98px; }
+}
 @media (max-width: 760px) {
-  .journal-summary-bar { top: 45px; }
+  .journal-summary-bar { top: 98px; }
 }
 .journal-source-stage, .journal-rule-stage, .journal-review-stage, .journal-config-stage { margin-bottom: 14px; padding: clamp(14px, 2vw, 22px); border: 1px solid var(--fiscal-line); border-radius: 10px; background: #fffefa; box-shadow: 0 5px 18px rgba(18,59,67,.045); }
 .journal-section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
