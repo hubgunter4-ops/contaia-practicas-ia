@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>ContaIA — Inicio</title>
+<style>
+  :root { --petrol: #123B43; --petrol-deep: #0D2E35; --jade: #16866F; --jade-ink: #126A57; --ivory: #F5F4EC; --sand: #E4E6D8; --coral: #E98268; --amber: #D9B84C; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Alegreya Sans", system-ui, sans-serif; background: var(--ivory); color: var(--petrol); }
+  header { background: var(--petrol); color: #fff; padding: 18px 28px; display: flex; align-items: center; gap: 12px; }
+  header h1 { margin: 0; font-size: 26px; }
+  header span { font-size: 13px; opacity: .8; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px; }
+  .card { background: #fff; border: 1px solid var(--sand); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 4px; font-size: 19px; }
+  .card p { margin: 0 0 12px; color: #44565a; }
+  .breadcrumb { font-size: 13px; color: var(--jade-ink); margin-bottom: 16px; }
+  .breadcrumb b { color: var(--petrol); }
+  button { background: var(--jade); color: #fff; border: 0; border-radius: 8px; padding: 9px 16px; font-size: 15px; cursor: pointer; }
+  button.secondary { background: #fff; color: var(--petrol); border: 1px solid var(--sand); }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select { width: 100%; padding: 9px 10px; border: 1px solid var(--sand); border-radius: 8px; font-size: 15px; margin-bottom: 10px; }
+  label { font-size: 13px; color: #44565a; display: block; margin-bottom: 4px; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  .list { list-style: none; margin: 0 0 12px; padding: 0; }
+  .list li { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border: 1px solid var(--sand); border-radius: 8px; margin-bottom: 8px; background: #fff; }
+  .list li small { color: #44565a; display: block; }
+  .error { color: #9c3a26; background: #fdf0ec; border: 1px solid var(--coral); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; display: none; }
+  .resume { border: 2px solid var(--jade); }
+  .hidden { display: none; }
+  .hint { font-size: 13px; color: #44565a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ContaIA</h1>
+  <span>Inicio · Contador → RFC → Sesión</span>
+</header>
+<main>
+  <div class="breadcrumb" id="breadcrumb">Inicio</div>
+  <div class="error" id="error"></div>
+
+  <section class="card resume hidden" id="resume-card">
+    <h2>Continuar donde quedaste</h2>
+    <p id="resume-text"></p>
+    <button id="resume-enter">Continuar</button>
+    <button class="secondary" id="resume-other">Elegir otra sesión</button>
+  </section>
+
+  <section class="card" id="step-contador">
+    <h2>1 · Contador</h2>
+    <p>Elige tu perfil en este equipo. No es un login en la nube: el perfil es local.</p>
+    <ul class="list" id="contador-list"></ul>
+    <div class="row">
+      <div>
+        <label for="contador-nombre">Nombre del contador</label>
+        <input id="contador-nombre" type="text" placeholder="Ej. Juan Martínez" maxlength="80">
+      </div>
+      <div>
+        <label for="contador-pin">PIN opcional (4 dígitos, solo separa perfiles)</label>
+        <input id="contador-pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••">
+      </div>
+    </div>
+    <button id="contador-create">Crear contador</button>
+  </section>
+
+  <section class="card hidden" id="step-rfc">
+    <h2>2 · RFC</h2>
+    <p id="rfc-sub">RFC del contador activo.</p>
+    <ul class="list" id="rfc-list"></ul>
+    <div class="row">
+      <div>
+        <label for="rfc-value">RFC (12 o 13 caracteres, patrón SAT)</label>
+        <input id="rfc-value" type="text" placeholder="Ej. XAXX010101000" maxlength="13">
+      </div>
+      <div>
+        <label for="rfc-razon">Razón social</label>
+        <input id="rfc-razon" type="text" placeholder="Ej. Empresa Prueba" maxlength="80">
+      </div>
+    </div>
+    <button id="rfc-create">Agregar RFC</button>
+    <p class="hint" id="rfc-limit"></p>
+  </section>
+
+  <section class="card hidden" id="step-sesion">
+    <h2>3 · Sesión / Periodo</h2>
+    <p id="sesion-sub">Sesiones del RFC activo.</p>
+    <ul class="list" id="sesion-list"></ul>
+    <div class="row">
+      <div>
+        <label for="sesion-nombre">Nombre de la sesión</label>
+        <input id="sesion-nombre" type="text" placeholder="Ej. Jul 2026" maxlength="80">
+      </div>
+      <div>
+        <label for="sesion-periodo">Periodo</label>
+        <input id="sesion-periodo" type="text" placeholder="Ej. 2026-07" maxlength="20">
+      </div>
+    </div>
+    <button id="sesion-create">Crear sesión</button>
+  </section>
+
+  <section class="card hidden" id="step-pin">
+    <h2>PIN del contador</h2>
+    <p>Este perfil tiene PIN. Escríbelo para abrirlo.</p>
+    <label for="pin-value">PIN (4 dígitos)</label>
+    <input id="pin-value" type="password" inputmode="numeric" maxlength="4" placeholder="••••">
+    <button id="pin-check">Abrir perfil</button>
+    <button class="secondary" id="pin-cancel">Volver</button>
+  </section>
+</main>
+<script src="./start-renderer.js"></script>
+</body>
+</html>
