@@ -31,10 +31,11 @@ Repositorios hermanos (NO están en este repo, no mezclar):
   rebasarlo a 160 antes), **#214** Dependabot (fast-xml-parser
   5.12.0→5.12.1) y **#225** (ContaIA Desktop v2.1 JavaFX, en draft).
   Ninguno se fusiona sin la palabra explícita de Manuel.
-- Despliegue de producción en verificación (no afirmar que está live):
-  Vercel no creó despliegue para los merges del 7 dic; los despliegues
-  de ramas fallan con «Header at index 2 has invalid source pattern
-  "/src/*"» (del #210, `vercel.json`).
+- Producción NO actualizada (verificado 2026-12-07 20:47 CST): Vercel aceptó
+  4 disparos del Deploy Hook "contaia-main-redeploy" y 3 creaciones manuales,
+  pero no creó ningún despliegue de 0711efb46 (AV 160); contaia.site sigue
+  sirviendo AV 151 (despliegue 73333e5, PR #212). Reconexión de la integración
+  de GitHub en curso; si publica, actualizar de nuevo.
 - Suite en `main`: `npm test` = 2784 tests, 2770 pass, **14 fallos
   preexistentes** (medida 2026-12-06, antes de la corrida). Comparar por
   NOMBRE de test, no solo por conteo.
