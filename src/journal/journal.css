@@ -113,6 +113,11 @@
 .journal-totals .is-unbalanced b { color: #8e4b3d; }
 .journal-validation { margin: 9px 0; padding: 10px 11px; border-left: 3px solid var(--fiscal-validation); background: #fff9e8; color: #66561a; font-size: 10px; line-height: 1.45; }
 .journal-validation--error { border-left-color: var(--fiscal-coral); background: #fff1ed; color: #7b322b; }
+/* Fase 4 · Aviso de cuentas faltantes en Revisar y aprobar: mismo
+   lenguaje visual de advertencia que .journal-validation. */
+.journal-missing-accounts { display: grid; gap: 8px; margin: 12px 0 0; padding: 10px 11px; border-left: 3px solid var(--fiscal-validation); background: #fff9e8; color: #66561a; font-size: 11px; line-height: 1.45; }
+.journal-missing-accounts p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.journal-missing-accounts .button { flex: none; }
 .journal-validation b { color: var(--fiscal-petroleum); }
 .journal-validation ul { margin: 4px 0 0; padding-left: 17px; }
 .journal-acknowledge { display: flex; gap: 7px; align-items: flex-start; margin-top: 9px; color: #584d1e; cursor: pointer; }

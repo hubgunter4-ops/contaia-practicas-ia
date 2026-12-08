@@ -23,7 +23,7 @@ import { validateJournalDraft } from "./validation.js";
 import { JOURNAL_ACCOUNT_ROLES, PAYMENT_FORM_LABELS, emptyLifecycleAccounts } from "./cfdi-policy.js";
 import { generateLifecycleDrafts, mergeLifecycleDrafts, suggestPaymentPolicies } from "./journal-events.js";
 import { stableSnapshotKey } from "./cfdi-lifecycle.js";
-import { defaultConfigOpenCategories, renderLifecycleConfiguration } from "./lifecycle-panel.js";
+import { defaultConfigOpenCategories, missingLifecycleAccountsByCategory, renderLifecycleConfiguration } from "./lifecycle-panel.js";
 import { buildCfdiAudit, filterAuditFindings } from "./audit-engine.js";
 import { createAuditFilters, DEFAULT_AUDIT_FILTERS, describeAuditScope, filterAuditSources } from "./audit-filters.js";
 import { buildAuditReportSpec, buildAuditWorkbookDownload } from "./audit-exporter.js";
@@ -498,7 +498,27 @@ export function toggleConfigCategoryOpen(open, id, singleOpen) {
 function renderDraftsTab() {
   const notices = renderJournalNotices();
   const postedCount = postedJournalDrafts(journalState.drafts).length;
-  return `${notices}<section class="journal-review-stage" aria-labelledby="journal-review-title"><div class="journal-section-heading"><div><p class="eyebrow">03 · BORRADORES LOCALES</p><h2 id="journal-review-title">Revisa antes de aprobar</h2></div><div class="journal-review-actions"><button type="button" class="button button-primary" data-journal-generate ${journalState.selectedSourceIds.length ? "" : "disabled"}>${journalState.generationMode === "lifecycle" ? "Generar pólizas del ciclo CFDI" : "Generar borrador"}</button><button type="button" class="button button-quiet" data-journal-export-posted-xlsx ${postedCount ? "" : "disabled"}>Exportar contabilizadas (XLSX)</button><button type="button" class="button button-quiet" data-journal-export-posted-csv ${postedCount ? "" : "disabled"}>Exportar contabilizadas (CSV)</button></div></div><p class="journal-inline-note">${postedCount ? `${postedCount} póliza(s) contabilizada(s), cada una con su asiento en Libro diario, lista(s) para exportar.` : "Aún no hay pólizas contabilizadas: aprueba un borrador y pulsa «Contabilizar» para crear su asiento en Libro diario."}</p>${renderPaymentSuggestions()}<div class="journal-review-layout"><div>${renderDraftList()}</div><div>${renderDraftDetail()}</div></div></section>${renderRuleGeneratorSection()}`;
+  return `${notices}${renderMissingAccountsNotice()}<section class="journal-review-stage" aria-labelledby="journal-review-title"><div class="journal-section-heading"><div><p class="eyebrow">03 · BORRADORES LOCALES</p><h2 id="journal-review-title">Revisa antes de aprobar</h2></div><div class="journal-review-actions"><button type="button" class="button button-primary" data-journal-generate ${journalState.selectedSourceIds.length ? "" : "disabled"}>${journalState.generationMode === "lifecycle" ? "Generar pólizas del ciclo CFDI" : "Generar borrador"}</button><button type="button" class="button button-quiet" data-journal-export-posted-xlsx ${postedCount ? "" : "disabled"}>Exportar contabilizadas (XLSX)</button><button type="button" class="button button-quiet" data-journal-export-posted-csv ${postedCount ? "" : "disabled"}>Exportar contabilizadas (CSV)</button></div></div><p class="journal-inline-note">${postedCount ? `${postedCount} póliza(s) contabilizada(s), cada una con su asiento en Libro diario, lista(s) para exportar.` : "Aún no hay pólizas contabilizadas: aprueba un borrador y pulsa «Contabilizar» para crear su asiento en Libro diario."}</p>${renderPaymentSuggestions()}<div class="journal-review-layout"><div>${renderDraftList()}</div><div>${renderDraftDetail()}</div></div></section>${renderRuleGeneratorSection()}`;
+}
+
+// Fase 4 · Aviso con enlace cuando faltan cuentas del ciclo CFDI:
+// una línea por categoría incompleta («Faltan n cuentas en
+// [categoría]») con botón «Ir a Configuración» que abre esa
+// categoría. Aviso, nunca bloqueo silencioso: Generar sigue
+// disponible. En modo manual las 19 cuentas no aplican (ahí manda el
+// selector de regla) y no se muestra nada; tampoco cuando todo está
+// completo.
+export function renderMissingAccountsNotice() {
+  if (journalState.generationMode !== "lifecycle") return "";
+  const missing = missingLifecycleAccountsByCategory(journalState.lifecycleAccounts);
+  if (!missing.length) return "";
+  const lines = missing.map((entry) => {
+    const text = entry.missing === 1
+      ? `Falta 1 cuenta en ${entry.title}`
+      : `Faltan ${entry.missing} cuentas en ${entry.title}`;
+    return `<p><span>${escapeHtml(text)}</span> <button type="button" class="button button-quiet" data-journal-goto-config-category="${escapeHtml(entry.id)}">Ir a Configuración</button></p>`;
+  }).join("");
+  return `<div class="journal-missing-accounts" role="status">${lines}</div>`;
 }
 
 function renderMonthCloseTab() {
@@ -987,6 +1007,16 @@ export function bindJournalWorkspace(app, { onUpdate = () => {}, onAssistantSend
       const id = configCategory.dataset.journalConfigCategory || "";
       const singleOpen = typeof window !== "undefined" && window.matchMedia?.("(max-width: 760px)").matches;
       journalState.configOpenCategories = toggleConfigCategoryOpen(openConfigCategories(), id, singleOpen);
+      onUpdate(); return;
+    }
+    // Fase 4 · Enlace del aviso de cuentas faltantes: abre
+    // Configuración con ese acordeón abierto y los demás cerrados.
+    // Va antes del manejador genérico de pestaña.
+    const gotoConfigCategory = event.target.closest?.("[data-journal-goto-config-category]");
+    if (gotoConfigCategory) {
+      const id = gotoConfigCategory.dataset.journalGotoConfigCategory || "";
+      journalState.activeTab = "config";
+      journalState.configOpenCategories = [id];
       onUpdate(); return;
     }
     const tab = event.target.closest("[data-journal-tab]");
