@@ -122,9 +122,10 @@ test("fase 0 · estado de referencia: Empresa Prueba Paso 8, 0 fuentes, 0/19 cue
   const changed = applyFiscalProfile({ id: "profile-paso-8", rfc: "XAXX010101000", name: "Empresa Prueba Paso 8" });
   assert.equal(changed, true);
   // Fase 2 · el estado de referencia abre en Fuentes: el bloque de
-  // fuentes y su mensaje vacío viven ahí; borradores y reglas viven en
+  // fuentes y su mensaje vacío viven ahí; los borradores viven en
   // Revisar y aprobar. Fase 3 · los 19 desplegables viven solo en
   // Configuración (4 acordeones), ya no en Revisar y aprobar.
+  // Fase 5 · las reglas confirmadas viven solo en la pestaña Reglas.
   const html = renderJournalWorkspace();
   assert.match(html, /Empresa Prueba Paso 8/);
   assert.match(html, /RFC XAXX010101000/);
@@ -138,8 +139,11 @@ test("fase 0 · estado de referencia: Empresa Prueba Paso 8, 0 fuentes, 0/19 cue
   const reviewHtml = renderJournalWorkspace();
   assert.match(reviewHtml, /Aún no hay borradores/);
   assert.match(reviewHtml, /Aún no hay pólizas contabilizadas/);
-  assert.match(reviewHtml, /Aún no hay reglas confirmadas para este perfil fiscal/);
+  assert.doesNotMatch(reviewHtml, /Aún no hay reglas confirmadas para este perfil fiscal/, "Fase 5: las reglas viven solo en Reglas");
   assert.equal(countOccurrences(reviewHtml, "Sin configurar"), 0, "en Revisar y aprobar ya no hay desplegables de cuentas (Fase 3)");
+  journalState.activeTab = "rules";
+  const rulesHtml = renderJournalWorkspace();
+  assert.match(rulesHtml, /Aún no hay reglas confirmadas para este perfil fiscal/);
   journalState.activeTab = "config";
   const configHtml = renderJournalWorkspace();
   assert.equal(countOccurrences(configHtml, "Sin configurar"), 19, "los 19 desplegables en «Sin configurar» (0/19) viven en Configuración");
