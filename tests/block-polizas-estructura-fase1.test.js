@@ -157,11 +157,12 @@ test("fase 1 · la fila de pestañas: 3 principales en orden y luego las 6 secun
   resetJournalWorkspace();
 });
 
-test("fase 2 · el contenido se reparte por pestaña: fuentes en Fuentes, motor/borradores/reglas en Revisar y aprobar", () => {
+test("fase 2 · el contenido se reparte por pestaña: fuentes en Fuentes, borradores/reglas en Revisar y aprobar, motor en Configuración", () => {
   // Fase 2 · este test sustituye al de Fase 1 («las tres principales
   // muestran el mismo contenido»): el reparto del plan mueve las fuentes
-  // y el modo a Fuentes; el motor, los borradores y las reglas quedan en
-  // Revisar y aprobar (y Configuración).
+  // y el modo a Fuentes; los borradores y las reglas quedan en Revisar
+  // y aprobar. Fase 3 · el motor (19 cuentas en 4 acordeones) vive solo
+  // en Configuración.
   const html = referenceState();
   assert.match(html, /Selecciona las fuentes de esta revisión/);
   assert.match(html, /Modo de generación/);
@@ -172,12 +173,17 @@ test("fase 2 · el contenido se reparte por pestaña: fuentes en Fuentes, motor/
   assert.match(html, /Trabajo guardado en tu cuenta/);
   journalState.activeTab = "review";
   const reviewHtml = renderJournalWorkspace();
-  assert.equal(countOccurrences(reviewHtml, "Sin configurar"), 19, "los 19 desplegables siguen en Revisar y aprobar");
-  assert.match(reviewHtml, /Reconocimiento y liquidación separados/);
+  assert.equal(countOccurrences(reviewHtml, "Sin configurar"), 0, "en Revisar y aprobar ya no hay desplegables de cuentas (Fase 3)");
+  assert.doesNotMatch(reviewHtml, /Reconocimiento y liquidación separados/);
+  assert.doesNotMatch(reviewHtml, /No se asignan cuentas por inferencia/);
   assert.match(reviewHtml, /Aún no hay borradores/);
   assert.match(reviewHtml, /Genera reglas cuando tú lo pides/);
-  assert.match(reviewHtml, /No se asignan cuentas por inferencia/);
   assert.doesNotMatch(reviewHtml, /Selecciona las fuentes de esta revisión/);
+  journalState.activeTab = "config";
+  const configHtml = renderJournalWorkspace();
+  assert.equal(countOccurrences(configHtml, "Sin configurar"), 19, "los 19 desplegables viven en Configuración");
+  assert.match(configHtml, /Reconocimiento y liquidación separados/);
+  assert.match(configHtml, /No se asignan cuentas por inferencia/);
   resetJournalWorkspace();
 });
 

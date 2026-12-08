@@ -213,11 +213,19 @@
 
 /* Configuración del ciclo CFDI: reutiliza la paleta y el layout del workspace. */
 .journal-generation-mode { margin: 16px 0; max-width: 640px; }
-.journal-lifecycle-accounts { margin-top: 18px; border-top: 1px solid var(--fiscal-line); padding-top: 14px; }
-.journal-lifecycle-accounts summary { min-height: 44px; color: var(--fiscal-petroleum); font-weight: 700; cursor: pointer; }
-.journal-lifecycle-accounts p { color: #48635e; font-size: 13px; line-height: 1.5; }
-.journal-lifecycle-accounts h3 { margin-top: 20px; color: var(--fiscal-petroleum); }
-.journal-page .journal-lifecycle-accounts select, .journal-page .journal-generation-mode select { min-height: 44px; }
+/* Fase 3 · Acordeones de Configuración por categoría: botón a todo el
+   ancho, título a la izquierda, avance + chevron a la derecha; el cuerpo
+   reutiliza .journal-form-grid (1 columna a ≤700px, sin scroll
+   horizontal en móvil). */
+.journal-config-category { margin-top: 12px; border: 1px solid var(--fiscal-line); border-radius: 9px; background: #fff; overflow: hidden; }
+.journal-config-category-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 10px 13px; border: 0; background: #f8faf5; color: var(--fiscal-petroleum); font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
+.journal-config-category-head:hover, .journal-config-category-head:focus-visible { background: #edf3ef; }
+.journal-config-category-title { min-width: 0; overflow-wrap: anywhere; }
+.journal-config-category-chevron { flex: none; color: var(--fiscal-jade); font-size: 15px; }
+.journal-config-category-body { padding: 4px 13px 15px; }
+.journal-config-category-body .journal-form-grid { margin-top: 10px; }
+.journal-config-help { margin-top: 16px; color: #48635e; font-size: 13px; line-height: 1.5; }
+.journal-page .journal-config-category-body select, .journal-page .journal-generation-mode select { min-height: 44px; }
 .journal-rule-stage [data-journal-business-rfc] { text-transform: uppercase; min-height: 44px; }
 .journal-page .journal-inline-note[role="status"] { margin-bottom: 14px; padding: 12px; border-left: 3px solid var(--fiscal-jade); background: #edf5ef; font-size: 13px; }
 
