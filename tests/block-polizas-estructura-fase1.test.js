@@ -217,8 +217,13 @@ test("fase 1 · los estados vacíos de las auditorías enlazan a Fuentes", () =>
   resetJournalWorkspace();
 });
 
-test("fase 1 · CSS: la barra resumen es sticky bajo el topbar (59px escritorio, 45px a ≤760px, z-index 50)", () => {
+test("fase 1 · CSS: la barra resumen es sticky bajo el topbar (59px escritorio, 86px a ≤1000px, 98px a ≤760px, z-index 50)", () => {
   assert.match(JOURNAL_CSS, /\.journal-summary-bar \{ position: sticky; top: 59px; z-index: 50;/);
-  const mobile = JOURNAL_CSS.match(/@media \(max-width: 760px\) \{[\s\S]*?\.journal-summary-bar \{ top: 45px; \}[\s\S]*?\}/);
-  assert.ok(mobile, "a ≤760px la barra baja a top: 45px (altura del topbar móvil)");
+  // Fase 6: el topbar es de dos filas a ≤1000px (~80px) y a ≤760px
+  // (~90px); el 45px original dejaba la barra tapada por el topbar
+  // pegajoso en el teléfono (ver fase6-pulido.md § 1a).
+  const tablet = JOURNAL_CSS.match(/@media \(max-width: 1000px\) \{[\s\S]*?\.journal-summary-bar \{ top: 86px; \}[\s\S]*?\}/);
+  assert.ok(tablet, "a ≤1000px la barra baja a top: 86px (topbar de dos filas)");
+  const mobile = JOURNAL_CSS.match(/@media \(max-width: 760px\) \{[\s\S]*?\.journal-summary-bar \{ top: 98px; \}[\s\S]*?\}/);
+  assert.ok(mobile, "a ≤760px la barra baja a top: 98px (topbar de dos filas + padding)");
 });
