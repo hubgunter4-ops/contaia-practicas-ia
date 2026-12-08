@@ -190,9 +190,9 @@ test("cargar el análisis no genera propuestas: solo el botón explícito", () =
   const catalog = catalogWithTax();
   journalState.catalog = catalog;
   journalState.businessRfc = "AAA010101AAA";
-  // Fase 2 · la sección de reglas vive en Revisar y aprobar, no en
-  // Fuentes (donde cae el render por defecto con fuentes sin borradores).
-  journalState.activeTab = "review";
+  // Fase 5 · la sección de reglas vive solo en la pestaña Reglas, no
+  // en Revisar y aprobar (donde vivía desde la Fase 2).
+  journalState.activeTab = "rules";
   const html = renderJournalWorkspace({ analysis: { facturas: [SALE] } });
   assert.equal(journalState.ruleGenerator.proposals.length, 0);
   assert.match(html, /data-rule-generate/);
@@ -205,8 +205,8 @@ test("cargar el análisis no genera propuestas: solo el botón explícito", () =
 
 test("la sección muestra estadísticas, reglas confirmadas y texto honesto", () => {
   resetJournalWorkspace();
-  // Fase 2 · la sección de reglas vive en Revisar y aprobar.
-  journalState.activeTab = "review";
+  // Fase 5 · la sección de reglas vive solo en la pestaña Reglas.
+  journalState.activeTab = "rules";
   const html = renderJournalWorkspace({ analysis: { facturas: [SALE] } });
   assert.match(html, /Genera reglas cuando tú lo pides/);
   assert.match(html, /Precisión primera sugerencia/);

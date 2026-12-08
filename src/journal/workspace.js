@@ -495,10 +495,14 @@ export function toggleConfigCategoryOpen(open, id, singleOpen) {
   return singleOpen ? [id] : [...current, id];
 }
 
+// Fase 5 · Revisar y aprobar ya NO muestra el generador de reglas:
+// el bloque «Genera reglas cuando tú lo pides» vive solo en la
+// pestaña Reglas (renderRulesTab). Borradores, configuración y
+// exportaciones siguen intactos.
 function renderDraftsTab() {
   const notices = renderJournalNotices();
   const postedCount = postedJournalDrafts(journalState.drafts).length;
-  return `${notices}${renderMissingAccountsNotice()}<section class="journal-review-stage" aria-labelledby="journal-review-title"><div class="journal-section-heading"><div><p class="eyebrow">03 · BORRADORES LOCALES</p><h2 id="journal-review-title">Revisa antes de aprobar</h2></div><div class="journal-review-actions"><button type="button" class="button button-primary" data-journal-generate ${journalState.selectedSourceIds.length ? "" : "disabled"}>${journalState.generationMode === "lifecycle" ? "Generar pólizas del ciclo CFDI" : "Generar borrador"}</button><button type="button" class="button button-quiet" data-journal-export-posted-xlsx ${postedCount ? "" : "disabled"}>Exportar contabilizadas (XLSX)</button><button type="button" class="button button-quiet" data-journal-export-posted-csv ${postedCount ? "" : "disabled"}>Exportar contabilizadas (CSV)</button></div></div><p class="journal-inline-note">${postedCount ? `${postedCount} póliza(s) contabilizada(s), cada una con su asiento en Libro diario, lista(s) para exportar.` : "Aún no hay pólizas contabilizadas: aprueba un borrador y pulsa «Contabilizar» para crear su asiento en Libro diario."}</p>${renderPaymentSuggestions()}<div class="journal-review-layout"><div>${renderDraftList()}</div><div>${renderDraftDetail()}</div></div></section>${renderRuleGeneratorSection()}`;
+  return `${notices}${renderMissingAccountsNotice()}<section class="journal-review-stage" aria-labelledby="journal-review-title"><div class="journal-section-heading"><div><p class="eyebrow">03 · BORRADORES LOCALES</p><h2 id="journal-review-title">Revisa antes de aprobar</h2></div><div class="journal-review-actions"><button type="button" class="button button-primary" data-journal-generate ${journalState.selectedSourceIds.length ? "" : "disabled"}>${journalState.generationMode === "lifecycle" ? "Generar pólizas del ciclo CFDI" : "Generar borrador"}</button><button type="button" class="button button-quiet" data-journal-export-posted-xlsx ${postedCount ? "" : "disabled"}>Exportar contabilizadas (XLSX)</button><button type="button" class="button button-quiet" data-journal-export-posted-csv ${postedCount ? "" : "disabled"}>Exportar contabilizadas (CSV)</button></div></div><p class="journal-inline-note">${postedCount ? `${postedCount} póliza(s) contabilizada(s), cada una con su asiento en Libro diario, lista(s) para exportar.` : "Aún no hay pólizas contabilizadas: aprueba un borrador y pulsa «Contabilizar» para crear su asiento en Libro diario."}</p>${renderPaymentSuggestions()}<div class="journal-review-layout"><div>${renderDraftList()}</div><div>${renderDraftDetail()}</div></div></section>`;
 }
 
 // Fase 4 · Aviso con enlace cuando faltan cuentas del ciclo CFDI:
@@ -648,8 +652,16 @@ function renderCatalogTab() {
   return `<section class="journal-config-stage" aria-labelledby="journal-catalog-title"><div class="journal-section-heading"><div><p class="eyebrow">CATÁLOGO LOCAL · EMPRESA</p><h2 id="journal-catalog-title">Cuentas de esta sesión</h2><p>Los códigos son internos y ficticios; no representan el catálogo oficial del SAT.</p></div><span class="journal-count-pill">v${journalState.catalog.version} · ${journalState.catalog.accounts.length} cuentas</span></div>${catalogErrors.length ? `<div class="journal-validation journal-validation--error" role="alert"><b>Catálogo con errores</b><ul>${catalogErrors.map((error) => `<li>${escapeHtml(error)}</li>`).join("")}</ul></div>` : ""}<div class="journal-account-table"><table><thead><tr><th>Código</th><th>Nombre</th><th>Naturaleza</th><th>Moneda</th><th>Recibe partidas</th><th>Estado</th></tr></thead><tbody>${journalState.catalog.accounts.map((account) => `<tr><td><b>${escapeHtml(account.codeText)}</b></td><td>${escapeHtml(account.name)}</td><td>${escapeHtml(account.nature)}</td><td>${escapeHtml(account.currencyCode || "Sin definir")}</td><td>${account.imputable ? "Sí" : "No"}</td><td><button type="button" class="journal-account-toggle ${account.active ? "is-active" : ""}" data-journal-account-toggle="${escapeHtml(account.accountId)}">${account.active ? "Activa" : "Inactiva"}</button></td></tr>`).join("")}</tbody></table></div><form class="journal-account-form" data-journal-account-form><h3>Agregar cuenta local</h3><div class="journal-form-grid"><label class="journal-field"><span>Código</span><input name="codeText" maxlength="40" required placeholder="601-SERVICIOS"/></label><label class="journal-field"><span>Nombre</span><input name="name" maxlength="120" required placeholder="Servicios"/></label><label class="journal-field"><span>Naturaleza</span><select name="nature"><option value="deudora">Deudora</option><option value="acreedora">Acreedora</option></select></label><label class="journal-field"><span>Moneda</span><input name="currencyCode" maxlength="3" value="MXN" pattern="[A-Za-z]{3}" required/></label></div><button type="submit" class="button button-primary">Agregar a esta sesión</button>${journalState.catalogError ? `<p class="journal-inline-error" role="alert">${escapeHtml(journalState.catalogError)}</p>` : ""}</form></section>`;
 }
 
+// Fase 5 · La pestaña Reglas es el ÚNICO lugar del generador de
+// reglas («Genera reglas cuando tú lo pides», con su botón Generar
+// regla y sus contadores: propuestas, confirmadas, editadas,
+// rechazadas, aceptación y reutilizaciones), seguido de las plantillas
+// editables que ya vivían aquí. La regla de oro no cambia: una regla
+// se genera solo a petición, nunca al cargar un análisis, y nada se
+// contabiliza solo. El conteo de reglas confirmadas de la barra
+// resumen es el mismo que muestra esta pestaña.
 function renderRulesTab() {
-  return `<section class="journal-config-stage" aria-labelledby="journal-rules-title"><div class="journal-section-heading"><div><p class="eyebrow">REGLAS DECLARATIVAS · SIN CÓDIGO</p><h2 id="journal-rules-title">Plantillas editables</h2><p>Editar una cuenta afecta nuevas generaciones; no reescribe un snapshot aprobado.</p></div><span class="journal-count-pill">${journalState.rules.length} reglas</span></div>${journalState.ruleError ? `<p class="journal-inline-error" role="alert">${escapeHtml(journalState.ruleError)}</p>` : ""}<div class="journal-rules-list">${journalState.rules.map((rule) => `<article class="journal-rule-card ${rule.enabled === false ? "is-disabled" : ""}"><div class="journal-rule-card-head"><div><b>${escapeHtml(rule.title)}</b><span>${escapeHtml(rule.description)}</span><small>Fuentes: ${rule.sourceKinds.map(sourceKindLabel).join(" + ")} · v${rule.version}</small></div><label class="journal-rule-enabled"><input type="checkbox" data-journal-rule-enabled="${escapeHtml(rule.ruleId)}" ${rule.enabled === false ? "" : "checked"}/> Activa</label></div><div class="journal-rule-lines">${rule.lines.map((line, index) => `<label class="journal-field"><span>${line.side === "debit" ? "Cargo" : "Abono"} · línea ${index + 1}</span><select data-journal-rule-account data-rule-id="${escapeHtml(rule.ruleId)}" data-line-index="${index}">${accountOptions(line.accountId)}</select></label>`).join("")}</div></article>`).join("")}</div></section>`;
+  return `${renderRuleGeneratorSection()}<section class="journal-config-stage" aria-labelledby="journal-rules-title"><div class="journal-section-heading"><div><p class="eyebrow">REGLAS DECLARATIVAS · SIN CÓDIGO</p><h2 id="journal-rules-title">Plantillas editables</h2><p>Editar una cuenta afecta nuevas generaciones; no reescribe un snapshot aprobado.</p></div><span class="journal-count-pill">${journalState.rules.length} reglas</span></div>${journalState.ruleError ? `<p class="journal-inline-error" role="alert">${escapeHtml(journalState.ruleError)}</p>` : ""}<div class="journal-rules-list">${journalState.rules.map((rule) => `<article class="journal-rule-card ${rule.enabled === false ? "is-disabled" : ""}"><div class="journal-rule-card-head"><div><b>${escapeHtml(rule.title)}</b><span>${escapeHtml(rule.description)}</span><small>Fuentes: ${rule.sourceKinds.map(sourceKindLabel).join(" + ")} · v${rule.version}</small></div><label class="journal-rule-enabled"><input type="checkbox" data-journal-rule-enabled="${escapeHtml(rule.ruleId)}" ${rule.enabled === false ? "" : "checked"}/> Activa</label></div><div class="journal-rule-lines">${rule.lines.map((line, index) => `<label class="journal-field"><span>${line.side === "debit" ? "Cargo" : "Abono"} · línea ${index + 1}</span><select data-journal-rule-account data-rule-id="${escapeHtml(rule.ruleId)}" data-line-index="${index}">${accountOptions(line.accountId)}</select></label>`).join("")}</div></article>`).join("")}</div></section>`;
 }
 
 function renderAssistantPanel() {
@@ -661,9 +673,11 @@ function renderAssistantPanel() {
 // vistas secundarias que ya existían. Desde la Fase 2, Fuentes tiene su
 // propio contenido (renderSourcesTab()). Desde la Fase 3, Configuración
 // tiene el suyo (renderConfigTab(): motor en 4 acordeones o selector de
-// regla) y Revisar y aprobar muestra solo borradores y reglas
+// regla) y Revisar y aprobar muestra solo borradores
 // (renderDraftsTab()). El aviso de cuentas faltantes de la Fase 4 va en
-// Revisar y aprobar.
+// Revisar y aprobar. Desde la Fase 5, el generador de reglas vive solo
+// en la pestaña Reglas (renderRulesTab()), junto a las plantillas
+// editables; ninguna otra pestaña lo arrastra.
 const MAIN_JOURNAL_TABS = [["sources", "1 · Fuentes"], ["review", "2 · Revisar y aprobar"], ["config", "3 · Configuración"]];
 const SECONDARY_JOURNAL_TABS = [["rules", "Reglas"], ["adjustments", "Notas de crédito"], ["close", "Cierre del mes"], ["audit-global", "Auditoría global"], ["audit-partial", "Auditoría parcial"], ["catalog", "Catálogo"]];
 
@@ -733,7 +747,8 @@ export function renderJournalWorkspace({ analysis = null, bankRows = [], bankFil
   // de render (resolveJournalTab). Fase 2 · Fuentes ya tiene su propio
   // contenido (renderSourcesTab()). Fase 3 · Configuración tiene el suyo
   // (renderConfigTab()); Revisar y aprobar muestra renderDraftsTab()
-  // sin la configuración del motor.
+  // sin la configuración del motor. Fase 5 · el generador de reglas
+  // vive solo en Reglas (renderRulesTab()).
   const resolvedTab = resolveJournalTab(journalState.activeTab);
   const tabs = [...MAIN_JOURNAL_TABS, ...SECONDARY_JOURNAL_TABS];
   const activeContent = resolvedTab === "sources" ? renderSourcesTab() : resolvedTab === "config" ? renderConfigTab() : resolvedTab === "catalog" ? renderCatalogTab() : resolvedTab === "rules" ? renderRulesTab() : resolvedTab === "adjustments" ? renderCreditNotesTab() : resolvedTab === "close" ? renderMonthCloseTab() : resolvedTab === "audit-global" ? renderGlobalAuditTab() : resolvedTab === "audit-partial" ? renderPartialAuditTab() : renderDraftsTab();

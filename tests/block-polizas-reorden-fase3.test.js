@@ -174,7 +174,7 @@ test("fase 3 · configurar una cuenta dentro de un acordeón guarda igual que an
   resetJournalWorkspace();
 });
 
-test("fase 3 · Revisar y aprobar ya NO muestra los 19 campos; sigue mostrando borradores, etapa de revisión y reglas", () => {
+test("fase 3 · Revisar y aprobar ya NO muestra los 19 campos; sigue mostrando borradores y etapa de revisión, sin el generador de reglas", () => {
   resetJournalWorkspace();
   referenceProfile();
   const html = renderTab("review");
@@ -185,8 +185,10 @@ test("fase 3 · Revisar y aprobar ya NO muestra los 19 campos; sigue mostrando b
   assert.match(html, /Revisa antes de aprobar/);
   assert.match(html, /Aún no hay borradores/);
   assert.match(html, /Aún no hay pólizas contabilizadas/);
-  assert.match(html, /Genera reglas cuando tú lo pides/);
-  assert.match(html, /Aún no hay reglas confirmadas para este perfil fiscal/);
+  // Fase 5 · el generador de reglas (y sus confirmadas) vive solo en
+  // la pestaña Reglas; Revisar y aprobar ya no lo arrastra.
+  assert.doesNotMatch(html, /Genera reglas cuando tú lo pides/);
+  assert.doesNotMatch(html, /Aún no hay reglas confirmadas para este perfil fiscal/);
   resetJournalWorkspace();
 });
 
