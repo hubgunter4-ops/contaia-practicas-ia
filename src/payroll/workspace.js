@@ -155,8 +155,9 @@ export function runPayrollCalculation() {
   return true;
 }
 
-function moneyRow(label, cents, { strong = false, note = "" } = {}) {
-  return `<tr class="${strong ? "payroll-row-total" : ""}"><th scope="row">${escapeHtml(label)}${note ? ` <small>${escapeHtml(note)}</small>` : ""}</th><td>${escapeHtml(formatMinor(cents))}</td></tr>`;
+function moneyRow(label, cents, { strong = false, note = "", tone = "" } = {}) {
+  const rowClass = [strong ? "payroll-row-total" : "", tone ? `payroll-row-${tone}` : ""].filter(Boolean).join(" ");
+  return `<tr class="${rowClass}"><th scope="row">${escapeHtml(label)}${note ? ` <small>${escapeHtml(note)}</small>` : ""}</th><td>${escapeHtml(formatMinor(cents))}</td></tr>`;
 }
 
 function renderResult(result) {
@@ -177,7 +178,7 @@ function renderResult(result) {
         ${moneyRow("Sueldo base", percepciones.sueldoBaseCents, { note: `${formatMinor(result.inputs.salarioDiarioCents)} diarios × ${result.inputs.diasTrabajados} días` })}
         ${moneyRow("Horas extras", percepciones.horasExtrasCents)}
         ${moneyRow("Prima vacacional", percepciones.primaVacacionalCents)}
-        ${moneyRow("Total de percepciones", percepciones.totalCents, { strong: true })}
+        ${moneyRow("Total de percepciones", percepciones.totalCents, { strong: true, tone: "income" })}
       </tbody>
     </table>
     <table class="payroll-table">
@@ -190,7 +191,7 @@ function renderResult(result) {
         ${prorrateoAplicado ? moneyRow("ISR determinado mensual (sin prorratear)", determinadoMensualCents) : ""}
         ${moneyRow(prorrateoAplicado ? `ISR determinado prorrateado (${result.inputs.diasTrabajados}/30.4, aproximación)` : "ISR determinado", isr.determinadoCents, { note: prorrateoAplicado ? "aproximación: el Anexo 8 publica tarifas por periodo" : "" })}
         ${moneyRow("Subsidio para el empleo", -isr.subsidioCents, { note: isr.subsidioCents > 0 ? "hasta $11,492.66 de base" : "sin derecho: base mayor a $11,492.66" })}
-        ${moneyRow("ISR a retener", isr.retenidoCents, { strong: true, note: isr.exentoSalarioMinimo ? "exento por salario mínimo" : "" })}
+        ${moneyRow("ISR a retener", isr.retenidoCents, { strong: true, tone: "retention", note: isr.exentoSalarioMinimo ? "exento por salario mínimo" : "" })}
       </tbody>
     </table>
     <table class="payroll-table">
@@ -199,7 +200,7 @@ function renderResult(result) {
         <tr><th scope="row">Salario Base de Cotización diario</th><td>${escapeHtml(formatMinor(sbc.diarioCents))}${sbc.capped ? " <small>(topado a 25 UMA)</small>" : ""}</td></tr>
         <tr><th scope="row">Base IMSS del periodo</th><td>${escapeHtml(formatMinor(sbc.baseCents))}</td></tr>
         ${imssRows}
-        ${moneyRow("Total cuota obrera IMSS", imss.totalCents, { strong: true, note: imss.exentoSalarioMinimo ? "exenta por salario mínimo" : "" })}
+        ${moneyRow("Total cuota obrera IMSS", imss.totalCents, { strong: true, tone: "retention", note: imss.exentoSalarioMinimo ? "exenta por salario mínimo" : "" })}
       </tbody>
     </table>
     <table class="payroll-table">
@@ -208,8 +209,8 @@ function renderResult(result) {
         ${moneyRow("ISR a retener", deducciones.isrCents)}
         ${moneyRow("Cuota obrera IMSS", deducciones.imssCents)}
         ${otherRows}
-        ${moneyRow("Total deducciones", deducciones.totalCents, { strong: true })}
-        ${moneyRow("Neto a pagar", netoCents, { strong: true })}
+        ${moneyRow("Total deducciones", deducciones.totalCents, { strong: true, tone: "retention" })}
+        ${moneyRow("Neto a pagar", netoCents, { strong: true, tone: "net" })}
       </tbody>
     </table>
     ${warnings.length ? `<div class="payroll-warnings" role="status"><p><b>Avisos</b></p><ul>${warnings.map((warning) => `<li>${escapeHtml(warning)}</li>`).join("")}</ul></div>` : ""}
