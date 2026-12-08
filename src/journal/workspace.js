@@ -435,11 +435,29 @@ function renderRuleGeneratorSection() {
   return `<section class="journal-rule-generator" aria-labelledby="journal-rule-generator-title"><div class="journal-section-heading"><div><p class="eyebrow">REGLAS DE CONTABILIZACIÓN · SOLO A PETICIÓN</p><h2 id="journal-rule-generator-title">Genera reglas cuando tú lo pides</h2><p>Una regla propone qué cuenta va al Debe y cuál al Haber para CFDI del mismo patrón. Solo se genera al pulsar «Generar regla»; nunca al cargar un análisis. Cada propuesta exige tu confirmación y nada se contabiliza solo.</p></div><button type="button" class="button button-primary" data-rule-generate ${selectedInvoices.length ? "" : "disabled"}>Generar regla</button></div><p class="journal-inline-note">Facturas seleccionadas: ${selectedInvoices.length}. Se genera una propuesta por patrón distinto (máx. ${MAX_PROPOSALS_PER_REQUEST}).</p>${matchingRules.length ? `<p class="journal-inline-note" role="status">Regla confirmada disponible para ${matchingRules.length} patrón(es) seleccionado(s): ${matchingRules.map((rule) => escapeHtml(rule.patternLabel)).join(" · ")}. Al generar, la propuesta usará esas cuentas.</p>` : ""}${rg.error ? `<p class="journal-inline-error" role="alert">${escapeHtml(rg.error)}</p>` : ""}${rg.notice ? `<p class="journal-inline-note" role="status">${escapeHtml(rg.notice)}</p>` : ""}${rg.blocked.map((entry) => `<p class="journal-inline-error" role="alert">${escapeHtml(entry.message)}</p>`).join("")}${rg.proposals.map(renderRuleProposal).join("")}<div class="journal-rule-stats" aria-label="Estadísticas de reglas de esta sesión"><span>Propuestas: <b>${stats.generated}</b></span><span>Confirmadas: <b>${stats.confirmed}</b></span><span>Editadas: <b>${stats.edited}</b></span><span>Rechazadas: <b>${stats.rejected}</b></span><span>Aceptación: <b>${stats.acceptanceRate === null ? "—" : `${stats.acceptanceRate}%`}</b></span><span>Precisión primera sugerencia: <b>${stats.firstSuggestionAccuracy === null ? "—" : `${stats.firstSuggestionAccuracy}%`}</b></span><span>Reutilizaciones: <b>${stats.reuseTotal}</b></span></div>${rg.confirmedRules.length ? `<div class="journal-rule-confirmed"><h3>${journalState.profileId ? "Reglas confirmadas para este perfil fiscal" : "Reglas confirmadas en esta sesión"}</h3>${rg.confirmedRules.map((rule) => `<article class="journal-rule-confirmed-card"><b>${escapeHtml(rule.patternLabel)}</b><span>${escapeHtml(rule.debitAccountId)} → ${escapeHtml(rule.creditAccountId)} · reutilizada ${rule.reuseCount} vez/veces · ${escapeHtml(rule.companySide === "issuer" ? "emisor" : "receptor")}</span></article>`).join("")}</div>` : `<p class="journal-inline-note">Aún no hay reglas confirmadas ${journalState.profileId ? "para este perfil fiscal" : "en esta sesión"}.</p>`}<p class="journal-detail-disclaimer">${journalState.profileId ? "No valida ante el SAT, no emite dictámenes. Las reglas confirmadas se guardan en tu cuenta para este perfil fiscal. El motor es local y por reglas, sin modelo." : "No valida ante el SAT, no emite dictámenes y todo queda solo en esta sesión. El motor es local y por reglas, sin modelo."}</p></section>`;
 }
 
-function renderDraftsTab() {
+// Fase 2 · Primera pestaña: la pestaña Fuentes contiene solo la
+// evidencia de esta revisión: el bloque de selección de fuentes (con su
+// contador y sus dos salidas: Analizador CFDI y Conciliación) y el modo
+// de generación junto a las fuentes que alimenta. Fuera de esta pestaña
+// ya no aparece ningún control de fuentes; Revisar y aprobar y
+// Configuración muestran el resto de renderDraftsTab() sin cambios.
+// Fase 2 · Avisos de error y nota: se muestran en las tres pestañas
+// principales (antes vivían en renderDraftsTab, que las tres
+// renderizaban). Así, p. ej., la confirmación de «Limpiar selección»
+// se ve en Fuentes, donde ocurre la acción.
+function renderJournalNotices() {
+  return `${journalState.error ? `<p class="journal-inline-error" role="alert">${escapeHtml(journalState.error)}</p>` : ""}${journalState.notice ? `<p class="journal-inline-note" role="status">${escapeHtml(journalState.notice)}</p>` : ""}`;
+}
+
+function renderSourcesTab() {
   const modeSelector = `<label class="journal-field journal-generation-mode"><span>Modo de generación</span><select data-journal-generation-mode><option value="lifecycle" ${journalState.generationMode === "lifecycle" ? "selected" : ""}>Ciclo CFDI · PUE, PPD y complementos</option><option value="manual" ${journalState.generationMode === "manual" ? "selected" : ""}>Plantillas manuales de revisión</option></select></label>`;
-  const notices = `${journalState.error ? `<p class="journal-inline-error" role="alert">${escapeHtml(journalState.error)}</p>` : ""}${journalState.notice ? `<p class="journal-inline-note" role="status">${escapeHtml(journalState.notice)}</p>` : ""}`;
+  return `${renderJournalNotices()}${renderSourceSelector()}${modeSelector}`;
+}
+
+function renderDraftsTab() {
+  const notices = renderJournalNotices();
   const postedCount = postedJournalDrafts(journalState.drafts).length;
-  return `${notices}${renderSourceSelector()}${modeSelector}${journalState.generationMode === "lifecycle" ? renderLifecycleConfiguration(journalState) : renderRuleSelector()}<section class="journal-review-stage" aria-labelledby="journal-review-title"><div class="journal-section-heading"><div><p class="eyebrow">03 · BORRADORES LOCALES</p><h2 id="journal-review-title">Revisa antes de aprobar</h2></div><div class="journal-review-actions"><button type="button" class="button button-primary" data-journal-generate ${journalState.selectedSourceIds.length ? "" : "disabled"}>${journalState.generationMode === "lifecycle" ? "Generar pólizas del ciclo CFDI" : "Generar borrador"}</button><button type="button" class="button button-quiet" data-journal-export-posted-xlsx ${postedCount ? "" : "disabled"}>Exportar contabilizadas (XLSX)</button><button type="button" class="button button-quiet" data-journal-export-posted-csv ${postedCount ? "" : "disabled"}>Exportar contabilizadas (CSV)</button></div></div><p class="journal-inline-note">${postedCount ? `${postedCount} póliza(s) contabilizada(s), cada una con su asiento en Libro diario, lista(s) para exportar.` : "Aún no hay pólizas contabilizadas: aprueba un borrador y pulsa «Contabilizar» para crear su asiento en Libro diario."}</p>${renderPaymentSuggestions()}<div class="journal-review-layout"><div>${renderDraftList()}</div><div>${renderDraftDetail()}</div></div></section>${renderRuleGeneratorSection()}`;
+  return `${notices}${journalState.generationMode === "lifecycle" ? renderLifecycleConfiguration(journalState) : renderRuleSelector()}<section class="journal-review-stage" aria-labelledby="journal-review-title"><div class="journal-section-heading"><div><p class="eyebrow">03 · BORRADORES LOCALES</p><h2 id="journal-review-title">Revisa antes de aprobar</h2></div><div class="journal-review-actions"><button type="button" class="button button-primary" data-journal-generate ${journalState.selectedSourceIds.length ? "" : "disabled"}>${journalState.generationMode === "lifecycle" ? "Generar pólizas del ciclo CFDI" : "Generar borrador"}</button><button type="button" class="button button-quiet" data-journal-export-posted-xlsx ${postedCount ? "" : "disabled"}>Exportar contabilizadas (XLSX)</button><button type="button" class="button button-quiet" data-journal-export-posted-csv ${postedCount ? "" : "disabled"}>Exportar contabilizadas (CSV)</button></div></div><p class="journal-inline-note">${postedCount ? `${postedCount} póliza(s) contabilizada(s), cada una con su asiento en Libro diario, lista(s) para exportar.` : "Aún no hay pólizas contabilizadas: aprueba un borrador y pulsa «Contabilizar» para crear su asiento en Libro diario."}</p>${renderPaymentSuggestions()}<div class="journal-review-layout"><div>${renderDraftList()}</div><div>${renderDraftDetail()}</div></div></section>${renderRuleGeneratorSection()}`;
 }
 
 function renderMonthCloseTab() {
@@ -579,9 +597,10 @@ function renderAssistantPanel() {
 }
 
 // Fase 1 · La estructura: pestañas principales del flujo de pólizas y
-// vistas secundarias que ya existían. Las tres principales muestran en
-// esta fase el mismo contenido de renderDraftsTab(); el contenido se
-// mueve a su pestaña en las Fases 2–4.
+// vistas secundarias que ya existían. Desde la Fase 2, Fuentes tiene su
+// propio contenido (renderSourcesTab()); Revisar y aprobar y
+// Configuración muestran renderDraftsTab(). El contenido de esas dos se
+// mueve a su pestaña en las Fases 3–4.
 const MAIN_JOURNAL_TABS = [["sources", "1 · Fuentes"], ["review", "2 · Revisar y aprobar"], ["config", "3 · Configuración"]];
 const SECONDARY_JOURNAL_TABS = [["rules", "Reglas"], ["adjustments", "Notas de crédito"], ["close", "Cierre del mes"], ["audit-global", "Auditoría global"], ["audit-partial", "Auditoría parcial"], ["catalog", "Catálogo"]];
 
@@ -647,12 +666,13 @@ export function renderJournalWorkspace({ analysis = null, bankRows = [], bankFil
     tone: statusTone,
   });
   const header = renderToolHeader({ id: "accounting-journal", eyebrow: "CONTAIA HERRAMIENTAS · CONTABILIDAD Y AUDITORÍA LOCAL", title: "Pólizas contables sugeridas", description: "Reconstruye factura, pago y ajuste desde fuentes seleccionadas; la auditoría CFDI local muestra evidencia y pendientes. Revisa antes de aprobar; nada se contabiliza automáticamente.", statusLabel, statusKind: draftCount ? "attention" : sourceCount ? "ready" : "info", className: "journal-header", actions: [{ label: "Volver a Herramientas", section: "tools", arrow: false }] });
-  // Fase 1 · las tres pestañas principales muestran en esta fase el
-  // contenido actual de renderDraftsTab(); el id heredado "drafts" se
-  // resuelve por contexto en tiempo de render (resolveJournalTab).
+  // Fase 1 · el id heredado "drafts" se resuelve por contexto en tiempo
+  // de render (resolveJournalTab). Fase 2 · Fuentes ya tiene su propio
+  // contenido (renderSourcesTab()); Revisar y aprobar y Configuración
+  // muestran renderDraftsTab().
   const resolvedTab = resolveJournalTab(journalState.activeTab);
   const tabs = [...MAIN_JOURNAL_TABS, ...SECONDARY_JOURNAL_TABS];
-  const activeContent = resolvedTab === "catalog" ? renderCatalogTab() : resolvedTab === "rules" ? renderRulesTab() : resolvedTab === "adjustments" ? renderCreditNotesTab() : resolvedTab === "close" ? renderMonthCloseTab() : resolvedTab === "audit-global" ? renderGlobalAuditTab() : resolvedTab === "audit-partial" ? renderPartialAuditTab() : renderDraftsTab();
+  const activeContent = resolvedTab === "sources" ? renderSourcesTab() : resolvedTab === "catalog" ? renderCatalogTab() : resolvedTab === "rules" ? renderRulesTab() : resolvedTab === "adjustments" ? renderCreditNotesTab() : resolvedTab === "close" ? renderMonthCloseTab() : resolvedTab === "audit-global" ? renderGlobalAuditTab() : resolvedTab === "audit-partial" ? renderPartialAuditTab() : renderDraftsTab();
   // Punto 4: arriba siempre se ve en qué cliente/RFC y periodo se
   // trabaja. Con perfil fiscal, el nombre y el RFC vienen del perfil y
   // no se editan aquí; sin perfil, el trabajo es manual y local.
