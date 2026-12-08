@@ -38,3 +38,66 @@
   .payroll-deduction-row { grid-template-columns: minmax(0, 1fr); }
   .payroll-table td { white-space: normal; }
 }
+
+/* ── Capa: legibilidad financiera y reacomodo del resultado ─────────────
+   Cifras alineadas en columna (tabular-nums), tablas como tarjetas con
+   fila activa al hover, paleta semántica (jade = percepciones/neto,
+   coral = retenciones), resultado en rejilla de 2 columnas y motion
+   estándar (150–250 ms, cubic-bezier(0.16, 1, 0.3, 1)). Solo presentación. */
+
+.payroll-workspace {
+  --payroll-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --payroll-dur: 180ms;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Resultado: rejilla de tarjetas (Percepciones | ISR · IMSS | Deducciones).
+   El encabezado, el aviso de ejemplo y los avisos abarcan ambas columnas. */
+.payroll-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.payroll-result h2, .payroll-result .payroll-example-badge, .payroll-result .payroll-warnings { grid-column: 1 / -1; }
+.payroll-result .payroll-table { height: 100%; margin: 0; padding: 4px 2px 6px; border: 1px solid var(--tools-line-soft); border-radius: 10px; background: var(--tools-panel); box-shadow: 0 5px 18px rgba(18, 59, 67, .045); animation: payroll-card-in 200ms var(--payroll-ease) both; }
+.payroll-result .payroll-table:nth-of-type(2) { animation-delay: 40ms; }
+.payroll-result .payroll-table:nth-of-type(3) { animation-delay: 80ms; }
+.payroll-result .payroll-table:nth-of-type(4) { animation-delay: 120ms; }
+.payroll-result .payroll-table caption { display: block; margin: 4px 0 2px; padding: 8px 12px 6px; border-bottom: 1px solid var(--tools-line-soft); }
+@media (min-width: 980px) {
+  .payroll-result { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Fila activa al pasar el cursor y transición suave del fondo. */
+@media (hover: hover) {
+  .payroll-table tbody tr { transition: background-color var(--payroll-dur) var(--payroll-ease); }
+  .payroll-table tbody tr:hover { background: var(--tools-hover); }
+}
+
+/* Paleta semántica: jade = ingresos y neto; coral = retenciones y egresos. */
+.payroll-row-income th, .payroll-row-income td { border-top: 2px solid var(--fiscal-jade); background: var(--tools-success-soft); color: var(--fiscal-jade-ink); }
+.payroll-row-retention th, .payroll-row-retention td { border-top: 2px solid var(--tools-danger-border); background: var(--tools-danger-soft); color: var(--tools-danger-text); }
+.payroll-row-net th, .payroll-row-net td { border-top: 2px solid var(--fiscal-jade); background: var(--tools-success-soft); color: var(--fiscal-jade-ink); }
+.payroll-row-net th { font-size: 13px; }
+.payroll-row-net td { font-size: 14px; }
+
+/* Empty state con presencia: centrado y con aire. */
+.payroll-empty { display: grid; justify-items: center; gap: 6px; padding: 22px 16px; text-align: center; }
+
+/* Motion estándar: pasos, entradas, botones y avisos; nunca bloquea la captura. */
+.payroll-step, .payroll-form-grid input, .payroll-deduction-row input, .payroll-actions .button { transition: background-color var(--payroll-dur) var(--payroll-ease), border-color var(--payroll-dur) var(--payroll-ease), color var(--payroll-dur) var(--payroll-ease), box-shadow var(--payroll-dur) var(--payroll-ease), transform 150ms var(--payroll-ease); }
+.payroll-step { position: relative; }
+.payroll-step::after { content: ""; position: absolute; inset: auto 12px 0; height: 3px; background: var(--fiscal-jade); opacity: 0; transform: scaleX(.4); transition: opacity var(--payroll-dur) var(--payroll-ease), transform 220ms var(--payroll-ease); }
+.payroll-step.is-active::after { opacity: 1; transform: scaleX(1); }
+.payroll-actions .button:active { transform: translateY(1px); }
+.payroll-form-grid input:hover, .payroll-deduction-row input:hover { border-color: var(--tools-line-strong, var(--tools-line-soft)); }
+.payroll-notice { animation: payroll-notice-in 200ms var(--payroll-ease) both; }
+.payroll-issue { animation: payroll-notice-in 200ms var(--payroll-ease) both; }
+@keyframes payroll-card-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes payroll-notice-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Microfeedback al calcular: un pulso único en la fila del neto. */
+@media (prefers-reduced-motion: no-preference) {
+  .payroll-row-net td { animation: payroll-net-pulse 240ms var(--payroll-ease) 1; }
+  @keyframes payroll-net-pulse { 0% { background: var(--tools-hover); } 100% { background: var(--tools-success-soft); } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .payroll-workspace *, .payroll-workspace *::before, .payroll-workspace *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
