@@ -1333,3 +1333,734 @@ Eliminar), su meta (origen, fuente, vigencia) y su tabla. */
   outline: 2px solid var(--color-petrol);
   outline-offset: 2px;
 }
+
+/* Reacomodo del área de Pagos 2.0: tres zonas (carga, dictamen,
+   vistas) sin cambiar handlers ni contenido. Cifras alineadas en
+   columna con tabular-nums y transiciones breves con la curva del
+   sistema; se apagan con prefers-reduced-motion. */
+.tablas-hibrido {
+  font-variant-numeric: tabular-nums;
+}
+
+.tablas-hibrido .th-pagos-area {
+  display: grid;
+  gap: 14px;
+}
+
+.tablas-hibrido .th-pagos-subida .th-panel-head {
+  margin-bottom: 4px;
+}
+
+.tablas-hibrido .th-pagos-ruta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-sand-soft);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.tablas-hibrido .th-pagos-ruta-nivel.is-pendiente {
+  color: var(--color-muted);
+  font-style: italic;
+}
+
+.tablas-hibrido .th-pagos-controles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  align-items: start;
+  margin: 0 0 12px;
+}
+
+.tablas-hibrido .th-pagos-sesion-nueva {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.tablas-hibrido .th-pagos-sesion-nueva input {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.tablas-hibrido .th-pagos-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.tablas-hibrido .th-pagos-motivo {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.tablas-hibrido .th-pagos-motivo.is-error {
+  color: var(--color-coral-ink);
+}
+
+/* Dictamen: reporte de parseo y validaciones comparten fila cuando
+   ambos existen; en pantallas angostas se apilan solos. */
+.tablas-hibrido .th-pagos-dictamen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+/* Vistas: la barra de pestañas queda pegajosa sobre tablas largas. */
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestanas {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 6px 0;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestana {
+  cursor: pointer;
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tablas-hibrido .th-panel,
+.tablas-hibrido .th-btn,
+.tablas-hibrido .th-field select {
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (max-width: 760px) {
+  .tablas-hibrido .th-pagos-controles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tablas-hibrido .th-pagos-vistas .th-pagos-pestana,
+  .tablas-hibrido .th-panel,
+  .tablas-hibrido .th-btn,
+  .tablas-hibrido .th-field select {
+    transition: none;
+  }
+}
+
+/* Pagos 2.0 · componentes que se mostraban como texto en crudo (KPIs, gráfico
+   de distribución, tablas de libro/catálogo/distribución/detalle simple,
+   validaciones, avisos, pestañas sin skin y el chat de Nora). Solo
+   presentación con la gramática del módulo (tokens --color-*, .th-panel);
+   no toca handlers ni markup. */
+.tablas-hibrido .th-pagos-contenido {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+
+/* Pestañas de vistas: skin completo con estados activa, deshabilitada y foco. */
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestana {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font: 600 12px/1.2 var(--font-sans);
+}
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestana:hover:not(:disabled) { border-color: var(--color-jade); color: var(--color-ink); }
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestana.is-activa { border-color: var(--color-jade); background: var(--color-jade-soft); color: var(--color-jade-ink); }
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestana:disabled { opacity: .55; cursor: not-allowed; }
+.tablas-hibrido .th-pagos-vistas .th-pagos-pestana:focus-visible { border-color: var(--color-jade); box-shadow: 0 0 0 3px rgba(22, 134, 111, .16); outline: none; }
+.tablas-hibrido .th-pagos-pestana-motivo { display: block; margin-top: 2px; font: 400 9px/1.3 var(--font-sans); }
+
+/* Resumen: KPIs en tarjetas + gráfico de barras por forma de pago. */
+.tablas-hibrido .th-pagos-resumen { display: grid; gap: 14px; }
+.tablas-hibrido .th-pagos-kpi {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tablas-hibrido .th-pagos-kpi-tarjeta {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+.tablas-hibrido .th-pagos-kpi-etiqueta { color: var(--color-muted); font-size: 10px; letter-spacing: .04em; text-transform: uppercase; }
+.tablas-hibrido .th-pagos-kpi-valor { color: var(--color-petrol); font-size: 17px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.tablas-hibrido .th-pagos-kpi-moneda { display: block; color: var(--color-petrol); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.tablas-hibrido .th-pagos-grafico { display: grid; gap: 16px; }
+.tablas-hibrido .th-pagos-grafico-grupo { min-width: 0; }
+.tablas-hibrido .th-pagos-grafico-grupo h4 { margin: 0 0 8px; color: var(--color-petrol); font-size: 12px; }
+.tablas-hibrido .th-pagos-grafico-grupo ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tablas-hibrido .th-pagos-grafico-barra {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(96px, 180px) minmax(120px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.tablas-hibrido .th-pagos-grafico-etiqueta { overflow: hidden; color: var(--color-ink); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.tablas-hibrido .th-pagos-grafico-riel { min-width: 0; height: 14px; overflow: hidden; border-radius: 999px; background: var(--color-sand-soft); }
+.tablas-hibrido .th-pagos-grafico-relleno { border-radius: 999px; transition: width 250ms cubic-bezier(0.16, 1, 0.3, 1); }
+.tablas-hibrido .th-pagos-grafico-valor { color: var(--color-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Tablas de distribución, libro derivado, catálogo y detalle simple (sin
+   rejilla editable): mismo skin que th-sheet, con scroll horizontal propio. */
+.tablas-hibrido .th-pagos-distribucion,
+.tablas-hibrido .th-pagos-libro-tabla,
+.tablas-hibrido .th-pagos-catalogo-tabla,
+.tablas-hibrido .th-pagos-detalle:not(.th-rejilla) {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-size: 12px;
+}
+.tablas-hibrido .th-pagos-distribucion th,
+.tablas-hibrido .th-pagos-libro-tabla th,
+.tablas-hibrido .th-pagos-catalogo-tabla th,
+.tablas-hibrido .th-pagos-registro:not(.th-rejilla) th,
+.tablas-hibrido .th-pagos-detalle:not(.th-rejilla) th {
+  position: sticky;
+  top: 0;
+  background: var(--color-petrol);
+  color: #fff;
+  padding: 7px 10px;
+  text-align: left;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.tablas-hibrido .th-pagos-distribucion td,
+.tablas-hibrido .th-pagos-libro-tabla td,
+.tablas-hibrido .th-pagos-catalogo-tabla td,
+.tablas-hibrido .th-pagos-registro:not(.th-rejilla) td,
+.tablas-hibrido .th-pagos-detalle:not(.th-rejilla) td {
+  padding: 6px 10px;
+  border-top: 1px solid var(--color-line);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tablas-hibrido .th-pagos-distribucion tbody tr:hover,
+.tablas-hibrido .th-pagos-libro-tabla tbody tr:hover,
+.tablas-hibrido .th-pagos-catalogo-tabla tbody tr:hover,
+.tablas-hibrido .th-pagos-registro:not(.th-rejilla) tbody tr:hover,
+.tablas-hibrido .th-pagos-detalle:not(.th-rejilla) tbody tr:hover { background: rgba(22, 134, 111, .05); transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+
+.tablas-hibrido .th-pagos-libro { min-width: 0; display: grid; gap: 10px; }
+.tablas-hibrido .th-pagos-catalogo { min-width: 0; display: grid; gap: 8px; }
+.tablas-hibrido .th-pagos-catalogo-nota { margin: 0; color: var(--color-muted); font-size: 11px; line-height: 1.5; }
+
+/* Validaciones y avisos. */
+.tablas-hibrido .th-pagos-validacion {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 7px;
+  border: 1px solid #e4d48f;
+  border-radius: 999px;
+  background: #fffbec;
+  color: #695516;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.tablas-hibrido .th-pagos-panel-validaciones {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e4d48f;
+  border-radius: var(--radius-lg);
+  background: #fffbec;
+}
+.tablas-hibrido .th-pagos-panel-validaciones h3 { margin: 0; color: #695516; font-size: 13px; }
+.tablas-hibrido .th-pagos-panel-validaciones ul { display: grid; gap: 5px; margin: 0; padding-left: 18px; color: #695516; font-size: 12px; line-height: 1.45; }
+.tablas-hibrido .th-pagos-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #b7d9ce;
+  border-radius: var(--radius-md);
+  background: var(--color-jade-soft);
+  color: var(--color-jade-ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.tablas-hibrido .th-pagos-confirmar {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 12px;
+  border: 1px solid #edc0b3;
+  border-radius: var(--radius-lg);
+  background: var(--color-coral-soft);
+}
+.tablas-hibrido .th-pagos-confirmar p { margin: 0; color: var(--color-coral-ink); font-size: 12px; line-height: 1.5; }
+.tablas-hibrido .th-aviso-libro {
+  margin: 0;
+  padding: 9px 11px;
+  border-left: 3px solid #e4d48f;
+  border-radius: 6px;
+  background: #fffbec;
+  color: #695516;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.tablas-hibrido .th-pagos-filtros-detalle { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.tablas-hibrido .th-pagos-ruta-motivo { margin: 2px 0 0; color: var(--color-muted); font-size: 11px; line-height: 1.4; }
+.tablas-hibrido .th-pagos-ruta-sep { color: var(--color-muted); }
+
+/* Chat de Nora dentro de la herramienta: bitácora con scroll y error visible. */
+.tablas-hibrido .th-nora-messages { min-width: 0; display: grid; gap: 8px; max-height: 320px; overflow-y: auto; }
+.tablas-hibrido .th-nora-error {
+  margin: 0;
+  padding: 9px 11px;
+  border-left: 3px solid var(--color-coral);
+  border-radius: 6px;
+  background: var(--color-coral-soft);
+  color: var(--color-coral-ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tablas-hibrido .th-pagos-grafico-relleno,
+  .tablas-hibrido .th-pagos-distribucion tbody tr,
+  .tablas-hibrido .th-pagos-libro-tabla tbody tr,
+  .tablas-hibrido .th-pagos-catalogo-tabla tbody tr,
+  .tablas-hibrido .th-pagos-registro:not(.th-rejilla) tbody tr,
+  .tablas-hibrido .th-pagos-detalle:not(.th-rejilla) tbody tr { transition: none; }
+}
+
+/* ── Capa: texto en crudo (2.ª pasada) ──────────────────────────────────────
+   Burbujas del chat de Nora, chips de filtro de detalle, tabla de registro
+   standalone, botón primario de rejilla, «Aplicar ↵» y celda esquina.
+   Solo presentación: ningún handler cambia. */
+
+/* Burbujas de la conversación con Nora (antes texto plano en la bitácora). */
+.tablas-hibrido .th-nora-message {
+  padding: 9px 11px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.tablas-hibrido .th-nora-message p { margin: 0 0 4px; }
+.tablas-hibrido .th-nora-message p:last-child { margin-bottom: 0; }
+.tablas-hibrido .th-nora-message strong { font-size: 11px; letter-spacing: .02em; color: var(--color-muted); }
+.tablas-hibrido .th-nora-message-assistant { border-color: #b7d9ce; background: var(--color-jade-soft); color: var(--color-jade-ink); }
+.tablas-hibrido .th-nora-message-assistant strong { color: var(--color-jade-ink); }
+.tablas-hibrido .th-nora-message-user { background: var(--color-sand-soft); }
+
+/* Chips de filtro del panel Detalle (antes botones sin piel). */
+.tablas-hibrido .th-pagos-filtro-detalle {
+  padding: 4px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-filtro-detalle:hover { border-color: #9fc8b8; background: var(--color-jade-soft); }
+.tablas-hibrido .th-pagos-filtro-detalle.is-activa { border-color: var(--color-jade); background: var(--color-jade-soft); color: var(--color-jade-ink); font-weight: 600; }
+.tablas-hibrido .th-pagos-filtro-detalle:focus-visible { border-color: var(--color-jade); box-shadow: 0 0 0 3px rgba(22, 134, 111, .12); outline: none; }
+
+/* Botón primario de la rejilla («Enviar a Nora») con acento jade. */
+.tablas-hibrido .th-rejilla-boton.is-primario { border-color: var(--color-jade); background: var(--color-jade); color: #fff; }
+.tablas-hibrido .th-rejilla-boton.is-primario:hover:not(:disabled) { border-color: var(--color-jade-ink); background: var(--color-jade-ink); }
+
+/* Botón «Aplicar ↵» de las celdas editables (antes sin piel). */
+.tablas-hibrido .th-rejilla-fx-aplicar {
+  padding: 2px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-rejilla-fx-aplicar:hover:not(:disabled) { border-color: var(--color-jade); background: var(--color-jade-soft); color: var(--color-jade-ink); }
+.tablas-hibrido .th-rejilla-fx-aplicar:disabled { opacity: .55; cursor: not-allowed; }
+.tablas-hibrido .th-rejilla-fx-aplicar:focus-visible { outline: 2px solid var(--color-petrol); outline-offset: 2px; }
+
+/* Celda esquina de la rejilla: fondo consistente con letras/títulos. */
+.tablas-hibrido .th-rejilla-esquina { background: var(--color-sand-soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tablas-hibrido .th-pagos-filtro-detalle,
+  .tablas-hibrido .th-rejilla-fx-aplicar { transition: none; }
+}
+
+/* ── Capa: modal de Excel y rejilla flotante (clases que iban sin estilo) ───
+   El shell del modal conserva sus estilos en línea; aquí se diseña todo el
+   contenido interno: cabecera, pestañas de hoja, acciones, tabla con dos
+   filas de encabezado pegajosas, inputs de edición, saltos de fila, avisos,
+   sección de exportación y confirmación de cierre. Solo presentación. */
+
+/* Botón «Ver tabla en Excel» y «Abrir tabla» (rejilla flotante). */
+.tablas-hibrido .th-pagos-excel-boton,
+.tablas-hibrido .th-pagos-rejilla-flotante-boton {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border: 1px solid var(--color-jade);
+  border-radius: var(--radius-md);
+  background: var(--color-jade);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-boton:hover:not(:disabled),
+.tablas-hibrido .th-pagos-rejilla-flotante-boton:hover:not(:disabled) { border-color: var(--color-jade-ink); background: var(--color-jade-ink); }
+.tablas-hibrido .th-pagos-excel-boton:disabled,
+.tablas-hibrido .th-pagos-rejilla-flotante-boton:disabled { border-color: var(--color-line); background: var(--color-surface); color: var(--color-muted); cursor: not-allowed; }
+.tablas-hibrido .th-pagos-excel-boton-motivo,
+.tablas-hibrido .th-pagos-rejilla-flotante-boton-motivo { font-size: 10px; font-weight: 400; opacity: .85; }
+
+/* Cabecera del modal. */
+.tablas-hibrido .th-pagos-excel-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.tablas-hibrido .th-pagos-excel-cabecera h3 { margin: 0; color: var(--color-petrol); font-size: 16px; letter-spacing: -.01em; }
+.tablas-hibrido .th-pagos-excel-cabecera button {
+  display: grid; width: 30px; height: 30px; place-items: center;
+  border: 1px solid var(--color-line); border-radius: 7px;
+  background: var(--color-surface); color: var(--color-muted);
+  font-size: 15px; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-cabecera button:hover { border-color: var(--color-coral); color: var(--color-coral-ink); }
+
+/* Pestañas de hoja (Detalle / Registro). */
+.tablas-hibrido .th-pagos-excel-selector { display: flex; gap: 6px; margin: 0 0 12px; }
+.tablas-hibrido .th-pagos-excel-selector button {
+  padding: 5px 12px; border: 1px solid var(--color-line); border-radius: 999px;
+  background: var(--color-surface); color: var(--color-ink);
+  font: inherit; font-size: 11px; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-selector button[aria-selected="true"] { border-color: var(--color-jade); background: var(--color-jade-soft); color: var(--color-jade-ink); font-weight: 600; }
+.tablas-hibrido .th-pagos-excel-selector button:hover { border-color: #9fc8b8; }
+
+/* Acciones del modal (Modificar / Restablecer / Descargar). */
+.tablas-hibrido .th-pagos-excel-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.tablas-hibrido .th-pagos-excel-acciones button {
+  padding: 6px 11px; border: 1px solid var(--color-line); border-radius: var(--radius-md);
+  background: var(--color-surface); color: var(--color-ink);
+  font: inherit; font-size: 12px; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-acciones button:hover:not(:disabled) { border-color: var(--color-jade); background: var(--color-jade-soft); }
+.tablas-hibrido .th-pagos-excel-acciones button:disabled { opacity: .55; cursor: not-allowed; }
+.tablas-hibrido .th-pagos-excel-descarga-motivo { color: var(--color-muted); font-size: 10px; }
+
+/* Tabla con dos filas de encabezado (temas + columnas), ambas pegajosas. */
+.tablas-hibrido .th-pagos-excel-tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11px; }
+.tablas-hibrido .th-pagos-excel-tabla th {
+  position: sticky; z-index: 2; padding: 6px 9px;
+  background: var(--color-petrol); color: #fff;
+  text-align: left; white-space: nowrap; font-weight: 600;
+}
+.tablas-hibrido .th-pagos-excel-tabla thead tr:first-child th { top: 0; }
+.tablas-hibrido .th-pagos-excel-tabla thead tr:last-child th { top: 29px; background: var(--color-petrol-soft); }
+.tablas-hibrido .th-pagos-excel-tabla td { padding: 6px 9px; border-bottom: 1px solid var(--color-line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tablas-hibrido .th-pagos-excel-tabla tbody tr:hover { background: rgba(22, 134, 111, .05); transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+.tablas-hibrido .th-pagos-excel-tabla input[data-th-pagos-excel-editar] {
+  width: 110px; padding: 3px 7px; border: 1px solid var(--color-line); border-radius: 5px;
+  background: var(--color-surface); color: var(--color-ink);
+  font: inherit; font-size: 11px; text-align: right; font-variant-numeric: tabular-nums;
+}
+.tablas-hibrido .th-pagos-excel-tabla input[data-th-pagos-excel-editar].is-invalido { border-color: var(--color-coral); background: var(--color-coral-soft); }
+
+/* Saltos de fila (botones tipo enlace dentro de las celdas). */
+.tablas-hibrido .th-pagos-excel-salto {
+  padding: 2px 8px; border: 1px solid #b7d9ce; border-radius: 999px;
+  background: var(--color-jade-soft); color: var(--color-jade-ink);
+  font: inherit; font-size: 10px; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-salto:hover { border-color: var(--color-jade); }
+
+/* Avisos del modal. */
+.tablas-hibrido .th-pagos-excel-aviso { margin: 0 0 10px; padding: 8px 11px; border-left: 3px solid #e4d48f; border-radius: 6px; background: #fffbec; color: #695516; font-size: 11px; line-height: 1.5; }
+.tablas-hibrido .th-pagos-excel-salto-activo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 11px; border-left: 3px solid var(--color-jade); border-radius: 6px; background: var(--color-jade-soft); color: var(--color-jade-ink); font-size: 11px; line-height: 1.5; }
+.tablas-hibrido .th-pagos-excel-salto-activo button {
+  padding: 3px 9px; border: 1px solid var(--color-jade); border-radius: 999px;
+  background: var(--color-surface); color: var(--color-jade-ink);
+  font: inherit; font-size: 10px; cursor: pointer;
+}
+.tablas-hibrido .th-pagos-excel-salto-activo button:hover { background: var(--color-jade-soft); }
+
+/* Sección «Qué exportar». */
+.tablas-hibrido .th-pagos-excel-exportar { margin-top: 14px; padding: 12px; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-sand-soft); }
+.tablas-hibrido .th-pagos-excel-exportar h4 { margin: 0 0 9px; color: var(--color-petrol); font-size: 12px; }
+.tablas-hibrido .th-pagos-excel-exportar-rapidos { display: flex; gap: 6px; margin-bottom: 9px; }
+.tablas-hibrido .th-pagos-excel-exportar-rapidos button {
+  padding: 3px 10px; border: 1px solid var(--color-line); border-radius: 999px;
+  background: var(--color-surface); color: var(--color-ink);
+  font: inherit; font-size: 10px; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-exportar-rapidos button:hover { border-color: var(--color-jade); }
+.tablas-hibrido .th-pagos-excel-exportar-hoja { display: grid; gap: 6px; margin: 0 0 8px; }
+.tablas-hibrido .th-pagos-excel-exportar-hoja > label { display: flex; align-items: center; gap: 6px; color: var(--color-ink); font-size: 11px; }
+.tablas-hibrido .th-pagos-excel-exportar-temas { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-left: 20px; }
+.tablas-hibrido .th-pagos-excel-exportar-temas label { display: flex; align-items: center; gap: 5px; color: var(--color-muted); font-size: 10px; }
+.tablas-hibrido .th-pagos-excel-exportar-motivo { color: var(--color-muted); font-size: 10px; }
+.tablas-hibrido .th-pagos-excel-exportar-nota { margin: 6px 0 0; color: var(--color-muted); font-size: 10px; line-height: 1.45; }
+
+/* Confirmación de cierre con ediciones sin guardar. */
+.tablas-hibrido .th-pagos-excel-confirmar-cierre { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 12px; padding: 10px 12px; border: 1px solid #edc0b3; border-radius: var(--radius-md); background: var(--color-coral-soft); }
+.tablas-hibrido .th-pagos-excel-confirmar-cierre p { flex: 1 1 260px; margin: 0; color: var(--color-coral-ink); font-size: 11px; line-height: 1.5; }
+.tablas-hibrido .th-pagos-excel-confirmar-cierre button {
+  padding: 5px 10px; border: 1px solid var(--color-line); border-radius: var(--radius-md);
+  background: var(--color-surface); color: var(--color-ink);
+  font: inherit; font-size: 11px; cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tablas-hibrido .th-pagos-excel-confirmar-cierre button:hover { border-color: var(--color-petrol); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tablas-hibrido .th-pagos-excel-boton,
+  .tablas-hibrido .th-pagos-rejilla-flotante-boton,
+  .tablas-hibrido .th-pagos-excel-selector button,
+  .tablas-hibrido .th-pagos-excel-acciones button,
+  .tablas-hibrido .th-pagos-excel-tabla tbody tr,
+  .tablas-hibrido .th-pagos-excel-salto,
+  .tablas-hibrido .th-pagos-excel-salto-activo button,
+  .tablas-hibrido .th-pagos-excel-exportar-rapidos button,
+  .tablas-hibrido .th-pagos-excel-confirmar-cierre button { transition: none; }
+}
+
+/* ── Capa: rejilla flotante tipo artifact/tablero (estética Genspark) ──
+   Rediseño 4.ª pasada: panel flotante pulido (esquinas grandes, sombra
+   difusa multicapa, borde sutil), cabecera como toolbar con pestañas
+   segmentadas tipo pill, lateral de Nora integrado y rejilla limpia con
+   divisores finos, cifras tabulares y hover suave. Solo presentación:
+   handlers y markup intactos; todo scoped a .th-rejilla-flotante para
+   no tocar la rejilla embebida en la página. Motion 150–250ms con
+   cubic-bezier(0.16, 1, 0.3, 1) y respeto por prefers-reduced-motion. */
+
+.tablas-hibrido .th-rejilla-flotante {
+  --flotante-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --flotante-dur: 200ms;
+  background: rgba(18, 59, 67, 0.38);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  padding: 28px;
+}
+
+.tablas-hibrido .th-rejilla-flotante-panel {
+  border-radius: 16px;
+  border: 1px solid rgba(18, 59, 67, 0.1);
+  box-shadow:
+    0 24px 60px rgba(18, 59, 67, 0.2),
+    0 8px 20px rgba(18, 59, 67, 0.1);
+  animation: th-flotante-entrada 240ms var(--flotante-ease) both;
+}
+
+@keyframes th-flotante-entrada {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.tablas-hibrido .th-rejilla-flotante-cabecera {
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--color-surface);
+}
+
+.tablas-hibrido .th-rejilla-flotante-cabecera h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-petrol);
+  white-space: nowrap;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hojas {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--color-sand-soft);
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja-tab {
+  min-height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-muted);
+  transition:
+    background var(--flotante-dur) var(--flotante-ease),
+    color var(--flotante-dur) var(--flotante-ease),
+    box-shadow var(--flotante-dur) var(--flotante-ease);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja-tab:hover {
+  color: var(--color-petrol);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja-tab[aria-selected="true"] {
+  background: var(--color-surface);
+  color: var(--color-petrol);
+  font-weight: 600;
+  box-shadow:
+    0 1px 3px rgba(18, 59, 67, 0.14),
+    inset 0 0 0 1px rgba(22, 134, 111, 0.22);
+}
+
+.tablas-hibrido .th-rejilla-flotante-nora-boton,
+.tablas-hibrido .th-rejilla-flotante-cerrar {
+  min-height: 32px;
+  border-radius: 999px;
+  border-color: transparent;
+  font-weight: 600;
+  transition:
+    background var(--flotante-dur) var(--flotante-ease),
+    color var(--flotante-dur) var(--flotante-ease),
+    transform 120ms var(--flotante-ease);
+}
+
+.tablas-hibrido .th-rejilla-flotante-nora-boton:hover,
+.tablas-hibrido .th-rejilla-flotante-cerrar:hover {
+  background: var(--color-sand-soft);
+  color: var(--color-petrol);
+}
+
+.tablas-hibrido .th-rejilla-flotante-nora-boton:active,
+.tablas-hibrido .th-rejilla-flotante-cerrar:active {
+  transform: translateY(1px);
+}
+
+.tablas-hibrido .th-rejilla-flotante-cerrar {
+  width: 32px;
+  padding: 0;
+  font-size: 18px;
+  color: var(--color-muted);
+}
+
+.tablas-hibrido .th-rejilla-flotante-cuerpo {
+  background:
+    linear-gradient(180deg, rgba(242, 244, 238, 0.5), rgba(242, 244, 238, 0) 160px),
+    var(--color-surface);
+}
+
+.tablas-hibrido .th-rejilla-flotante-nora {
+  width: 320px;
+  padding: 12px;
+  background: var(--color-surface);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja {
+  padding: 16px;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla-bloque {
+  border-radius: 12px;
+  border-color: rgba(18, 59, 67, 0.12);
+  box-shadow: 0 1px 3px rgba(18, 59, 67, 0.08);
+  overflow: hidden;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla {
+  font-variant-numeric: tabular-nums;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla th,
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla td {
+  border-right-color: rgba(18, 59, 67, 0.07);
+  border-bottom-color: rgba(18, 59, 67, 0.07);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla-letras th {
+  background: #f4f6f2;
+  letter-spacing: 0.04em;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla-titulos th {
+  background: var(--color-surface);
+  font-weight: 600;
+  color: var(--color-petrol);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla tbody tr:hover td {
+  background: rgba(234, 245, 240, 0.55);
+  transition: background 150ms var(--flotante-ease);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla-celda.is-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla-celda.active-cell {
+  outline: 2px solid var(--color-jade);
+  background: var(--color-jade-soft);
+}
+
+.tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla-celda.is-editada {
+  box-shadow: inset 2px 0 0 var(--color-jade);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tablas-hibrido .th-rejilla-flotante-panel {
+    animation: none;
+  }
+
+  .tablas-hibrido .th-rejilla-flotante-hoja-tab,
+  .tablas-hibrido .th-rejilla-flotante-nora-boton,
+  .tablas-hibrido .th-rejilla-flotante-cerrar,
+  .tablas-hibrido .th-rejilla-flotante-hoja .th-rejilla tbody tr:hover td {
+    transition: none;
+  }
+}

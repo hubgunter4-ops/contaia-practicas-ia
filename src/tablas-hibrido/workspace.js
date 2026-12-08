@@ -4639,20 +4639,32 @@ function renderPagosUpload(derived = {}, { noraHtml = "" } = {}) {
     rfc: derived.clientCtx?.rfc || derived.clientCtx?.name || tablasHibridoState.clientId,
     sesion: nombreSesionPagos(tablasHibridoState.pagosSesion),
   });
+  // Reacomodo visual: el área de Pagos se divide en zonas sin cambiar
+  // handlers ni contenido. 1) Carga (breadcrumb, RFC/sesión, subir y
+  // restablecer); 2) dictamen (reporte de parseo + validaciones, lado a
+  // lado); 3) vistas (pestañas y su contenido). Los diálogos flotantes
+  // quedan al final, como overlays que ya eran.
+  const dictamenHtml = reporteHtml || panelHtml
+    ? `<div class="th-pagos-dictamen">${reporteHtml}${panelHtml}</div>`
+    : "";
   return `
-    <div class="th-panel th-pagos-subida">
-      <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
-      ${renderBreadcrumbPagos(breadcrumb)}
-      ${selectorRfcHtml}
-      ${selectorSesionHtml}
-      <button type="button" class="th-btn th-btn-coral" data-th-pagos-subir${boton.habilitado ? "" : " disabled"}>${escapeHtml(boton.etiqueta)}</button>
-      <input type="file" accept=".zip,application/zip" data-th-pagos-archivo hidden>
-      ${restablecerHtml}
-      ${estadoHtml}
-      ${reporteHtml}
-      ${panelHtml}
-      ${pestanasHtml}
-      ${contenidoHtml}
+    <div class="th-pagos-area">
+      <div class="th-panel th-pagos-subida">
+        <div class="th-panel-head"><h2>Pagos 2.0</h2></div>
+        ${renderBreadcrumbPagos(breadcrumb)}
+        <div class="th-pagos-controles">${selectorRfcHtml}${selectorSesionHtml}</div>
+        <div class="th-pagos-acciones">
+          <button type="button" class="th-btn th-btn-coral" data-th-pagos-subir${boton.habilitado ? "" : " disabled"}>${escapeHtml(boton.etiqueta)}</button>
+          <input type="file" accept=".zip,application/zip" data-th-pagos-archivo hidden>
+          ${restablecerHtml}
+          ${estadoHtml}
+        </div>
+      </div>
+      ${dictamenHtml}
+      <div class="th-panel th-pagos-vistas">
+        ${pestanasHtml}
+        ${contenidoHtml}
+      </div>
       ${modalExcelHtml}
       ${rejillaFlotanteHtml}
     </div>`;
