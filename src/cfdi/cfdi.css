@@ -713,6 +713,139 @@
   .cfdi-table td .cfdi-sat-badge + small, .cfdi-table td .cfdi-sat-btn + small { max-width: none; }
 }
 
+
+/* Legibilidad financiera y motion del analizador CFDI.
+   Todo vive dentro de .cfdi-page: no toca :root ni otras áreas.
+   · Cifras: font-variant-numeric tabular-nums heredado en toda la página
+     (montos, impuestos y balances quedan alineados en columna).
+   · Tablas: encabezados sticky con scroll interno en lotes grandes,
+     resaltado suave de la fila activa y bordes estables.
+   · Motion: 150-250ms con cubic-bezier(0.16,1,0.3,1); nunca bloquea la
+     captura de datos y se apaga con prefers-reduced-motion. */
+.cfdi-page {
+  --cfdi-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --cfdi-dur-fast: 150ms;
+  --cfdi-dur: 180ms;
+  --cfdi-dur-slow: 250ms;
+  font-variant-numeric: tabular-nums;
+}
+.cfdi-page .cfdi-table,
+.cfdi-page .cfdi-metrics,
+.cfdi-page .cfdi-currency-grid,
+.cfdi-page .cfdi-tax-rate-grid,
+.cfdi-page .cfdi-ieps-breakdown,
+.cfdi-page .cfdi-ai-stat-grid { font-variant-numeric: tabular-nums; }
+
+/* Encabezados sticky: separación de bordes para que la línea inferior
+   acompañe al th durante el scroll del lote. */
+.cfdi-page .cfdi-table-wrap { max-height: 72vh; }
+.cfdi-page .cfdi-table { border-collapse: separate; border-spacing: 0; }
+.cfdi-page .cfdi-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 #314156;
+}
+.cfdi-page .cfdi-table tbody tr { transition: background-color var(--cfdi-dur-fast) ease; }
+.cfdi-page .cfdi-table tbody tr:hover { background: rgba(178, 217, 109, .06); }
+.cfdi-page .cfdi-status-tag { transition: border-color var(--cfdi-dur-fast) ease, background-color var(--cfdi-dur-fast) ease, color var(--cfdi-dur-fast) ease; }
+.cfdi-page .cfdi-result-tabs button { transition: color var(--cfdi-dur) var(--cfdi-ease), border-color var(--cfdi-dur) var(--cfdi-ease); }
+
+/* Drag & drop: confirmación espacial del estado de arrastre. */
+.cfdi-page .cfdi-dropzone {
+  transition: border-color .16s ease, background-color .16s ease, transform var(--cfdi-dur) var(--cfdi-ease), box-shadow var(--cfdi-dur) var(--cfdi-ease);
+}
+.cfdi-page .cfdi-dropzone.is-dragging {
+  transform: scale(1.012);
+  border-style: solid;
+  box-shadow: 0 0 0 4px rgba(178, 217, 109, .14);
+}
+
+/* Feedback al guardar: un pulso breve en el aviso de éxito. */
+@keyframes cfdi-save-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(178, 217, 109, .32); }
+  100% { box-shadow: 0 0 0 10px rgba(178, 217, 109, 0); }
+}
+.cfdi-page .cfdi-success,
+.cfdi-page .cfdi-workbook-message.is-success { animation: cfdi-save-pulse 480ms var(--cfdi-ease) 1; }
+
+/* Skeletons en el tema oscuro AuditPro: mismo shimmer, en pizarra. */
+.cfdi-page .skeleton { background: linear-gradient(90deg, #1b2a3d 25%, #263a52 50%, #1b2a3d 75%); background-size: 200% 100%; }
+.cfdi-page .skeleton-card { border-color: #2a3b4f; background: #152235; }
+
+/* Equivalentes en el shell fiscal claro. */
+.app-shell--fiscal .cfdi-page .cfdi-table th { box-shadow: inset 0 -1px 0 var(--fiscal-line); }
+.app-shell--fiscal .cfdi-page .cfdi-table tbody tr:hover { background: #f3f7f1; }
+.app-shell--fiscal .cfdi-page .cfdi-dropzone.is-dragging { box-shadow: 0 0 0 4px rgba(22, 134, 111, .12); }
+@keyframes cfdi-save-pulse-fiscal {
+  0% { box-shadow: 0 0 0 0 rgba(22, 134, 111, .28); }
+  100% { box-shadow: 0 0 0 10px rgba(22, 134, 111, 0); }
+}
+.app-shell--fiscal .cfdi-page .cfdi-success,
+.app-shell--fiscal .cfdi-page .cfdi-workbook-message.is-success { animation-name: cfdi-save-pulse-fiscal; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cfdi-page .cfdi-dropzone,
+  .cfdi-page .cfdi-table tbody tr,
+  .cfdi-page .cfdi-status-tag,
+  .cfdi-page .cfdi-result-tabs button { transition: none; }
+  .cfdi-page .cfdi-dropzone.is-dragging { transform: none; }
+  .cfdi-page .cfdi-success,
+  .cfdi-page .cfdi-workbook-message.is-success,
+  .cfdi-page .skeleton { animation: none; }
+}
+
+/* CFDI · elementos que se mostraban como texto en crudo: el aviso de
+   confirmación de operación (retirar resultado, etc.) y el botón
+   «Cargar otros archivos» dentro de la barra de progreso. Solo presentación. */
+.cfdi-page .cfdi-operation-confirmation {
+  margin: 7px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid #b2d96d;
+  border-radius: 6px;
+  background: #19271d;
+  color: #dce9dc;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cfdi-page .cfdi-load-more {
+  min-height: 28px;
+  margin-left: 8px;
+  padding: 4px 11px;
+  border: 1px solid #345b4a;
+  border-radius: 999px;
+  background: transparent;
+  color: #a4ddbc;
+  font: 600 11px/1.2 "Alegreya Sans", system-ui, sans-serif;
+  cursor: pointer;
+  transition: border-color var(--cfdi-dur) var(--cfdi-ease), background-color var(--cfdi-dur) var(--cfdi-ease);
+}
+.cfdi-page .cfdi-load-more:hover { border-color: #b2d96d; background: rgba(178, 217, 109, .1); }
+.cfdi-page .cfdi-load-more:focus-visible { border-color: #b2d96d; box-shadow: 0 0 0 3px rgba(178, 217, 109, .16); outline: none; }
+
+/* Equivalentes en el shell fiscal claro. */
+.app-shell--fiscal .cfdi-page .cfdi-operation-confirmation { border-left-color: var(--fiscal-jade); background: #eaf5f0; color: #17493e; }
+.app-shell--fiscal .cfdi-page .cfdi-load-more { border-color: #9fc8b8; color: var(--fiscal-jade-ink); }
+.app-shell--fiscal .cfdi-page .cfdi-load-more:hover { border-color: var(--fiscal-jade); background: rgba(22, 134, 111, .08); }
+.app-shell--fiscal .cfdi-page .cfdi-load-more:focus-visible { border-color: var(--fiscal-jade); box-shadow: 0 0 0 3px rgba(22, 134, 111, .12); }
+
+/* ── Capa: distribución de resultados (menos saturación visual) ─────────────
+   A partir de 1101px, la sección de resultados pasa a dos columnas: los
+   paneles medianos (asistente IA, exportación XLSX, continuar en otra
+   herramienta, importes por moneda) se emparejan; los bloques anchos
+   (métricas, nota ZIP, reporte fiscal, alertas y la zona de pestañas)
+   siguen ocupando todo el ancho. En pantallas menores no cambia nada.
+   Solo presentación: ningún handler ni markup cambia. */
+@media (min-width: 1101px) {
+  .cfdi-page .cfdi-results { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; grid-auto-flow: row dense; }
+  .cfdi-page .cfdi-results > .cfdi-metrics,
+  .cfdi-page .cfdi-results > .cfdi-zip-note,
+  .cfdi-page .cfdi-results > .cfdi-tax-report,
+  .cfdi-page .cfdi-results > .cfdi-alert-list,
+  .cfdi-page .cfdi-results > .cfdi-result-tabs,
+  .cfdi-page .cfdi-results > .cfdi-tab-panel,
+  .cfdi-page .cfdi-results > .cfdi-reset { grid-column: 1 / -1; }
 /* Asistente IA CFDI · reacomodo del panel de consulta (solo presentación;
    handlers y textos intactos). Separa la cabecera explicativa del panel
    operativo, compacta las consultas rápidas como chips y hace visible el
