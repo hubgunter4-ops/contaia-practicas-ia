@@ -200,8 +200,10 @@ con los añadidos de las Fases 1–4 y estos dos:
       2831 tests / 2822 pass / 9 fallos (los 6 tests nuevos en verde;
       los 9 son los mismos 9 de la base, por nombre — ver
       `fallos-fase5.txt`).
-- [x] Verificación de 19 campos repetida contra la rama: PENDIENTE
-      RESULTADO (se corre tras el push, contra la rama Fase 5).
+- [x] Verificación de 19 campos repetida contra la rama:
+      **19/19 COINCIDE**; estructura Fase 5 OK (generador solo en
+      Reglas: 2 llamadas a `renderRuleGeneratorSection` — definición
+      + llamada en `renderRulesTab`; 0 en Revisar y aprobar).
 
 **Puerta de salida:** no queda ningún bloque duplicado entre
 pestañas y el conteo de reglas de la barra coincide con la pestaña
