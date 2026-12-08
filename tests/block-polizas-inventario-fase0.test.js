@@ -118,18 +118,23 @@ test("fase 0 · estado de referencia: Empresa Prueba Paso 8, 0 fuentes, 0/19 cue
   resetJournalWorkspace();
   const changed = applyFiscalProfile({ id: "profile-paso-8", rfc: "XAXX010101000", name: "Empresa Prueba Paso 8" });
   assert.equal(changed, true);
+  // Fase 2 · el estado de referencia abre en Fuentes: el bloque de
+  // fuentes y su mensaje vacío viven ahí; borradores, reglas y los 19
+  // desplegables viven en Revisar y aprobar.
   const html = renderJournalWorkspace();
   assert.match(html, /Empresa Prueba Paso 8/);
   assert.match(html, /RFC XAXX010101000/);
   assert.match(html, /Fuentes pendientes/);
   assert.match(html, /0 seleccionada\(s\) · 0 disponible\(s\)/);
   assert.match(html, /No hay fuentes seleccionables en esta sesión/);
-  assert.match(html, /Aún no hay borradores/);
-  assert.match(html, /Aún no hay pólizas contabilizadas/);
-  assert.match(html, /Aún no hay reglas confirmadas para este perfil fiscal/);
-  assert.equal(countOccurrences(html, "Sin configurar"), 19, "los 19 desplegables en «Sin configurar» (0/19)");
+  assert.match(html, /Trabajo guardado en tu cuenta/);
   assert.equal(journalState.drafts.length, 0);
   assert.equal(journalState.sources.length, 0);
-  assert.match(html, /Trabajo guardado en tu cuenta/);
+  journalState.activeTab = "review";
+  const reviewHtml = renderJournalWorkspace();
+  assert.match(reviewHtml, /Aún no hay borradores/);
+  assert.match(reviewHtml, /Aún no hay pólizas contabilizadas/);
+  assert.match(reviewHtml, /Aún no hay reglas confirmadas para este perfil fiscal/);
+  assert.equal(countOccurrences(reviewHtml, "Sin configurar"), 19, "los 19 desplegables en «Sin configurar» (0/19)");
   resetJournalWorkspace();
 });

@@ -138,9 +138,13 @@ test("al cambiar el análisis vivo, las fuentes se sincronizan y los borradores 
   journalState.drafts = [manualDraft(sourceA)];
   analysis = ANALYSIS_B;
   island.update();
-  assert.match(host.innerHTML, /Factura B-2/);
   assert.equal(journalState.sources.length, 1);
   assert.equal(journalState.drafts[0].status, "superseded");
+  // Fase 2 · la fuente nueva se ve en Fuentes, no en Revisar y aprobar
+  // (donde cae el render por defecto cuando hay borradores).
+  journalState.activeTab = "sources";
+  island.update();
+  assert.match(host.innerHTML, /Factura B-2/);
   await island.destroy("test");
 });
 
