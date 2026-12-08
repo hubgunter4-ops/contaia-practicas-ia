@@ -1,0 +1,37 @@
+# ContaIA · Config de Electron Builder para la beta de escritorio (Windows).
+#
+# Build documentado en src/downloads/downloads.js (BETA_BUILD_COMMAND):
+#   npx electron-builder --config electron-builder.beta.yml --win nsis
+# Se corre desde la raíz del repo (el script "build:exe" de package.json).
+# El instalador resultante debe llamarse igual que
+# BETA_INSTALLER_FILENAME en src/downloads/downloads.js
+# (Contaia-Setup-0.1.0-beta.1.exe); si cambia la versión de la beta,
+# hay que actualizar ambos lados a la vez.
+#
+# appId: no existía ninguno en el repo; se usa el namespace de ContaIA
+# (com.contaia.*), igual que com.contaia.motoria del Motor IA.
+appId: com.contaia.desktop
+productName: ContaIA
+# El proceso principal vive en beta/build/app/main.js; se inyecta como
+# "main" del package.json empaquetado para no tocar el package.json
+# de la raíz (Fase 0 solo añade el script de build).
+extraMetadata:
+  main: beta/build/app/main.js
+directories:
+  # Salida del instalador NSIS (ignorada en .gitignore).
+  output: beta/build/app/dist
+files:
+  - dist/**/*
+  - beta/build/app/main.js
+  - package.json
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  artifactName: Contaia-Setup-0.1.0-beta.1.exe
+  # Beta sin firmar: el instalador avisa y SmartScreen muestra la
+  # advertencia de editor desconocido (ver Fase 1, paso 1.5).
+  oneClick: false
+  allowToChangeInstallationDirectory: true
