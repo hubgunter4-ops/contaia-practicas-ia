@@ -37,7 +37,7 @@ export const BETA_INSTALLER_PATH = "/downloads/Contaia-Setup-0.1.0-beta.1.exe";
 export const BETA_INSTALLER_EXTERNAL_URL = "https://github.com/hubgunter4-ops/contaia-practicas-ia/releases/download/v0.1.0-beta.1/Contaia-Setup-0.1.0-beta.1.exe";
 export const BETA_PLATFORM_LABEL = "Windows 10/11 de 64 bits";
 export const BETA_EXPECTED_SIZE_LABEL = "del orden de 150–160 MB";
-export const BETA_BUILD_COMMAND = "npx electron-builder --config electron-builder.beta.yml --win nsis";
+export const BETA_BUILD_COMMAND = "npx electron-builder --config electron-builder.beta.yml --win dir && \"C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe\" beta\\build\\app\\installer.iss";
 export const BETA_STATUS_PENDING = "En construcción — pendiente del build en Windows";
 
 /** Archivo real del instalador, o null mientras no exista.
@@ -132,8 +132,8 @@ function renderBetaCard(state) {
     <h2>${escapeHtml(BETA_INSTALLER_FILENAME)}</h2>
     <p><span class="status-pill">${escapeHtml(BETA_STATUS_PENDING)}</span></p>
     <table><tbody>${rows}</tbody></table>
-    <p>El instalador aún no existe: el empaquetado de Windows está listo, pero el paso final (NSIS) debe correrse en una máquina Windows. Cuando el build exista, el enlace de descarga aparecerá aquí con su tamaño real y su SHA-256.</p>
-    <p>Comando del build en Windows 10/11 con Node 24, dentro de <code>beta/build/app/</code>:</p>
+    <p>El instalador aún no existe: el empaquetado de Windows está listo, pero el paso final (Inno Setup) debe correrse en una máquina Windows. Cuando el build exista, el enlace de descarga aparecerá aquí con su tamaño real y su SHA-256.</p>
+    <p>Comando del build en Windows 10/11 con Node 24, desde la raíz del repo (Inno Setup 6 instalado):</p>
     <p><code>${escapeHtml(BETA_BUILD_COMMAND)}</code></p>
   </article>`;
 }

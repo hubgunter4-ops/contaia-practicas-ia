@@ -1,8 +1,18 @@
 # ContaIA · Config de Electron Builder para la beta de escritorio (Windows).
 #
-# Build documentado en src/downloads/downloads.js (BETA_BUILD_COMMAND):
-#   npx electron-builder --config electron-builder.beta.yml --win nsis
-# Se corre desde la raíz del repo (el script "build:exe" de package.json).
+# Instalador: Inno Setup 6 (decisión 2026-12-08, Fase 1). electron-builder
+# NO tiene un target "inno": sus targets de Windows son nsis, nsis-web,
+# portable, appx, msi, msi-wrapped, squirrel, 7z, zip, tar.* y dir (docs
+# oficiales: electron.build/configuration/win.html). Por eso el build es
+# en dos pasos, desde la raíz del repo en Windows 10/11 con Node 24
+# (comando en "build:exe" de package.json y en BETA_BUILD_COMMAND de
+# src/downloads/downloads.js):
+#   1. npx electron-builder --config electron-builder.beta.yml --win dir
+#      -> app desempaquetada en beta/build/app/dist/win-unpacked
+#   2. "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" beta\build\app\installer.iss
+#      -> Contaia-Setup-0.1.0-beta.1.exe en beta/build/app/dist/, con la
+#      pantalla "Carpeta de datos" (HKCU\Software\ContaIA\DataPath).
+#
 # El instalador resultante debe llamarse igual que
 # BETA_INSTALLER_FILENAME en src/downloads/downloads.js
 # (Contaia-Setup-0.1.0-beta.1.exe); si cambia la versión de la beta,
@@ -18,20 +28,16 @@ productName: ContaIA
 extraMetadata:
   main: beta/build/app/main.js
 directories:
-  # Salida del instalador NSIS (ignorada en .gitignore).
+  # Salida del build (ignorada en .gitignore): la app desempaquetada y,
+  # tras ISCC.exe, el instalador Inno Setup.
   output: beta/build/app/dist
 files:
   - dist/**/*
   - beta/build/app/main.js
+  - beta/build/app/data-path.js
   - package.json
 win:
   target:
-    - target: nsis
+    - target: dir
       arch:
         - x64
-nsis:
-  artifactName: Contaia-Setup-0.1.0-beta.1.exe
-  # Beta sin firmar: el instalador avisa y SmartScreen muestra la
-  # advertencia de editor desconocido (ver Fase 1, paso 1.5).
-  oneClick: false
-  allowToChangeInstallationDirectory: true
