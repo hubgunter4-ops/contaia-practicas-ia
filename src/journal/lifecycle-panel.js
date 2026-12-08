@@ -29,6 +29,19 @@ export function countCategoryConfigured(accounts, category) {
   return entry.fields.filter((field) => categoryFieldConfigured(accounts, field)).length;
 }
 
+// Fase 4 · Categorías incompletas, en el orden del mapa congelado.
+// Cada entrada: { id, title, missing, total }. Las completas no
+// aparecen. Cálculo puro, sin estado: el aviso de Revisar y aprobar
+// se alimenta de aquí.
+export function missingLifecycleAccountsByCategory(accounts) {
+  return LIFECYCLE_ACCOUNT_CATEGORIES
+    .map((category) => {
+      const configured = countCategoryConfigured(accounts, category);
+      return { id: category.id, title: category.title, missing: category.fields.length - configured, total: category.fields.length };
+    })
+    .filter((entry) => entry.missing > 0);
+}
+
 // Fase 3 · Por defecto solo el primer acordeón incompleto abierto; si
 // todo está completo, todos cerrados.
 export function defaultConfigOpenCategories(accounts) {
