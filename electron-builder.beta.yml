@@ -22,6 +22,19 @@
 # (com.contaia.*), igual que com.contaia.motoria del Motor IA.
 appId: com.contaia.desktop
 productName: ContaIA
+# npmRebuild: false — no hay nada que reconstruir. better-sqlite3 v13
+# es N-API (Node-API 10): publica sus binarios precompilados dentro
+# del paquete (prebuilds/, sin prebuild-install) y el mismo .node
+# carga bajo Node 24 y bajo Electron 45 (que empaqueta Node 24.22);
+# además v13 trae gypfile: false, así que ni siquiera hay un
+# binding.gyp que compilar. El rebuild era el principal sospechoso
+# del fallo del paso 9 del workflow en ~22 s (exit 1) de las
+# ejecuciones #1 y #2 (2026-12-09), pero el error exacto no se pudo
+# leer (logs 403): el workflow guarda ahora la salida del build en
+# build-exe.log y la sube como artefacto si falla, para poder leerlo
+# en el siguiente intento. Si un día el driver deja de ser N-API,
+# habrá que reactivar el rebuild.
+npmRebuild: false
 # El proceso principal vive en beta/build/app/main.js; se inyecta como
 # "main" del package.json empaquetado para no tocar el package.json
 # de la raíz (Fase 0 solo añade el script de build).
@@ -38,8 +51,9 @@ files:
   # Fase 2 — capa de inicio + SQLite local: sin estos archivos el
   # proceso principal no arranca (los importa main.js) y la pantalla
   # de inicio no existe. El driver de producción es better-sqlite3,
-  # que se instala en la máquina Windows con `npm install -D
-  # better-sqlite3` (no va en package.json, igual que electron).
+  # dependencia de producción en package.json (decisión 2026-12-09):
+  # se empaqueta con el .exe (ver node_modules abajo) con su .node
+  # fuera del asar, para que el .exe instalado pueda abrir las bases.
   - beta/build/app/start-state.js
   - beta/build/app/local-db.js
   - beta/build/app/sqlite-driver.js
@@ -55,6 +69,19 @@ files:
   - beta/build/app/sync-cola.js
   - beta/build/app/sync-client.js
   - package.json
+  # Dependencia de producción better-sqlite3 (decisión 2026-12-09):
+  # sin estas entradas el .exe instalado no puede abrir ninguna base
+  # (las devDependencies nunca se copian y la lista `files` manda).
+  # node-addon-api es su única dependencia de ejecución (solo
+  # cabeceras C++, no se usa en tiempo de ejecución, pero viaja con
+  # el módulo para que el paquete quede completo).
+  - node_modules/better-sqlite3/**/*
+  - node_modules/node-addon-api/**/*
+# El binario nativo .node NO puede cargarse desde dentro del asar:
+# va descomprimido junto a la app. better-sqlite3 v13 carga su
+# prebuild N-API desde prebuilds/<plataforma>-<arch>/.
+asarUnpack:
+  - node_modules/better-sqlite3/**/*.node
 win:
   target:
     - target: dir
