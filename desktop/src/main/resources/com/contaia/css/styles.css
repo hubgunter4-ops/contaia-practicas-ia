@@ -1,0 +1,354 @@
+/* ============================================================
+   ContaIA Desktop - Sistema visual (JavaFX CSS)
+   Paleta: canvas #F4F7F6 - tarjetas #FFFFFF - borde #E2E8F0
+   Primario: #0F766E (hover #115E59)
+   ============================================================ */
+
+.root {
+    -fx-font-family: "Segoe UI", "Inter", "System";
+    -fx-font-size: 13px;
+    -fx-background-color: #F4F7F6;
+    -fx-text-fill: #0F172A;
+}
+
+/* Barra superior */
+.topbar {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent transparent #E2E8F0 transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.brand {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #0F172A;
+}
+
+.brand-sub {
+    -fx-font-size: 11px;
+    -fx-text-fill: #64748B;
+}
+
+.nav-tab {
+    -fx-background-color: transparent;
+    -fx-text-fill: #334155;
+    -fx-padding: 6 12 6 12;
+    -fx-background-radius: 8;
+    -fx-cursor: hand;
+    -fx-border-color: transparent;
+}
+
+.nav-tab:hover {
+    -fx-background-color: #F1F5F9;
+}
+
+.nav-tab-active {
+    -fx-background-color: #0F766E;
+    -fx-text-fill: #FFFFFF;
+}
+
+.nav-tab-active:hover {
+    -fx-background-color: #115E59;
+}
+
+.status-dot {
+    -fx-min-width: 9;
+    -fx-min-height: 9;
+    -fx-max-width: 9;
+    -fx-max-height: 9;
+    -fx-background-radius: 5;
+    -fx-background-color: #16A34A;
+}
+
+.status-ok {
+    -fx-text-fill: #166534;
+    -fx-font-size: 12px;
+}
+
+/* Columnas y paneles */
+.tool-panel {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent #E2E8F0 transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.panel-title {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #0F172A;
+}
+
+.tool-card {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E2E8F0;
+    -fx-border-width: 1;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-padding: 10;
+    -fx-pref-width: 230;
+    -fx-cursor: hand;
+}
+
+.tool-card-hover {
+    -fx-border-color: #0F766E;
+    -fx-background-color: #F0FDFA;
+}
+
+.tool-name {
+    -fx-font-weight: bold;
+    -fx-text-fill: #0F172A;
+}
+
+.tool-detail {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 11px;
+}
+
+.center-area {
+    -fx-background-color: #F4F7F6;
+}
+
+.view-title {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #0F172A;
+}
+
+.view-subtitle {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 12px;
+}
+
+/* Tarjetas */
+.card {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E2E8F0;
+    -fx-border-width: 1;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+}
+
+.summary-card {
+    -fx-min-width: 170;
+}
+
+.card-title {
+    -fx-font-weight: bold;
+    -fx-text-fill: #0F172A;
+    -fx-font-size: 13px;
+}
+
+.card-text {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 12px;
+}
+
+.card-label {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 11px;
+}
+
+.card-value {
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #0F172A;
+}
+
+.positive-text {
+    -fx-text-fill: #166534;
+}
+
+.warn-text {
+    -fx-text-fill: #92400E;
+}
+
+/* Botones */
+.btn-primary {
+    -fx-background-color: #0F766E;
+    -fx-text-fill: #FFFFFF;
+    -fx-background-radius: 8;
+    -fx-padding: 8 14 8 14;
+    -fx-cursor: hand;
+    -fx-font-weight: bold;
+}
+
+.btn-primary:hover {
+    -fx-background-color: #115E59;
+}
+
+.btn-primary:disabled {
+    -fx-background-color: #CBD5E1;
+    -fx-text-fill: #F8FAFC;
+}
+
+.btn-secondary {
+    -fx-background-color: #FFFFFF;
+    -fx-text-fill: #0F766E;
+    -fx-background-radius: 8;
+    -fx-border-color: #0F766E;
+    -fx-border-radius: 8;
+    -fx-border-width: 1;
+    -fx-padding: 8 14 8 14;
+    -fx-cursor: hand;
+}
+
+.btn-secondary:hover {
+    -fx-background-color: #F0FDFA;
+}
+
+.btn-secondary:disabled {
+    -fx-border-color: #CBD5E1;
+    -fx-text-fill: #94A3B8;
+}
+
+/* Badges de estado */
+.badge {
+    -fx-padding: 2 8 2 8;
+    -fx-background-radius: 999;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.badge-valid {
+    -fx-background-color: #DCFCE7;
+    -fx-text-fill: #166534;
+}
+
+.badge-warn {
+    -fx-background-color: #FEF3C7;
+    -fx-text-fill: #92400E;
+}
+
+.badge-error {
+    -fx-background-color: #FEE2E2;
+    -fx-text-fill: #991B1B;
+}
+
+.badge-info {
+    -fx-background-color: #DBEAFE;
+    -fx-text-fill: #1E40AF;
+}
+
+.estado-cell {
+    -fx-alignment: CENTER-LEFT;
+}
+
+/* Zona drag & drop */
+.dropzone {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #CBD5E1;
+    -fx-border-width: 1.5;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+}
+
+.dropzone:hover {
+    -fx-border-color: #0F766E;
+    -fx-background-color: #F0FDFA;
+}
+
+.dropzone-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #0F172A;
+}
+
+.dropzone-sub {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 11px;
+}
+
+/* Tabla de datos */
+.data-table {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E2E8F0;
+    -fx-border-width: 1;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+}
+
+.data-table .column-header {
+    -fx-background-color: #F8FAFC;
+    -fx-size: 36;
+}
+
+.data-table .column-header .label {
+    -fx-font-weight: bold;
+    -fx-text-fill: #334155;
+}
+
+.data-table .table-row-cell {
+    -fx-border-color: transparent transparent #F1F5F9 transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 2 0 2 0;
+}
+
+.data-table .table-row-cell:filled:hover {
+    -fx-background-color: #F0FDFA;
+}
+
+.data-table .table-row-cell:filled:selected {
+    -fx-background-color: #CCFBF1;
+    -fx-text-fill: #0F172A;
+}
+
+.data-table .table-cell {
+    -fx-text-fill: #0F172A;
+}
+
+/* Estados */
+.empty-state {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E2E8F0;
+    -fx-border-width: 1;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+}
+
+.empty-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #334155;
+}
+
+.empty-sub {
+    -fx-text-fill: #64748B;
+}
+
+.skeleton-panel {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-border-color: #E2E8F0;
+    -fx-border-width: 1;
+}
+
+.findings-bar {
+    -fx-min-height: 48;
+}
+
+/* Modulo Pagos */
+.paso-card {
+    -fx-min-width: 260;
+}
+
+/* Columna derecha */
+.alert-list, .activity-list {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E2E8F0;
+    -fx-border-width: 1;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+}
+
+.alert-list .list-cell, .activity-list .list-cell {
+    -fx-text-fill: #334155;
+    -fx-wrap-text: true;
+    -fx-padding: 6 10 6 10;
+    -fx-font-size: 11px;
+}
+
+.activity-list .list-cell {
+    -fx-text-fill: #64748B;
+    -fx-font-family: "Consolas", "Segoe UI";
+}
