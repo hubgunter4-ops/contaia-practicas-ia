@@ -9,4 +9,6 @@ import { contextBridge, ipcRenderer } from 'electron';
 contextBridge.exposeInMainWorld('contaiaSesion', {
   getActiva: () => ipcRenderer.invoke('sesion:get-activa'),
   saveViewState: (data) => ipcRenderer.invoke('inicio:save-view-state', data),
+  // Fase 3 (3.5): guarda la vista y reabre la pantalla de inicio.
+  cambiarSesion: (vista) => ipcRenderer.invoke('sesion:cambiar', vista),
 });
