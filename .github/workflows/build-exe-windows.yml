@@ -13,11 +13,38 @@
 #   2. "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" beta\build\app\installer.iss
 #      -> Contaia-Setup-0.1.0-beta.1.exe en beta/build/app/dist/
 #
-# electron, electron-builder y better-sqlite3 NO van en package.json
-# (para no engordar el npm install de Vercel): se instalan solo en el
-# runner. Nota verificada: electron-builder tampoco está en
-# devDependencies de main, así que se instala explícito en el runner
-# en vez de dejar que npx baje la última versión sin fijar.
+# Antes del build hay que generar dist/ (npm run build:vercel): dist/
+# es gitignored y no existe en un checkout limpio, y
+# electron-builder.beta.yml empaqueta dist/**/* (la interfaz web que
+# main.js sirve por el protocolo contaia://). Sin este paso el build
+# empaquetaría una app sin interfaz. (Un glob que no casa con nada NO
+# es error para electron-builder: por eso esto no explica por sí solo
+# el fallo del paso 9, pero es un defecto real que hay que corregir.)
+#
+# El paso 9 falló en las ejecuciones #1 y #2 en ~22 s (exit 1) y el
+# log de Actions no se puede descargar (403, sin permisos de admin),
+# así que el error exacto quedó sin leer. El paso de build ahora
+# guarda su salida en build-exe.log y, si falla, ese log se sube
+# como artefacto (el endpoint de artefactos sí es legible) para
+# poder leer el error exacto en el siguiente intento.
+#
+# electron-builder.beta.yml lleva además npmRebuild: false: no hay
+# nada que reconstruir. better-sqlite3 v13 es N-API (Node-API 10),
+# trae sus binarios precompilados dentro del paquete y trae
+# gypfile: false; el mismo .node carga bajo Node 24 y bajo
+# Electron 45. El rebuild era el principal sospechoso del fallo
+# del paso 9 (exit 1 en ~22 s), pero el error exacto no se pudo
+# leer (logs 403): este workflow guarda la salida del build en
+# build-exe.log y la sube como artefacto si falla.
+#
+# better-sqlite3 SÍ es dependencia de producción en package.json
+# (decisión 2026-12-09): `npm ci` la instala y electron-builder
+# la empaqueta (files + asarUnpack). electron y electron-builder
+# NO van en package.json (para no engordar el npm install de
+# Vercel): se instalan solo en el runner. Nota verificada:
+# electron-builder tampoco está en devDependencies de main, así
+# que se instala explícito en el runner en vez de dejar que npx
+# baje la última versión sin fijar.
 #
 # Lo que este workflow NO hace: no publica ninguna Release, no toca
 # la beta.1, no instala en equipo limpio ni recorre la app (pasos
@@ -72,11 +99,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Build site (genera dist/ para el .exe)
+        # dist/ es gitignored y no existe en un checkout limpio; sin
+        # este paso electron-builder empaqueta una app sin la interfaz
+        # web (main.js sirve dist/ por el protocolo contaia://).
+        # El repo ya hace este paso en .github/workflows/tests.yml.
+        run: npm run build:vercel
+
       - name: Install build tools (solo en el runner, no en package.json)
-        # Electron no se instala solo con electron-builder y better-sqlite3
-        # es el driver de producción (sqlite-driver.js). En local los tests
+        # Electron no se instala solo con electron-builder. better-sqlite3
+        # ya viene por `npm ci` (dependencia de producción desde
+        # 2026-12-09) y se empaqueta con el .exe. En local los tests
         # usan node:sqlite, sin dependencias nativas.
-        run: npm install -D electron electron-builder better-sqlite3
+        run: npm install -D electron electron-builder
 
       - name: Install Inno Setup 6
         run: choco install innosetup -y
@@ -106,7 +141,24 @@ jobs:
       - name: Build instalador (dos pasos, script build:exe)
         # Paso 1: electron-builder --win dir -> dist/win-unpacked
         # Paso 2: ISCC.exe installer.iss -> Contaia-Setup-0.1.0-beta.1.exe
-        run: npm run build:exe
+        # La salida se guarda en build-exe.log: los logs de Actions no
+        # se pueden descargar (403 sin admin), así que si el build
+        # falla el log se sube como artefacto en el paso siguiente.
+        # $LASTEXITCODE conserva el exit code de npm (Tee-Object es un
+        # cmdlet y no lo resetea).
+        shell: pwsh
+        run: |
+          npm run build:exe 2>&1 | Tee-Object -FilePath build-exe.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload build log (solo si el build falla)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exe-build-log
+          path: build-exe.log
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Check instalador
         shell: pwsh
