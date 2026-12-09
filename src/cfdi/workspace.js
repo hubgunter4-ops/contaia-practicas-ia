@@ -6,6 +6,7 @@ import { setAuthClient, updateAuthUser } from "../auth/client.js";
 import { MAX_BATCH_FILES, addCfdiFilesToQueue, formatCfdiFileSize, reviewCfdiQueue } from "./upload-queue.js";
 import { clearMonitorSignals } from "../monitor/signals.js";
 import { getSessionStorage, readSessionScope } from "../app/session-scope.js";
+import { obtenerSesionExe, filtrarAnalysisPorSesion, breadcrumbSesion, cambiarSesionExe } from "../exe/sesion-tablero.js";
 import { clearCfdiAnalysisSession, loadCfdiAnalysisSession, saveCfdiAnalysisSession } from "./session-persistence.js";
 import {
   SAT_BATCH_DELAY_MS,
@@ -23,7 +24,7 @@ import { skeletonCfdiResults, skeletonList } from "../skeleton.js";
 export const cfdiState = {
   initialized: false, configStatus: "loading", configMessage: "Conectando con el almacenamiento privado…",
   client: null, user: null, authBusy: false, email: "", authMessage: "", authError: false,
-  analysis: null, fileCount: 0, queuedFiles: [], queueMessage: "", status: "empty", processingStep: 0, error: "", activeTab: "overview", pendingRequest: "", taxReportOpen: false, taxReport: null, taxReportBusinessRfc: "", exportBusy: false, exportNotice: "", exportError: false,
+  analysis: null, exeSesion: null, exeAnalysisCache: null, fileCount: 0, queuedFiles: [], queueMessage: "", status: "empty", processingStep: 0, error: "", activeTab: "overview", pendingRequest: "", taxReportOpen: false, taxReport: null, taxReportBusinessRfc: "", exportBusy: false, exportNotice: "", exportError: false,
   restoredFromSession: false, restoredAt: "", sessionTooLarge: false,
   // Bloque 47: validación ante el SAT. `satValidations` es el caché por
   // UUID (solo resultados reales; los errores no se guardan). `satBatch`
@@ -273,7 +274,7 @@ async function validateBatchWithSat(onUpdate = () => {}) {
  * Sin análisis cargado devuelve null (la fuente no aporta nada).
  */
 export function collectCfdiMonitorSignals() {
-  const analysis = cfdiState.analysis;
+  const analysis = analysisParaVista();
   if (!analysis?.summary) return null;
   return {
     alerts: (analysis.summary.alerts ?? []).map((alert) => ({
@@ -545,8 +546,33 @@ function renderProcessingStatus() {
   return `<div class="cfdi-processing" role="status" aria-live="polite" aria-label="Progreso del análisis CFDI"><div class="cfdi-processing-head"><span>ANÁLISIS EN TU COMPUTADORA</span><b>${escapeHtml(steps[active])}…</b></div><ol>${steps.map((label, index) => `<li class="${index < active ? "is-complete" : index === active ? "is-active" : ""}"><span aria-hidden="true">${index < active ? "✓" : String(index + 1).padStart(2, "0")}</span><b>${label}</b></li>`).join("")}</ol>${skeletonCfdiResults()}</div>`;
 }
 
+/**
+ * Vista del análisis para el tablero (Fase 3): en el .exe solo los
+ * comprobantes de la sesión activa (RFC + periodo); en la web, el
+ * análisis completo. El análisis crudo nunca se sobrescribe: el
+ * filtro es de vista, así que cambiar de sesión no pierde datos.
+ */
+function analysisParaVista() {
+  if (!cfdiState.exeSesion || !cfdiState.analysis) return cfdiState.analysis;
+  // El análisis crudo solo cambia por referencia (al analizar, al
+  // restaurar o al resetear): cachear evita reconstruir el resumen
+  // en cada repintado del workspace.
+  const cache = cfdiState.exeAnalysisCache;
+  if (cache && cache.source === cfdiState.analysis && cache.sesion === cfdiState.exeSesion) return cache.result;
+  const result = filtrarAnalysisPorSesion(cfdiState.analysis, cfdiState.exeSesion);
+  cfdiState.exeAnalysisCache = { source: cfdiState.analysis, sesion: cfdiState.exeSesion, result };
+  return result;
+}
+
+/** Barra de sesión activa del tablero (paso 3.1). Vacía en la web. */
+function sesionBarHtml() {
+  const crumb = breadcrumbSesion(cfdiState.exeSesion);
+  if (!crumb) return "";
+  return `<nav class="exe-sesion-bar" aria-label="Sesión activa"><span>${escapeHtml(crumb.contador)}</span><i aria-hidden="true">›</i><span>${escapeHtml(crumb.rfc)}</span><i aria-hidden="true">›</i><strong>${escapeHtml(crumb.sesion)}</strong><button type="button" data-exe-cambiar-sesion>Cambiar de sesión</button></nav>`;
+}
+
 export function renderCfdiWorkspace() {
-  const analysis = cfdiState.analysis;
+  const analysis = analysisParaVista();
   const currentTab = cfdiState.activeTab;
   const body = !analysis
     ? `<div class="cfdi-empty-state cfdi-empty-large"><span aria-hidden="true">XML</span><b>${cfdiState.queuedFiles.length ? "Lote listo para analizar" : "El análisis empieza aquí"}</b><p>${cfdiState.queuedFiles.length ? "Confirma la revisión del lote para analizarlo en tu computadora; los resultados aparecerán aquí." : "Selecciona CFDI en XML o un ZIP con varios comprobantes. La extracción y las relaciones se calculan en tu computadora."}</p></div>`
@@ -588,7 +614,7 @@ export function renderCfdiWorkspace() {
     statusKind,
     className: "cfdi-hero",
     actions: [{ label: "Volver a Herramientas", section: "tools", arrow: false }, { label: cfdiState.status === "processing" ? "Analizando…" : "Seleccionar XML o ZIP", primary: true, cfdiAction: "choose-files", disabled: cfdiState.status === "processing" }],
-    summaryHtml: pending,
+    summaryHtml: `${sesionBarHtml()}${pending}`,
     workspaceHtml: `${renderCfdiAiAvailability()}<section class="cfdi-workspace" aria-label="Carga y análisis de CFDI"><div class="cfdi-workspace-main"><section class="cfdi-upload-card" aria-labelledby="cfdi-upload-title"><div class="cfdi-upload-heading"><div><span>01 · CARGA CONTROLADA</span><h2 id="cfdi-upload-title">Añade uno o varios archivos</h2></div><span class="cfdi-format-pill">.XML · .ZIP</span></div><label class="cfdi-dropzone" for="cfdi-files" data-cfdi-drop><input id="cfdi-files" type="file" data-cfdi-files multiple ${cfdiState.status === "processing" ? "disabled" : ""} accept=".xml,.zip,application/xml,text/xml,application/zip"/><span class="cfdi-upload-icon" aria-hidden="true">↑</span><b>${cfdiState.status === "processing" ? "Procesando en tu computadora…" : cfdiState.queuedFiles.length ? "Añade más archivos al lote" : "Selecciona o arrastra XML / ZIP"}</b><small>Hasta ${MAX_BATCH_FILES.toLocaleString("es-MX")} archivos por lote · XML de hasta 5 MB · ZIP de hasta 100 MB · 1 GB XML extraídos</small></label><p class="cfdi-file-count" data-cfdi-file-count>${cfdiState.queuedFiles.length ? `${cfdiState.queuedFiles.length} archivo(s) en revisión; el análisis comienza al confirmar.` : cfdiState.fileCount ? `${cfdiState.fileCount} archivo(s) procesados en memoria` : "Los nombres solo se muestran durante la revisión; no se conservan al guardar."}</p>${renderBatchReview()}${status}<p class="cfdi-privacy-note"><b>Tus XML no salen de tu computadora.</b> El XML no se envía a Nora ni a tu historial. Guardar el resultado es opcional y puede conservar RFC, nombres, UUID y folios solo en tu cuenta privada.</p><details class="cfdi-tech-details"><summary>Detalles técnicos y privacidad</summary><ul><li>Tus XML se analizan en un Web Worker dentro de tu navegador: el archivo no sale de tu computadora.</li><li>El historial vive en Supabase y solo tu cuenta puede consultarlo (políticas RLS).</li><li>Nora primero aplica un router determinista local con reglas fiscales; si tu pregunta no se resuelve así, el planner remoto (cfdi.summary) le pide a la IA un resumen ya depurado, sin tus archivos ni tus datos.</li><li>Al guardar, el XML crudo y el nombre local del archivo no se conservan; solo el análisis ya revisado, con su carpeta de origen y su clasificación.</li><li>La validación ante el SAT confirma el estado del folio, no los importes.</li></ul></details></section>${analysis ? body : `<section class="cfdi-preflight">${body}</section>`}</div><aside class="cfdi-storage-column">${renderStoragePanel()}</aside></section><footer class="cfdi-disclaimer"><b>Alcance del análisis</b><p>La lógica de extracción y prorrateo replica el parser de PDFC. Un pago sin factura cargada puede mostrar una estimación de IVA al 16%; se marca como estimación. Las alertas son comprobaciones aritméticas y de relación, no un dictamen profesional. La validación ante el SAT, cuando la pides para un CFDI, confirma que el folio fue autorizado y su estado actual (Vigente o Cancelado), no que los importes estén bien.</p></footer>`,
     guidance: { state: statusLabel, nextStep, pending: pendingItems, boundary: "El análisis ocurre en tu computadora; la validación ante el SAT confirma el estado del folio, no los importes, y no sustituye un dictamen profesional.", tone: guidanceTone },
     noraData: { hasAnalysis: Boolean(analysis) },
@@ -645,6 +671,17 @@ export async function initializeCfdiWorkspace({ signal, hydrate = false } = {}) 
   // antes de montar la vista para que `getAnalysis()` lo devuelva en
   // todas las herramientas desde el primer render.
   restoreCfdiSessionAnalysis();
+  // Fase 3: en el .exe, la sesión activa filtra el tablero; en la web
+  // no hay puente y queda null (sin filtro). El RFC de la sesión es
+  // también el RFC por defecto del reporte de ventas y compras.
+  try {
+    cfdiState.exeSesion = await obtenerSesionExe();
+    if (cfdiState.exeSesion && !cfdiState.taxReportBusinessRfc) {
+      cfdiState.taxReportBusinessRfc = cfdiState.exeSesion.rfc;
+    }
+  } catch {
+    cfdiState.exeSesion = null;
+  }
   if (!cfdiState.initialized) {
     cfdiState.initialized = true;
     cfdiInitializationPromise = (async () => {
@@ -1063,6 +1100,18 @@ export function bindCfdiWorkspace(app, { onUpdate = () => {}, onAskNora = () => 
     }
     const tab = event.target.closest("[data-cfdi-tab]");
     if (tab) { cfdiState.activeTab = tab.dataset.cfdiTab; onUpdate(); return; }
+    if (event.target.closest("[data-exe-cambiar-sesion]")) {
+      // Fase 3 (3.5): guarda la vista y reabre la pantalla de inicio.
+      // La ventana principal se cierra desde el proceso principal.
+      try {
+        await cambiarSesionExe({ seccion: "cfdi", tab: cfdiState.activeTab });
+      } catch {
+        cfdiState.operationMessage = "No se pudo cambiar de sesión. Inténtalo de nuevo.";
+        cfdiState.operationError = true;
+        onUpdate();
+      }
+      return;
+    }
     if (event.target.closest("[data-cfdi-reset]")) {
       resetCfdiWorkspace({ clearStored: true }); clearMonitorSignals("cfdi"); cfdiState.operationMessage = ""; cfdiState.confirmationNotice = "Resultado CFDI retirado de esta sesión local."; onUpdate(); return;
     }

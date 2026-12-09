@@ -32,6 +32,7 @@ import { acceptCfdiHandoff as acceptDiotCfdiHandoff } from "./diot/workspace.js"
 import { acceptLedgerCfdiHandoff } from "./ledger/workspace.js";
 import { acceptWorkpapersCfdiHandoff } from "./workpapers/workspace.js";
 import { buildNoraCfdiContext } from "./cfdi/analysis.js";
+import { obtenerSesionExe, filtrarAnalysisPorSesion, breadcrumbSesion, cambiarSesionExe } from "./exe/sesion-tablero.js";
 import { NORA_BUBBLE_CFDI_PROMPT, renderNoraBubble, resolveNoraBubbleAction } from "./nora/nora-bubble.js";
 import { anamPanelHTML, assistantCfdiNoticeHTML, renderFloatingAssistantPanel } from "./nora/assistant-panel.js";
 import { requestCfdiPlanner } from "./cfdi/ai/planner-api.js";
@@ -174,7 +175,7 @@ async function syncReconciliationIsland() {
     registry: reconciliationIslandRegistry,
     initialSessionEpoch: 0,
     capabilitiesFor: () => ({
-      getAnalysis: () => cfdiState.analysis,
+      getAnalysis: () => analisisCfdiVisible(),
       onHandoffSources: handleReconciliationSourceHandoff,
       registerSourceProvider: (owner, provider) => sourceCapabilityBroker.registerSourceProvider(owner, provider),
     }),
@@ -379,7 +380,7 @@ async function syncCfdiIsland() {
     capabilitiesFor: () => ({
       onAskNora: handleCfdiAskNora,
       onHandoffSources: handleCfdiSourceHandoff,
-      getAnalysis: () => cfdiState.analysis,
+      getAnalysis: () => analisisCfdiVisible(),
       onCfdiPlanner: requestAuthenticatedCfdiPlanner,
       registerSourceProvider: (owner, provider) => sourceCapabilityBroker.registerSourceProvider(owner, provider),
     }),
@@ -447,7 +448,7 @@ async function syncJournalIsland(mountAttempt = 0) {
     capabilitiesFor: () => ({
       onAssistantSend: (message) => { void sendJournalAssistantMessage(message); },
       onAssistantCancel: cancelJournalAssistant,
-      getAnalysis: () => cfdiState.analysis,
+      getAnalysis: () => analisisCfdiVisible(),
       onUseSavedAnalysis: () => reauthorizeSavedAnalysis("journal"),
       // Punto 4: el perfil fiscal seleccionado en Herramientas (persistido
       // en la nube desde el PR #25) ata Pólizas a ese cliente y periodo.
@@ -548,7 +549,7 @@ async function syncLedgerIsland() {
     registry: ledgerIslandRegistry,
     initialSessionEpoch: 0,
     capabilitiesFor: () => ({
-      getAnalysis: () => cfdiState.analysis,
+      getAnalysis: () => analisisCfdiVisible(),
       onUseSavedAnalysis: () => reauthorizeSavedAnalysis("ledger"),
       consumeSourceHandoff: () => {
         const lease = pendingLedgerHandoff;
@@ -603,7 +604,7 @@ async function syncDiotIsland() {
     registry: diotIslandRegistry,
     initialSessionEpoch: 0,
     capabilitiesFor: () => ({
-      getAnalysis: () => cfdiState.analysis,
+      getAnalysis: () => analisisCfdiVisible(),
       onAssistantSend: (message) => { void sendDiotAssistantMessage(message); },
       onAssistantCancel: cancelDiotAssistant,
       onUseSavedAnalysis: () => reauthorizeSavedAnalysis("diot"),
@@ -660,7 +661,7 @@ async function syncWorkpapersIsland() {
     registry: workpapersIslandRegistry,
     initialSessionEpoch: 0,
     capabilitiesFor: () => ({
-      getAnalysis: () => cfdiState.analysis,
+      getAnalysis: () => analisisCfdiVisible(),
       onUseSavedAnalysis: () => reauthorizeSavedAnalysis("workpapers"),
       consumeSourceHandoff: () => {
         const lease = pendingWorkpapersHandoff;
@@ -799,7 +800,7 @@ async function syncPagosIsland() {
     registry: pagosIslandRegistry,
     initialSessionEpoch: 0,
     capabilitiesFor: () => ({
-      getAnalysis: () => cfdiState.analysis,
+      getAnalysis: () => analisisCfdiVisible(),
       onAssistantSend: (message) => { void sendPagosAssistantMessage(message); },
       onAssistantCancel: cancelPagosAssistant,
     }),
@@ -844,7 +845,7 @@ const sincronizadorHibrido = crearSincronizadorIslaHibrido({
     // quedaba en "Sin perfil fiscal" aunque Herramientas marcara el
     // perfil seleccionado). Todas las demás islas usan capabilitiesFor.
     capabilitiesFor: () => ({
-      getAnalysis: () => cfdiState.analysis,
+      getAnalysis: () => analisisCfdiVisible(),
       getJournalDrafts: () => journalState.drafts,
       getLedgerEntries: () => ledgerState.savedEntries,
       getReconciliationResults: () => reconciliationState.results,
@@ -1001,6 +1002,7 @@ async function syncLearningIsland() {
   }
 }
 const state = {
+  exeSesion: null, // .exe Fase 3: sesión activa (Contador > RFC > Sesión); null en la web.
   section: "course",
   current: "home",
   toolsNotice: "",
@@ -2816,6 +2818,8 @@ function topbar() {
     const actionLabel = isActive ? isComplete ? "Revisar clase" : "Continuar clase" : "Abrir";
     return `<button type="button" class="class-menu-item ${isActive ? "is-active" : ""} ${isComplete ? "is-complete" : ""} ${index === nextClassIndex ? "is-next" : ""}" data-class-module="${escapeHtml(module.id)}" aria-current="${isActive ? "step" : "false"}"><span>${String(index + 1).padStart(2, "0")}</span><b>${escapeHtml(module.title)}</b><small class="class-menu-status">${status}</small><small class="class-menu-action">${actionLabel}</small><i aria-hidden="true">${isComplete ? "✓" : index === nextClassIndex ? "→" : ""}</i></button>`;
   }).join("");
+  const sesionCrumb = state.exeSesion ? breadcrumbSesion(state.exeSesion) : null;
+  const sesionBar = sesionCrumb ? `<span class="exe-sesion-breadcrumb" aria-label="Sesión activa"><span>${escapeHtml(sesionCrumb.contador)}</span><i aria-hidden="true">›</i><span>${escapeHtml(sesionCrumb.rfc)}</span><i aria-hidden="true">›</i><strong>${escapeHtml(sesionCrumb.sesion)}</strong><button type="button" class="exe-sesion-cambiar" data-action="exe-cambiar-sesion">Cambiar de sesión</button></span>` : "";
   const toolsActive = ["tools", "advisor", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "lab", "study", "downloads"].includes(state.section);
   const isToolsProduct = ["tools", "cfdi", "reconciliation", "journal", "ledger", "diot", "workpapers", "monitor", "downloads"].includes(state.section);
   // Desplegable de Herramientas en orden de flujo (Bloque 5):
@@ -2835,7 +2839,7 @@ function topbar() {
     ["study", "Base de estudio", "book"],
   ].map(([section, label, icon]) => `<button class="section-tab ${state.section === section ? "is-active" : ""}" type="button" data-section="${section}" aria-current="${state.section === section ? "page" : "false"}">${uiIcon(icon)}<span>${label}</span></button>`);
   const advisorToggle = state.section === "advisor" ? "" : `<button class="section-tab advisor-tab" type="button" data-action="tutor-toggle" aria-expanded="${!state.tutor.collapsed}" aria-controls="tutor-panel-body">${uiIcon("nora")}<span>Asesoría</span></button>`;
-  return `<header class="topbar"><div class="breadcrumb"><button type="button" class="topbar-brand" data-nav="home" aria-label="ContaIA, ir a inicio"><img class="topbar-brand-logo" src="/brand/contaia-logo-64.png" alt="" aria-hidden="true" /><span>CONTAIA</span></button><i aria-hidden="true">/</i><strong>${pageLabel}</strong></div>
+  return `<header class="topbar"><div class="breadcrumb"><button type="button" class="topbar-brand" data-nav="home" aria-label="ContaIA, ir a inicio"><img class="topbar-brand-logo" src="/brand/contaia-logo-64.png" alt="" aria-hidden="true" /><span>CONTAIA</span></button><i aria-hidden="true">/</i><strong>${pageLabel}</strong></div>${sesionBar}
     <nav class="section-tabs" aria-label="Secciones principales">
       <button class="section-tab ${state.section === "course" ? "is-active" : ""}" type="button" data-section="course" aria-current="${state.section === "course" ? "page" : "false"}"><b>01</b>${uiIcon("book")}<span>ContaIA Aprende</span></button>
       <details class="class-menu"><summary class="section-tab ${state.section === "course" ? "is-active" : ""}" aria-label="Abrir lista de clases" aria-expanded="false" aria-controls="section-classes"><b>02</b>${uiIcon("menu")}<span>Clases</span>${uiIcon("chevron")}</summary><div class="class-menu-popover" id="section-classes" role="group" aria-label="Ruta de las ${courseModules.length} clases">${classOptions}<p>${state.completedModules.size} de ${courseModules.length} clases completadas · clase actual ${String(activeClassIndex + 1).padStart(2, "0")} · ${currentUser() ? "avance guardado en tu cuenta" : "avance guardado localmente"}</p></div></details>
@@ -3622,6 +3626,24 @@ function bindNavMenu(menu) {
 
 function bindNavMenus(root = document) {
   root.querySelectorAll(NAV_MENU_SELECTOR).forEach(bindNavMenu);
+}
+
+// .exe Fase 3: la sesión activa del escritorio. En la web no hay
+// puente y queda null: el tablero se comporta igual que antes.
+function analisisCfdiVisible() {
+  if (!state.exeSesion || !cfdiState.analysis) return cfdiState.analysis;
+  return filtrarAnalysisPorSesion(cfdiState.analysis, state.exeSesion);
+}
+
+let exeSesionCargada = false;
+async function cargarSesionExe() {
+  if (exeSesionCargada) return;
+  exeSesionCargada = true;
+  const sesion = await obtenerSesionExe();
+  if (sesion) {
+    state.exeSesion = sesion;
+    render();
+  }
 }
 
 function render() {
@@ -4773,6 +4795,11 @@ app.addEventListener("click", (event) => {
     document.querySelector("#auth-identifier")?.focus({ preventScroll: true });
     return;
   }
+  if (action.dataset.action === "exe-cambiar-sesion") {
+    // Fase 3 (3.5): guarda la vista y reabre la pantalla de inicio.
+    void cambiarSesionExe({ seccion: state.section, current: state.current });
+    return;
+  }
   if (action.dataset.action === "auth-password-toggle") {
     const input = document.querySelector("#auth-password");
     if (!input) return;
@@ -5094,6 +5121,7 @@ async function initVersionCheck() {
 }
 
 render();
+void cargarSesionExe();
 app.addEventListener("pointerup", rememberTutorPanelSize, { passive: true });
 app.addEventListener("mouseup", rememberTutorPanelSize, { passive: true });
 void initializeAuthClient().catch(() => {});

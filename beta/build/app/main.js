@@ -99,6 +99,9 @@ let dataPath = null;
 let catalog = null;
 let activeSession = null;
 let entered = false;
+// Ventana de inicio vigente (Fase 3): cambia al reabrirla con
+// `sesion:cambiar`; el handler de `inicio:enter` la usa por referencia.
+let currentStartWindow = null;
 const rfcStores = new Map();
 
 function rfcStoreKey(contadorId, rfc) {
@@ -251,8 +254,12 @@ function registerStartIpc(startWindow) {
     const sesion = store.getSesion(data?.sesionId);
     if (!sesion) fail('Sesión no encontrada.');
     catalog.setActiveSession({ contadorId: data.contadorId, rfc: normalizeRfc(data.rfc), sesionId: sesion.id });
+    // Fase 3 (3.1): el breadcrumb del tablero necesita el nombre visible
+    // del contador, no solo su id.
+    const contador = catalog.getContador(data.contadorId);
     activeSession = {
       contadorId: data.contadorId,
+      contadorNombre: contador?.nombre ?? null,
       rfc: normalizeRfc(data.rfc),
       sesionId: sesion.id,
       sesion,
@@ -262,7 +269,7 @@ function registerStartIpc(startWindow) {
     createDailyBackup(rfcDir);
     pruneBackups(rfcDir);
     entered = true;
-    createMainWindow(startWindow);
+    createMainWindow(currentStartWindow);
     return activeSession;
   });
 
@@ -274,6 +281,29 @@ function registerStartIpc(startWindow) {
       sesionId: activeSession.sesionId,
       vista: data?.vista ?? {},
     });
+  });
+
+  // Fase 3 (3.5): cambiar de sesión con autoguardado. Guarda el estado
+  // de la vista de la sesión actual, cierra esa sesión en memoria y
+  // reabre la pantalla de inicio; la sesión guardada en el catálogo
+  // queda como "Continuar donde quedaste". Cerrar el inicio sin entrar
+  // cierra el programa (entered = false).
+  ipcMain.handle('sesion:cambiar', async (event, vista) => {
+    if (!activeSession) fail('Sin sesión activa no hay nada que cambiar.');
+    if (vista && typeof vista === 'object') {
+      catalog.saveViewState({
+        contadorId: activeSession.contadorId,
+        rfc: activeSession.rfc,
+        sesionId: activeSession.sesionId,
+        vista,
+      });
+    }
+    activeSession = null;
+    entered = false;
+    currentStartWindow = createStartWindow();
+    const mainWindow = BrowserWindow.fromWebContents(event.sender);
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+    return true;
   });
 
   ipcMain.handle('sesion:get-activa', () => activeSession);
@@ -333,6 +363,7 @@ app.whenReady().then(async () => {
   }
 
   const startWindow = createStartWindow();
+  currentStartWindow = startWindow;
   registerStartIpc(startWindow);
 });
 
