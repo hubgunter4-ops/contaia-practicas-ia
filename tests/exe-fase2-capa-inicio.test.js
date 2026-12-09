@@ -125,17 +125,17 @@ test("catálogo: crear contador con PIN, verificarlo y listar RFC", () => {
   }
 });
 
-test("migraciones: abrir dos veces aplica solo lo que falta y deja versión 1", () => {
+test("migraciones: abrir dos veces aplica solo lo que falta y deja versión 2", () => {
   const { base, cleanup } = sandbox();
   try {
     const file = path.join(base, "contaia-catalogo.db");
     const first = openCatalog(openNodeSqliteDb(file));
     first.close();
     const second = openCatalog(openNodeSqliteDb(file));
-    assert.equal(second.version, 1);
+    assert.equal(second.version, 2);
     second.close();
     const raw = openNodeSqliteDb(file);
-    assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get().n, 1);
+    assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get().n, 2);
     assert.equal(raw.prepare("PRAGMA journal_mode").get().journal_mode, "wal");
     raw.close();
   } finally {
@@ -147,7 +147,7 @@ test("base por RFC: sesiones únicas por usuario+RFC, empresa y CFDI por sesión
   const { base, cleanup } = sandbox();
   try {
     const store = openRfcDb(openNodeSqliteDb(path.join(base, "contaia.db")));
-    assert.equal(store.version, 1);
+    assert.equal(store.version, SCHEMA_VERSION);
     const sesion = store.createSesion({
       usuarioRef: "contador-1", rfc: "XAXX010101000", nombre: "Jul 2026", periodo: "2026-07",
     });
