@@ -22,17 +22,47 @@
 // beta/build/app/data-path.js: lee el puntero config.json que escribió
 // el instalador Inno Setup y, si no existe, usa %APPDATA%\ContaIA\.
 // El .exe crea la carpeta si falta y nunca borra datos existentes.
-import { app, BrowserWindow, dialog, protocol } from 'electron';
+//
+// Fase 2 — capa de inicio + SQLite local:
+// Al abrir, el .exe NO va directo al tablero: primero muestra la
+// pantalla de inicio (beta/build/app/start.html, servida como
+// contaia://inicio/start.html) con Contador -> RFC -> Sesión. Solo
+// cuando se entra a una sesión se abre la ventana principal con el
+// tablero; sin sesión activa no se muestra ningún número, ni ceros.
+// La sesión activa vive en el catálogo SQLite y la base por RFC se
+// crea al primer uso con las migraciones embebidas (local-db.js).
+// El driver SQLite de producción es better-sqlite3 (sqlite-driver.js);
+// si no está instalado, el .exe lo dice y no arranca a medias.
+import { app, BrowserWindow, dialog, ipcMain, protocol } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveDataPath, ensureDataPath } from './data-path.js';
+import {
+  normalizeRfc,
+  isValidRfc,
+  isValidNombre,
+  isValidPin,
+  hashPin,
+  verifyPin,
+  canCreateContador,
+  canCreateRfc,
+  isSessionNameTaken,
+  catalogDbPath,
+  rfcDbPath,
+  resolveResume,
+} from './start-state.js';
+import { openCatalog, openRfcDb } from './local-db.js';
+import { openBetterSqliteDb } from './sqlite-driver.js';
+import { createDailyBackup, pruneBackups } from './backup.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // beta/build/app/main.js -> ../../.. = raíz del repo.
 const DIST_DIR = path.resolve(__dirname, '..', '..', '..', 'dist');
 const INDEX_PATH = path.join(DIST_DIR, 'index.html');
+// La pantalla de inicio vive junto al proceso principal.
+const START_DIR = __dirname;
 
 const CONTAIA_SCHEME = 'contaia';
 
@@ -63,7 +93,54 @@ function mimeFor(filePath) {
   return MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
 }
 
-function createWindow() {
+// Estado de la sesión activa en este arranque (nunca se persiste
+// fuera del catálogo SQLite). Sin esto, no hay tablero.
+let dataPath = null;
+let catalog = null;
+let activeSession = null;
+let entered = false;
+const rfcStores = new Map();
+
+function rfcStoreKey(contadorId, rfc) {
+  return `${contadorId}/${rfc}`;
+}
+
+async function getRfcStore(contadorId, rfc) {
+  const key = rfcStoreKey(contadorId, rfc);
+  if (!rfcStores.has(key)) {
+    const dbPath = rfcDbPath(dataPath, contadorId, rfc);
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    const db = await openBetterSqliteDb(dbPath);
+    rfcStores.set(key, openRfcDb(db));
+  }
+  return rfcStores.get(key);
+}
+
+function fail(message) {
+  throw new Error(message);
+}
+
+function createStartWindow() {
+  const win = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    title: 'ContaIA — Inicio',
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      preload: path.join(START_DIR, 'start-preload.js'),
+    },
+  });
+  win.loadURL(`${CONTAIA_SCHEME}://inicio/start.html`);
+  win.on('closed', () => {
+    // Sin entrar a una sesión no hay tablero: cerrar el inicio
+    // cierra el programa (puerta de la Fase 2).
+    if (!entered) app.quit();
+  });
+  return win;
+}
+
+function createMainWindow(startWindow) {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -71,6 +148,7 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      preload: path.join(START_DIR, 'main-preload.js'),
     },
   });
 
@@ -80,21 +158,144 @@ function createWindow() {
       `No se encontró ${INDEX_PATH}.\nGenera el sitio primero con "npm run build:vercel".`
     );
     app.quit();
-    return;
+    return null;
   }
 
   win.loadURL(`${CONTAIA_SCHEME}://app/index.html`);
+  if (startWindow && !startWindow.isDestroyed()) startWindow.close();
+  return win;
 }
 
-app.whenReady().then(() => {
-  // Servir dist/ con el protocolo contaia:// para que las rutas absolutas
-  // de los assets (/src/..., /vendor/...) resuelvan dentro de la app.
+function registerStartIpc(startWindow) {
+  ipcMain.handle('inicio:list-contadores', () => catalog.listContadores());
+
+  ipcMain.handle('inicio:create-contador', (_event, data) => {
+    const nombre = typeof data?.nombre === 'string' ? data.nombre.trim() : '';
+    if (!isValidNombre(nombre)) fail('El nombre del contador no puede estar vacío.');
+    if (!isValidPin(data?.pin ?? null)) fail('El PIN debe ser de 4 dígitos o quedar vacío.');
+    const check = canCreateContador(catalog.listContadores().length);
+    if (!check.ok) fail(check.message);
+    return catalog.createContador({
+      nombre,
+      pinHash: data?.pin ? hashPin(data.pin) : null,
+    });
+  });
+
+  ipcMain.handle('inicio:verify-pin', (_event, data) => {
+    const contador = catalog.getContador(data?.contadorId);
+    if (!contador) fail('Contador no encontrado.');
+    if (!contador.pin_hash) return true;
+    return verifyPin(data?.pin ?? '', contador.pin_hash);
+  });
+
+  ipcMain.handle('inicio:list-rfcs', (_event, contadorId) => catalog.listRfcs(contadorId));
+
+  ipcMain.handle('inicio:create-rfc', async (_event, data) => {
+    const rfc = normalizeRfc(data?.rfc);
+    if (!isValidRfc(rfc)) fail('RFC no válido: 12 o 13 caracteres con el patrón SAT.');
+    const razonSocial = typeof data?.razonSocial === 'string' ? data.razonSocial.trim() : '';
+    if (!isValidNombre(razonSocial)) fail('La razón social no puede estar vacía.');
+    const existing = catalog.listRfcs(data?.contadorId);
+    if (existing.some((row) => row.rfc === rfc)) fail('Ese RFC ya existe para este contador.');
+    const check = canCreateRfc(existing.length);
+    if (!check.ok) fail(check.message);
+    const row = catalog.createRfc(data.contadorId, { rfc, razonSocial });
+    // La base por RFC se crea al primer uso, con sus migraciones.
+    await getRfcStore(data.contadorId, rfc);
+    return row;
+  });
+
+  ipcMain.handle('inicio:list-sesiones', async (_event, data) => {
+    const store = await getRfcStore(data?.contadorId, normalizeRfc(data?.rfc));
+    return store.listSesiones(data.contadorId, normalizeRfc(data.rfc));
+  });
+
+  ipcMain.handle('inicio:create-sesion', async (_event, data) => {
+    const nombre = typeof data?.nombre === 'string' ? data.nombre.trim() : '';
+    const periodo = typeof data?.periodo === 'string' ? data.periodo.trim() : '';
+    if (!isValidNombre(nombre)) fail('El nombre de la sesión no puede estar vacío.');
+    if (periodo === '') fail('El periodo no puede estar vacío.');
+    const store = await getRfcStore(data.contadorId, normalizeRfc(data.rfc));
+    const sesiones = store.listSesiones(data.contadorId, normalizeRfc(data.rfc));
+    if (isSessionNameTaken(sesiones, nombre)) {
+      fail('Ya existe una sesión con ese nombre para este RFC.');
+    }
+    return store.createSesion({
+      usuarioRef: data.contadorId,
+      rfc: normalizeRfc(data.rfc),
+      nombre,
+      periodo,
+    });
+  });
+
+  ipcMain.handle('inicio:get-resume', async () => {
+    const contadores = catalog.listContadores();
+    for (const contador of contadores) {
+      const sesionActiva = catalog.getActiveSession(contador.id);
+      if (!sesionActiva) continue;
+      const dbPath = rfcDbPath(dataPath, contador.id, sesionActiva.rfc);
+      if (!fs.existsSync(dbPath)) continue;
+      const store = await getRfcStore(contador.id, sesionActiva.rfc);
+      const sesiones = store.listSesiones(contador.id, sesionActiva.rfc);
+      const resume = resolveResume({
+        contadores: [{ ...contador, rfcs: [{ rfc: sesionActiva.rfc, sesiones }] }],
+        sesionActiva: { contador_id: contador.id, rfc: sesionActiva.rfc, sesion_id: sesionActiva.sesion_id },
+      });
+      if (resume) return resume;
+    }
+    return null;
+  });
+
+  ipcMain.handle('inicio:enter', async (_event, data) => {
+    const store = await getRfcStore(data?.contadorId, normalizeRfc(data?.rfc));
+    const sesion = store.getSesion(data?.sesionId);
+    if (!sesion) fail('Sesión no encontrada.');
+    catalog.setActiveSession({ contadorId: data.contadorId, rfc: normalizeRfc(data.rfc), sesionId: sesion.id });
+    activeSession = {
+      contadorId: data.contadorId,
+      rfc: normalizeRfc(data.rfc),
+      sesionId: sesion.id,
+      sesion,
+    };
+    // Respaldo diario de la base del RFC al entrar (paso 2.6).
+    const rfcDir = path.dirname(rfcDbPath(dataPath, data.contadorId, normalizeRfc(data.rfc)));
+    createDailyBackup(rfcDir);
+    pruneBackups(rfcDir);
+    entered = true;
+    createMainWindow(startWindow);
+    return activeSession;
+  });
+
+  ipcMain.handle('inicio:save-view-state', (_event, data) => {
+    if (!activeSession) fail('Sin sesión activa no se guarda el estado de la vista.');
+    return catalog.saveViewState({
+      contadorId: activeSession.contadorId,
+      rfc: activeSession.rfc,
+      sesionId: activeSession.sesionId,
+      vista: data?.vista ?? {},
+    });
+  });
+
+  ipcMain.handle('sesion:get-activa', () => activeSession);
+}
+
+app.whenReady().then(async () => {
+  // Servir dist/ y la pantalla de inicio con el protocolo contaia://
+  // para que las rutas absolutas de los assets (/src/..., /vendor/...)
+  // resuelvan dentro de la app.
   protocol.handle(CONTAIA_SCHEME, async (request) => {
     const url = new URL(request.url);
+    const host = url.hostname;
+    // contaia://inicio/* -> beta/build/app (pantalla de inicio).
+    // contaia://app/* -> dist/ (la app web).
+    const baseDir = host === 'inicio' ? START_DIR : DIST_DIR;
     let relative = decodeURIComponent(url.pathname).replace(/^\/+/, '');
-    if (relative === '') relative = 'index.html';
-    const filePath = path.normalize(path.join(DIST_DIR, relative));
-    if (!filePath.startsWith(DIST_DIR)) {
+    if (relative === '') relative = host === 'inicio' ? 'start.html' : 'index.html';
+    if (host === 'inicio' && !/\.(html|js|css)$/.test(relative)) {
+      return new Response('Not found', { status: 403 });
+    }
+    const filePath = path.normalize(path.join(baseDir, relative));
+    if (!filePath.startsWith(baseDir)) {
       return new Response('Not found', { status: 403 });
     }
     try {
@@ -108,15 +309,31 @@ app.whenReady().then(() => {
   // Carpeta de datos de la Fase 1: la elegida en el instalador (puntero
   // config.json) o la carpeta por defecto. Se crea si falta; los datos
   // existentes nunca se tocan.
-  const { dataPath, source } = resolveDataPath({
+  const resolved = resolveDataPath({
     appDataDir: app.getPath('appData'),
     userDataDir: app.getPath('userData'),
   });
+  dataPath = resolved.dataPath;
   ensureDataPath(dataPath);
   // eslint-disable-next-line no-console
-  console.log(`ContaIA — carpeta de datos (${source}): ${dataPath}`);
+  console.log(`ContaIA — carpeta de datos (${resolved.source}): ${dataPath}`);
 
-  createWindow();
+  // Catálogo SQLite (Fase 2): si better-sqlite3 no está instalado, el
+  // .exe no arranca a medias: lo dice y se cierra.
+  try {
+    const db = await openBetterSqliteDb(catalogDbPath(dataPath));
+    catalog = openCatalog(db);
+  } catch (error) {
+    dialog.showErrorBox(
+      'ContaIA — no se pudo abrir la base local',
+      `${error.message}\n\nLa base local es obligatoria: sin ella el .exe no puede guardar contadores, RFC ni sesiones.`
+    );
+    app.quit();
+    return;
+  }
+
+  const startWindow = createStartWindow();
+  registerStartIpc(startWindow);
 });
 
 app.on('window-all-closed', () => {

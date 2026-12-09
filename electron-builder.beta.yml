@@ -35,6 +35,19 @@ files:
   - dist/**/*
   - beta/build/app/main.js
   - beta/build/app/data-path.js
+  # Fase 2 — capa de inicio + SQLite local: sin estos archivos el
+  # proceso principal no arranca (los importa main.js) y la pantalla
+  # de inicio no existe. El driver de producción es better-sqlite3,
+  # que se instala en la máquina Windows con `npm install -D
+  # better-sqlite3` (no va en package.json, igual que electron).
+  - beta/build/app/start-state.js
+  - beta/build/app/local-db.js
+  - beta/build/app/sqlite-driver.js
+  - beta/build/app/backup.js
+  - beta/build/app/start.html
+  - beta/build/app/start-preload.js
+  - beta/build/app/start-renderer.js
+  - beta/build/app/main-preload.js
   - package.json
 win:
   target:
