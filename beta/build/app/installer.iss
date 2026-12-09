@@ -195,7 +195,11 @@ begin
       El .exe lo lee en cada arranque para encontrar la carpeta de datos
       elegida, aunque esté en otro disco. }
     EscapedPath := GetDataPath('');
-    StringChangeEx(EscapedPath, '\', '\\');
+    { StringChangeEx exige 4 parámetros (S, FromStr, ToStr, SupportDBCS).
+      Sin el 4.º, ISCC 6.7.1 aborta con Invalid number of parameters
+      (ejecución #4 del workflow, paso 9). SupportDBCS=True: el
+      reemplazo respeta caracteres DBCS de la ruta. }
+    StringChangeEx(EscapedPath, '\', '\\', True);
     PointerJson := '{"dataPath": "' + EscapedPath + '"}' + #13#10;
     PointerPath := ExpandConstant('{userappdata}\ContaIA\config.json');
     ForceDirectories(ExpandConstant('{userappdata}\ContaIA'));
