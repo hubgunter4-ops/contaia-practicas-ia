@@ -181,7 +181,9 @@ test("el estado resuelto está congelado y no inventa archivo", () => {
   assert.equal(BETA_PLATFORM_LABEL, "Windows 10/11 de 64 bits");
   assert.equal(BETA_EXPECTED_SIZE_LABEL, "del orden de 150–160 MB");
   assert.equal(BETA_STATUS_PENDING, "En construcción — pendiente del build en Windows");
-  assert.match(BETA_BUILD_COMMAND, /electron-builder.*--win nsis/);
+  assert.match(BETA_BUILD_COMMAND, /electron-builder.*--win dir/);
+  assert.match(BETA_BUILD_COMMAND, /ISCC\.exe.*installer\.iss/);
+  assert.doesNotMatch(BETA_BUILD_COMMAND, /nsis/i);
   assert.ok(Object.isFrozen(resolveDownloads({ user: USER })));
   assert.ok(Object.isFrozen(resolveDownloads({ user: USER, file: VALID_FILE }).file));
 });
