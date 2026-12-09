@@ -1,0 +1,143 @@
+---
+# ContaIA · Build del instalador Windows del .exe en GitHub Actions.
+#
+# Patrón reutilizado de apk-generator-electron (compilar en la nube y
+# subir el artefacto): sus plantillas Android/Gradle NO sirven aquí;
+# esto es un build Windows de Electron + Inno Setup, no un APK.
+#
+# Build en dos pasos (electron-builder NO tiene target "inno", docs
+# oficiales: electron.build/configuration/win.html). El comando exacto
+# vive en "build:exe" de package.json (verificado contra main 00b40a44)
+# y en docs/exe-verificacion-final-windows.md:
+#   1. npx electron-builder --config electron-builder.beta.yml --win dir
+#      -> app desempaquetada en beta/build/app/dist/win-unpacked
+#   2. "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" beta\build\app\installer.iss
+#      -> Contaia-Setup-0.1.0-beta.1.exe en beta/build/app/dist/
+#
+# electron, electron-builder y better-sqlite3 NO van en package.json
+# (para no engordar el npm install de Vercel): se instalan solo en el
+# runner. Nota verificada: electron-builder tampoco está en
+# devDependencies de main, así que se instala explícito en el runner
+# en vez de dejar que npx baje la última versión sin fijar.
+#
+# Lo que este workflow NO hace: no publica ninguna Release, no toca
+# la beta.1, no instala en equipo limpio ni recorre la app (pasos
+# 5.1–5.4 del guion solo se hacen en una máquina Windows real).
+# Solo construye el instalador y lo deja como artefacto con su SHA-256.
+name: Build ContaIA exe (Windows)
+
+"on":
+  workflow_dispatch:
+    inputs:
+      perfil:
+        description: "Perfil de build"
+        type: choice
+        required: true
+        default: instalador
+        options:
+          - instalador
+          - instalador-y-tests
+  push:
+    branches:
+      - main
+    paths:
+      - electron-builder.beta.yml
+      - beta/build/app/**
+      - src/exe/**
+      - src/downloads/**
+      - package.json
+      - .github/workflows/build-exe-windows.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-exe-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build instalador Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install build tools (solo en el runner, no en package.json)
+        # Electron no se instala solo con electron-builder y better-sqlite3
+        # es el driver de producción (sqlite-driver.js). En local los tests
+        # usan node:sqlite, sin dependencias nativas.
+        run: npm install -D electron electron-builder better-sqlite3
+
+      - name: Install Inno Setup 6
+        run: choco install innosetup -y
+
+      - name: Check ISCC.exe
+        shell: pwsh
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            throw "No se encontró ISCC.exe en $iscc tras instalar Inno Setup"
+          }
+          & $iscc /? | Select-Object -First 1
+
+      - name: Run exe tests
+        # Solo con el perfil instalador-y-tests: 82 tests del .exe
+        # (Fases 1-5 + descargas) sobre el árbol de main.
+        if: ${{ inputs.perfil == 'instalador-y-tests' }}
+        run: >
+          node --test
+          tests/exe-fase1-instalador.test.js
+          tests/exe-fase2-capa-inicio.test.js
+          tests/exe-fase3-tablero-sesion.test.js
+          tests/exe-fase4-sync-hibrido.test.js
+          tests/exe-fase5-verificacion-final.test.js
+          tests/downloads.test.js
+
+      - name: Build instalador (dos pasos, script build:exe)
+        # Paso 1: electron-builder --win dir -> dist/win-unpacked
+        # Paso 2: ISCC.exe installer.iss -> Contaia-Setup-0.1.0-beta.1.exe
+        run: npm run build:exe
+
+      - name: Check instalador
+        shell: pwsh
+        run: |
+          $exe = 'beta\build\app\dist\Contaia-Setup-0.1.0-beta.1.exe'
+          if (-not (Test-Path $exe)) {
+            throw "No se generó el instalador en $exe"
+          }
+          $size = (Get-Item $exe).Length
+          Write-Output "Instalador: $exe ($size bytes)"
+
+      - name: SHA-256 del instalador
+        shell: pwsh
+        run: |
+          $exe = 'beta\build\app\dist\Contaia-Setup-0.1.0-beta.1.exe'
+          $out = certutil -hashfile $exe SHA256
+          $hash = ($out | Select-Object -Skip 1 -First 1).Trim() -replace ' ', ''
+          if ($hash -notmatch '^[0-9a-fA-F]{64}$') {
+            throw "SHA-256 inválido: $hash"
+          }
+          $shaFile = 'beta\build\app\dist\Contaia-Setup-0.1.0-beta.1.exe.sha256'
+          "$hash  Contaia-Setup-0.1.0-beta.1.exe" | Out-File -FilePath $shaFile -Encoding ascii
+          Write-Output "SHA-256: $hash"
+
+      - name: Upload instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: Contaia-Setup-0.1.0-beta.1
+          path: |
+            beta/build/app/dist/Contaia-Setup-0.1.0-beta.1.exe
+            beta/build/app/dist/Contaia-Setup-0.1.0-beta.1.exe.sha256
+          if-no-files-found: error
+          retention-days: 7
