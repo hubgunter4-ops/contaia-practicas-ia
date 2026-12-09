@@ -48,6 +48,12 @@ files:
   - beta/build/app/start-preload.js
   - beta/build/app/start-renderer.js
   - beta/build/app/main-preload.js
+  # Fase 4 — respaldo / sync híbrido: sin estos archivos el
+  # proceso principal no arranca (los importa main.js). El cliente
+  # de sync solo habla con la API interna, nunca directo con la
+  # base en la nube.
+  - beta/build/app/sync-cola.js
+  - beta/build/app/sync-client.js
   - package.json
 win:
   target:

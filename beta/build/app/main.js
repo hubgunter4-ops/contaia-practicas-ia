@@ -55,6 +55,7 @@ import {
 import { openCatalog, openRfcDb } from './local-db.js';
 import { openBetterSqliteDb } from './sqlite-driver.js';
 import { createDailyBackup, pruneBackups } from './backup.js';
+import { syncOnce, syncEstado, SYNC_API_BASE_DEFAULT, INTERVALO_SYNC_MS } from './sync-client.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -102,6 +103,9 @@ let entered = false;
 // Ventana de inicio vigente (Fase 3): cambia al reabrirla con
 // `sesion:cambiar`; el handler de `inicio:enter` la usa por referencia.
 let currentStartWindow = null;
+// Temporizador de la subida en segundo plano (Fase 4): solo vive
+// mientras hay sesión activa; sin sesión no hay nada que subir.
+let syncTimer = null;
 const rfcStores = new Map();
 
 function rfcStoreKey(contadorId, rfc) {
@@ -121,6 +125,40 @@ async function getRfcStore(contadorId, rfc) {
 
 function fail(message) {
   throw new Error(message);
+}
+
+// Fase 4 — subida en segundo plano de la cola de la sesión activa.
+// El token es el del contador, guardado en el catálogo al
+// vincularlo; sin token, syncOnce no hace ninguna petición y la
+// cola espera. Sin internet pasa lo mismo: la cola espera intacta
+// y el .exe sigue trabajando igual. Los fallos de sync nunca
+// tumban la app: se tragan aquí y quedan en la cola.
+async function ejecutarSyncAhora() {
+  if (!activeSession || !catalog) return { estado: 'sin-sesion', subidos: 0, duplicados: 0, pendientes: 0, sinRuta: 0, errores: [] };
+  const store = await getRfcStore(activeSession.contadorId, activeSession.rfc);
+  return syncOnce({
+    store,
+    sesion: activeSession,
+    apiBase: SYNC_API_BASE_DEFAULT,
+    getToken: () => catalog.getSyncToken(activeSession.contadorId),
+  });
+}
+
+function iniciarSyncPeriodico() {
+  detenerSyncPeriodico();
+  // Un intento al entrar y luego cada 5 minutos, siempre en
+  // segundo plano y sin bloquear la ventana.
+  ejecutarSyncAhora().catch(() => {});
+  syncTimer = setInterval(() => {
+    ejecutarSyncAhora().catch(() => {});
+  }, INTERVALO_SYNC_MS);
+}
+
+function detenerSyncPeriodico() {
+  if (syncTimer !== null) {
+    clearInterval(syncTimer);
+    syncTimer = null;
+  }
 }
 
 function createStartWindow() {
@@ -269,6 +307,20 @@ function registerStartIpc(startWindow) {
     createDailyBackup(rfcDir);
     pruneBackups(rfcDir);
     entered = true;
+    // Fase 4: al entrar, la empresa del RFC activo se asegura en
+    // la base local y se encola para el respaldo (la ruta de
+    // empresas exige que el RFC exista en el servidor antes que
+    // la sesión). La subida arranca en segundo plano.
+    const razonSocial = catalog.listRfcs(data.contadorId).find((row) => row.rfc === normalizeRfc(data.rfc));
+    if (razonSocial) {
+      store.ensureEmpresa({
+        rfc: normalizeRfc(data.rfc),
+        razonSocial: razonSocial.razon_social,
+        usuarioRef: data.contadorId,
+        sesionId: sesion.id,
+      });
+    }
+    iniciarSyncPeriodico();
     createMainWindow(currentStartWindow);
     return activeSession;
   });
@@ -298,6 +350,8 @@ function registerStartIpc(startWindow) {
         vista,
       });
     }
+    // Fase 4: sin sesión activa no hay subida en segundo plano.
+    detenerSyncPeriodico();
     activeSession = null;
     entered = false;
     currentStartWindow = createStartWindow();
@@ -307,6 +361,21 @@ function registerStartIpc(startWindow) {
   });
 
   ipcMain.handle('sesion:get-activa', () => activeSession);
+
+  // Fase 4 — sync manual y estado de la cola, solo con sesión
+  // activa. El renderer (dist/) los usa para mostrar el estado
+  // del respaldo y forzar una subida; nunca ve la cola de otra
+  // sesión ni el token.
+  ipcMain.handle('sync:ahora', async () => {
+    if (!activeSession) fail('Sin sesión activa no hay nada que sincronizar.');
+    return ejecutarSyncAhora();
+  });
+
+  ipcMain.handle('sync:estado', async () => {
+    if (!activeSession) return { pendientes: 0 };
+    const store = await getRfcStore(activeSession.contadorId, activeSession.rfc);
+    return syncEstado(store, activeSession);
+  });
 }
 
 app.whenReady().then(async () => {
