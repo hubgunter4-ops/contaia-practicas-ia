@@ -1,4 +1,3 @@
----
 # ContaIA · Build del instalador Windows del .exe en GitHub Actions.
 #
 # Patrón reutilizado de apk-generator-electron (compilar en la nube y
