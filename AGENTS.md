@@ -15,24 +15,57 @@ Repositorios hermanos (NO están en este repo, no mezclar):
 `hubgunter4-ops/contaiaAPP` (app Android Motor IA) y
 `hubgunter4-ops/portal-empresa-contaia` (Portal Empresa, browdb.space).
 
-## Estado actual (2026-12-06)
+## Estado actual (2026-12-08)
 
-- `main` HEAD `223d261b` (merge PR #205, Gemini como respaldo de Kimi).
-  `ASSET_VERSION` **151**.
-- PRs abiertos que se pisan: **#207** N3b (el PDF adjunto propone
-  ediciones de rejilla por folio, AV 152) y **#206** borrador
-  (legibilidad CFDI + reacomodo del panel + distribución Pagos 2.0 +
-  caché de portada, AV hasta 154). **Conflicto de `ASSET_VERSION`**:
-  solo uno puede fijar el AV; resolverlo antes de fusionar cualquiera.
+- `main` HEAD `52f16c23` (merge PR #234). `ASSET_VERSION` **166**.
+- Rediseños UI/UX fusionados (15 PRs, en orden): #210, #215, #216, #217,
+  #218, #219, #220, #221, #222, #223, #208, #211, #206, #209, #213
+  (main `0711efb46`, AV 160).
+- Reorden de Pólizas fusionado (7 PRs, en orden): #228, #229, #230, #231,
+  #232, #233, #234 (Fases 0–6; 19/19 campos verificados en cada fase,
+  suite en verde con 0 fallos nuevos; suite final 2839 tests). La Fase 3
+  corrigió el mapa del plan: «Tarjeta de débito» es código SAT **28**,
+  no 20. Hallazgos tras la fusión: los bancos se renderizan en orden
+  28, 29, 01, 02, 03, 04 (no el del plan) y no hay contador visible n/19.
+- .exe ContaIA (Electron): Fases 0–2 cerradas como PRs **abiertos y sin
+  fusionar, apilados**: #235 (anclar beta, head `3c1d8899`), #236
+  (instalador Inno Setup, head `a5085108`), #237 (capa de inicio
+  SQLite, head `fee85bf8`). Fase 3 en curso. Almacenamiento híbrido
+  decidido (SQLite local como fuente de verdad, Supabase como respaldo
+  por API interna). Nada se fusiona sin la palabra de Manuel.
+- Conflictos de merge (todos estructurales, reparados fusionando `main`
+  en la rama desde el editor web): #221, #222 y #223 en `src/styles.css`
+  (capas añadidas al final del archivo), #208, #211, #206 y #209 por
+  `ASSET_VERSION` (conservar el número mayor), #206 y #209 además por
+  capas CSS (`cfdi.css` y `pagos-tabla.css`, conservar ambas).
+- CodeQL está en `workflow_dispatch` (solo manual) y bloquea la fusión
+  web; las fusiones de estas tandas se hicieron por API.
+- Pendientes: **#207** N3b (AV 152 — si fusiona ahora bajaría el AV;
+  rebasarlo a 166 antes), **#214** Dependabot (fast-xml-parser
+  5.12.0→5.12.1) y **#225** (ContaIA Desktop v2.1 JavaFX, en draft).
   Ninguno se fusiona sin la palabra explícita de Manuel.
-- Suite en `main`: `npm test` = 2784 tests, 2770 pass, **14 fallos
-  preexistentes**. Comparar por NOMBRE de test, no solo por conteo.
+- Producción NO actualizada (verificado 2026-12-08 18:11 CST):
+  contaia.site sigue sirviendo AV 151 (despliegue 73333e5, PR #212);
+  Vercel no ha creado ningún despliegue de `main` con AV 160 ni AV 166.
+  Un redeploy de Production el 2026-12-08 14:44 CST terminó en Ready,
+  pero reconstruyó el commit viejo, así que no cambió el AV. Queda
+  pendiente la decisión de Manuel: caso de soporte Vercel o subir a Pro.
+- Suite en `main`: `npm test` = 2784 tests, 2774 pass, **10 fallos
+  preexistentes** (re-medida 2026-12-08 sobre `0711efb46`, antes de
+  Pólizas). Comparar por NOMBRE de test, no solo por conteo.
+- Monitor fiscal + Nora en las 11 herramientas: plan en 8 fases
+  (Fases 0–7); Fase 0 cerrada 2026-12-08 (inventario verificado, suite
+  2784/2774) y Fase 1 lista para empezar con la palabra de Manuel.
+  Falta `AI_MODEL_APPROVALS_JSON` en Vercel Production: sin ella las
+  llamadas a OpenAI/Anthropic/Gemini están bloqueadas (Kimi por gateway
+  gratuito es el default y no pasa por esa matriz).
 - Turnstile caído en Producción; restaurarlo solo con la palabra de Manuel.
 - Pendiente de Manuel: en N3b el importe del PDF se propone como Monto
   de la operación (Registro 3) o como `impPagado` (o ambos).
 - La IA remota usa Kimi por el AI Gateway con Gemini como respaldo
   (server-side, `AI_GATEWAY_API_KEY` y `GEMINI_API_KEY` en Vercel
-  Production). El servidor limita la respuesta a 450 tokens.
+  Production; la clave de Gemini se actualizó el 2026-12-08 y el
+  redeploy la dejó activa). El servidor limita la respuesta a 450 tokens.
 
 ## Reglas del proyecto (no se negocian)
 
