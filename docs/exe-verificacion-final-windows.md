@@ -11,15 +11,29 @@ Windows y detiene la Release si algo sale en rojo.
 En la raíz del repo, en Windows 10/11 con Node 24:
 
 ```bat
-npm install -D electron better-sqlite3
+npm install -D electron
 ```
 
 - Electron no se instala solo con electron-builder y no va en
   `package.json` (para no engordar el `npm install` de Vercel).
-- better-sqlite3 es el driver de producción (`sqlite-driver.js`);
-  en local los tests usan `node:sqlite`, sin dependencias nativas.
+- better-sqlite3 es el driver de producción (`sqlite-driver.js`) y
+  YA es dependencia de producción en `package.json` (decisión
+  2026-12-09): `npm ci` la instala y electron-builder la empaqueta
+  con el .exe (`files` + `asarUnpack` del .node). En local los tests
+  usan `node:sqlite`, sin dependencias nativas.
 - Inno Setup 6 instalado (`ISCC.exe` en
   `C:\Program Files (x86)\Inno Setup 6\ISCC.exe`).
+
+Generar el sitio estático (imprescindible antes del build: `dist/` es
+gitignored y no existe en un checkout limpio, y electron-builder
+empaqueta `dist/**/*`, la interfaz web que `main.js` sirve por el
+protocolo `contaia://`). Sin este paso el instalador saldría sin
+interfaz. El workflow de GitHub Actions ya hace este paso; en la
+máquina Windows hay que hacerlo a mano:
+
+```bat
+npm run build:vercel
+```
 
 Build en dos pasos (electron-builder NO tiene target `inno`):
 
@@ -31,6 +45,23 @@ npm run build:exe
    → app desempaquetada en `beta\build\app\dist\win-unpacked`.
 2. `"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" beta\build\app\installer.iss`
    → `Contaia-Setup-0.1.0-beta.1.exe` en `beta\build\app\dist\`.
+
+- `electron-builder.beta.yml` lleva `npmRebuild: false`: no hay nada
+  que reconstruir. better-sqlite3 v13 es N-API (Node-API 10) y trae
+  sus binarios precompilados dentro del paquete; el mismo .node carga
+  bajo Node 24 y bajo Electron 45, y v13 trae `gypfile: false`. El
+  rebuild era el principal sospechoso del fallo del paso 9 del
+  workflow en ~22 s (exit 1) de las ejecuciones #1 y #2 (2026-12-09,
+  sin log accesible: la descarga de logs da 403). El workflow guarda
+  ahora la salida del build en `build-exe.log` y la sube como
+  artefacto si falla, para poder leer el error exacto.
+
+> **Decisión aplicada 2026-12-09 (Manuel):** better-sqlite3 es
+> dependencia de producción y viaja empaquetada con el .exe
+> (`files` + `asarUnpack` del .node en `electron-builder.beta.yml`).
+> El recorrido 5.2 ya no se detiene al crear el primer contador por
+> el driver: si la app mostrara «better-sqlite3 no está disponible»,
+> es un punto en rojo (regresión del empaquetado), no un pendiente.
 
 ## 5.1 Instalación en equipo limpio
 

@@ -1,12 +1,15 @@
 // ContaIA · Driver SQLite de producción del .exe (Fase 2).
 //
 // better-sqlite3 es el motor que marca la definición (§5) para
-// Electron. Es una dependencia nativa: NO se añade al package.json
-// del repo (igual que electron en la Fase 1, para no engordar el
-// `npm install` de los despliegues de Vercel ni romper el build web).
-// En la máquina Windows del primer build hay que instalarla con:
-//   npm install -D better-sqlite3
-// (y electron con `npm install -D electron`, como ya avisó la Fase 1).
+// Electron. Es una dependencia nativa de PRODUCCIÓN (package.json,
+// decisión 2026-12-09): `npm ci` la instala y electron-builder la
+// empaqueta con el .exe (lista `files` + `asarUnpack` del .node en
+// electron-builder.beta.yml). Es v13, N-API: el prebuild que trae el
+// paquete carga bajo Node 24 y bajo Electron 45 sin rebuild
+// (npmRebuild: false en la config, gypfile: false en el paquete).
+// El navegador nunca importa este módulo, así que la dependencia no
+// afecta al build web de Vercel (solo engorda el `npm ci` con el
+// prebuild, sin compilar nada).
 //
 // La importación es dinámica y solo ocurre cuando se abre una base:
 // importar este módulo nunca carga el driver, así que el proceso
@@ -29,7 +32,7 @@ async function openBetterSqliteDb(dbPath) {
     Database = require('better-sqlite3');
   } catch {
     throw new Error(
-      'better-sqlite3 no está instalado. En la máquina Windows del build, ejecuta: npm install -D better-sqlite3'
+      'better-sqlite3 no está disponible en el paquete instalado. Reinstala el .exe desde la beta vigente: el driver viaja empaquetado con el instalador.'
     );
   }
   return new Database(dbPath);

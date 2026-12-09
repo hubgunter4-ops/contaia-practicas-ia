@@ -28,6 +28,7 @@
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.0",
     "ai": "^7.0.169",
+    "better-sqlite3": "^13.2.0",
     "fast-xml-parser": "^5.12.0",
     "jszip": "^3.10.2",
     "pdf-lib": "^1.17.1",
